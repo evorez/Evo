@@ -22,18 +22,27 @@
         app:indicatorColor="@color/brand_primary"
         app:trackThickness="2dp" />
 
-    <!-- Minimal top-right settings button -->
-    <ImageButton
+    <!-- Top-right minimal settings button (50% smaller visual pill, comfortable tap area) -->
+    <FrameLayout
         android:id="@+id/btnQuickMenu"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
         android:layout_gravity="top|end"
         android:layout_marginTop="12dp"
         android:layout_marginEnd="12dp"
-        android:background="@drawable/bg_top_right_pill"
+        android:clickable="true"
         android:contentDescription="@string/menu_settings"
-        android:padding="8dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_settings" />
+        android:focusable="true">
+
+        <ImageView
+            android:layout_width="17dp"
+            android:layout_height="17dp"
+            android:layout_gravity="top|end"
+            android:background="@drawable/bg_top_right_pill"
+            android:contentDescription="@null"
+            android:padding="3.5dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_settings" />
+    </FrameLayout>
 
 </FrameLayout>

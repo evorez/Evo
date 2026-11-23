@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.3.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.4.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.3.0.apk
+          path: dist/ArenaLauncher-v1.4.0.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.3.0"
+          TAG="v1.4.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.3.0.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.4.0.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.3.0.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.4.0.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.3.0" \
-              --notes "Injects Claude-inspired internal UI/UX inside Arena.ai (warm charcoal/parchment theme, terracotta accents, editorial serif prose font, floating rounded composer, and cutout-safe top spacing) with a toggle in Setup and the top-right Settings menu."
+              --title "Arena Launcher v1.4.0" \
+              --notes "Pure AMOLED black (#000000) background, minimal Arena logo, 50% smaller top-right settings icon, punch-hole fullscreen display cutout support, and pull-to-refresh disabled."
           fi

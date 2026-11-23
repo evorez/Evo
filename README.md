@@ -13,7 +13,7 @@ Turn **Arena.ai** into a real installable Android app in your app drawer and hom
   - **Auto-Launch Mode**: Skip the setup screen on future opens so tapping the app icon jumps straight into Arena.
   - **Long-Press App Shortcuts**: Long-press the Arena app icon on your home screen/drawer to jump straight to **Open Arena**, **Leaderboard**, or **Settings**.
   - **1-Tap Home Screen Pinning**: Pin a direct launch shortcut to your home screen right from the Setup UI.
-  - **Claude UI & Typography (Internal Restyle)**: Injects Claude's warm charcoal/parchment theme, terracotta accents, editorial serif prose typography, and floating rounded prompt composer directly inside Arena.ai (toggleable anytime from Setup or the top-right menu).
+  - **AMOLED Black & Display**: Pure `#000000` AMOLED black dark mode across the launcher, splash screen, and Arena background, with System/Dark/Light options, **Immersive Fullscreen** (behind punch-hole camera cutouts), and **Keep Screen Awake**.
 
 ## How to Build & Install the `.apk`
 

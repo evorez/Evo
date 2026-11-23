@@ -42,7 +42,6 @@ class ArenaWebViewActivity : AppCompatActivity() {
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var popupDialog: Dialog? = null
     private var popupWebView: WebView? = null
-    private var cutoutTopDp: Int = 0
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -96,7 +95,6 @@ class ArenaWebViewActivity : AppCompatActivity() {
     private fun configureWindow() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        // Draw behind punch-hole / display cutout edges for true fullscreen
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode =
@@ -123,7 +121,6 @@ class ArenaWebViewActivity : AppCompatActivity() {
             }
         }
 
-        // Keep top-right Settings button clear of any punch-hole cutout
         val density = resources.displayMetrics.density
         val baseMargin = (12 * density).toInt()
         val extraTop = (6 * density).toInt()
@@ -131,13 +128,19 @@ class ArenaWebViewActivity : AppCompatActivity() {
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val safeTop = if (prefs.immersiveMode) cutout.top else maxOf(cutout.top, bars.top)
-            cutoutTopDp = (safeTop / density).toInt()
             val lp = view.layoutParams as FrameLayout.LayoutParams
             lp.topMargin = maxOf(safeTop, baseMargin) + extraTop
             lp.marginEnd = maxOf(cutout.right, baseMargin)
             view.layoutParams = lp
             insets
         }
+    }
+
+    private fun hideSystemBars() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun isDarkUi(): Boolean {
@@ -148,13 +151,6 @@ class ArenaWebViewActivity : AppCompatActivity() {
                 (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                     Configuration.UI_MODE_NIGHT_YES
         }
-    }
-
-    private fun hideSystemBars() {
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -177,7 +173,6 @@ class ArenaWebViewActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             mediaPlaybackRequiresUserGesture = false
 
-            // Strip WebView '; wv' marker so OAuth/sign-in flows stay inside the app
             val cleanUa = userAgentString
                 .replace("; wv)", ")")
                 .replace("Version/4.0 ", "")
@@ -185,8 +180,7 @@ class ArenaWebViewActivity : AppCompatActivity() {
         }
 
         val dark = isDarkUi()
-        val bgRes = if (dark) R.color.surface_bg_dark else R.color.surface_bg_light
-        val bgColor = getColor(bgRes)
+        val bgColor = getColor(if (dark) R.color.surface_bg_dark else R.color.surface_bg_light)
         binding.webRoot.setBackgroundColor(bgColor)
         binding.webView.setBackgroundColor(bgColor)
 
@@ -206,18 +200,14 @@ class ArenaWebViewActivity : AppCompatActivity() {
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
                 ensureViewportCoversCutout(view)
-                if (prefs.claudeUiEnabled && isArenaUrl(url)) {
-                    ClaudeThemeInjector.inject(view, isDarkUi(), cutoutTopDp)
-                }
+                if (isDarkUi()) applyAmoledBackground(view)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 binding.progressBar.visibility = View.GONE
                 CookieManager.getInstance().flush()
                 ensureViewportCoversCutout(view)
-                if (prefs.claudeUiEnabled && isArenaUrl(url)) {
-                    ClaudeThemeInjector.inject(view, isDarkUi(), cutoutTopDp)
-                }
+                if (isDarkUi()) applyAmoledBackground(view)
             }
 
             override fun shouldOverrideUrlLoading(
@@ -290,14 +280,6 @@ class ArenaWebViewActivity : AppCompatActivity() {
         }
     }
 
-    private fun isArenaUrl(url: String?): Boolean {
-        val host = Uri.parse(url ?: return false).host.orEmpty().lowercase()
-        return host == "arena.ai" ||
-            host.endsWith(".arena.ai") ||
-            host == "lmarena.ai" ||
-            host.endsWith(".lmarena.ai")
-    }
-
     private fun ensureViewportCoversCutout(view: WebView?) {
         view?.evaluateJavascript(
             """
@@ -309,6 +291,25 @@ class ArenaWebViewActivity : AppCompatActivity() {
                         meta.setAttribute('content', content + ', viewport-fit=cover');
                     }
                 }
+            })();
+            """.trimIndent(),
+            null
+        )
+    }
+
+    private fun applyAmoledBackground(view: WebView?) {
+        view?.evaluateJavascript(
+            """
+            (function() {
+                var id = 'arena-amoled-bg';
+                var css = ':root, html, body, .dark { --background: #000000 !important; --sidebar-background: #000000 !important; } html, body { background-color: #000000 !important; }';
+                var el = document.getElementById(id);
+                if (!el) {
+                    el = document.createElement('style');
+                    el.id = id;
+                    (document.head || document.documentElement).appendChild(el);
+                }
+                if (el.textContent !== css) el.textContent = css;
             })();
             """.trimIndent(),
             null
@@ -377,34 +378,14 @@ class ArenaWebViewActivity : AppCompatActivity() {
         binding.btnQuickMenu.setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
             popup.menu.add(0, MENU_SETTINGS, 0, getString(R.string.menu_settings))
-            popup.menu.add(
-                0,
-                MENU_TOGGLE_CLAUDE,
-                1,
-                getString(
-                    if (prefs.claudeUiEnabled) R.string.menu_toggle_claude_off
-                    else R.string.menu_toggle_claude_on
-                )
-            )
-            popup.menu.add(0, MENU_HOME, 2, getString(R.string.menu_home))
-            popup.menu.add(0, MENU_REFRESH, 3, getString(R.string.menu_refresh))
-            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 4, getString(R.string.menu_open_custom_tab))
+            popup.menu.add(0, MENU_HOME, 1, getString(R.string.menu_home))
+            popup.menu.add(0, MENU_REFRESH, 2, getString(R.string.menu_refresh))
+            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 3, getString(R.string.menu_open_custom_tab))
 
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     MENU_SETTINGS -> {
                         startActivity(Intent(this, SetupActivity::class.java))
-                        true
-                    }
-                    MENU_TOGGLE_CLAUDE -> {
-                        val next = !prefs.claudeUiEnabled
-                        prefs.claudeUiEnabled = next
-                        if (next && isArenaUrl(binding.webView.url)) {
-                            ClaudeThemeInjector.inject(binding.webView, isDarkUi(), cutoutTopDp)
-                        } else {
-                            ClaudeThemeInjector.remove(binding.webView)
-                            binding.webView.reload()
-                        }
                         true
                     }
                     MENU_HOME -> {
@@ -459,9 +440,8 @@ class ArenaWebViewActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "extra_url"
         private const val MENU_SETTINGS = 1
-        private const val MENU_TOGGLE_CLAUDE = 2
-        private const val MENU_HOME = 3
-        private const val MENU_REFRESH = 4
-        private const val MENU_OPEN_CUSTOM_TAB = 5
+        private const val MENU_HOME = 2
+        private const val MENU_REFRESH = 3
+        private const val MENU_OPEN_CUSTOM_TAB = 4
     }
 }
