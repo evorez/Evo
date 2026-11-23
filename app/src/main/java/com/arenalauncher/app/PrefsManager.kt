@@ -60,6 +60,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)
         set(value) = prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, value).apply()
 
+    var glossyBlurEnabled: Boolean
+        get() = prefs.getBoolean(KEY_GLOSSY_BLUR, true)
+        set(value) = prefs.edit().putBoolean(KEY_GLOSSY_BLUR, value).apply()
+
     var themeMode: ThemeMode
         get() {
             val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name)
@@ -92,6 +96,7 @@ class PrefsManager(context: Context) {
         private const val KEY_AUTO_LAUNCH = "auto_launch"
         private const val KEY_IMMERSIVE_MODE = "immersive_mode"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        private const val KEY_GLOSSY_BLUR = "glossy_blur_enabled"
         private const val KEY_THEME_MODE = "theme_mode"
     }
 }

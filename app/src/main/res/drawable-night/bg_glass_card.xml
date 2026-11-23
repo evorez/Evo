@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Translucent AMOLED dark glass base -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#9C0B0B0E" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+    <!-- Top glossy specular sheen -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="#07FFFFFF"
+                android:endColor="#00FFFFFF"
+                android:startColor="#1CFFFFFF"
+                android:type="linear" />
+            <corners android:radius="18dp" />
+            <stroke
+                android:width="1dp"
+                android:color="#2CFFFFFF" />
+        </shape>
+    </item>
+</layer-list>

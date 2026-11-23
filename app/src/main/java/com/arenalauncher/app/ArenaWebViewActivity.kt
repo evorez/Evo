@@ -200,14 +200,14 @@ class ArenaWebViewActivity : AppCompatActivity() {
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
                 ensureViewportCoversCutout(view)
-                if (isDarkUi()) applyAmoledBackground(view)
+                AmoledGlassInjector.inject(view, isDarkUi(), prefs.glossyBlurEnabled)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 binding.progressBar.visibility = View.GONE
                 CookieManager.getInstance().flush()
                 ensureViewportCoversCutout(view)
-                if (isDarkUi()) applyAmoledBackground(view)
+                AmoledGlassInjector.inject(view, isDarkUi(), prefs.glossyBlurEnabled)
             }
 
             override fun shouldOverrideUrlLoading(
@@ -297,25 +297,6 @@ class ArenaWebViewActivity : AppCompatActivity() {
         )
     }
 
-    private fun applyAmoledBackground(view: WebView?) {
-        view?.evaluateJavascript(
-            """
-            (function() {
-                var id = 'arena-amoled-bg';
-                var css = ':root, html, body, .dark { --background: #000000 !important; --sidebar-background: #000000 !important; } html, body { background-color: #000000 !important; }';
-                var el = document.getElementById(id);
-                if (!el) {
-                    el = document.createElement('style');
-                    el.id = id;
-                    (document.head || document.documentElement).appendChild(el);
-                }
-                if (el.textContent !== css) el.textContent = css;
-            })();
-            """.trimIndent(),
-            null
-        )
-    }
-
     private fun showInAppPopup(childWebView: WebView) {
         dismissInAppPopup()
 
@@ -378,14 +359,29 @@ class ArenaWebViewActivity : AppCompatActivity() {
         binding.btnQuickMenu.setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
             popup.menu.add(0, MENU_SETTINGS, 0, getString(R.string.menu_settings))
-            popup.menu.add(0, MENU_HOME, 1, getString(R.string.menu_home))
-            popup.menu.add(0, MENU_REFRESH, 2, getString(R.string.menu_refresh))
-            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 3, getString(R.string.menu_open_custom_tab))
+            popup.menu.add(
+                0,
+                MENU_TOGGLE_BLUR,
+                1,
+                getString(
+                    if (prefs.glossyBlurEnabled) R.string.menu_toggle_blur_off
+                    else R.string.menu_toggle_blur_on
+                )
+            )
+            popup.menu.add(0, MENU_HOME, 2, getString(R.string.menu_home))
+            popup.menu.add(0, MENU_REFRESH, 3, getString(R.string.menu_refresh))
+            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 4, getString(R.string.menu_open_custom_tab))
 
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     MENU_SETTINGS -> {
                         startActivity(Intent(this, SetupActivity::class.java))
+                        true
+                    }
+                    MENU_TOGGLE_BLUR -> {
+                        val next = !prefs.glossyBlurEnabled
+                        prefs.glossyBlurEnabled = next
+                        AmoledGlassInjector.inject(binding.webView, isDarkUi(), next)
                         true
                     }
                     MENU_HOME -> {
@@ -440,8 +436,9 @@ class ArenaWebViewActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "extra_url"
         private const val MENU_SETTINGS = 1
-        private const val MENU_HOME = 2
-        private const val MENU_REFRESH = 3
-        private const val MENU_OPEN_CUSTOM_TAB = 4
+        private const val MENU_TOGGLE_BLUR = 2
+        private const val MENU_HOME = 3
+        private const val MENU_REFRESH = 4
+        private const val MENU_OPEN_CUSTOM_TAB = 5
     }
 }

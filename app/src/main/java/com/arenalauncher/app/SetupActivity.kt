@@ -1,6 +1,9 @@
 package com.arenalauncher.app
 
 import android.content.Intent
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import android.os.Bundle
 import android.util.Patterns
 import android.view.View
@@ -30,6 +33,7 @@ class SetupActivity : AppCompatActivity() {
         prefs = PrefsManager(this)
         applySystemBarInsets()
         bindInitialState()
+        applyAmbientBlur()
         setupListeners()
     }
 
@@ -40,6 +44,20 @@ class SetupActivity : AppCompatActivity() {
             )
             view.updatePadding(top = bars.top, bottom = bars.bottom)
             insets
+        }
+    }
+
+    private fun applyAmbientBlur() {
+        val enabled = prefs.glossyBlurEnabled
+        binding.ambientGlowLayer.visibility = if (enabled) View.VISIBLE else View.GONE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (enabled) {
+                binding.ambientGlowLayer.setRenderEffect(
+                    RenderEffect.createBlurEffect(105f, 105f, Shader.TileMode.CLAMP)
+                )
+            } else {
+                binding.ambientGlowLayer.setRenderEffect(null)
+            }
         }
     }
 
@@ -63,6 +81,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchAutoLaunch.isChecked = prefs.autoLaunch
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
+        binding.switchGlossyBlur.isChecked = prefs.glossyBlurEnabled
 
         when (prefs.themeMode) {
             PrefsManager.ThemeMode.SYSTEM -> binding.toggleTheme.check(R.id.btnThemeSystem)
@@ -104,6 +123,13 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchKeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.keepScreenOn = isChecked
+        }
+
+        binding.switchGlossyBlur.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.glossyBlurEnabled = isChecked
+                applyAmbientBlur()
+            }
         }
 
         binding.toggleTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->
