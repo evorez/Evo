@@ -11,8 +11,8 @@ android {
         applicationId = "com.arenalauncher.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.7.1"
+        versionCode = 10
+        versionName = "1.8.0"
     }
 
     signingConfigs {

@@ -26,13 +26,13 @@ object AmoledGlassInjector {
                 var cssText = $quotedCss;
 
                 function applyStyle() {
-                    var root = document.documentElement;
-                    if (!root) return;
+                    var target = document.head || document.documentElement;
+                    if (!target) return;
                     var el = document.getElementById(STYLE_ID);
                     if (!el) {
                         el = document.createElement('style');
                         el.id = STYLE_ID;
-                        (document.head || root).appendChild(el);
+                        target.appendChild(el);
                     }
                     if (el.textContent !== cssText) {
                         el.textContent = cssText;
@@ -43,12 +43,15 @@ object AmoledGlassInjector {
 
                 if (!window.__arenaGlassObserver) {
                     window.__arenaGlassObserver = true;
-                    var obs = new MutationObserver(function() {
-                        if (!document.getElementById(STYLE_ID)) {
-                            applyStyle();
-                        }
-                    });
-                    obs.observe(document.documentElement, { childList: true, subtree: true });
+                    var observeTarget = document.head || document.documentElement;
+                    if (observeTarget) {
+                        var obs = new MutationObserver(function() {
+                            if (!document.getElementById(STYLE_ID)) {
+                                applyStyle();
+                            }
+                        });
+                        obs.observe(observeTarget, { childList: true, subtree: false });
+                    }
                     window.addEventListener('popstate', applyStyle);
                 }
             })();
@@ -84,34 +87,34 @@ object AmoledGlassInjector {
     private fun tokensFor(isDark: Boolean, accentTheme: PrefsManager.AccentTheme): ThemeTokens {
         return when (accentTheme) {
             PrefsManager.AccentTheme.BLACK_RED -> ThemeTokens(
-                topGlowPrimary = if (isDark) "rgba(185, 28, 28, 0.38)" else "rgba(239, 68, 68, 0.14)",
-                topGlowSecondary = if (isDark) "rgba(127, 29, 29, 0.20)" else "rgba(239, 68, 68, 0.06)",
-                cardTint = if (isDark) "rgba(14, 7, 9, 0.78)" else "rgba(255, 255, 255, 0.78)",
+                topGlowPrimary = if (isDark) "rgba(185, 28, 28, 0.36)" else "rgba(239, 68, 68, 0.12)",
+                topGlowSecondary = if (isDark) "rgba(127, 29, 29, 0.18)" else "rgba(239, 68, 68, 0.05)",
+                cardTint = if (isDark) "rgba(14, 7, 9, 0.84)" else "rgba(255, 255, 255, 0.88)",
                 borderTint = if (isDark) "rgba(248, 113, 113, 0.20)" else "rgba(239, 68, 68, 0.20)",
-                capsuleBorder = if (isDark) "rgba(252, 165, 165, 0.26)" else "rgba(239, 68, 68, 0.24)",
-                rimHighlight = if (isDark) "rgba(254, 202, 202, 0.20)" else "rgba(255, 255, 255, 0.90)",
+                capsuleBorder = if (isDark) "rgba(252, 165, 165, 0.24)" else "rgba(239, 68, 68, 0.24)",
+                rimHighlight = if (isDark) "rgba(254, 202, 202, 0.16)" else "rgba(255, 255, 255, 0.90)",
                 accentSolid = "#EF4444",
                 accentTextOnSolid = "#FFFFFF",
                 activePillBg = if (isDark) "rgba(239, 68, 68, 0.18)" else "rgba(239, 68, 68, 0.12)"
             )
             PrefsManager.AccentTheme.BLACK_GREEN -> ThemeTokens(
-                topGlowPrimary = if (isDark) "rgba(16, 185, 129, 0.34)" else "rgba(34, 197, 94, 0.14)",
-                topGlowSecondary = if (isDark) "rgba(6, 95, 70, 0.20)" else "rgba(34, 197, 94, 0.06)",
-                cardTint = if (isDark) "rgba(7, 14, 11, 0.78)" else "rgba(255, 255, 255, 0.78)",
+                topGlowPrimary = if (isDark) "rgba(16, 185, 129, 0.32)" else "rgba(34, 197, 94, 0.12)",
+                topGlowSecondary = if (isDark) "rgba(6, 95, 70, 0.18)" else "rgba(34, 197, 94, 0.05)",
+                cardTint = if (isDark) "rgba(7, 14, 11, 0.84)" else "rgba(255, 255, 255, 0.88)",
                 borderTint = if (isDark) "rgba(74, 222, 128, 0.20)" else "rgba(34, 197, 94, 0.20)",
-                capsuleBorder = if (isDark) "rgba(134, 239, 172, 0.26)" else "rgba(34, 197, 94, 0.24)",
-                rimHighlight = if (isDark) "rgba(187, 247, 208, 0.20)" else "rgba(255, 255, 255, 0.90)",
+                capsuleBorder = if (isDark) "rgba(134, 239, 172, 0.24)" else "rgba(34, 197, 94, 0.24)",
+                rimHighlight = if (isDark) "rgba(187, 247, 208, 0.16)" else "rgba(255, 255, 255, 0.90)",
                 accentSolid = "#22C55E",
                 accentTextOnSolid = "#052E16",
                 activePillBg = if (isDark) "rgba(34, 197, 94, 0.18)" else "rgba(34, 197, 94, 0.12)"
             )
             PrefsManager.AccentTheme.BLACK_WHITE -> ThemeTokens(
-                topGlowPrimary = if (isDark) "rgba(255, 255, 255, 0.18)" else "rgba(15, 23, 42, 0.09)",
-                topGlowSecondary = if (isDark) "rgba(148, 163, 184, 0.10)" else "rgba(15, 23, 42, 0.04)",
-                cardTint = if (isDark) "rgba(10, 10, 13, 0.78)" else "rgba(255, 255, 255, 0.78)",
+                topGlowPrimary = if (isDark) "rgba(226, 232, 240, 0.16)" else "rgba(15, 23, 42, 0.08)",
+                topGlowSecondary = if (isDark) "rgba(148, 163, 184, 0.08)" else "rgba(15, 23, 42, 0.03)",
+                cardTint = if (isDark) "rgba(10, 10, 13, 0.86)" else "rgba(255, 255, 255, 0.90)",
                 borderTint = if (isDark) "rgba(255, 255, 255, 0.16)" else "rgba(15, 23, 42, 0.12)",
-                capsuleBorder = if (isDark) "rgba(255, 255, 255, 0.24)" else "rgba(15, 23, 42, 0.16)",
-                rimHighlight = if (isDark) "rgba(255, 255, 255, 0.24)" else "rgba(255, 255, 255, 0.92)",
+                capsuleBorder = if (isDark) "rgba(255, 255, 255, 0.20)" else "rgba(15, 23, 42, 0.16)",
+                rimHighlight = if (isDark) "rgba(255, 255, 255, 0.14)" else "rgba(255, 255, 255, 0.92)",
                 accentSolid = if (isDark) "#FFFFFF" else "#0F172A",
                 accentTextOnSolid = if (isDark) "#000000" else "#FFFFFF",
                 activePillBg = if (isDark) "rgba(255, 255, 255, 0.14)" else "rgba(15, 23, 42, 0.10)"
@@ -131,6 +134,7 @@ object AmoledGlassInjector {
             sb.append(
                 """
                 :root, html, body, .dark {
+                    color-scheme: dark !important;
                     --background: #000000 !important;
                     --card: #08080B !important;
                     --popover: #0B0B0F !important;
@@ -148,8 +152,10 @@ object AmoledGlassInjector {
                     background-color: #000000 !important;
                     background-image:
                         radial-gradient(ellipse 95% 42% at 50% 0%, ${t.topGlowPrimary} 0%, ${t.topGlowSecondary} 34%, rgba(0, 0, 0, 0) 72%) !important;
+                    background-size: 100% 540px !important;
+                    background-position: top center !important;
                     background-repeat: no-repeat !important;
-                    background-attachment: fixed !important;
+                    min-height: 100vh !important;
                 }
                 """.trimIndent()
             )
@@ -157,11 +163,30 @@ object AmoledGlassInjector {
         } else {
             sb.append(
                 """
+                :root, html, body {
+                    color-scheme: light !important;
+                    --background: #F8FAFC !important;
+                    --foreground: #0F172A !important;
+                    --card: #FFFFFF !important;
+                    --popover: #FFFFFF !important;
+                    --muted: #F1F5F9 !important;
+                    --accent: ${t.activePillBg} !important;
+                    --border: ${t.borderTint} !important;
+                    --sidebar-background: #F8FAFC !important;
+                    --sidebar-accent: ${t.activePillBg} !important;
+                    --sidebar-border: ${t.borderTint} !important;
+                }
+                html {
+                    background-color: #F8FAFC !important;
+                }
                 body {
+                    background-color: #F8FAFC !important;
                     background-image:
-                        radial-gradient(ellipse 95% 42% at 50% 0%, ${t.topGlowPrimary} 0%, ${t.topGlowSecondary} 35%, rgba(255, 255, 255, 0) 72%) !important;
+                        radial-gradient(ellipse 95% 42% at 50% 0%, ${t.topGlowPrimary} 0%, ${t.topGlowSecondary} 35%, rgba(248, 250, 252, 0) 72%) !important;
+                    background-size: 100% 540px !important;
+                    background-position: top center !important;
                     background-repeat: no-repeat !important;
-                    background-attachment: fixed !important;
+                    min-height: 100vh !important;
                 }
                 """.trimIndent()
             )
@@ -169,28 +194,27 @@ object AmoledGlassInjector {
         }
 
         if (glossyBlur) {
-            val drawerBg = if (isDark) "rgba(4, 4, 6, 0.84)" else "rgba(248, 250, 252, 0.84)"
-            val capsuleBg = if (isDark) "rgba(12, 10, 14, 0.64)" else "rgba(255, 255, 255, 0.72)"
-            val headerBg = "transparent"
+            val drawerBg = if (isDark) "rgba(4, 4, 6, 0.92)" else "rgba(248, 250, 252, 0.94)"
+            val capsuleBg = if (isDark) "rgba(12, 10, 14, 0.78)" else "rgba(255, 255, 255, 0.86)"
+            val headerPillBg = if (isDark) "rgba(14, 14, 18, 0.76)" else "rgba(255, 255, 255, 0.82)"
             val rowDivider = if (isDark) "rgba(255, 255, 255, 0.06)" else "rgba(15, 23, 42, 0.06)"
 
-            val cardRim = "inset 0 1px 0 ${t.rimHighlight}, 0 8px 28px rgba(0, 0, 0, ${if (isDark) "0.72" else "0.08"})"
-            val capsuleRim = "inset 0 1px 0 ${t.rimHighlight}, inset 0 -1px 0 rgba(255, 255, 255, 0.05), 0 12px 34px rgba(0, 0, 0, ${if (isDark) "0.82" else "0.10"})"
+            val cardRim = "inset 0 1px 0 ${t.rimHighlight}, 0 8px 24px rgba(0, 0, 0, ${if (isDark) "0.65" else "0.06"})"
+            val capsuleRim = "inset 0 1px 0 ${t.rimHighlight}, 0 10px 28px rgba(0, 0, 0, ${if (isDark) "0.75" else "0.08"})"
 
             sb.append(
                 """
-                /* Transparent atmospheric top header with pill buttons like MeeTube */
+                /* Transparent atmospheric top header with crisp pill buttons */
                 header, [role="banner"] {
-                    background-color: $headerBg !important;
+                    background-color: transparent !important;
                     background-image: none !important;
                     border-bottom-color: transparent !important;
                 }
 
                 header a, header button, [role="banner"] a, [role="banner"] button {
+                    background-color: $headerPillBg !important;
                     border-radius: 9999px !important;
                     border-color: ${t.borderTint} !important;
-                    -webkit-backdrop-filter: blur(20px) saturate(170%) !important;
-                    backdrop-filter: blur(20px) saturate(170%) !important;
                 }
 
                 /* Sidebar / drawer outer container */
@@ -198,8 +222,7 @@ object AmoledGlassInjector {
                     background-color: $drawerBg !important;
                     background-image:
                         radial-gradient(ellipse 100% 38% at 50% 0%, ${t.topGlowPrimary} 0%, rgba(0,0,0,0) 72%) !important;
-                    -webkit-backdrop-filter: blur(30px) saturate(180%) !important;
-                    backdrop-filter: blur(30px) saturate(180%) !important;
+                    background-repeat: no-repeat !important;
                     border-color: ${t.borderTint} !important;
                 }
 
@@ -210,7 +233,7 @@ object AmoledGlassInjector {
                     box-shadow: none !important;
                 }
 
-                /* Group sidebar navigation lists into MeeTube-style 22px rounded dark glass cards */
+                /* Group sidebar navigation lists into MeeTube-style 22px rounded glass cards */
                 aside ul, aside [data-sidebar="menu"] {
                     background-color: ${t.cardTint} !important;
                     border: 1px solid ${t.borderTint} !important;
@@ -245,8 +268,6 @@ object AmoledGlassInjector {
                 [data-radix-popper-content-wrapper] > * {
                     background-color: ${t.cardTint} !important;
                     background-image: none !important;
-                    -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
-                    backdrop-filter: blur(28px) saturate(180%) !important;
                     border: 1px solid ${t.borderTint} !important;
                     border-radius: 24px !important;
                     box-shadow: $cardRim !important;
@@ -256,8 +277,8 @@ object AmoledGlassInjector {
                 [role="tablist"] {
                     background-color: $capsuleBg !important;
                     background-image: none !important;
-                    -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
-                    backdrop-filter: blur(28px) saturate(185%) !important;
+                    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+                    backdrop-filter: blur(18px) saturate(160%) !important;
                     border: 1px solid ${t.capsuleBorder} !important;
                     border-radius: 9999px !important;
                     box-shadow: $capsuleRim !important;
@@ -274,18 +295,14 @@ object AmoledGlassInjector {
                     box-shadow: inset 0 1px 0 ${t.rimHighlight} !important;
                 }
 
-                /* Landing prompt suggestions ("Build a website", etc.): soft rounded dark glass rows */
-                main div:has(> button):not(:has(textarea)):not(:has(header)) {
-                    border-color: $rowDivider !important;
-                }
-
+                /* Landing prompt suggestions: soft row dividers */
                 main button[class*="border-b"],
                 main div[class*="divide-y"] > button,
                 main div[class*="divide-y"] > div {
                     border-color: $rowDivider !important;
                 }
 
-                /* Chat section: rounded dark glass bubbles & floating liquid-glass composer */
+                /* Chat section: rounded glass bubbles & floating liquid-glass composer */
                 [data-role="user"],
                 [class*="user-message"] {
                     background-color: ${t.cardTint} !important;
@@ -298,8 +315,8 @@ object AmoledGlassInjector {
                 div:has(> textarea):not(:has(form)) {
                     background-color: $capsuleBg !important;
                     background-image: none !important;
-                    -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
-                    backdrop-filter: blur(28px) saturate(185%) !important;
+                    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+                    backdrop-filter: blur(18px) saturate(160%) !important;
                     border: 1px solid ${t.capsuleBorder} !important;
                     border-radius: 26px !important;
                     box-shadow: $capsuleRim !important;
@@ -314,7 +331,7 @@ object AmoledGlassInjector {
                 }
 
                 pre {
-                    background-color: #060608 !important;
+                    background-color: ${if (isDark) "#060608" else "#F1F5F9"} !important;
                     border: 1px solid ${t.borderTint} !important;
                     border-radius: 18px !important;
                 }

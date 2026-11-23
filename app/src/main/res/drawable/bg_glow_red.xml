@@ -5,14 +5,15 @@
             <solid android:color="@color/surface_bg_light" />
         </shape>
     </item>
-    <item android:bottom="360dp">
+    <item>
         <shape android:shape="rectangle">
             <gradient
+                android:centerColor="#0AEF4444"
                 android:centerX="0.5"
-                android:centerY="0.05"
+                android:centerY="0.04"
                 android:endColor="#00000000"
-                android:gradientRadius="400dp"
-                android:startColor="#26EF4444"
+                android:gradientRadius="440dp"
+                android:startColor="#24EF4444"
                 android:type="radial" />
         </shape>
     </item>

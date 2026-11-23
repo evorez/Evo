@@ -4,7 +4,7 @@
     android:id="@+id/webRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/splash_bg">
+    android:background="?android:attr/colorBackground">
 
     <WebView
         android:id="@+id/webView"
@@ -22,27 +22,55 @@
         app:indicatorColor="@color/brand_primary"
         app:trackThickness="2dp" />
 
-    <!-- Top-right minimal settings button (50% smaller visual pill, comfortable tap area) -->
-    <FrameLayout
-        android:id="@+id/btnQuickMenu"
-        android:layout_width="30dp"
-        android:layout_height="30dp"
+    <!-- Top-right minimal glass pill cluster: AI Tools Hub + Settings -->
+    <LinearLayout
+        android:id="@+id/topRightCluster"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_gravity="top|end"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="18dp"
-        android:clickable="true"
-        android:contentDescription="@string/menu_settings"
-        android:focusable="true">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <ImageView
-            android:layout_width="17dp"
-            android:layout_height="17dp"
-            android:layout_gravity="top|end"
-            android:background="@drawable/bg_top_right_pill"
-            android:contentDescription="@null"
-            android:padding="3.5dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_settings" />
-    </FrameLayout>
+        <FrameLayout
+            android:id="@+id/btnAiTools"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:clickable="true"
+            android:contentDescription="@string/ai_hub_title"
+            android:focusable="true">
+
+            <ImageView
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_top_right_pill"
+                android:contentDescription="@null"
+                android:padding="3.5dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_ai_tools" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/btnQuickMenu"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="2dp"
+            android:clickable="true"
+            android:contentDescription="@string/menu_settings"
+            android:focusable="true">
+
+            <ImageView
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_top_right_pill"
+                android:contentDescription="@null"
+                android:padding="3.5dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_settings" />
+        </FrameLayout>
+    </LinearLayout>
 
 </FrameLayout>

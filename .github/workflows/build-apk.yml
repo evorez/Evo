@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.7.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.8.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.7.1.apk
+          path: dist/ArenaLauncher-v1.8.0.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.7.1"
+          TAG="v1.8.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.7.1.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.8.0.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.7.1.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.8.0.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.7.1" \
-              --notes "Shifts the top-right mini Settings icon 30px towards the left and updates cleanly over v1.7.0."
+              --title "Arena Launcher v1.8.0" \
+              --notes "Adds top-right AI Tools Hub next to Settings (Arena.ai, Google Gemini, Google AI Studio, ChatGPT, Claude, Perplexity, Grok, DeepSeek, Mistral Le Chat, Poe) and fixes white/Black-White theme blinking across both Setup and WebView."
           fi

@@ -3,9 +3,6 @@ package com.arenalauncher.app
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.os.Build
 import android.os.Bundle
 import android.util.Patterns
 import android.view.View
@@ -71,23 +68,23 @@ class SetupActivity : AppCompatActivity() {
         }
 
         binding.ambientGlowLayer.setBackgroundResource(glowRes)
-        binding.ambientGlowLayer.visibility = View.VISIBLE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            binding.ambientGlowLayer.setRenderEffect(
-                if (blurEnabled) RenderEffect.createBlurEffect(90f, 90f, Shader.TileMode.CLAMP)
-                else null
-            )
-        }
+        binding.ambientGlowLayer.visibility = if (blurEnabled) View.VISIBLE else View.GONE
 
         binding.cardAppearance.setBackgroundResource(cardRes)
         binding.cardLaunchMode.setBackgroundResource(cardRes)
         binding.cardStartPage.setBackgroundResource(cardRes)
         binding.cardBehavior.setBackgroundResource(cardRes)
 
+        val isNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
         val (btnBg, btnFg) = when (accent) {
             PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#EF4444") to Color.WHITE
             PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#22C55E") to Color.parseColor("#052E16")
-            PrefsManager.AccentTheme.BLACK_WHITE -> Color.WHITE to Color.BLACK
+            PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) {
+                Color.WHITE to Color.BLACK
+            } else {
+                Color.parseColor("#0F172A") to Color.WHITE
+            }
         }
         binding.btnLaunchNow.backgroundTintList = ColorStateList.valueOf(btnBg)
         binding.btnLaunchNow.setTextColor(btnFg)
