@@ -63,6 +63,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchAutoLaunch.isChecked = prefs.autoLaunch
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
+        binding.switchClaudeUi.isChecked = prefs.claudeUiEnabled
 
         when (prefs.themeMode) {
             PrefsManager.ThemeMode.SYSTEM -> binding.toggleTheme.check(R.id.btnThemeSystem)
@@ -104,6 +105,10 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchKeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.keepScreenOn = isChecked
+        }
+
+        binding.switchClaudeUi.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.claudeUiEnabled = isChecked
         }
 
         binding.toggleTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->
