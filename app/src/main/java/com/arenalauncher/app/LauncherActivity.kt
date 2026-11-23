@@ -16,6 +16,10 @@ class LauncherActivity : AppCompatActivity() {
             ACTION_OPEN_SETTINGS -> {
                 openSetup()
             }
+            ACTION_OPEN_BROWSER -> {
+                startActivity(Intent(this, BrowserActivity::class.java))
+                finish()
+            }
             ACTION_LAUNCH_ARENA -> {
                 ArenaLauncherHelper.launch(this, prefs, urlOverride = "https://arena.ai")
                 finish()
@@ -53,5 +57,6 @@ class LauncherActivity : AppCompatActivity() {
         const val ACTION_LAUNCH_CONFIGURED = "com.arenalauncher.app.ACTION_LAUNCH_CONFIGURED"
         const val ACTION_LAUNCH_LEADERBOARD = "com.arenalauncher.app.ACTION_LAUNCH_LEADERBOARD"
         const val ACTION_OPEN_SETTINGS = "com.arenalauncher.app.ACTION_OPEN_SETTINGS"
+        const val ACTION_OPEN_BROWSER = "com.arenalauncher.app.ACTION_OPEN_BROWSER"
     }
 }

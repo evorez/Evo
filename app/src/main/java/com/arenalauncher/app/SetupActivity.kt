@@ -59,11 +59,15 @@ class SetupActivity : AppCompatActivity() {
         val glowRes = when (accent) {
             PrefsManager.AccentTheme.BLACK_RED -> R.drawable.bg_glow_red
             PrefsManager.AccentTheme.BLACK_GREEN -> R.drawable.bg_glow_green
+            PrefsManager.AccentTheme.BLACK_PURPLE -> R.drawable.bg_glow_purple
+            PrefsManager.AccentTheme.BLACK_BLUE -> R.drawable.bg_glow_blue
             PrefsManager.AccentTheme.BLACK_WHITE -> R.drawable.bg_glow_white
         }
         val cardRes = when (accent) {
             PrefsManager.AccentTheme.BLACK_RED -> R.drawable.bg_glass_card_red
             PrefsManager.AccentTheme.BLACK_GREEN -> R.drawable.bg_glass_card_green
+            PrefsManager.AccentTheme.BLACK_PURPLE -> R.drawable.bg_glass_card_purple
+            PrefsManager.AccentTheme.BLACK_BLUE -> R.drawable.bg_glass_card_blue
             PrefsManager.AccentTheme.BLACK_WHITE -> R.drawable.bg_glass_card_white
         }
 
@@ -80,6 +84,8 @@ class SetupActivity : AppCompatActivity() {
         val (btnBg, btnFg) = when (accent) {
             PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#EF4444") to Color.WHITE
             PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#22C55E") to Color.parseColor("#052E16")
+            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#A855F7") to Color.WHITE
+            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#3B82F6") to Color.WHITE
             PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) {
                 Color.WHITE to Color.BLACK
             } else {
@@ -97,6 +103,8 @@ class SetupActivity : AppCompatActivity() {
         when (prefs.accentTheme) {
             PrefsManager.AccentTheme.BLACK_RED -> binding.toggleAccentTheme.check(R.id.btnAccentRed)
             PrefsManager.AccentTheme.BLACK_GREEN -> binding.toggleAccentTheme.check(R.id.btnAccentGreen)
+            PrefsManager.AccentTheme.BLACK_PURPLE -> binding.toggleAccentTheme.check(R.id.btnAccentPurple)
+            PrefsManager.AccentTheme.BLACK_BLUE -> binding.toggleAccentTheme.check(R.id.btnAccentBlue)
             PrefsManager.AccentTheme.BLACK_WHITE -> binding.toggleAccentTheme.check(R.id.btnAccentWhite)
         }
 
@@ -133,6 +141,8 @@ class SetupActivity : AppCompatActivity() {
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
             prefs.accentTheme = when (checkedId) {
                 R.id.btnAccentGreen -> PrefsManager.AccentTheme.BLACK_GREEN
+                R.id.btnAccentPurple -> PrefsManager.AccentTheme.BLACK_PURPLE
+                R.id.btnAccentBlue -> PrefsManager.AccentTheme.BLACK_BLUE
                 R.id.btnAccentWhite -> PrefsManager.AccentTheme.BLACK_WHITE
                 else -> PrefsManager.AccentTheme.BLACK_RED
             }
@@ -195,6 +205,10 @@ class SetupActivity : AppCompatActivity() {
             if (!persistCustomUrlIfNeeded()) return@setOnClickListener
             prefs.setupCompleted = true
             ArenaLauncherHelper.launch(this, prefs)
+        }
+
+        binding.btnOpenBrowser.setOnClickListener {
+            startActivity(Intent(this, BrowserActivity::class.java))
         }
 
         binding.btnPinShortcut.setOnClickListener {

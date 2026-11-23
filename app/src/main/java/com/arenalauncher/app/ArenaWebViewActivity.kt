@@ -148,8 +148,8 @@ class ArenaWebViewActivity : AppCompatActivity() {
             }
             val cutoutInsets = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             val lp = view.layoutParams as FrameLayout.LayoutParams
-            lp.topMargin = safeTop + 15
-            lp.marginEnd = maxOf(cutoutInsets.right, baseMargin) + 75
+            lp.topMargin = safeTop + 5
+            lp.marginEnd = maxOf(cutoutInsets.right, baseMargin) + 115
             view.layoutParams = lp
             insets
         }
@@ -403,39 +403,34 @@ class ArenaWebViewActivity : AppCompatActivity() {
     private fun setupControls() {
         binding.btnQuickMenu.setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
-            popup.menu.add(0, MENU_SETTINGS, 0, getString(R.string.menu_settings))
-            popup.menu.add(0, MENU_THEME_RED, 1, getString(R.string.menu_theme_red))
-            popup.menu.add(0, MENU_THEME_GREEN, 2, getString(R.string.menu_theme_green))
-            popup.menu.add(0, MENU_THEME_WHITE, 3, getString(R.string.menu_theme_white))
+            popup.menu.add(0, MENU_BROWSER, 0, getString(R.string.menu_browser))
+            popup.menu.add(0, MENU_THEMES, 1, getString(R.string.menu_themes))
+            popup.menu.add(0, MENU_SETTINGS, 2, getString(R.string.menu_settings))
             popup.menu.add(
                 0,
                 MENU_TOGGLE_BLUR,
-                4,
+                3,
                 getString(
                     if (prefs.glossyBlurEnabled) R.string.menu_toggle_blur_off
                     else R.string.menu_toggle_blur_on
                 )
             )
-            popup.menu.add(0, MENU_HOME, 5, getString(R.string.menu_home))
-            popup.menu.add(0, MENU_REFRESH, 6, getString(R.string.menu_refresh))
-            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 7, getString(R.string.menu_open_custom_tab))
+            popup.menu.add(0, MENU_HOME, 4, getString(R.string.menu_home))
+            popup.menu.add(0, MENU_REFRESH, 5, getString(R.string.menu_refresh))
+            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 6, getString(R.string.menu_open_custom_tab))
 
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
+                    MENU_BROWSER -> {
+                        startActivity(Intent(this, BrowserActivity::class.java))
+                        true
+                    }
+                    MENU_THEMES -> {
+                        showThemePickerDialog()
+                        true
+                    }
                     MENU_SETTINGS -> {
                         startActivity(Intent(this, SetupActivity::class.java))
-                        true
-                    }
-                    MENU_THEME_RED -> {
-                        applyThemeAndInject(PrefsManager.AccentTheme.BLACK_RED)
-                        true
-                    }
-                    MENU_THEME_GREEN -> {
-                        applyThemeAndInject(PrefsManager.AccentTheme.BLACK_GREEN)
-                        true
-                    }
-                    MENU_THEME_WHITE -> {
-                        applyThemeAndInject(PrefsManager.AccentTheme.BLACK_WHITE)
                         true
                     }
                     MENU_TOGGLE_BLUR -> {
@@ -463,9 +458,43 @@ class ArenaWebViewActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyThemeAndInject(theme: PrefsManager.AccentTheme) {
-        prefs.accentTheme = theme
-        applyStylingIfArena(binding.webView, binding.webView.url, force = true)
+    private fun showThemePickerDialog() {
+        val entries = listOf(
+            Triple("Black · Red", PrefsManager.ThemeMode.DARK, PrefsManager.AccentTheme.BLACK_RED),
+            Triple("Black · Green", PrefsManager.ThemeMode.DARK, PrefsManager.AccentTheme.BLACK_GREEN),
+            Triple("Black · Purple", PrefsManager.ThemeMode.DARK, PrefsManager.AccentTheme.BLACK_PURPLE),
+            Triple("Black · Blue", PrefsManager.ThemeMode.DARK, PrefsManager.AccentTheme.BLACK_BLUE),
+            Triple("Black · White", PrefsManager.ThemeMode.DARK, PrefsManager.AccentTheme.BLACK_WHITE),
+            Triple("White · Red", PrefsManager.ThemeMode.LIGHT, PrefsManager.AccentTheme.BLACK_RED),
+            Triple("White · Green", PrefsManager.ThemeMode.LIGHT, PrefsManager.AccentTheme.BLACK_GREEN),
+            Triple("White · Purple", PrefsManager.ThemeMode.LIGHT, PrefsManager.AccentTheme.BLACK_PURPLE),
+            Triple("White · Blue", PrefsManager.ThemeMode.LIGHT, PrefsManager.AccentTheme.BLACK_BLUE),
+            Triple("White · Black", PrefsManager.ThemeMode.LIGHT, PrefsManager.AccentTheme.BLACK_WHITE)
+        )
+        val labels = entries.map { (name, mode, accent) ->
+            val active = prefs.themeMode == mode && prefs.accentTheme == accent
+            if (active) "● $name" else name
+        }.toTypedArray()
+
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.menu_themes))
+            .setItems(labels) { _, which ->
+                val (_, mode, accent) = entries[which]
+                prefs.themeMode = mode
+                prefs.accentTheme = accent
+                prefs.applyTheme()
+
+                val dark = isDarkUi()
+                val bgColor = getColor(if (dark) R.color.surface_bg_dark else R.color.surface_bg_light)
+                binding.webRoot.setBackgroundColor(bgColor)
+                binding.webView.setBackgroundColor(bgColor)
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                    WebSettingsCompat.setAlgorithmicDarkeningAllowed(binding.webView.settings, dark)
+                }
+                applyStylingIfArena(binding.webView, binding.webView.url, force = true)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun setupBackNavigation() {
@@ -499,13 +528,12 @@ class ArenaWebViewActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "extra_url"
-        private const val MENU_SETTINGS = 1
-        private const val MENU_THEME_RED = 2
-        private const val MENU_THEME_GREEN = 3
-        private const val MENU_THEME_WHITE = 4
-        private const val MENU_TOGGLE_BLUR = 5
-        private const val MENU_HOME = 6
-        private const val MENU_REFRESH = 7
-        private const val MENU_OPEN_CUSTOM_TAB = 8
+        private const val MENU_BROWSER = 0
+        private const val MENU_THEMES = 1
+        private const val MENU_SETTINGS = 2
+        private const val MENU_TOGGLE_BLUR = 3
+        private const val MENU_HOME = 4
+        private const val MENU_REFRESH = 5
+        private const val MENU_OPEN_CUSTOM_TAB = 6
     }
 }

@@ -22,14 +22,14 @@
         app:indicatorColor="@color/brand_primary"
         app:trackThickness="2dp" />
 
-    <!-- Top-right minimal settings pill (+15% size, offset 75px left & 15px down) -->
+    <!-- Top-right minimal settings pill (+15% size, moved 40px left & 10px up) -->
     <FrameLayout
         android:id="@+id/btnQuickMenu"
         android:layout_width="35dp"
         android:layout_height="35dp"
         android:layout_gravity="top|end"
-        android:layout_marginTop="13dp"
-        android:layout_marginEnd="35dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginEnd="50dp"
         android:clickable="true"
         android:contentDescription="@string/menu_settings"
         android:focusable="true">

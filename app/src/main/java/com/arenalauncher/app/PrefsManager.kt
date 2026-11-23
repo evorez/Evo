@@ -26,6 +26,8 @@ class PrefsManager(context: Context) {
     enum class AccentTheme {
         BLACK_RED,
         BLACK_GREEN,
+        BLACK_PURPLE,
+        BLACK_BLUE,
         BLACK_WHITE
     }
 
@@ -84,6 +86,35 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value.name).apply()
 
+    // AdBlock & Via-style Browser Preferences
+    var adBlockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ADBLOCK_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_ENABLED, value).apply()
+
+    var adBlockCosmeticEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ADBLOCK_COSMETIC, true)
+        set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_COSMETIC, value).apply()
+
+    var adBlockPopupEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ADBLOCK_POPUPS, true)
+        set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_POPUPS, value).apply()
+
+    var adBlockTrackerStripEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ADBLOCK_TRACKERS, true)
+        set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_TRACKERS, value).apply()
+
+    var adBlockBlockThirdPartyCookies: Boolean
+        get() = prefs.getBoolean(KEY_ADBLOCK_3P_COOKIES, true)
+        set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_3P_COOKIES, value).apply()
+
+    var browserDesktopMode: Boolean
+        get() = prefs.getBoolean(KEY_BROWSER_DESKTOP, false)
+        set(value) = prefs.edit().putBoolean(KEY_BROWSER_DESKTOP, value).apply()
+
+    var customAdBlockRules: String
+        get() = prefs.getString(KEY_ADBLOCK_CUSTOM_RULES, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_ADBLOCK_CUSTOM_RULES, value).apply()
+
     fun resolveStartUrl(): String {
         return when (startPage) {
             StartPage.CHAT -> StartPage.CHAT.defaultUrl
@@ -112,5 +143,12 @@ class PrefsManager(context: Context) {
         private const val KEY_GLOSSY_BLUR = "glossy_blur_enabled"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT_THEME = "accent_theme"
+        private const val KEY_ADBLOCK_ENABLED = "adblock_enabled"
+        private const val KEY_ADBLOCK_COSMETIC = "adblock_cosmetic"
+        private const val KEY_ADBLOCK_POPUPS = "adblock_popups"
+        private const val KEY_ADBLOCK_TRACKERS = "adblock_trackers"
+        private const val KEY_ADBLOCK_3P_COOKIES = "adblock_3p_cookies"
+        private const val KEY_BROWSER_DESKTOP = "browser_desktop"
+        private const val KEY_ADBLOCK_CUSTOM_RULES = "adblock_custom_rules"
     }
 }

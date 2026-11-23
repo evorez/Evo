@@ -27,6 +27,18 @@
     <shortcut
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
+        android:shortcutId="open_browser"
+        android:shortcutLongLabel="@string/shortcut_browser_long"
+        android:shortcutShortLabel="@string/shortcut_browser_short">
+        <intent
+            android:action="com.arenalauncher.app.ACTION_OPEN_BROWSER"
+            android:targetClass="com.arenalauncher.app.LauncherActivity"
+            android:targetPackage="com.arenalauncher.app" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
         android:shortcutId="open_settings"
         android:shortcutLongLabel="@string/shortcut_settings_long"
         android:shortcutShortLabel="@string/shortcut_settings_short">

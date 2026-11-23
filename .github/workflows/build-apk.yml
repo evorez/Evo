@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.8.3.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.8.3.apk
+          path: dist/ArenaLauncher-v1.9.0.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.8.3"
+          TAG="v1.9.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.8.3.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.9.0.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.8.3.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.9.0.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.8.3" \
-              --notes "Eliminates double/nested square borders around messages and the chat composer so every element has one clean border, while keeping compact Silver & Blue gradient styling on incoming AI responses."
+              --title "Arena Launcher v1.9.0" \
+              --notes "Adds theme-colored gradient text on incoming responses, 10 Black & White themes (Red, Green, Purple, Blue, Mono) with matching colored blur glows, gradient blur on recent chats, a built-in Via-lightweight Google Web Browser with Brave-grade AdBlock support, and shifts Settings 40px left & 10px up."
           fi

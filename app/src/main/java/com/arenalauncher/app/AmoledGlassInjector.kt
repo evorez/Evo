@@ -81,43 +81,140 @@ object AmoledGlassInjector {
         val rimHighlight: String,
         val accentSolid: String,
         val accentTextOnSolid: String,
-        val activePillBg: String
+        val activePillBg: String,
+        val responseGradientBg: String,
+        val responseBorder: String,
+        val responseTextGradient: String,
+        val responseFallbackColor: String,
+        val recentChatGradientBg: String
     )
 
     private fun tokensFor(isDark: Boolean, accentTheme: PrefsManager.AccentTheme): ThemeTokens {
         return when (accentTheme) {
             PrefsManager.AccentTheme.BLACK_RED -> ThemeTokens(
-                topGlowPrimary = if (isDark) "rgba(185, 28, 28, 0.36)" else "rgba(239, 68, 68, 0.12)",
-                topGlowSecondary = if (isDark) "rgba(127, 29, 29, 0.18)" else "rgba(239, 68, 68, 0.05)",
+                topGlowPrimary = if (isDark) "rgba(185, 28, 28, 0.36)" else "rgba(239, 68, 68, 0.14)",
+                topGlowSecondary = if (isDark) "rgba(127, 29, 29, 0.18)" else "rgba(239, 68, 68, 0.06)",
                 cardTint = if (isDark) "rgba(14, 7, 9, 0.84)" else "rgba(255, 255, 255, 0.88)",
-                borderTint = if (isDark) "rgba(248, 113, 113, 0.20)" else "rgba(239, 68, 68, 0.20)",
-                capsuleBorder = if (isDark) "rgba(252, 165, 165, 0.24)" else "rgba(239, 68, 68, 0.24)",
-                rimHighlight = if (isDark) "rgba(254, 202, 202, 0.16)" else "rgba(255, 255, 255, 0.90)",
+                borderTint = if (isDark) "rgba(248, 113, 113, 0.22)" else "rgba(239, 68, 68, 0.24)",
+                capsuleBorder = if (isDark) "rgba(252, 165, 165, 0.26)" else "rgba(239, 68, 68, 0.26)",
+                rimHighlight = if (isDark) "rgba(254, 202, 202, 0.18)" else "rgba(255, 255, 255, 0.92)",
                 accentSolid = "#EF4444",
                 accentTextOnSolid = "#FFFFFF",
-                activePillBg = if (isDark) "rgba(239, 68, 68, 0.18)" else "rgba(239, 68, 68, 0.12)"
+                activePillBg = if (isDark) "rgba(239, 68, 68, 0.18)" else "rgba(239, 68, 68, 0.12)",
+                responseGradientBg = if (isDark)
+                    "linear-gradient(145deg, rgba(226, 232, 240, 0.08) 0%, rgba(248, 113, 113, 0.08) 48%, rgba(185, 28, 28, 0.12) 100%)"
+                else
+                    "linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, rgba(254, 226, 226, 0.78) 100%)",
+                responseBorder = if (isDark) "rgba(248, 113, 113, 0.26)" else "rgba(239, 68, 68, 0.26)",
+                responseTextGradient = if (isDark)
+                    "linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 38%, #FCA5A5 78%, #EF4444 100%)"
+                else
+                    "linear-gradient(135deg, #0F172A 0%, #475569 42%, #B91C1C 100%)",
+                responseFallbackColor = if (isDark) "#FEE2E2" else "#7F1D1D",
+                recentChatGradientBg = if (isDark)
+                    "linear-gradient(155deg, rgba(239, 68, 68, 0.16) 0%, rgba(14, 7, 9, 0.84) 55%, rgba(127, 29, 29, 0.14) 100%)"
+                else
+                    "linear-gradient(155deg, rgba(254, 226, 226, 0.65) 0%, rgba(255, 255, 255, 0.88) 65%, rgba(254, 202, 202, 0.45) 100%)"
             )
             PrefsManager.AccentTheme.BLACK_GREEN -> ThemeTokens(
-                topGlowPrimary = if (isDark) "rgba(16, 185, 129, 0.32)" else "rgba(34, 197, 94, 0.12)",
-                topGlowSecondary = if (isDark) "rgba(6, 95, 70, 0.18)" else "rgba(34, 197, 94, 0.05)",
+                topGlowPrimary = if (isDark) "rgba(16, 185, 129, 0.32)" else "rgba(34, 197, 94, 0.14)",
+                topGlowSecondary = if (isDark) "rgba(6, 95, 70, 0.18)" else "rgba(34, 197, 94, 0.06)",
                 cardTint = if (isDark) "rgba(7, 14, 11, 0.84)" else "rgba(255, 255, 255, 0.88)",
-                borderTint = if (isDark) "rgba(74, 222, 128, 0.20)" else "rgba(34, 197, 94, 0.20)",
-                capsuleBorder = if (isDark) "rgba(134, 239, 172, 0.24)" else "rgba(34, 197, 94, 0.24)",
-                rimHighlight = if (isDark) "rgba(187, 247, 208, 0.16)" else "rgba(255, 255, 255, 0.90)",
+                borderTint = if (isDark) "rgba(74, 222, 128, 0.22)" else "rgba(34, 197, 94, 0.24)",
+                capsuleBorder = if (isDark) "rgba(134, 239, 172, 0.26)" else "rgba(34, 197, 94, 0.26)",
+                rimHighlight = if (isDark) "rgba(187, 247, 208, 0.18)" else "rgba(255, 255, 255, 0.92)",
                 accentSolid = "#22C55E",
                 accentTextOnSolid = "#052E16",
-                activePillBg = if (isDark) "rgba(34, 197, 94, 0.18)" else "rgba(34, 197, 94, 0.12)"
+                activePillBg = if (isDark) "rgba(34, 197, 94, 0.18)" else "rgba(34, 197, 94, 0.12)",
+                responseGradientBg = if (isDark)
+                    "linear-gradient(145deg, rgba(226, 232, 240, 0.08) 0%, rgba(52, 211, 153, 0.08) 48%, rgba(5, 150, 105, 0.12) 100%)"
+                else
+                    "linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, rgba(220, 252, 231, 0.78) 100%)",
+                responseBorder = if (isDark) "rgba(74, 222, 128, 0.26)" else "rgba(34, 197, 94, 0.26)",
+                responseTextGradient = if (isDark)
+                    "linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 38%, #86EFAC 78%, #22C55E 100%)"
+                else
+                    "linear-gradient(135deg, #0F172A 0%, #475569 42%, #15803D 100%)",
+                responseFallbackColor = if (isDark) "#DCFCE7" else "#14532D",
+                recentChatGradientBg = if (isDark)
+                    "linear-gradient(155deg, rgba(34, 197, 94, 0.16) 0%, rgba(7, 14, 11, 0.84) 55%, rgba(6, 95, 70, 0.14) 100%)"
+                else
+                    "linear-gradient(155deg, rgba(220, 252, 231, 0.65) 0%, rgba(255, 255, 255, 0.88) 65%, rgba(187, 247, 208, 0.45) 100%)"
+            )
+            PrefsManager.AccentTheme.BLACK_PURPLE -> ThemeTokens(
+                topGlowPrimary = if (isDark) "rgba(147, 51, 234, 0.36)" else "rgba(168, 85, 247, 0.16)",
+                topGlowSecondary = if (isDark) "rgba(88, 28, 135, 0.20)" else "rgba(168, 85, 247, 0.06)",
+                cardTint = if (isDark) "rgba(11, 7, 17, 0.84)" else "rgba(255, 255, 255, 0.88)",
+                borderTint = if (isDark) "rgba(192, 132, 252, 0.24)" else "rgba(168, 85, 247, 0.24)",
+                capsuleBorder = if (isDark) "rgba(216, 180, 254, 0.28)" else "rgba(168, 85, 247, 0.26)",
+                rimHighlight = if (isDark) "rgba(233, 213, 255, 0.18)" else "rgba(255, 255, 255, 0.92)",
+                accentSolid = "#A855F7",
+                accentTextOnSolid = "#FFFFFF",
+                activePillBg = if (isDark) "rgba(168, 85, 247, 0.20)" else "rgba(168, 85, 247, 0.12)",
+                responseGradientBg = if (isDark)
+                    "linear-gradient(145deg, rgba(226, 232, 240, 0.08) 0%, rgba(192, 132, 252, 0.09) 48%, rgba(126, 34, 206, 0.14) 100%)"
+                else
+                    "linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, rgba(243, 232, 255, 0.80) 100%)",
+                responseBorder = if (isDark) "rgba(192, 132, 252, 0.28)" else "rgba(168, 85, 247, 0.26)",
+                responseTextGradient = if (isDark)
+                    "linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 38%, #D8B4FE 76%, #A855F7 100%)"
+                else
+                    "linear-gradient(135deg, #0F172A 0%, #475569 42%, #7E22CE 100%)",
+                responseFallbackColor = if (isDark) "#F3E8FF" else "#581C87",
+                recentChatGradientBg = if (isDark)
+                    "linear-gradient(155deg, rgba(168, 85, 247, 0.18) 0%, rgba(11, 7, 17, 0.84) 55%, rgba(88, 28, 135, 0.16) 100%)"
+                else
+                    "linear-gradient(155deg, rgba(243, 232, 255, 0.70) 0%, rgba(255, 255, 255, 0.88) 65%, rgba(233, 213, 255, 0.50) 100%)"
+            )
+            PrefsManager.AccentTheme.BLACK_BLUE -> ThemeTokens(
+                topGlowPrimary = if (isDark) "rgba(37, 99, 235, 0.36)" else "rgba(59, 130, 246, 0.16)",
+                topGlowSecondary = if (isDark) "rgba(30, 64, 175, 0.20)" else "rgba(59, 130, 246, 0.06)",
+                cardTint = if (isDark) "rgba(7, 11, 18, 0.84)" else "rgba(255, 255, 255, 0.88)",
+                borderTint = if (isDark) "rgba(96, 165, 250, 0.24)" else "rgba(59, 130, 246, 0.24)",
+                capsuleBorder = if (isDark) "rgba(147, 197, 253, 0.28)" else "rgba(59, 130, 246, 0.26)",
+                rimHighlight = if (isDark) "rgba(219, 234, 254, 0.18)" else "rgba(255, 255, 255, 0.92)",
+                accentSolid = "#3B82F6",
+                accentTextOnSolid = "#FFFFFF",
+                activePillBg = if (isDark) "rgba(59, 130, 246, 0.20)" else "rgba(59, 130, 246, 0.12)",
+                responseGradientBg = if (isDark)
+                    "linear-gradient(145deg, rgba(226, 232, 240, 0.08) 0%, rgba(56, 189, 248, 0.08) 48%, rgba(37, 99, 235, 0.13) 100%)"
+                else
+                    "linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, rgba(219, 234, 254, 0.80) 100%)",
+                responseBorder = if (isDark) "rgba(147, 197, 253, 0.26)" else "rgba(59, 130, 246, 0.26)",
+                responseTextGradient = if (isDark)
+                    "linear-gradient(135deg, #F8FAFC 0%, #CBD5E1 38%, #93C5FD 76%, #60A5FA 100%)"
+                else
+                    "linear-gradient(135deg, #0F172A 0%, #334155 42%, #1D4ED8 100%)",
+                responseFallbackColor = if (isDark) "#DBEAFE" else "#1E3A8A",
+                recentChatGradientBg = if (isDark)
+                    "linear-gradient(155deg, rgba(59, 130, 246, 0.18) 0%, rgba(7, 11, 18, 0.84) 55%, rgba(30, 64, 175, 0.16) 100%)"
+                else
+                    "linear-gradient(155deg, rgba(219, 234, 254, 0.70) 0%, rgba(255, 255, 255, 0.88) 65%, rgba(191, 219, 254, 0.50) 100%)"
             )
             PrefsManager.AccentTheme.BLACK_WHITE -> ThemeTokens(
-                topGlowPrimary = if (isDark) "rgba(226, 232, 240, 0.16)" else "rgba(15, 23, 42, 0.08)",
-                topGlowSecondary = if (isDark) "rgba(148, 163, 184, 0.08)" else "rgba(15, 23, 42, 0.03)",
+                topGlowPrimary = if (isDark) "rgba(226, 232, 240, 0.16)" else "rgba(15, 23, 42, 0.10)",
+                topGlowSecondary = if (isDark) "rgba(148, 163, 184, 0.08)" else "rgba(15, 23, 42, 0.04)",
                 cardTint = if (isDark) "rgba(10, 10, 13, 0.86)" else "rgba(255, 255, 255, 0.90)",
-                borderTint = if (isDark) "rgba(255, 255, 255, 0.16)" else "rgba(15, 23, 42, 0.12)",
-                capsuleBorder = if (isDark) "rgba(255, 255, 255, 0.20)" else "rgba(15, 23, 42, 0.16)",
-                rimHighlight = if (isDark) "rgba(255, 255, 255, 0.14)" else "rgba(255, 255, 255, 0.92)",
+                borderTint = if (isDark) "rgba(255, 255, 255, 0.16)" else "rgba(15, 23, 42, 0.14)",
+                capsuleBorder = if (isDark) "rgba(255, 255, 255, 0.22)" else "rgba(15, 23, 42, 0.18)",
+                rimHighlight = if (isDark) "rgba(255, 255, 255, 0.16)" else "rgba(255, 255, 255, 0.92)",
                 accentSolid = if (isDark) "#FFFFFF" else "#0F172A",
                 accentTextOnSolid = if (isDark) "#000000" else "#FFFFFF",
-                activePillBg = if (isDark) "rgba(255, 255, 255, 0.14)" else "rgba(15, 23, 42, 0.10)"
+                activePillBg = if (isDark) "rgba(255, 255, 255, 0.14)" else "rgba(15, 23, 42, 0.10)",
+                responseGradientBg = if (isDark)
+                    "linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(148, 163, 184, 0.06) 50%, rgba(255, 255, 255, 0.04) 100%)"
+                else
+                    "linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(226, 232, 240, 0.72) 100%)",
+                responseBorder = if (isDark) "rgba(255, 255, 255, 0.20)" else "rgba(15, 23, 42, 0.18)",
+                responseTextGradient = if (isDark)
+                    "linear-gradient(135deg, #FFFFFF 0%, #E2E8F0 45%, #94A3B8 100%)"
+                else
+                    "linear-gradient(135deg, #000000 0%, #334155 52%, #0F172A 100%)",
+                responseFallbackColor = if (isDark) "#F8FAFC" else "#0F172A",
+                recentChatGradientBg = if (isDark)
+                    "linear-gradient(155deg, rgba(255, 255, 255, 0.12) 0%, rgba(10, 10, 13, 0.86) 55%, rgba(148, 163, 184, 0.10) 100%)"
+                else
+                    "linear-gradient(155deg, rgba(226, 232, 240, 0.70) 0%, rgba(255, 255, 255, 0.90) 65%, rgba(203, 213, 225, 0.45) 100%)"
             )
         }
     }
@@ -165,7 +262,7 @@ object AmoledGlassInjector {
                 """
                 :root, html, body {
                     color-scheme: light !important;
-                    --background: #F8FAFC !important;
+                    --background: #FFFFFF !important;
                     --foreground: #0F172A !important;
                     --card: #FFFFFF !important;
                     --popover: #FFFFFF !important;
@@ -177,12 +274,12 @@ object AmoledGlassInjector {
                     --sidebar-border: ${t.borderTint} !important;
                 }
                 html {
-                    background-color: #F8FAFC !important;
+                    background-color: #FFFFFF !important;
                 }
                 body {
-                    background-color: #F8FAFC !important;
+                    background-color: #FFFFFF !important;
                     background-image:
-                        radial-gradient(ellipse 95% 42% at 50% 0%, ${t.topGlowPrimary} 0%, ${t.topGlowSecondary} 35%, rgba(248, 250, 252, 0) 72%) !important;
+                        radial-gradient(ellipse 95% 42% at 50% 0%, ${t.topGlowPrimary} 0%, ${t.topGlowSecondary} 35%, rgba(255, 255, 255, 0) 72%) !important;
                     background-size: 100% 540px !important;
                     background-position: top center !important;
                     background-repeat: no-repeat !important;
@@ -196,7 +293,7 @@ object AmoledGlassInjector {
         if (glossyBlur) {
             val drawerBg = if (isDark) "rgba(4, 4, 6, 0.92)" else "rgba(248, 250, 252, 0.94)"
             val capsuleBg = if (isDark) "rgba(12, 10, 14, 0.78)" else "rgba(255, 255, 255, 0.86)"
-            val headerPillBg = if (isDark) "rgba(14, 14, 18, 0.76)" else "rgba(255, 255, 255, 0.82)"
+            val headerPillBg = if (isDark) "rgba(14, 14, 18, 0.76)" else "rgba(255, 255, 255, 0.84)"
             val rowDivider = if (isDark) "rgba(255, 255, 255, 0.06)" else "rgba(15, 23, 42, 0.06)"
 
             val cardRim = "inset 0 1px 0 ${t.rimHighlight}, 0 8px 24px rgba(0, 0, 0, ${if (isDark) "0.65" else "0.06"})"
@@ -226,20 +323,18 @@ object AmoledGlassInjector {
                     border-color: ${t.borderTint} !important;
                 }
 
-                /* Prevent boxy per-row gradient bars inside sidebar & navigation */
-                aside nav, aside ul, aside a, aside button,
-                nav a, nav button, [role="navigation"] a, [role="navigation"] button {
-                    background-image: none !important;
-                    box-shadow: none !important;
-                }
-
-                /* Group sidebar navigation lists into MeeTube-style 22px rounded glass cards */
-                aside ul, aside [data-sidebar="menu"] {
-                    background-color: ${t.cardTint} !important;
+                /* Recent chats & sidebar lists: gradient-style frosted blur */
+                aside ul,
+                aside [data-sidebar="menu"],
+                aside [class*="history"],
+                aside [class*="recent"] {
+                    background-image: ${t.recentChatGradientBg} !important;
+                    -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+                    backdrop-filter: blur(22px) saturate(165%) !important;
                     border: 1px solid ${t.borderTint} !important;
                     border-radius: 22px !important;
                     box-shadow: $cardRim !important;
-                    padding: 4px !important;
+                    padding: 5px !important;
                     overflow: hidden !important;
                 }
 
@@ -249,13 +344,20 @@ object AmoledGlassInjector {
                 }
 
                 aside a, aside button {
-                    border-radius: 16px !important;
+                    border-radius: 14px !important;
+                }
+
+                aside ul a:hover,
+                aside [data-sidebar="menu"] a:hover {
+                    background-image: linear-gradient(90deg, ${t.activePillBg} 0%, transparent 100%) !important;
                 }
 
                 aside a[aria-current="page"],
                 aside [data-active="true"],
                 aside button[aria-selected="true"] {
-                    background-color: ${t.activePillBg} !important;
+                    background-image: linear-gradient(90deg, ${t.activePillBg} 0%, rgba(255, 255, 255, 0.03) 100%) !important;
+                    -webkit-backdrop-filter: blur(14px) !important;
+                    backdrop-filter: blur(14px) !important;
                     box-shadow: inset 0 1px 0 ${t.rimHighlight} !important;
                 }
 
@@ -308,10 +410,10 @@ object AmoledGlassInjector {
                 [data-testid*="assistant"],
                 [class*="assistant-message"],
                 [class*="model-response"] {
-                    background-image: ${if (isDark) "linear-gradient(145deg, rgba(226, 232, 240, 0.08) 0%, rgba(56, 189, 248, 0.07) 45%, rgba(37, 99, 235, 0.11) 100%)" else "linear-gradient(145deg, rgba(241, 245, 249, 0.90) 0%, rgba(219, 234, 254, 0.78) 100%)"} !important;
-                    border: 1px solid ${if (isDark) "rgba(147, 197, 253, 0.24)" else "rgba(59, 130, 246, 0.24)"} !important;
+                    background-image: ${t.responseGradientBg} !important;
+                    border: 1px solid ${t.responseBorder} !important;
                     border-radius: 18px !important;
-                    box-shadow: inset 0 1px 0 ${if (isDark) "rgba(241, 245, 249, 0.20)" else "rgba(255, 255, 255, 0.90)"} !important;
+                    box-shadow: inset 0 1px 0 ${t.rimHighlight} !important;
                     box-sizing: border-box !important;
                     max-width: 100% !important;
                     width: 100% !important;
@@ -329,14 +431,14 @@ object AmoledGlassInjector {
                     width: 100% !important;
                 }
 
-                /* Compact size, symmetric line alignment & Silver-Blue gradient on incoming AI response text */
+                /* Compact size, symmetric line alignment & theme-color gradient on incoming AI response text */
                 :is([data-role="assistant"], [data-message-author-role="assistant"], [data-testid*="assistant"], [class*="assistant-message"], main .prose)
                     :is(p, li, h1, h2, h3, h4, blockquote) {
-                    background-image: ${if (isDark) "linear-gradient(135deg, #F8FAFC 0%, #CBD5E1 38%, #93C5FD 76%, #60A5FA 100%)" else "linear-gradient(135deg, #0F172A 0%, #334155 42%, #1D4ED8 100%)"} !important;
+                    background-image: ${t.responseTextGradient} !important;
                     -webkit-background-clip: text !important;
                     background-clip: text !important;
                     -webkit-text-fill-color: transparent !important;
-                    color: ${if (isDark) "#E2E8F0" else "#1E293B"} !important;
+                    color: ${t.responseFallbackColor} !important;
                     font-size: 13.25px !important;
                     line-height: 1.48 !important;
                     letter-spacing: 0.005em !important;
@@ -374,7 +476,7 @@ object AmoledGlassInjector {
                     line-height: 1.42 !important;
                 }
 
-                /* Keep user messages crisp & single-boxed (never double-bordered or Silver-Blue text) */
+                /* Keep user messages crisp & single-boxed */
                 [data-role="user"],
                 [data-message-author-role="user"],
                 [class*="user-message"] {
@@ -398,7 +500,7 @@ object AmoledGlassInjector {
                     background: transparent !important;
                 }
 
-                /* Chat composer: ONE single outer capsule (never nested double box) */
+                /* Chat composer: ONE single outer capsule */
                 form:has(textarea),
                 div:has(> textarea):not(form div) {
                     background-color: $capsuleBg !important;
@@ -430,7 +532,7 @@ object AmoledGlassInjector {
                 pre {
                     background-color: ${if (isDark) "#060608" else "#F1F5F9"} !important;
                     border: 1px solid ${t.borderTint} !important;
-                    border-radius: 18px !important;
+                    border-radius: 16px !important;
                 }
                 """.trimIndent()
             )

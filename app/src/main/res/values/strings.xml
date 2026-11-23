@@ -28,20 +28,24 @@
     <string name="pref_keep_screen_on_desc">Prevent screen timeout while reading long responses.</string>
 
     <string name="section_appearance">Appearance</string>
-    <string name="section_accent_theme">AMOLED Gradient Theme</string>
-    <string name="accent_black_red">Black · Red</string>
-    <string name="accent_black_green">Black · Green</string>
-    <string name="accent_black_white">Black · White</string>
-    <string name="pref_glossy_blur_title">Glossy Glass Blur</string>
-    <string name="pref_glossy_blur_desc">Apply frosted glass blur and glossy highlights on AMOLED black across the launcher and Arena.ai.</string>
+    <string name="section_accent_theme">Theme Color &amp; Surface (Black / White)</string>
+    <string name="accent_red">Red</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_purple">Purple</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_mono">Mono</string>
+    <string name="pref_glossy_blur_title">Glossy Glass &amp; Colored Blur</string>
+    <string name="pref_glossy_blur_desc">Apply frosted glass blur, recent-chats gradient blur, and theme color glow across Black &amp; White themes.</string>
     <string name="theme_system">System</string>
-    <string name="theme_dark">Dark</string>
-    <string name="theme_light">Light</string>
+    <string name="theme_dark">Black</string>
+    <string name="theme_light">White</string>
 
     <string name="shortcut_launch_short">Open Arena</string>
     <string name="shortcut_launch_long">Launch Arena.ai</string>
     <string name="shortcut_leaderboard_short">Leaderboard</string>
     <string name="shortcut_leaderboard_long">Open Arena Leaderboard</string>
+    <string name="shortcut_browser_short">Browser</string>
+    <string name="shortcut_browser_long">Open AdBlock Browser</string>
     <string name="shortcut_settings_short">Settings</string>
     <string name="shortcut_settings_long">Open Launcher Settings</string>
 
@@ -50,13 +54,26 @@
     <string name="invalid_url">Please enter a valid https:// URL</string>
     <string name="no_browser_fallback">No external browser tab found; opening in Standalone App.</string>
 
+    <string name="menu_browser">Google Web Browser (AdBlock)</string>
+    <string name="menu_themes">Themes (Black &amp; White)</string>
     <string name="menu_home">Arena Home</string>
     <string name="menu_settings">Launcher Settings</string>
     <string name="menu_refresh">Reload Page</string>
     <string name="menu_toggle_blur_on">Enable Glossy Blur</string>
     <string name="menu_toggle_blur_off">Disable Glossy Blur</string>
-    <string name="menu_theme_red">Theme: Black · Red</string>
-    <string name="menu_theme_green">Theme: Black · Green</string>
-    <string name="menu_theme_white">Theme: Black · White</string>
     <string name="menu_open_custom_tab">Open Current Page in Browser</string>
+
+    <string name="browser_open_btn">Open AdBlock Browser</string>
+    <string name="browser_adblock_shields">AdBlock Shields</string>
+    <string name="browser_search_hint">Search Google or enter URL…</string>
+    <string name="browser_back">Back</string>
+    <string name="browser_forward">Forward</string>
+    <string name="browser_home_google">Google Home</string>
+    <string name="browser_tabs">Tabs</string>
+    <string name="browser_new_tab">New Tab</string>
+    <string name="browser_desktop_site">Desktop Site</string>
+    <string name="browser_mobile_site">Mobile Site</string>
+    <string name="browser_share">Share Link</string>
+    <string name="browser_clear_cache">Clear Cache &amp; Cookies</string>
+    <string name="browser_open_arena">Back to Arena.ai</string>
 </resources>
