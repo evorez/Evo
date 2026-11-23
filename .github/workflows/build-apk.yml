@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.8.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.8.1.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.8.0.apk
+          path: dist/ArenaLauncher-v1.8.1.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.8.0"
+          TAG="v1.8.1"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.8.0.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.8.1.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.8.0.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.8.1.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.8.0" \
-              --notes "Adds top-right AI Tools Hub next to Settings (Arena.ai, Google Gemini, Google AI Studio, ChatGPT, Claude, Perplexity, Grok, DeepSeek, Mistral Le Chat, Poe) and fixes white/Black-White theme blinking across both Setup and WebView."
+              --title "Arena Launcher v1.8.1" \
+              --notes "Moves top-right Settings & AI Tools cluster 45px further left and 15px down, increases pill size by 15%, and adds a Silver & Blue gradient card + text effect to incoming AI responses."
           fi

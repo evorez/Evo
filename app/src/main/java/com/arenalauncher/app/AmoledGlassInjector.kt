@@ -302,13 +302,65 @@ object AmoledGlassInjector {
                     border-color: $rowDivider !important;
                 }
 
+                /* Incoming AI responses: Silver & Blue metallic gradient card + text effect */
+                [data-role="assistant"],
+                [data-message-author-role="assistant"],
+                [data-testid*="assistant"],
+                [class*="assistant-message"],
+                [class*="model-response"],
+                main .prose:not([data-role="user"] *):not([class*="user-message"] *) {
+                    background-image: ${if (isDark) "linear-gradient(145deg, rgba(226, 232, 240, 0.10) 0%, rgba(56, 189, 248, 0.09) 42%, rgba(37, 99, 235, 0.14) 100%)" else "linear-gradient(145deg, rgba(241, 245, 249, 0.92) 0%, rgba(219, 234, 254, 0.82) 55%, rgba(191, 219, 254, 0.72) 100%)"} !important;
+                    border: 1px solid ${if (isDark) "rgba(147, 197, 253, 0.28)" else "rgba(59, 130, 246, 0.28)"} !important;
+                    border-radius: 22px !important;
+                    box-shadow: inset 0 1px 0 ${if (isDark) "rgba(241, 245, 249, 0.28)" else "rgba(255, 255, 255, 0.95)"}, 0 8px 26px ${if (isDark) "rgba(37, 99, 235, 0.16)" else "rgba(37, 99, 235, 0.08)"} !important;
+                    padding: 14px 16px !important;
+                }
+
+                [data-role="assistant"] :is(p, li, h1, h2, h3, h4, blockquote),
+                [data-message-author-role="assistant"] :is(p, li, h1, h2, h3, h4, blockquote),
+                [data-testid*="assistant"] :is(p, li, h1, h2, h3, h4, blockquote),
+                [class*="assistant-message"] :is(p, li, h1, h2, h3, h4, blockquote),
+                main .prose:not([data-role="user"] *):not([class*="user-message"] *) :is(p, li, h1, h2, h3, h4, blockquote) {
+                    background-image: ${if (isDark) "linear-gradient(135deg, #F8FAFC 0%, #CBD5E1 38%, #93C5FD 76%, #60A5FA 100%)" else "linear-gradient(135deg, #0F172A 0%, #334155 42%, #1D4ED8 100%)"} !important;
+                    -webkit-background-clip: text !important;
+                    background-clip: text !important;
+                    -webkit-text-fill-color: transparent !important;
+                    color: ${if (isDark) "#E2E8F0" else "#1E293B"} !important;
+                }
+
+                [data-role="assistant"] :is(a, code, pre, pre *),
+                [data-message-author-role="assistant"] :is(a, code, pre, pre *),
+                main .prose :is(a, code, pre, pre *) {
+                    -webkit-text-fill-color: initial !important;
+                    background-image: none !important;
+                }
+
                 /* Chat section: rounded glass bubbles & floating liquid-glass composer */
                 [data-role="user"],
+                [data-message-author-role="user"],
                 [class*="user-message"] {
                     background-color: ${t.cardTint} !important;
+                    background-image: none !important;
                     border: 1px solid ${t.borderTint} !important;
                     border-radius: 22px !important;
                     box-shadow: $cardRim !important;
+                }
+
+                [data-role="user"] .prose,
+                [data-message-author-role="user"] .prose,
+                [class*="user-message"] .prose {
+                    background-image: none !important;
+                    border: none !important;
+                    box-shadow: none !important;
+                    padding: 0 !important;
+                }
+
+                [data-role="user"] .prose :is(p, li, h1, h2, h3, h4, blockquote),
+                [data-message-author-role="user"] .prose :is(p, li, h1, h2, h3, h4, blockquote),
+                [class*="user-message"] .prose :is(p, li, h1, h2, h3, h4, blockquote) {
+                    background-image: none !important;
+                    -webkit-text-fill-color: initial !important;
+                    color: inherit !important;
                 }
 
                 form:has(textarea),

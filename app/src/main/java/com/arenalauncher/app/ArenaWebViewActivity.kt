@@ -158,8 +158,8 @@ class ArenaWebViewActivity : AppCompatActivity() {
             }
             val cutoutInsets = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             val lp = view.layoutParams as FrameLayout.LayoutParams
-            lp.topMargin = safeTop
-            lp.marginEnd = maxOf(cutoutInsets.right, baseMargin) + 30
+            lp.topMargin = safeTop + 15
+            lp.marginEnd = maxOf(cutoutInsets.right, baseMargin) + 75
             view.layoutParams = lp
             insets
         }
