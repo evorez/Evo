@@ -1,0 +1,97 @@
+package com.arenalauncher.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.appcompat.app.AppCompatDelegate
+
+class PrefsManager(context: Context) {
+
+    enum class LaunchMode {
+        CUSTOM_TAB,
+        WEBVIEW
+    }
+
+    enum class StartPage(val defaultUrl: String) {
+        CHAT("https://arena.ai"),
+        LEADERBOARD("https://arena.ai/leaderboard"),
+        CUSTOM("https://arena.ai")
+    }
+
+    enum class ThemeMode {
+        SYSTEM,
+        DARK,
+        LIGHT
+    }
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("arena_launcher_prefs", Context.MODE_PRIVATE)
+
+    var setupCompleted: Boolean
+        get() = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SETUP_COMPLETED, value).apply()
+
+    var launchMode: LaunchMode
+        get() {
+            val raw = prefs.getString(KEY_LAUNCH_MODE, LaunchMode.CUSTOM_TAB.name)
+            return LaunchMode.entries.firstOrNull { it.name == raw } ?: LaunchMode.CUSTOM_TAB
+        }
+        set(value) = prefs.edit().putString(KEY_LAUNCH_MODE, value.name).apply()
+
+    var startPage: StartPage
+        get() {
+            val raw = prefs.getString(KEY_START_PAGE, StartPage.CHAT.name)
+            return StartPage.entries.firstOrNull { it.name == raw } ?: StartPage.CHAT
+        }
+        set(value) = prefs.edit().putString(KEY_START_PAGE, value.name).apply()
+
+    var customUrl: String
+        get() = prefs.getString(KEY_CUSTOM_URL, "https://arena.ai") ?: "https://arena.ai"
+        set(value) = prefs.edit().putString(KEY_CUSTOM_URL, value).apply()
+
+    var autoLaunch: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_LAUNCH, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_LAUNCH, value).apply()
+
+    var immersiveMode: Boolean
+        get() = prefs.getBoolean(KEY_IMMERSIVE_MODE, true)
+        set(value) = prefs.edit().putBoolean(KEY_IMMERSIVE_MODE, value).apply()
+
+    var keepScreenOn: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)
+        set(value) = prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, value).apply()
+
+    var themeMode: ThemeMode
+        get() {
+            val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name)
+            return ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.DARK
+        }
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
+
+    fun resolveStartUrl(): String {
+        return when (startPage) {
+            StartPage.CHAT -> StartPage.CHAT.defaultUrl
+            StartPage.LEADERBOARD -> StartPage.LEADERBOARD.defaultUrl
+            StartPage.CUSTOM -> customUrl.ifBlank { StartPage.CHAT.defaultUrl }
+        }
+    }
+
+    fun applyTheme() {
+        val mode = when (themeMode) {
+            ThemeMode.SYSTEM -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            ThemeMode.DARK -> AppCompatDelegate.MODE_NIGHT_YES
+            ThemeMode.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+        }
+        AppCompatDelegate.setDefaultNightMode(mode)
+    }
+
+    companion object {
+        private const val KEY_SETUP_COMPLETED = "setup_completed"
+        private const val KEY_LAUNCH_MODE = "launch_mode"
+        private const val KEY_START_PAGE = "start_page"
+        private const val KEY_CUSTOM_URL = "custom_url"
+        private const val KEY_AUTO_LAUNCH = "auto_launch"
+        private const val KEY_IMMERSIVE_MODE = "immersive_mode"
+        private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        private const val KEY_THEME_MODE = "theme_mode"
+    }
+}

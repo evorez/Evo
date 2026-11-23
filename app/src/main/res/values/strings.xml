@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Arena</string>
+    <string name="setup_title">Arena Launcher</string>
+    <string name="setup_subtitle">Configure how Arena opens from your home screen and app drawer.</string>
+
+    <string name="btn_launch_now">Launch Arena.ai</string>
+    <string name="btn_pin_shortcut">Add Direct Home Screen Shortcut</string>
+
+    <string name="section_launch_mode">Launch Engine</string>
+    <string name="mode_custom_tab_title">Seamless Engine (Recommended)</string>
+    <string name="mode_custom_tab_desc">Uses your device\'s Chrome engine in app style. Google Sign-In, Passkeys, and sessions work reliably.</string>
+    <string name="mode_webview_title">Fullscreen App Shell (WebView)</string>
+    <string name="mode_webview_desc">Zero browser bars, edge-to-edge fullscreen view with a subtle quick menu.</string>
+
+    <string name="section_start_page">Start Page</string>
+    <string name="page_chat">Arena Chat</string>
+    <string name="page_leaderboard">Leaderboard</string>
+    <string name="page_custom">Custom URL</string>
+    <string name="custom_url_hint">https://arena.ai/...</string>
+
+    <string name="section_behavior">App Behavior</string>
+    <string name="pref_auto_launch_title">Auto-launch on open</string>
+    <string name="pref_auto_launch_desc">Skip this setup screen next time. Long-press the Arena icon -> Settings to return.</string>
+    <string name="pref_immersive_title">Immersive fullscreen</string>
+    <string name="pref_immersive_desc">Hide status &amp; navigation bars in Fullscreen App Shell mode.</string>
+    <string name="pref_keep_screen_on_title">Keep screen awake</string>
+    <string name="pref_keep_screen_on_desc">Prevent screen timeout while reading long responses.</string>
+
+    <string name="section_appearance">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+
+    <string name="shortcut_launch_short">Open Arena</string>
+    <string name="shortcut_launch_long">Launch Arena.ai</string>
+    <string name="shortcut_leaderboard_short">Leaderboard</string>
+    <string name="shortcut_leaderboard_long">Open Arena Leaderboard</string>
+    <string name="shortcut_settings_short">Settings</string>
+    <string name="shortcut_settings_long">Open Launcher Settings</string>
+
+    <string name="pin_not_supported">Your launcher does not support pinning shortcuts automatically. Add Arena from your app drawer!</string>
+    <string name="pin_requested">Shortcut prompt sent to your home screen launcher.</string>
+    <string name="invalid_url">Please enter a valid https:// URL</string>
+    <string name="no_browser_fallback">No Custom Tabs browser found; opening in Fullscreen App Shell.</string>
+
+    <string name="menu_settings">Launcher Settings</string>
+    <string name="menu_refresh">Reload Page</string>
+    <string name="menu_open_custom_tab">Open in Seamless Engine (for Login)</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#6366F1</color>
+    <color name="brand_primary_dark">#4F46E5</color>
+    <color name="brand_accent">#8B5CF6</color>
+    <color name="splash_bg">#0B0D14</color>
+
+    <!-- Light theme surface palette -->
+    <color name="surface_bg_light">#F8FAFC</color>
+    <color name="surface_card_light">#FFFFFF</color>
+    <color name="surface_stroke_light">#E2E8F0</color>
+    <color name="text_primary_light">#0F172A</color>
+    <color name="text_secondary_light">#475569</color>
+
+    <!-- Dark theme surface palette -->
+    <color name="surface_bg_dark">#0B0D14</color>
+    <color name="surface_card_dark">#131722</color>
+    <color name="surface_stroke_dark">#23293A</color>
+    <color name="text_primary_dark">#F8FAFC</color>
+    <color name="text_secondary_dark">#94A3B8</color>
+</resources>

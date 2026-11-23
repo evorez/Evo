@@ -1,0 +1,263 @@
+package com.arenalauncher.app
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.PopupMenu
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.updatePadding
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+import com.arenalauncher.app.databinding.ActivityWebviewBinding
+
+class ArenaWebViewActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityWebviewBinding
+    private lateinit var prefs: PrefsManager
+    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+            ?: if (result.resultCode == Activity.RESULT_OK && result.data?.data != null) {
+                arrayOf(result.data!!.data!!)
+            } else {
+                null
+            }
+        fileUploadCallback?.onReceiveValue(uris)
+        fileUploadCallback = null
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityWebviewBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        prefs = PrefsManager(this)
+        configureWindow()
+        configureWebView()
+        setupControls()
+        setupBackNavigation()
+
+        val initialUrl = intent.getStringExtra(EXTRA_URL) ?: prefs.resolveStartUrl()
+        if (savedInstanceState != null) {
+            binding.webView.restoreState(savedInstanceState)
+        } else {
+            binding.webView.loadUrl(initialUrl)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        binding.webView.saveState(outState)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && prefs.immersiveMode) {
+            hideSystemBars()
+        }
+    }
+
+    private fun configureWindow() {
+        WindowCompat.setDecorFitsSystemWindows(window, !prefs.immersiveMode)
+        if (prefs.keepScreenOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        if (prefs.immersiveMode) {
+            hideSystemBars()
+        } else {
+            ViewCompat.setOnApplyWindowInsetsListener(binding.webRoot) { view, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                view.updatePadding(top = bars.top, bottom = bars.bottom)
+                insets
+            }
+        }
+    }
+
+    private fun hideSystemBars() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configureWebView() {
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(binding.webView, true)
+
+        binding.webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mediaPlaybackRequiresUserGesture = false
+        }
+
+        val isDarkUi = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        if (isDarkUi && WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(binding.webView.settings, true)
+        }
+
+        binding.webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                binding.progressBar.visibility = View.VISIBLE
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                binding.progressBar.visibility = View.GONE
+                binding.swipeRefresh.isRefreshing = false
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val uri = request?.url ?: return false
+                val host = uri.host.orEmpty().lowercase()
+                val isArenaHost = host == "arena.ai" ||
+                    host.endsWith(".arena.ai") ||
+                    host == "lmarena.ai" ||
+                    host.endsWith(".lmarena.ai")
+
+                if (isArenaHost) {
+                    return false
+                }
+
+                // Open external links outside Arena in the system browser / Custom Tab
+                return try {
+                    ArenaLauncherHelper.openCustomTab(
+                        this@ArenaWebViewActivity,
+                        prefs,
+                        uri.toString()
+                    )
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
+
+        binding.webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                binding.progressBar.progress = newProgress
+                if (newProgress >= 100) {
+                    binding.progressBar.visibility = View.GONE
+                }
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                fileUploadCallback?.onReceiveValue(null)
+                fileUploadCallback = filePathCallback
+                return try {
+                    val intent = fileChooserParams?.createIntent()
+                    if (intent == null) {
+                        fileUploadCallback = null
+                        return false
+                    }
+                    fileChooserLauncher.launch(intent)
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    fileUploadCallback = null
+                    false
+                }
+            }
+        }
+    }
+
+    private fun setupControls() {
+        binding.swipeRefresh.setOnRefreshListener {
+            binding.webView.reload()
+        }
+
+        binding.fabQuickMenu.setOnClickListener { anchor ->
+            val popup = PopupMenu(this, anchor)
+            popup.menu.add(0, MENU_SETTINGS, 0, getString(R.string.menu_settings))
+            popup.menu.add(0, MENU_REFRESH, 1, getString(R.string.menu_refresh))
+            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 2, getString(R.string.menu_open_custom_tab))
+
+            popup.setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    MENU_SETTINGS -> {
+                        startActivity(Intent(this, SetupActivity::class.java))
+                        true
+                    }
+                    MENU_REFRESH -> {
+                        binding.webView.reload()
+                        true
+                    }
+                    MENU_OPEN_CUSTOM_TAB -> {
+                        val currentUrl = binding.webView.url ?: prefs.resolveStartUrl()
+                        ArenaLauncherHelper.openCustomTab(this, prefs, currentUrl)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            popup.show()
+        }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (binding.webView.canGoBack()) {
+                        binding.webView.goBack()
+                    } else {
+                        finish()
+                    }
+                }
+            }
+        )
+    }
+
+    override fun onDestroy() {
+        fileUploadCallback?.onReceiveValue(null)
+        fileUploadCallback = null
+        binding.webView.destroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_URL = "extra_url"
+        private const val MENU_SETTINGS = 1
+        private const val MENU_REFRESH = 2
+        private const val MENU_OPEN_CUSTOM_TAB = 3
+    }
+}

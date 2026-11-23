@@ -1,0 +1,170 @@
+package com.arenalauncher.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.util.Patterns
+import android.view.View
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import com.arenalauncher.app.databinding.ActivitySetupBinding
+
+class SetupActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivitySetupBinding
+    private lateinit var prefs: PrefsManager
+    private var isBindingState = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivitySetupBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        prefs = PrefsManager(this)
+        applySystemBarInsets()
+        bindInitialState()
+        setupListeners()
+    }
+
+    private fun applySystemBarInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.setupScroll) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.updatePadding(top = bars.top, bottom = bars.bottom)
+            insets
+        }
+    }
+
+    private fun bindInitialState() {
+        isBindingState = true
+
+        when (prefs.launchMode) {
+            PrefsManager.LaunchMode.CUSTOM_TAB -> binding.rbCustomTab.isChecked = true
+            PrefsManager.LaunchMode.WEBVIEW -> binding.rbWebView.isChecked = true
+        }
+
+        when (prefs.startPage) {
+            PrefsManager.StartPage.CHAT -> binding.toggleStartPage.check(R.id.btnPageChat)
+            PrefsManager.StartPage.LEADERBOARD -> binding.toggleStartPage.check(R.id.btnPageLeaderboard)
+            PrefsManager.StartPage.CUSTOM -> binding.toggleStartPage.check(R.id.btnPageCustom)
+        }
+
+        binding.etCustomUrl.setText(prefs.customUrl)
+        updateCustomUrlVisibility(prefs.startPage == PrefsManager.StartPage.CUSTOM)
+
+        binding.switchAutoLaunch.isChecked = prefs.autoLaunch
+        binding.switchImmersive.isChecked = prefs.immersiveMode
+        binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
+
+        when (prefs.themeMode) {
+            PrefsManager.ThemeMode.SYSTEM -> binding.toggleTheme.check(R.id.btnThemeSystem)
+            PrefsManager.ThemeMode.DARK -> binding.toggleTheme.check(R.id.btnThemeDark)
+            PrefsManager.ThemeMode.LIGHT -> binding.toggleTheme.check(R.id.btnThemeLight)
+        }
+
+        isBindingState = false
+    }
+
+    private fun setupListeners() {
+        binding.rgLaunchMode.setOnCheckedChangeListener { _, checkedId ->
+            if (isBindingState) return@setOnCheckedChangeListener
+            prefs.launchMode = if (checkedId == R.id.rbWebView) {
+                PrefsManager.LaunchMode.WEBVIEW
+            } else {
+                PrefsManager.LaunchMode.CUSTOM_TAB
+            }
+        }
+
+        binding.toggleStartPage.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            val page = when (checkedId) {
+                R.id.btnPageLeaderboard -> PrefsManager.StartPage.LEADERBOARD
+                R.id.btnPageCustom -> PrefsManager.StartPage.CUSTOM
+                else -> PrefsManager.StartPage.CHAT
+            }
+            prefs.startPage = page
+            updateCustomUrlVisibility(page == PrefsManager.StartPage.CUSTOM)
+        }
+
+        binding.switchAutoLaunch.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.autoLaunch = isChecked
+        }
+
+        binding.switchImmersive.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.immersiveMode = isChecked
+        }
+
+        binding.switchKeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.keepScreenOn = isChecked
+        }
+
+        binding.toggleTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            val newTheme = when (checkedId) {
+                R.id.btnThemeLight -> PrefsManager.ThemeMode.LIGHT
+                R.id.btnThemeSystem -> PrefsManager.ThemeMode.SYSTEM
+                else -> PrefsManager.ThemeMode.DARK
+            }
+            if (prefs.themeMode != newTheme) {
+                prefs.themeMode = newTheme
+                prefs.applyTheme()
+            }
+        }
+
+        binding.btnLaunchNow.setOnClickListener {
+            if (!persistCustomUrlIfNeeded()) return@setOnClickListener
+            prefs.setupCompleted = true
+            ArenaLauncherHelper.launch(this, prefs)
+        }
+
+        binding.btnPinShortcut.setOnClickListener {
+            pinHomeScreenShortcut()
+        }
+    }
+
+    private fun updateCustomUrlVisibility(visible: Boolean) {
+        binding.tilCustomUrl.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    private fun persistCustomUrlIfNeeded(): Boolean {
+        if (prefs.startPage != PrefsManager.StartPage.CUSTOM) return true
+        val raw = binding.etCustomUrl.text?.toString()?.trim().orEmpty()
+        val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) {
+            raw
+        } else {
+            "https://$raw"
+        }
+        if (!Patterns.WEB_URL.matcher(normalized).matches()) {
+            binding.tilCustomUrl.error = getString(R.string.invalid_url)
+            return false
+        }
+        binding.tilCustomUrl.error = null
+        prefs.customUrl = normalized
+        return true
+    }
+
+    private fun pinHomeScreenShortcut() {
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+            Toast.makeText(this, getString(R.string.pin_not_supported), Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val launchIntent = Intent(this, LauncherActivity::class.java).apply {
+            action = LauncherActivity.ACTION_LAUNCH_CONFIGURED
+        }
+
+        val shortcut = ShortcutInfoCompat.Builder(this, "arena_direct_pin")
+            .setShortLabel(getString(R.string.app_name))
+            .setLongLabel(getString(R.string.shortcut_launch_long))
+            .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+            .setIntent(launchIntent)
+            .build()
+
+        ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
+        Toast.makeText(this, getString(R.string.pin_requested), Toast.LENGTH_SHORT).show()
+    }
+}
