@@ -13,7 +13,8 @@ Turn **Arena.ai** into a real installable Android app in your app drawer and hom
   - **Auto-Launch Mode**: Skip the setup screen on future opens so tapping the app icon jumps straight into Arena.
   - **Long-Press App Shortcuts**: Long-press the Arena app icon on your home screen/drawer to jump straight to **Open Arena**, **Leaderboard**, or **Settings**.
   - **1-Tap Home Screen Pinning**: Pin a direct launch shortcut to your home screen right from the Setup UI.
-  - **AMOLED Black & Liquid Glass UI**: Pure `#000000` AMOLED black dark mode with rounded dark glass cards (subtle top rim-light and hairline dividers), floating liquid-glass capsules for tabs and the chat composer, clean grouped sidebar items, and a matching floating-dock Setup UI. Supports System/Dark/Light options, **Immersive Fullscreen** (behind punch-hole camera cutouts), and **Keep Screen Awake**.
+  - **AMOLED Black & Liquid Glass Gradient Themes**: Pure `#000000` AMOLED black dark mode with an atmospheric top radial gradient and 3 selectable palettes (**Black · Red**, **Black · Green**, **Black · White**), rounded dark glass cards, floating liquid-glass capsules for tabs and the chat composer, and a matching floating-dock Setup UI. Supports System/Dark/Light options, **Immersive Fullscreen** (behind punch-hole camera cutouts), and **Keep Screen Awake**.
+  - **Consistent In-Place Updates**: Uses a persistent `app/debug.keystore` signing key starting from `v1.7.0` so future releases update cleanly over existing installs.
 
 ## How to Build & Install the `.apk`
 

@@ -75,6 +75,16 @@ class ArenaWebViewActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        AmoledGlassInjector.inject(
+            binding.webView,
+            isDarkUi(),
+            prefs.glossyBlurEnabled,
+            prefs.accentTheme
+        )
+    }
+
     override fun onPause() {
         super.onPause()
         CookieManager.getInstance().flush()
@@ -121,16 +131,30 @@ class ArenaWebViewActivity : AppCompatActivity() {
             }
         }
 
+        // Only offset top-right Settings button below cutout if a punch-hole is actually in the top-right corner
         val density = resources.displayMetrics.density
-        val baseMargin = (12 * density).toInt()
-        val extraTop = (6 * density).toInt()
+        val baseMargin = (8 * density).toInt()
         ViewCompat.setOnApplyWindowInsetsListener(binding.btnQuickMenu) { view, insets ->
-            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val screenWidth = resources.displayMetrics.widthPixels
+            val displayCutout = insets.displayCutout
+            var cornerCutoutBottom = 0
+            if (displayCutout != null) {
+                for (rect in displayCutout.boundingRects) {
+                    if (rect.right > screenWidth * 0.72f) {
+                        cornerCutoutBottom = maxOf(cornerCutoutBottom, rect.bottom)
+                    }
+                }
+            }
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val safeTop = if (prefs.immersiveMode) cutout.top else maxOf(cutout.top, bars.top)
+            val safeTop = if (prefs.immersiveMode) {
+                maxOf(cornerCutoutBottom, baseMargin)
+            } else {
+                maxOf(cornerCutoutBottom, bars.top, baseMargin)
+            }
+            val cutoutInsets = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             val lp = view.layoutParams as FrameLayout.LayoutParams
-            lp.topMargin = maxOf(safeTop, baseMargin) + extraTop
-            lp.marginEnd = maxOf(cutout.right, baseMargin)
+            lp.topMargin = safeTop
+            lp.marginEnd = maxOf(cutoutInsets.right, baseMargin)
             view.layoutParams = lp
             insets
         }
@@ -200,14 +224,24 @@ class ArenaWebViewActivity : AppCompatActivity() {
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
                 ensureViewportCoversCutout(view)
-                AmoledGlassInjector.inject(view, isDarkUi(), prefs.glossyBlurEnabled)
+                AmoledGlassInjector.inject(
+                    view,
+                    isDarkUi(),
+                    prefs.glossyBlurEnabled,
+                    prefs.accentTheme
+                )
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 binding.progressBar.visibility = View.GONE
                 CookieManager.getInstance().flush()
                 ensureViewportCoversCutout(view)
-                AmoledGlassInjector.inject(view, isDarkUi(), prefs.glossyBlurEnabled)
+                AmoledGlassInjector.inject(
+                    view,
+                    isDarkUi(),
+                    prefs.glossyBlurEnabled,
+                    prefs.accentTheme
+                )
             }
 
             override fun shouldOverrideUrlLoading(
@@ -359,18 +393,21 @@ class ArenaWebViewActivity : AppCompatActivity() {
         binding.btnQuickMenu.setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
             popup.menu.add(0, MENU_SETTINGS, 0, getString(R.string.menu_settings))
+            popup.menu.add(0, MENU_THEME_RED, 1, getString(R.string.menu_theme_red))
+            popup.menu.add(0, MENU_THEME_GREEN, 2, getString(R.string.menu_theme_green))
+            popup.menu.add(0, MENU_THEME_WHITE, 3, getString(R.string.menu_theme_white))
             popup.menu.add(
                 0,
                 MENU_TOGGLE_BLUR,
-                1,
+                4,
                 getString(
                     if (prefs.glossyBlurEnabled) R.string.menu_toggle_blur_off
                     else R.string.menu_toggle_blur_on
                 )
             )
-            popup.menu.add(0, MENU_HOME, 2, getString(R.string.menu_home))
-            popup.menu.add(0, MENU_REFRESH, 3, getString(R.string.menu_refresh))
-            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 4, getString(R.string.menu_open_custom_tab))
+            popup.menu.add(0, MENU_HOME, 5, getString(R.string.menu_home))
+            popup.menu.add(0, MENU_REFRESH, 6, getString(R.string.menu_refresh))
+            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 7, getString(R.string.menu_open_custom_tab))
 
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
@@ -378,10 +415,27 @@ class ArenaWebViewActivity : AppCompatActivity() {
                         startActivity(Intent(this, SetupActivity::class.java))
                         true
                     }
+                    MENU_THEME_RED -> {
+                        applyThemeAndInject(PrefsManager.AccentTheme.BLACK_RED)
+                        true
+                    }
+                    MENU_THEME_GREEN -> {
+                        applyThemeAndInject(PrefsManager.AccentTheme.BLACK_GREEN)
+                        true
+                    }
+                    MENU_THEME_WHITE -> {
+                        applyThemeAndInject(PrefsManager.AccentTheme.BLACK_WHITE)
+                        true
+                    }
                     MENU_TOGGLE_BLUR -> {
                         val next = !prefs.glossyBlurEnabled
                         prefs.glossyBlurEnabled = next
-                        AmoledGlassInjector.inject(binding.webView, isDarkUi(), next)
+                        AmoledGlassInjector.inject(
+                            binding.webView,
+                            isDarkUi(),
+                            next,
+                            prefs.accentTheme
+                        )
                         true
                     }
                     MENU_HOME -> {
@@ -402,6 +456,16 @@ class ArenaWebViewActivity : AppCompatActivity() {
             }
             popup.show()
         }
+    }
+
+    private fun applyThemeAndInject(theme: PrefsManager.AccentTheme) {
+        prefs.accentTheme = theme
+        AmoledGlassInjector.inject(
+            binding.webView,
+            isDarkUi(),
+            prefs.glossyBlurEnabled,
+            theme
+        )
     }
 
     private fun setupBackNavigation() {
@@ -436,9 +500,12 @@ class ArenaWebViewActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "extra_url"
         private const val MENU_SETTINGS = 1
-        private const val MENU_TOGGLE_BLUR = 2
-        private const val MENU_HOME = 3
-        private const val MENU_REFRESH = 4
-        private const val MENU_OPEN_CUSTOM_TAB = 5
+        private const val MENU_THEME_RED = 2
+        private const val MENU_THEME_GREEN = 3
+        private const val MENU_THEME_WHITE = 4
+        private const val MENU_TOGGLE_BLUR = 5
+        private const val MENU_HOME = 6
+        private const val MENU_REFRESH = 7
+        private const val MENU_OPEN_CUSTOM_TAB = 8
     }
 }

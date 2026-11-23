@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.6.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.7.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.6.0.apk
+          path: dist/ArenaLauncher-v1.7.0.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.6.0"
+          TAG="v1.7.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.6.0.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.7.0.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.6.0.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.7.0.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.6.0" \
-              --notes "Liquid Glass AMOLED UI (MeeTune style): clean 22-24dp rounded dark glass cards with subtle top rim-light, floating liquid-glass capsules for tabs & chat composer, clean grouped sidebar items (no boxy row bars), and matching floating dock Setup UI."
+              --title "Arena Launcher v1.7.0" \
+              --notes "MeeTube-inspired atmospheric radial gradient AMOLED UI with 3 selectable themes (Black · Red, Black · Green, Black · White), cutout-aware top-right settings button, and a persistent signing keystore (app/debug.keystore) so all future APK releases update seamlessly in place."
           fi

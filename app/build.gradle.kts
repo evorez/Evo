@@ -11,8 +11,17 @@ android {
         applicationId = "com.arenalauncher.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.6.0"
+        versionCode = 8
+        versionName = "1.7.0"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -25,6 +34,7 @@ android {
             )
         }
         debug {
+            signingConfig = signingConfigs.getByName("debug")
             versionNameSuffix = "-debug"
         }
     }

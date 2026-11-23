@@ -28,6 +28,10 @@
     <string name="pref_keep_screen_on_desc">Prevent screen timeout while reading long responses.</string>
 
     <string name="section_appearance">Appearance</string>
+    <string name="section_accent_theme">AMOLED Gradient Theme</string>
+    <string name="accent_black_red">Black · Red</string>
+    <string name="accent_black_green">Black · Green</string>
+    <string name="accent_black_white">Black · White</string>
     <string name="pref_glossy_blur_title">Glossy Glass Blur</string>
     <string name="pref_glossy_blur_desc">Apply frosted glass blur and glossy highlights on AMOLED black across the launcher and Arena.ai.</string>
     <string name="theme_system">System</string>
@@ -51,5 +55,8 @@
     <string name="menu_refresh">Reload Page</string>
     <string name="menu_toggle_blur_on">Enable Glossy Blur</string>
     <string name="menu_toggle_blur_off">Disable Glossy Blur</string>
+    <string name="menu_theme_red">Theme: Black · Red</string>
+    <string name="menu_theme_green">Theme: Black · Green</string>
+    <string name="menu_theme_white">Theme: Black · White</string>
     <string name="menu_open_custom_tab">Open Current Page in Browser</string>
 </resources>

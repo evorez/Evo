@@ -1,12 +1,15 @@
 package com.arenalauncher.app
 
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
 import android.util.Patterns
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -33,7 +36,7 @@ class SetupActivity : AppCompatActivity() {
         prefs = PrefsManager(this)
         applySystemBarInsets()
         bindInitialState()
-        applyAmbientBlur()
+        applyVisualTheme()
         setupListeners()
     }
 
@@ -45,29 +48,60 @@ class SetupActivity : AppCompatActivity() {
             )
             view.updatePadding(top = bars.top, bottom = bars.bottom)
 
-            val lp = binding.floatingBottomDock.layoutParams as android.widget.FrameLayout.LayoutParams
+            val lp = binding.floatingBottomDock.layoutParams as FrameLayout.LayoutParams
             lp.bottomMargin = bars.bottom + baseDockMargin
             binding.floatingBottomDock.layoutParams = lp
             insets
         }
     }
 
-    private fun applyAmbientBlur() {
-        val enabled = prefs.glossyBlurEnabled
-        binding.ambientGlowLayer.visibility = if (enabled) View.VISIBLE else View.GONE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (enabled) {
-                binding.ambientGlowLayer.setRenderEffect(
-                    RenderEffect.createBlurEffect(105f, 105f, Shader.TileMode.CLAMP)
-                )
-            } else {
-                binding.ambientGlowLayer.setRenderEffect(null)
-            }
+    private fun applyVisualTheme() {
+        val blurEnabled = prefs.glossyBlurEnabled
+        val accent = prefs.accentTheme
+
+        val glowRes = when (accent) {
+            PrefsManager.AccentTheme.BLACK_RED -> R.drawable.bg_glow_red
+            PrefsManager.AccentTheme.BLACK_GREEN -> R.drawable.bg_glow_green
+            PrefsManager.AccentTheme.BLACK_WHITE -> R.drawable.bg_glow_white
         }
+        val cardRes = when (accent) {
+            PrefsManager.AccentTheme.BLACK_RED -> R.drawable.bg_glass_card_red
+            PrefsManager.AccentTheme.BLACK_GREEN -> R.drawable.bg_glass_card_green
+            PrefsManager.AccentTheme.BLACK_WHITE -> R.drawable.bg_glass_card_white
+        }
+
+        binding.ambientGlowLayer.setBackgroundResource(glowRes)
+        binding.ambientGlowLayer.visibility = View.VISIBLE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            binding.ambientGlowLayer.setRenderEffect(
+                if (blurEnabled) RenderEffect.createBlurEffect(90f, 90f, Shader.TileMode.CLAMP)
+                else null
+            )
+        }
+
+        binding.cardAppearance.setBackgroundResource(cardRes)
+        binding.cardLaunchMode.setBackgroundResource(cardRes)
+        binding.cardStartPage.setBackgroundResource(cardRes)
+        binding.cardBehavior.setBackgroundResource(cardRes)
+
+        val (btnBg, btnFg) = when (accent) {
+            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#EF4444") to Color.WHITE
+            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#22C55E") to Color.parseColor("#052E16")
+            PrefsManager.AccentTheme.BLACK_WHITE -> Color.WHITE to Color.BLACK
+        }
+        binding.btnLaunchNow.backgroundTintList = ColorStateList.valueOf(btnBg)
+        binding.btnLaunchNow.setTextColor(btnFg)
+        binding.btnLaunchNow.iconTint = ColorStateList.valueOf(btnFg)
     }
 
     private fun bindInitialState() {
         isBindingState = true
+
+        when (prefs.accentTheme) {
+            PrefsManager.AccentTheme.BLACK_RED -> binding.toggleAccentTheme.check(R.id.btnAccentRed)
+            PrefsManager.AccentTheme.BLACK_GREEN -> binding.toggleAccentTheme.check(R.id.btnAccentGreen)
+            PrefsManager.AccentTheme.BLACK_WHITE -> binding.toggleAccentTheme.check(R.id.btnAccentWhite)
+        }
 
         when (prefs.launchMode) {
             PrefsManager.LaunchMode.CUSTOM_TAB -> binding.rbCustomTab.isChecked = true
@@ -98,6 +132,16 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
+        binding.toggleAccentTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.accentTheme = when (checkedId) {
+                R.id.btnAccentGreen -> PrefsManager.AccentTheme.BLACK_GREEN
+                R.id.btnAccentWhite -> PrefsManager.AccentTheme.BLACK_WHITE
+                else -> PrefsManager.AccentTheme.BLACK_RED
+            }
+            applyVisualTheme()
+        }
+
         binding.rgLaunchMode.setOnCheckedChangeListener { _, checkedId ->
             if (isBindingState) return@setOnCheckedChangeListener
             prefs.launchMode = if (checkedId == R.id.rbWebView) {
@@ -133,7 +177,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchGlossyBlur.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.glossyBlurEnabled = isChecked
-                applyAmbientBlur()
+                applyVisualTheme()
             }
         }
 

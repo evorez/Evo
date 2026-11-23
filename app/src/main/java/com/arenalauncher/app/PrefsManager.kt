@@ -23,6 +23,12 @@ class PrefsManager(context: Context) {
         LIGHT
     }
 
+    enum class AccentTheme {
+        BLACK_RED,
+        BLACK_GREEN,
+        BLACK_WHITE
+    }
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences("arena_launcher_prefs", Context.MODE_PRIVATE)
 
@@ -71,6 +77,13 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
 
+    var accentTheme: AccentTheme
+        get() {
+            val raw = prefs.getString(KEY_ACCENT_THEME, AccentTheme.BLACK_RED.name)
+            return AccentTheme.entries.firstOrNull { it.name == raw } ?: AccentTheme.BLACK_RED
+        }
+        set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value.name).apply()
+
     fun resolveStartUrl(): String {
         return when (startPage) {
             StartPage.CHAT -> StartPage.CHAT.defaultUrl
@@ -98,5 +111,6 @@ class PrefsManager(context: Context) {
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_GLOSSY_BLUR = "glossy_blur_enabled"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_ACCENT_THEME = "accent_theme"
     }
 }
