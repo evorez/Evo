@@ -302,46 +302,36 @@ object AmoledGlassInjector {
                     border-color: $rowDivider !important;
                 }
 
-                /* Incoming AI responses: Compact size, symmetric text lines, Silver & Blue metallic gradient */
+                /* Keep ONE clean outer box on incoming responses (no nested inner square on .prose) */
                 [data-role="assistant"],
                 [data-message-author-role="assistant"],
                 [data-testid*="assistant"],
                 [class*="assistant-message"],
-                [class*="model-response"],
-                main .prose:not([data-role="user"] *):not([class*="user-message"] *) {
-                    background-image: ${if (isDark) "linear-gradient(145deg, rgba(226, 232, 240, 0.10) 0%, rgba(56, 189, 248, 0.09) 42%, rgba(37, 99, 235, 0.14) 100%)" else "linear-gradient(145deg, rgba(241, 245, 249, 0.92) 0%, rgba(219, 234, 254, 0.82) 55%, rgba(191, 219, 254, 0.72) 100%)"} !important;
-                    border: 1px solid ${if (isDark) "rgba(147, 197, 253, 0.28)" else "rgba(59, 130, 246, 0.28)"} !important;
+                [class*="model-response"] {
+                    background-image: ${if (isDark) "linear-gradient(145deg, rgba(226, 232, 240, 0.08) 0%, rgba(56, 189, 248, 0.07) 45%, rgba(37, 99, 235, 0.11) 100%)" else "linear-gradient(145deg, rgba(241, 245, 249, 0.90) 0%, rgba(219, 234, 254, 0.78) 100%)"} !important;
+                    border: 1px solid ${if (isDark) "rgba(147, 197, 253, 0.24)" else "rgba(59, 130, 246, 0.24)"} !important;
                     border-radius: 18px !important;
-                    box-shadow: inset 0 1px 0 ${if (isDark) "rgba(241, 245, 249, 0.26)" else "rgba(255, 255, 255, 0.95)"}, 0 6px 20px ${if (isDark) "rgba(37, 99, 235, 0.14)" else "rgba(37, 99, 235, 0.07)"} !important;
-                    padding: 10px 13px !important;
+                    box-shadow: inset 0 1px 0 ${if (isDark) "rgba(241, 245, 249, 0.20)" else "rgba(255, 255, 255, 0.90)"} !important;
                     box-sizing: border-box !important;
                     max-width: 100% !important;
                     width: 100% !important;
                 }
 
-                /* Prevent double card padding/borders when .prose sits inside an assistant wrapper */
-                [data-role="assistant"] .prose,
-                [data-message-author-role="assistant"] .prose,
-                [data-testid*="assistant"] .prose,
-                [class*="assistant-message"] .prose,
-                [class*="model-response"] .prose {
+                /* Never draw a second box/border inside .prose */
+                main .prose {
+                    background: transparent !important;
                     background-image: none !important;
-                    background-color: transparent !important;
                     border: none !important;
                     box-shadow: none !important;
                     border-radius: 0 !important;
                     padding: 0 !important;
-                    margin: 0 !important;
                     max-width: 100% !important;
                     width: 100% !important;
                 }
 
-                /* Symmetric line alignment, compact text sizing & Silver-Blue gradient */
-                [data-role="assistant"] :is(p, li, h1, h2, h3, h4, blockquote),
-                [data-message-author-role="assistant"] :is(p, li, h1, h2, h3, h4, blockquote),
-                [data-testid*="assistant"] :is(p, li, h1, h2, h3, h4, blockquote),
-                [class*="assistant-message"] :is(p, li, h1, h2, h3, h4, blockquote),
-                main .prose:not([data-role="user"] *):not([class*="user-message"] *) :is(p, li, h1, h2, h3, h4, blockquote) {
+                /* Compact size, symmetric line alignment & Silver-Blue gradient on incoming AI response text */
+                :is([data-role="assistant"], [data-message-author-role="assistant"], [data-testid*="assistant"], [class*="assistant-message"], main .prose)
+                    :is(p, li, h1, h2, h3, h4, blockquote) {
                     background-image: ${if (isDark) "linear-gradient(135deg, #F8FAFC 0%, #CBD5E1 38%, #93C5FD 76%, #60A5FA 100%)" else "linear-gradient(135deg, #0F172A 0%, #334155 42%, #1D4ED8 100%)"} !important;
                     -webkit-background-clip: text !important;
                     background-clip: text !important;
@@ -360,75 +350,73 @@ object AmoledGlassInjector {
                     overflow-wrap: anywhere !important;
                 }
 
-                [data-role="assistant"] :is(h1, h2, h3, h4),
-                [data-message-author-role="assistant"] :is(h1, h2, h3, h4),
-                main .prose:not([data-role="user"] *):not([class*="user-message"] *) :is(h1, h2, h3, h4) {
+                :is([data-role="assistant"], [data-message-author-role="assistant"], main .prose) :is(h1, h2, h3, h4) {
                     font-size: 14.5px !important;
                     line-height: 1.35 !important;
                     margin-top: 8px !important;
                     margin-bottom: 4px !important;
                 }
 
-                [data-role="assistant"] :is(ul, ol),
-                [data-message-author-role="assistant"] :is(ul, ol),
-                main .prose:not([data-role="user"] *):not([class*="user-message"] *) :is(ul, ol) {
+                :is([data-role="assistant"], [data-message-author-role="assistant"], main .prose) :is(ul, ol) {
                     margin: 4px 0 6px 0 !important;
                     padding-inline-start: 16px !important;
                     padding-inline-end: 0 !important;
                 }
 
-                [data-role="assistant"] :is(p, ul, ol, pre, blockquote):last-child,
-                [data-message-author-role="assistant"] :is(p, ul, ol, pre, blockquote):last-child,
-                main .prose:not([data-role="user"] *):not([class*="user-message"] *) :is(p, ul, ol, pre, blockquote):last-child {
+                :is([data-role="assistant"], [data-message-author-role="assistant"], main .prose) :is(p, ul, ol, pre, blockquote):last-child {
                     margin-bottom: 0 !important;
                 }
 
-                [data-role="assistant"] :is(a, code, pre, pre *),
-                [data-message-author-role="assistant"] :is(a, code, pre, pre *),
-                main .prose :is(a, code, pre, pre *) {
+                :is([data-role="assistant"], [data-message-author-role="assistant"], main .prose) :is(a, code, pre, pre *) {
                     -webkit-text-fill-color: initial !important;
                     background-image: none !important;
                     font-size: 12px !important;
                     line-height: 1.42 !important;
                 }
 
-                /* Chat section: rounded glass bubbles & floating liquid-glass composer */
+                /* Keep user messages crisp & single-boxed (never double-bordered or Silver-Blue text) */
                 [data-role="user"],
                 [data-message-author-role="user"],
                 [class*="user-message"] {
                     background-color: ${t.cardTint} !important;
                     background-image: none !important;
                     border: 1px solid ${t.borderTint} !important;
-                    border-radius: 22px !important;
-                    box-shadow: $cardRim !important;
-                }
-
-                [data-role="user"] .prose,
-                [data-message-author-role="user"] .prose,
-                [class*="user-message"] .prose {
-                    background-image: none !important;
-                    border: none !important;
+                    border-radius: 18px !important;
                     box-shadow: none !important;
-                    padding: 0 !important;
                 }
 
-                [data-role="user"] .prose :is(p, li, h1, h2, h3, h4, blockquote),
-                [data-message-author-role="user"] .prose :is(p, li, h1, h2, h3, h4, blockquote),
-                [class*="user-message"] .prose :is(p, li, h1, h2, h3, h4, blockquote) {
+                :is([data-role="user"], [data-message-author-role="user"], [class*="user-message"], [class*="ml-auto"], [class*="self-end"], [class*="justify-end"])
+                    :is(p, li, h1, h2, h3, h4, blockquote, span, div) {
                     background-image: none !important;
                     -webkit-text-fill-color: initial !important;
                     color: inherit !important;
                 }
 
+                :is([data-role="user"], [data-message-author-role="user"], [class*="user-message"]) > div {
+                    border: none !important;
+                    box-shadow: none !important;
+                    background: transparent !important;
+                }
+
+                /* Chat composer: ONE single outer capsule (never nested double box) */
                 form:has(textarea),
-                div:has(> textarea):not(:has(form)) {
+                div:has(> textarea):not(form div) {
                     background-color: $capsuleBg !important;
                     background-image: none !important;
                     -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
                     backdrop-filter: blur(18px) saturate(160%) !important;
                     border: 1px solid ${t.capsuleBorder} !important;
-                    border-radius: 26px !important;
+                    border-radius: 24px !important;
                     box-shadow: $capsuleRim !important;
+                }
+
+                form:has(textarea) div:has(> textarea),
+                form:has(textarea) textarea,
+                div:has(> textarea) > textarea {
+                    background: transparent !important;
+                    background-image: none !important;
+                    border: none !important;
+                    box-shadow: none !important;
                 }
 
                 /* Primary submit button accent */
