@@ -1,25 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Translucent AMOLED dark glass base -->
+    <!-- Pure deep AMOLED glass card (#08080A) with 24dp radius -->
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#9C0B0B0E" />
-            <corners android:radius="18dp" />
+            <solid android:color="#08080A" />
+            <corners android:radius="24dp" />
         </shape>
     </item>
-    <!-- Top glossy specular sheen -->
+    <!-- Delicate top-edge rim sheen fading cleanly into black -->
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:angle="270"
-                android:centerColor="#07FFFFFF"
+                android:centerColor="#03FFFFFF"
+                android:centerY="0.18"
                 android:endColor="#00FFFFFF"
-                android:startColor="#1CFFFFFF"
+                android:startColor="#16FFFFFF"
                 android:type="linear" />
-            <corners android:radius="18dp" />
+            <corners android:radius="24dp" />
             <stroke
                 android:width="1dp"
-                android:color="#2CFFFFFF" />
+                android:color="#1EFFFFFF" />
         </shape>
     </item>
 </layer-list>

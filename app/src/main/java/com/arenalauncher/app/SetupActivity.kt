@@ -38,11 +38,16 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun applySystemBarInsets() {
+        val baseDockMargin = (18 * resources.displayMetrics.density).toInt()
         ViewCompat.setOnApplyWindowInsetsListener(binding.setupScroll) { view, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
             view.updatePadding(top = bars.top, bottom = bars.bottom)
+
+            val lp = binding.floatingBottomDock.layoutParams as android.widget.FrameLayout.LayoutParams
+            lp.bottomMargin = bars.bottom + baseDockMargin
+            binding.floatingBottomDock.layoutParams = lp
             insets
         }
     }
