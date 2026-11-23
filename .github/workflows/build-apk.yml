@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.0.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.1.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.0.0.apk
+          path: dist/ArenaLauncher-v1.1.0.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.0"
+          TAG="v1.1.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.0.0.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.1.0.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.0.0.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.1.0.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.0.0" \
-              --notes "Installable Android APK for Arena.ai with Material 3 Setup UI, adaptive icon, splash screen, home-screen shortcut pinning, and dual launch engines (Seamless Custom Tab + Fullscreen WebView)."
+              --title "Arena Launcher v1.1.0" \
+              --notes "Standalone Android app for Arena.ai — defaults to built-in fullscreen app mode (never redirects to Brave/Chrome), supports in-app OAuth popups & cookie persistence, Material 3 Setup UI, adaptive icon, splash screen, and home-screen shortcut pinning."
           fi

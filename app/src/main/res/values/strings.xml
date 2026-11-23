@@ -8,10 +8,10 @@
     <string name="btn_pin_shortcut">Add Direct Home Screen Shortcut</string>
 
     <string name="section_launch_mode">Launch Engine</string>
-    <string name="mode_custom_tab_title">Seamless Engine (Recommended)</string>
-    <string name="mode_custom_tab_desc">Uses your device\'s Chrome engine in app style. Google Sign-In, Passkeys, and sessions work reliably.</string>
-    <string name="mode_webview_title">Fullscreen App Shell (WebView)</string>
-    <string name="mode_webview_desc">Zero browser bars, edge-to-edge fullscreen view with a subtle quick menu.</string>
+    <string name="mode_webview_title">Standalone App (Built-in — Recommended)</string>
+    <string name="mode_webview_desc">Runs Arena.ai directly inside this app with zero browser bars and never redirects to Brave or Chrome.</string>
+    <string name="mode_custom_tab_title">External Browser Tab (Brave / Chrome)</string>
+    <string name="mode_custom_tab_desc">Opens Arena.ai using your phone\'s default browser tab (shares browser logins and passkeys).</string>
 
     <string name="section_start_page">Start Page</string>
     <string name="page_chat">Arena Chat</string>
@@ -23,7 +23,7 @@
     <string name="pref_auto_launch_title">Auto-launch on open</string>
     <string name="pref_auto_launch_desc">Skip this setup screen next time. Long-press the Arena icon -> Settings to return.</string>
     <string name="pref_immersive_title">Immersive fullscreen</string>
-    <string name="pref_immersive_desc">Hide status &amp; navigation bars in Fullscreen App Shell mode.</string>
+    <string name="pref_immersive_desc">Hide status &amp; navigation bars in Standalone App mode.</string>
     <string name="pref_keep_screen_on_title">Keep screen awake</string>
     <string name="pref_keep_screen_on_desc">Prevent screen timeout while reading long responses.</string>
 
@@ -42,9 +42,10 @@
     <string name="pin_not_supported">Your launcher does not support pinning shortcuts automatically. Add Arena from your app drawer!</string>
     <string name="pin_requested">Shortcut prompt sent to your home screen launcher.</string>
     <string name="invalid_url">Please enter a valid https:// URL</string>
-    <string name="no_browser_fallback">No Custom Tabs browser found; opening in Fullscreen App Shell.</string>
+    <string name="no_browser_fallback">No external browser tab found; opening in Standalone App.</string>
 
+    <string name="menu_home">Arena Home</string>
     <string name="menu_settings">Launcher Settings</string>
     <string name="menu_refresh">Reload Page</string>
-    <string name="menu_open_custom_tab">Open in Seamless Engine (for Login)</string>
+    <string name="menu_open_custom_tab">Open Current Page in Browser</string>
 </resources>

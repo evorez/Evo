@@ -32,8 +32,8 @@ class PrefsManager(context: Context) {
 
     var launchMode: LaunchMode
         get() {
-            val raw = prefs.getString(KEY_LAUNCH_MODE, LaunchMode.CUSTOM_TAB.name)
-            return LaunchMode.entries.firstOrNull { it.name == raw } ?: LaunchMode.CUSTOM_TAB
+            val raw = prefs.getString(KEY_LAUNCH_MODE, LaunchMode.WEBVIEW.name)
+            return LaunchMode.entries.firstOrNull { it.name == raw } ?: LaunchMode.WEBVIEW
         }
         set(value) = prefs.edit().putString(KEY_LAUNCH_MODE, value.name).apply()
 
@@ -86,7 +86,7 @@ class PrefsManager(context: Context) {
 
     companion object {
         private const val KEY_SETUP_COMPLETED = "setup_completed"
-        private const val KEY_LAUNCH_MODE = "launch_mode"
+        private const val KEY_LAUNCH_MODE = "launch_mode_v2"
         private const val KEY_START_PAGE = "start_page"
         private const val KEY_CUSTOM_URL = "custom_url"
         private const val KEY_AUTO_LAUNCH = "auto_launch"

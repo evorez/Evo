@@ -120,32 +120,6 @@
                 android:padding="12dp">
 
                 <RadioButton
-                    android:id="@+id/rbCustomTab"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="4dp"
-                    android:text="@string/mode_custom_tab_title"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="36dp"
-                    android:layout_marginBottom="12dp"
-                    android:text="@string/mode_custom_tab_desc"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginBottom="10dp"
-                    android:background="?attr/colorOutlineVariant" />
-
-                <RadioButton
                     android:id="@+id/rbWebView"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -160,7 +134,33 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="36dp"
+                    android:layout_marginBottom="12dp"
                     android:text="@string/mode_webview_desc"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="?attr/colorOutlineVariant" />
+
+                <RadioButton
+                    android:id="@+id/rbCustomTab"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="4dp"
+                    android:text="@string/mode_custom_tab_title"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="36dp"
+                    android:text="@string/mode_custom_tab_desc"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
 

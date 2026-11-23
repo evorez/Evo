@@ -7,8 +7,8 @@ Turn **Arena.ai** into a real installable Android app in your app drawer and hom
 - **Real Android App & Adaptive Icon**: Installs into your Android launcher and home screen with a custom adaptive icon and native splash screen (`androidx.core.splashscreen`).
 - **Clean Setup UI (`SetupActivity`)**:
   - **Dual Launch Engine**:
-    - **Seamless Engine (Custom Tab — Recommended)**: Uses Chrome's Custom Tabs engine with a matching dark/light toolbar and hidden URL bar. Keeps Google Sign-In, Passkeys, Cloudflare checks, and saved sessions working reliably.
-    - **Fullscreen App Shell (`ArenaWebViewActivity`)**: Edge-to-edge zero-browser-UI `WebView` with pull-to-refresh, file upload support, dark-mode rendering, and a subtle floating quick menu.
+    - **Standalone App (Built-in — Recommended)**: Runs `arena.ai` directly inside this app with zero browser bars, keeps all web redirects and OAuth popups inside the app (never redirects to Brave/Chrome), supports file uploads, pull-to-refresh, and dark-mode rendering.
+    - **External Browser Tab (Brave / Chrome)**: Optional fallback that uses your phone's default browser tab if needed.
   - **Start Page Presets**: Launch straight into **Arena Chat** (`https://arena.ai`), **Leaderboard** (`https://arena.ai/leaderboard`), or any **Custom URL**.
   - **Auto-Launch Mode**: Skip the setup screen on future opens so tapping the app icon jumps straight into Arena.
   - **Long-Press App Shortcuts**: Long-press the Arena app icon on your home screen/drawer to jump straight to **Open Arena**, **Leaderboard**, or **Settings**.
