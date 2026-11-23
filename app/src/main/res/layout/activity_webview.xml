@@ -3,19 +3,13 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/webRoot"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@color/splash_bg">
 
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-        android:id="@+id/swipeRefresh"
+    <WebView
+        android:id="@+id/webView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
-
-        <WebView
-            android:id="@+id/webView"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+        android:layout_height="match_parent" />
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
         android:id="@+id/progressBar"
@@ -26,20 +20,20 @@
         android:max="100"
         android:visibility="gone"
         app:indicatorColor="@color/brand_primary"
-        app:trackThickness="3dp" />
+        app:trackThickness="2dp" />
 
-    <!-- Subtle floating settings pill -->
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fabQuickMenu"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="18dp"
-        android:alpha="0.82"
+    <!-- Minimal top-right settings button -->
+    <ImageButton
+        android:id="@+id/btnQuickMenu"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/bg_top_right_pill"
         android:contentDescription="@string/menu_settings"
-        app:backgroundTint="@color/brand_primary"
-        app:fabSize="mini"
-        app:srcCompat="@drawable/ic_settings"
-        app:tint="@android:color/white" />
+        android:padding="8dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_settings" />
 
 </FrameLayout>

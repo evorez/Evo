@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.view.View
@@ -92,7 +93,21 @@ class ArenaWebViewActivity : AppCompatActivity() {
     }
 
     private fun configureWindow() {
-        WindowCompat.setDecorFitsSystemWindows(window, !prefs.immersiveMode)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
+        // Draw behind punch-hole / display cutout edges for true fullscreen
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
         if (prefs.keepScreenOn) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -102,9 +117,24 @@ class ArenaWebViewActivity : AppCompatActivity() {
         } else {
             ViewCompat.setOnApplyWindowInsetsListener(binding.webRoot) { view, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                view.updatePadding(top = bars.top, bottom = bars.bottom)
+                view.updatePadding(bottom = bars.bottom)
                 insets
             }
+        }
+
+        // Keep top-right Settings button clear of any punch-hole cutout
+        val density = resources.displayMetrics.density
+        val baseMargin = (12 * density).toInt()
+        val extraTop = (6 * density).toInt()
+        ViewCompat.setOnApplyWindowInsetsListener(binding.btnQuickMenu) { view, insets ->
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val safeTop = if (prefs.immersiveMode) cutout.top else maxOf(cutout.top, bars.top)
+            val lp = view.layoutParams as FrameLayout.LayoutParams
+            lp.topMargin = maxOf(safeTop, baseMargin) + extraTop
+            lp.marginEnd = maxOf(cutout.right, baseMargin)
+            view.layoutParams = lp
+            insets
         }
     }
 
@@ -135,7 +165,7 @@ class ArenaWebViewActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             mediaPlaybackRequiresUserGesture = false
 
-            // Strip WebView '; wv' marker so OAuth/sign-in providers treat it as a normal mobile browser inside the app
+            // Strip WebView '; wv' marker so OAuth/sign-in flows stay inside the app
             val cleanUa = userAgentString
                 .replace("; wv)", ")")
                 .replace("Version/4.0 ", "")
@@ -159,8 +189,8 @@ class ArenaWebViewActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 binding.progressBar.visibility = View.GONE
-                binding.swipeRefresh.isRefreshing = false
                 CookieManager.getInstance().flush()
+                ensureViewportCoversCutout(view)
             }
 
             override fun shouldOverrideUrlLoading(
@@ -170,12 +200,10 @@ class ArenaWebViewActivity : AppCompatActivity() {
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase().orEmpty()
 
-                // Keep ALL http/https navigations (including redirects, Cloudflare, and login/OAuth) inside this app!
                 if (scheme == "http" || scheme == "https") {
                     return false
                 }
 
-                // Handle non-web intents (mailto:, tel:, etc.) gracefully if supported
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                     true
@@ -233,6 +261,23 @@ class ArenaWebViewActivity : AppCompatActivity() {
                 dismissInAppPopup()
             }
         }
+    }
+
+    private fun ensureViewportCoversCutout(view: WebView?) {
+        view?.evaluateJavascript(
+            """
+            (function() {
+                var meta = document.querySelector('meta[name="viewport"]');
+                if (meta) {
+                    var content = meta.getAttribute('content') || '';
+                    if (content.indexOf('viewport-fit') === -1) {
+                        meta.setAttribute('content', content + ', viewport-fit=cover');
+                    }
+                }
+            })();
+            """.trimIndent(),
+            null
+        )
     }
 
     private fun showInAppPopup(childWebView: WebView) {
@@ -294,29 +339,25 @@ class ArenaWebViewActivity : AppCompatActivity() {
     }
 
     private fun setupControls() {
-        binding.swipeRefresh.setOnRefreshListener {
-            binding.webView.reload()
-        }
-
-        binding.fabQuickMenu.setOnClickListener { anchor ->
+        binding.btnQuickMenu.setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
-            popup.menu.add(0, MENU_HOME, 0, getString(R.string.menu_home))
-            popup.menu.add(0, MENU_REFRESH, 1, getString(R.string.menu_refresh))
-            popup.menu.add(0, MENU_SETTINGS, 2, getString(R.string.menu_settings))
+            popup.menu.add(0, MENU_SETTINGS, 0, getString(R.string.menu_settings))
+            popup.menu.add(0, MENU_HOME, 1, getString(R.string.menu_home))
+            popup.menu.add(0, MENU_REFRESH, 2, getString(R.string.menu_refresh))
             popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 3, getString(R.string.menu_open_custom_tab))
 
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
+                    MENU_SETTINGS -> {
+                        startActivity(Intent(this, SetupActivity::class.java))
+                        true
+                    }
                     MENU_HOME -> {
                         binding.webView.loadUrl(prefs.resolveStartUrl())
                         true
                     }
                     MENU_REFRESH -> {
                         binding.webView.reload()
-                        true
-                    }
-                    MENU_SETTINGS -> {
-                        startActivity(Intent(this, SetupActivity::class.java))
                         true
                     }
                     MENU_OPEN_CUSTOM_TAB -> {
@@ -362,9 +403,9 @@ class ArenaWebViewActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "extra_url"
-        private const val MENU_HOME = 1
-        private const val MENU_REFRESH = 2
-        private const val MENU_SETTINGS = 3
+        private const val MENU_SETTINGS = 1
+        private const val MENU_HOME = 2
+        private const val MENU_REFRESH = 3
         private const val MENU_OPEN_CUSTOM_TAB = 4
     }
 }

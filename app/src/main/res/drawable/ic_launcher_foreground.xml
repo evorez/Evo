@@ -4,19 +4,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Subtle outer ring -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M54,24A30,30 0,1 1,54 84A30,30 0,1 1,54 24Z"
-        android:strokeAlpha="0.35"
-        android:strokeColor="#8B5CF6"
-        android:strokeWidth="2.5" />
-    <!-- Stylized geometric Arena 'A' crest -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,32L36,72H44.5L48.5,62.5H59.5L63.5,72H72L54,32ZM51,55.5L54,48L57,55.5H51Z" />
-    <!-- Accent spark -->
-    <path
-        android:fillColor="#8B5CF6"
-        android:pathData="M54,23L56,28L61,30L56,32L54,37L52,32L47,30L52,28Z" />
+    <!-- Minimal small Claude-style terracotta starburst emblem centered in safe zone -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.78"
+        android:scaleY="0.78">
+        <path
+            android:fillColor="#D97757"
+            android:pathData="M54,32 L56.4,48.2 L69.5,38.5 L59.8,51.6 L76,54 L59.8,56.4 L69.5,69.5 L56.4,59.8 L54,76 L51.6,59.8 L38.5,69.5 L48.2,56.4 L32,54 L48.2,51.6 L38.5,38.5 L51.6,48.2 Z" />
+        <path
+            android:fillColor="#191817"
+            android:pathData="M54,50.5 A3.5,3.5 0 1,1 54,57.5 A3.5,3.5 0 1,1 54,50.5 Z" />
+    </group>
 </vector>

@@ -4,11 +4,12 @@
         <item name="colorPrimary">@color/brand_primary</item>
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorSecondary">@color/brand_accent</item>
+        <item name="colorSurfaceVariant">@color/surface_card_dark</item>
         <item name="android:colorBackground">@color/surface_bg_dark</item>
         <item name="colorSurface">@color/surface_card_dark</item>
         <item name="colorOutlineVariant">@color/surface_stroke_dark</item>
-        <item name="android:statusBarColor">@color/surface_bg_dark</item>
-        <item name="android:navigationBarColor">@color/surface_bg_dark</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

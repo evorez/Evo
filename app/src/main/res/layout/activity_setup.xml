@@ -10,14 +10,53 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingStart="22dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="28dp">
 
-        <!-- Hero Header Card -->
+        <!-- Minimal Claude-style editorial header with small logo -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingBottom="6dp">
+
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/ic_brand_mark" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:fontFamily="serif"
+                android:letterSpacing="-0.02"
+                android:text="@string/setup_title"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="26sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif"
+            android:lineSpacingMultiplier="1.25"
+            android:text="@string/setup_subtitle"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="14sp" />
+
+        <!-- Primary Action Card -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
             app:cardBackgroundColor="?attr/colorSurface"
-            app:cardCornerRadius="20dp"
+            app:cardCornerRadius="18dp"
             app:cardElevation="0dp"
             app:strokeColor="?attr/colorOutlineVariant"
             app:strokeWidth="1dp">
@@ -26,53 +65,16 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="20dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:layout_width="52dp"
-                        android:layout_height="52dp"
-                        android:contentDescription="@string/app_name"
-                        android:src="@mipmap/ic_launcher_round" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/setup_title"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="@string/setup_subtitle"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-                </LinearLayout>
+                android:padding="18dp">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnLaunchNow"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
-                    android:layout_marginTop="18dp"
+                    android:layout_height="52dp"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/btn_launch_now"
+                    android:textAllCaps="false"
                     android:textSize="15sp"
-                    android:textStyle="bold"
                     app:cornerRadius="14dp"
                     app:icon="@drawable/ic_launch"
                     app:iconGravity="textStart" />
@@ -81,13 +83,16 @@
                     android:id="@+id/btnPinShortcut"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="46dp"
                     android:layout_marginTop="10dp"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/btn_pin_shortcut"
+                    android:textAllCaps="false"
                     android:textSize="13sp"
                     app:cornerRadius="14dp"
                     app:icon="@drawable/ic_home_pin"
-                    app:iconGravity="textStart" />
+                    app:iconGravity="textStart"
+                    app:strokeColor="?attr/colorOutlineVariant" />
 
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -97,12 +102,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:layout_marginTop="22dp"
+            android:layout_marginTop="24dp"
             android:layout_marginBottom="8dp"
+            android:fontFamily="serif"
             android:text="@string/section_launch_mode"
-            android:textColor="@color/brand_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="16sp" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -123,18 +128,19 @@
                     android:id="@+id/rbWebView"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:paddingStart="8dp"
                     android:paddingEnd="4dp"
                     android:text="@string/mode_webview_title"
                     android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:textSize="14sp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="36dp"
                     android:layout_marginBottom="12dp"
+                    android:fontFamily="sans-serif"
                     android:text="@string/mode_webview_desc"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
@@ -149,17 +155,18 @@
                     android:id="@+id/rbCustomTab"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:paddingStart="8dp"
                     android:paddingEnd="4dp"
                     android:text="@string/mode_custom_tab_title"
                     android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:textSize="14sp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="36dp"
+                    android:fontFamily="sans-serif"
                     android:text="@string/mode_custom_tab_desc"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
@@ -172,12 +179,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="22dp"
             android:layout_marginBottom="8dp"
+            android:fontFamily="serif"
             android:text="@string/section_start_page"
-            android:textColor="@color/brand_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="16sp" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -207,7 +214,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/page_chat"
+                        android:textAllCaps="false"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -216,7 +225,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/page_leaderboard"
+                        android:textAllCaps="false"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -225,7 +236,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/page_custom"
+                        android:textAllCaps="false"
                         android:textSize="12sp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
@@ -241,6 +254,7 @@
                         android:id="@+id/etCustomUrl"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif"
                         android:imeOptions="actionDone"
                         android:inputType="textUri"
                         android:maxLines="1" />
@@ -254,12 +268,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="22dp"
             android:layout_marginBottom="8dp"
+            android:fontFamily="serif"
             android:text="@string/section_behavior"
-            android:textColor="@color/brand_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="16sp" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -280,15 +294,16 @@
                     android:id="@+id/switchAutoLaunch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/pref_auto_launch_title"
                     android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:textSize="14sp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"
+                    android:fontFamily="sans-serif"
                     android:text="@string/pref_auto_launch_desc"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
@@ -303,15 +318,16 @@
                     android:id="@+id/switchImmersive"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/pref_immersive_title"
                     android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:textSize="14sp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"
+                    android:fontFamily="sans-serif"
                     android:text="@string/pref_immersive_desc"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
@@ -326,14 +342,15 @@
                     android:id="@+id/switchKeepScreenOn"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/pref_keep_screen_on_title"
                     android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:textSize="14sp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
                     android:text="@string/pref_keep_screen_on_desc"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
@@ -346,17 +363,17 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="22dp"
             android:layout_marginBottom="8dp"
+            android:fontFamily="serif"
             android:text="@string/section_appearance"
-            android:textColor="@color/brand_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="16sp" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="24dp"
+            android:layout_marginBottom="20dp"
             app:cardBackgroundColor="?attr/colorSurface"
             app:cardCornerRadius="16dp"
             app:cardElevation="0dp"
@@ -382,7 +399,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/theme_system"
+                        android:textAllCaps="false"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -391,7 +410,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/theme_dark"
+                        android:textAllCaps="false"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -400,7 +421,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/theme_light"
+                        android:textAllCaps="false"
                         android:textSize="12sp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
