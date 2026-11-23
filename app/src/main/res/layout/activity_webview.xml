@@ -22,55 +22,27 @@
         app:indicatorColor="@color/brand_primary"
         app:trackThickness="2dp" />
 
-    <!-- Top-right minimal glass pill cluster: AI Tools Hub + Settings -->
-    <LinearLayout
-        android:id="@+id/topRightCluster"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+    <!-- Top-right minimal settings pill (+15% size, offset 75px left & 15px down) -->
+    <FrameLayout
+        android:id="@+id/btnQuickMenu"
+        android:layout_width="35dp"
+        android:layout_height="35dp"
         android:layout_gravity="top|end"
         android:layout_marginTop="13dp"
         android:layout_marginEnd="35dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:clickable="true"
+        android:contentDescription="@string/menu_settings"
+        android:focusable="true">
 
-        <FrameLayout
-            android:id="@+id/btnAiTools"
-            android:layout_width="35dp"
-            android:layout_height="35dp"
-            android:clickable="true"
-            android:contentDescription="@string/ai_hub_title"
-            android:focusable="true">
-
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="center"
-                android:background="@drawable/bg_top_right_pill"
-                android:contentDescription="@null"
-                android:padding="4dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_ai_tools" />
-        </FrameLayout>
-
-        <FrameLayout
-            android:id="@+id/btnQuickMenu"
-            android:layout_width="35dp"
-            android:layout_height="35dp"
-            android:layout_marginStart="2dp"
-            android:clickable="true"
-            android:contentDescription="@string/menu_settings"
-            android:focusable="true">
-
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="center"
-                android:background="@drawable/bg_top_right_pill"
-                android:contentDescription="@null"
-                android:padding="4dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_settings" />
-        </FrameLayout>
-    </LinearLayout>
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_top_right_pill"
+            android:contentDescription="@null"
+            android:padding="4dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_settings" />
+    </FrameLayout>
 
 </FrameLayout>

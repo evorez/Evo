@@ -302,7 +302,7 @@ object AmoledGlassInjector {
                     border-color: $rowDivider !important;
                 }
 
-                /* Incoming AI responses: Silver & Blue metallic gradient card + text effect */
+                /* Incoming AI responses: Compact size, symmetric text lines, Silver & Blue metallic gradient */
                 [data-role="assistant"],
                 [data-message-author-role="assistant"],
                 [data-testid*="assistant"],
@@ -311,11 +311,32 @@ object AmoledGlassInjector {
                 main .prose:not([data-role="user"] *):not([class*="user-message"] *) {
                     background-image: ${if (isDark) "linear-gradient(145deg, rgba(226, 232, 240, 0.10) 0%, rgba(56, 189, 248, 0.09) 42%, rgba(37, 99, 235, 0.14) 100%)" else "linear-gradient(145deg, rgba(241, 245, 249, 0.92) 0%, rgba(219, 234, 254, 0.82) 55%, rgba(191, 219, 254, 0.72) 100%)"} !important;
                     border: 1px solid ${if (isDark) "rgba(147, 197, 253, 0.28)" else "rgba(59, 130, 246, 0.28)"} !important;
-                    border-radius: 22px !important;
-                    box-shadow: inset 0 1px 0 ${if (isDark) "rgba(241, 245, 249, 0.28)" else "rgba(255, 255, 255, 0.95)"}, 0 8px 26px ${if (isDark) "rgba(37, 99, 235, 0.16)" else "rgba(37, 99, 235, 0.08)"} !important;
-                    padding: 14px 16px !important;
+                    border-radius: 18px !important;
+                    box-shadow: inset 0 1px 0 ${if (isDark) "rgba(241, 245, 249, 0.26)" else "rgba(255, 255, 255, 0.95)"}, 0 6px 20px ${if (isDark) "rgba(37, 99, 235, 0.14)" else "rgba(37, 99, 235, 0.07)"} !important;
+                    padding: 10px 13px !important;
+                    box-sizing: border-box !important;
+                    max-width: 100% !important;
+                    width: 100% !important;
                 }
 
+                /* Prevent double card padding/borders when .prose sits inside an assistant wrapper */
+                [data-role="assistant"] .prose,
+                [data-message-author-role="assistant"] .prose,
+                [data-testid*="assistant"] .prose,
+                [class*="assistant-message"] .prose,
+                [class*="model-response"] .prose {
+                    background-image: none !important;
+                    background-color: transparent !important;
+                    border: none !important;
+                    box-shadow: none !important;
+                    border-radius: 0 !important;
+                    padding: 0 !important;
+                    margin: 0 !important;
+                    max-width: 100% !important;
+                    width: 100% !important;
+                }
+
+                /* Symmetric line alignment, compact text sizing & Silver-Blue gradient */
                 [data-role="assistant"] :is(p, li, h1, h2, h3, h4, blockquote),
                 [data-message-author-role="assistant"] :is(p, li, h1, h2, h3, h4, blockquote),
                 [data-testid*="assistant"] :is(p, li, h1, h2, h3, h4, blockquote),
@@ -326,6 +347,40 @@ object AmoledGlassInjector {
                     background-clip: text !important;
                     -webkit-text-fill-color: transparent !important;
                     color: ${if (isDark) "#E2E8F0" else "#1E293B"} !important;
+                    font-size: 13.25px !important;
+                    line-height: 1.48 !important;
+                    letter-spacing: 0.005em !important;
+                    text-align: start !important;
+                    text-wrap: pretty !important;
+                    margin-left: 0 !important;
+                    margin-right: 0 !important;
+                    margin-top: 0 !important;
+                    margin-bottom: 6px !important;
+                    max-width: 100% !important;
+                    overflow-wrap: anywhere !important;
+                }
+
+                [data-role="assistant"] :is(h1, h2, h3, h4),
+                [data-message-author-role="assistant"] :is(h1, h2, h3, h4),
+                main .prose:not([data-role="user"] *):not([class*="user-message"] *) :is(h1, h2, h3, h4) {
+                    font-size: 14.5px !important;
+                    line-height: 1.35 !important;
+                    margin-top: 8px !important;
+                    margin-bottom: 4px !important;
+                }
+
+                [data-role="assistant"] :is(ul, ol),
+                [data-message-author-role="assistant"] :is(ul, ol),
+                main .prose:not([data-role="user"] *):not([class*="user-message"] *) :is(ul, ol) {
+                    margin: 4px 0 6px 0 !important;
+                    padding-inline-start: 16px !important;
+                    padding-inline-end: 0 !important;
+                }
+
+                [data-role="assistant"] :is(p, ul, ol, pre, blockquote):last-child,
+                [data-message-author-role="assistant"] :is(p, ul, ol, pre, blockquote):last-child,
+                main .prose:not([data-role="user"] *):not([class*="user-message"] *) :is(p, ul, ol, pre, blockquote):last-child {
+                    margin-bottom: 0 !important;
                 }
 
                 [data-role="assistant"] :is(a, code, pre, pre *),
@@ -333,6 +388,8 @@ object AmoledGlassInjector {
                 main .prose :is(a, code, pre, pre *) {
                     -webkit-text-fill-color: initial !important;
                     background-image: none !important;
+                    font-size: 12px !important;
+                    line-height: 1.42 !important;
                 }
 
                 /* Chat section: rounded glass bubbles & floating liquid-glass composer */

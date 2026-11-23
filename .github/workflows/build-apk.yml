@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.8.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.8.2.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.8.1.apk
+          path: dist/ArenaLauncher-v1.8.2.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.8.1"
+          TAG="v1.8.2"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.8.1.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.8.2.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.8.1.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.8.2.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.8.1" \
-              --notes "Moves top-right Settings & AI Tools cluster 45px further left and 15px down, increases pill size by 15%, and adds a Silver & Blue gradient card + text effect to incoming AI responses."
+              --title "Arena Launcher v1.8.2" \
+              --notes "Removes all third-party AI tools so the app stays pure Arena.ai, compacts incoming AI response size with symmetric text-line alignment and Silver & Blue gradient styling, and keeps the +15% larger Settings pill at top-right."
           fi

@@ -7,8 +7,7 @@ Turn **Arena.ai** into a real installable Android app in your app drawer and hom
 - **Real Android App & Adaptive Icon**: Installs into your Android launcher and home screen with a custom adaptive icon and native splash screen (`androidx.core.splashscreen`).
 - **Clean Setup UI (`SetupActivity`)**:
   - **Dual Launch Engine**:
-    - **Standalone App (Built-in — Recommended)**: Runs `arena.ai` directly inside this app with zero browser bars, draws edge-to-edge behind punch-hole camera cutouts, keeps all web redirects and OAuth popups inside the app (never redirects to Brave/Chrome), disables pull-to-refresh, and places a minimal **AI Tools Hub** + **Settings** pill cluster in the top-right corner (`30px` from the right edge).
-    - **Top-Right AI Tools Hub**: One-tap switcher right beside Settings for **Arena.ai**, **Google Gemini**, **Google AI Studio**, **ChatGPT**, **Claude**, **Perplexity**, **Grok**, **DeepSeek**, **Mistral Le Chat**, and **Poe** — all running inside the app.
+    - **Standalone App (Built-in — Recommended)**: Runs `arena.ai` directly inside this app with zero browser bars, draws edge-to-edge behind punch-hole camera cutouts, keeps all web redirects and OAuth popups inside the app (never redirects to Brave/Chrome), disables pull-to-refresh, and places a minimal Settings pill button in the top-right corner.
     - **External Browser Tab (Brave / Chrome)**: Optional fallback that uses your phone's default browser tab if needed.
   - **Start Page Presets**: Launch straight into **Arena Chat** (`https://arena.ai`), **Leaderboard** (`https://arena.ai/leaderboard`), or any **Custom URL**.
   - **Auto-Launch Mode**: Skip the setup screen on future opens so tapping the app icon jumps straight into Arena.

@@ -50,10 +50,6 @@
     <string name="invalid_url">Please enter a valid https:// URL</string>
     <string name="no_browser_fallback">No external browser tab found; opening in Standalone App.</string>
 
-    <string name="ai_hub_title">AI Tools Hub</string>
-    <string name="ai_hub_close">Done</string>
-
-    <string name="menu_ai_tools">Switch AI Tool</string>
     <string name="menu_home">Arena Home</string>
     <string name="menu_settings">Launcher Settings</string>
     <string name="menu_refresh">Reload Page</string>

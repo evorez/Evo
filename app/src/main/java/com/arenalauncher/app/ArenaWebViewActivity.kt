@@ -7,15 +7,10 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Message
-import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -27,10 +22,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.GridLayout
-import android.widget.LinearLayout
 import android.widget.PopupMenu
-import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -50,7 +42,6 @@ class ArenaWebViewActivity : AppCompatActivity() {
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var popupDialog: Dialog? = null
     private var popupWebView: WebView? = null
-    private var aiToolsDialog: Dialog? = null
     private var lastAppliedSignature: String? = null
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -136,10 +127,9 @@ class ArenaWebViewActivity : AppCompatActivity() {
             }
         }
 
-        // Offset top-right cluster below cutout only when punch-hole is in top-right, and 30px left
         val density = resources.displayMetrics.density
         val baseMargin = (8 * density).toInt()
-        ViewCompat.setOnApplyWindowInsetsListener(binding.topRightCluster) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.btnQuickMenu) { view, insets ->
             val screenWidth = resources.displayMetrics.widthPixels
             val displayCutout = insets.displayCutout
             var cornerCutoutBottom = 0
@@ -182,6 +172,14 @@ class ArenaWebViewActivity : AppCompatActivity() {
         }
     }
 
+    private fun isArenaUrl(url: String?): Boolean {
+        val lower = url?.lowercase().orEmpty()
+        return lower.isEmpty() ||
+            lower.contains("://arena.ai") ||
+            lower.contains(".arena.ai") ||
+            lower.contains("lmarena.ai")
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun applyCommonWebSettings(webView: WebView) {
         CookieManager.getInstance().setAcceptCookie(true)
@@ -220,7 +218,7 @@ class ArenaWebViewActivity : AppCompatActivity() {
 
     private fun applyStylingIfArena(view: WebView?, url: String?, force: Boolean) {
         val resolvedUrl = url ?: view?.url
-        if (AiToolsCatalog.isArenaUrl(resolvedUrl)) {
+        if (isArenaUrl(resolvedUrl)) {
             val dark = isDarkUi()
             val blur = prefs.glossyBlurEnabled
             val accent = prefs.accentTheme
@@ -402,121 +400,28 @@ class ArenaWebViewActivity : AppCompatActivity() {
         popupWebView = null
     }
 
-    private fun showAiToolsSheet() {
-        aiToolsDialog?.dismiss()
-
-        val root = LayoutInflater.from(this).inflate(R.layout.dialog_ai_tools, null)
-        val sheetContainer = root.findViewById<LinearLayout>(R.id.aiSheetContainer)
-        val grid = root.findViewById<GridLayout>(R.id.gridAiTools)
-        val closeBtn = root.findViewById<TextView>(R.id.tvAiHubClose)
-
-        val currentUrl = binding.webView.url?.lowercase().orEmpty()
-        val cardRes = when (prefs.accentTheme) {
-            PrefsManager.AccentTheme.BLACK_RED -> R.drawable.bg_glass_card_red
-            PrefsManager.AccentTheme.BLACK_GREEN -> R.drawable.bg_glass_card_green
-            PrefsManager.AccentTheme.BLACK_WHITE -> R.drawable.bg_glass_card_white
-        }
-        val activeColor = when (prefs.accentTheme) {
-            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#EF4444")
-            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#22C55E")
-            PrefsManager.AccentTheme.BLACK_WHITE -> if (isDarkUi()) Color.WHITE else Color.parseColor("#0F172A")
-        }
-
-        val dialog = Dialog(this)
-        dialog.setContentView(root)
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            setGravity(Gravity.BOTTOM)
-            setDimAmount(0.55f)
-        }
-
-        sheetContainer.setBackgroundResource(R.drawable.bg_ai_sheet)
-        closeBtn.setOnClickListener { dialog.dismiss() }
-
-        val inflater = LayoutInflater.from(this)
-        AiToolsCatalog.tools.forEach { tool ->
-            val itemView = inflater.inflate(R.layout.item_ai_tool, grid, false)
-            val card = itemView.findViewById<LinearLayout>(R.id.aiToolCard)
-            val badge = itemView.findViewById<TextView>(R.id.tvToolBadge)
-            val name = itemView.findViewById<TextView>(R.id.tvToolName)
-            val subtitle = itemView.findViewById<TextView>(R.id.tvToolSubtitle)
-            val activeDot = itemView.findViewById<View>(R.id.activeDot)
-
-            card.setBackgroundResource(cardRes)
-            name.text = tool.name
-            subtitle.text = tool.subtitle
-            badge.text = tool.badge
-
-            val badgeBg = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor(tool.badgeColorHex))
-            }
-            badge.background = badgeBg
-
-            val isActive = currentUrl.contains(tool.hostMatch)
-            if (isActive) {
-                activeDot.visibility = View.VISIBLE
-                activeDot.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(activeColor)
-                }
-            } else {
-                activeDot.visibility = View.GONE
-            }
-
-            card.setOnClickListener {
-                dialog.dismiss()
-                binding.webView.loadUrl(tool.url)
-            }
-
-            val params = GridLayout.LayoutParams(
-                GridLayout.spec(GridLayout.UNDEFINED, 1f),
-                GridLayout.spec(GridLayout.UNDEFINED, 1f)
-            ).apply {
-                width = 0
-                val margin = (4 * resources.displayMetrics.density).toInt()
-                setMargins(margin, margin, margin, margin)
-            }
-            grid.addView(itemView, params)
-        }
-
-        dialog.setOnDismissListener { aiToolsDialog = null }
-        aiToolsDialog = dialog
-        dialog.show()
-    }
-
     private fun setupControls() {
-        binding.btnAiTools.setOnClickListener {
-            showAiToolsSheet()
-        }
-
         binding.btnQuickMenu.setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
-            popup.menu.add(0, MENU_AI_TOOLS, 0, getString(R.string.menu_ai_tools))
-            popup.menu.add(0, MENU_SETTINGS, 1, getString(R.string.menu_settings))
-            popup.menu.add(0, MENU_THEME_RED, 2, getString(R.string.menu_theme_red))
-            popup.menu.add(0, MENU_THEME_GREEN, 3, getString(R.string.menu_theme_green))
-            popup.menu.add(0, MENU_THEME_WHITE, 4, getString(R.string.menu_theme_white))
+            popup.menu.add(0, MENU_SETTINGS, 0, getString(R.string.menu_settings))
+            popup.menu.add(0, MENU_THEME_RED, 1, getString(R.string.menu_theme_red))
+            popup.menu.add(0, MENU_THEME_GREEN, 2, getString(R.string.menu_theme_green))
+            popup.menu.add(0, MENU_THEME_WHITE, 3, getString(R.string.menu_theme_white))
             popup.menu.add(
                 0,
                 MENU_TOGGLE_BLUR,
-                5,
+                4,
                 getString(
                     if (prefs.glossyBlurEnabled) R.string.menu_toggle_blur_off
                     else R.string.menu_toggle_blur_on
                 )
             )
-            popup.menu.add(0, MENU_HOME, 6, getString(R.string.menu_home))
-            popup.menu.add(0, MENU_REFRESH, 7, getString(R.string.menu_refresh))
-            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 8, getString(R.string.menu_open_custom_tab))
+            popup.menu.add(0, MENU_HOME, 5, getString(R.string.menu_home))
+            popup.menu.add(0, MENU_REFRESH, 6, getString(R.string.menu_refresh))
+            popup.menu.add(0, MENU_OPEN_CUSTOM_TAB, 7, getString(R.string.menu_open_custom_tab))
 
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
-                    MENU_AI_TOOLS -> {
-                        showAiToolsSheet()
-                        true
-                    }
                     MENU_SETTINGS -> {
                         startActivity(Intent(this, SetupActivity::class.java))
                         true
@@ -568,9 +473,7 @@ class ArenaWebViewActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (aiToolsDialog?.isShowing == true) {
-                        aiToolsDialog?.dismiss()
-                    } else if (popupDialog?.isShowing == true) {
+                    if (popupDialog?.isShowing == true) {
                         if (popupWebView?.canGoBack() == true) {
                             popupWebView?.goBack()
                         } else {
@@ -587,8 +490,6 @@ class ArenaWebViewActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        aiToolsDialog?.dismiss()
-        aiToolsDialog = null
         dismissInAppPopup()
         fileUploadCallback?.onReceiveValue(null)
         fileUploadCallback = null
@@ -598,7 +499,6 @@ class ArenaWebViewActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "extra_url"
-        private const val MENU_AI_TOOLS = 0
         private const val MENU_SETTINGS = 1
         private const val MENU_THEME_RED = 2
         private const val MENU_THEME_GREEN = 3
