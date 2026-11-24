@@ -3,11 +3,14 @@ package com.arenalauncher.app
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.util.Patterns
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.SeekBar
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -23,6 +26,22 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySetupBinding
     private lateinit var prefs: PrefsManager
     private var isBindingState = false
+
+    private val pickBgImageLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+            }
+            prefs.homepageBgUri = uri.toString()
+            Toast.makeText(this, "Homepage background updated", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +97,7 @@ class SetupActivity : AppCompatActivity() {
         binding.cardLaunchMode.setBackgroundResource(cardRes)
         binding.cardStartPage.setBackgroundResource(cardRes)
         binding.cardBehavior.setBackgroundResource(cardRes)
+        binding.cardBrowserCustom.setBackgroundResource(cardRes)
 
         val isNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -137,6 +157,31 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.ThemeMode.DARK -> binding.toggleTheme.check(R.id.btnThemeDark)
             PrefsManager.ThemeMode.LIGHT -> binding.toggleTheme.check(R.id.btnThemeLight)
         }
+
+        when (prefs.searchEngine) {
+            PrefsManager.SearchEngine.GOOGLE -> binding.toggleSearchEngine.check(R.id.btnSearchGoogle)
+            PrefsManager.SearchEngine.DUCKDUCKGO -> binding.toggleSearchEngine.check(R.id.btnSearchDuck)
+            PrefsManager.SearchEngine.BING -> binding.toggleSearchEngine.check(R.id.btnSearchBing)
+        }
+
+        when (prefs.homepageLayout) {
+            PrefsManager.HomepageLayout.STANDARD -> binding.toggleHomeLayout.check(R.id.btnLayoutStandard)
+            PrefsManager.HomepageLayout.COMPACT -> binding.toggleHomeLayout.check(R.id.btnLayoutCompact)
+            PrefsManager.HomepageLayout.MINIMAL -> binding.toggleHomeLayout.check(R.id.btnLayoutMinimal)
+        }
+
+        when (prefs.cookiePolicy) {
+            PrefsManager.CookiePolicy.ALLOW_ALL -> binding.toggleCookiePolicy.check(R.id.btnCookieAllow)
+            PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY -> binding.toggleCookiePolicy.check(R.id.btnCookieBlock3p)
+            PrefsManager.CookiePolicy.CLEAR_ON_EXIT -> binding.toggleCookiePolicy.check(R.id.btnCookieAutoClear)
+        }
+
+        val pct = prefs.fontSizePercent
+        binding.seekFontSize.progress = (pct - 80).coerceIn(0, 70)
+        binding.tvFontSizeLabel.text = "Webpage Font Size: $pct%"
+        binding.switchHttpsUpgrade.isChecked = prefs.httpsUpgradeEnabled
+        binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
+        binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
 
         isBindingState = false
     }
@@ -227,6 +272,65 @@ class SetupActivity : AppCompatActivity() {
 
         binding.btnPinShortcut.setOnClickListener {
             pinHomeScreenShortcut()
+        }
+
+        binding.toggleSearchEngine.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.searchEngine = when (checkedId) {
+                R.id.btnSearchDuck -> PrefsManager.SearchEngine.DUCKDUCKGO
+                R.id.btnSearchBing -> PrefsManager.SearchEngine.BING
+                else -> PrefsManager.SearchEngine.GOOGLE
+            }
+        }
+
+        binding.toggleHomeLayout.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.homepageLayout = when (checkedId) {
+                R.id.btnLayoutCompact -> PrefsManager.HomepageLayout.COMPACT
+                R.id.btnLayoutMinimal -> PrefsManager.HomepageLayout.MINIMAL
+                else -> PrefsManager.HomepageLayout.STANDARD
+            }
+        }
+
+        binding.toggleCookiePolicy.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.cookiePolicy = when (checkedId) {
+                R.id.btnCookieBlock3p -> PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY
+                R.id.btnCookieAutoClear -> PrefsManager.CookiePolicy.CLEAR_ON_EXIT
+                else -> PrefsManager.CookiePolicy.ALLOW_ALL
+            }
+        }
+
+        binding.seekFontSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val pct = (80 + progress).coerceIn(80, 150)
+                binding.tvFontSizeLabel.text = "Webpage Font Size: $pct%"
+                if (!isBindingState) prefs.fontSizePercent = pct
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        binding.btnPickHomeBg.setOnClickListener {
+            pickBgImageLauncher.launch(arrayOf("image/*"))
+        }
+
+        binding.btnResetHomeBg.setOnClickListener {
+            prefs.homepageBgUri = ""
+            Toast.makeText(this, "Solid background restored", Toast.LENGTH_SHORT).show()
+        }
+
+        binding.switchHttpsUpgrade.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.httpsUpgradeEnabled = isChecked
+        }
+
+        binding.switchDataSaver.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.dataSaverEnabled = isChecked
+        }
+
+        binding.switchSwipeNav.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.swipeNavigationEnabled = isChecked
         }
     }
 

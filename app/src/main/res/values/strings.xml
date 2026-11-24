@@ -123,4 +123,23 @@
     <string name="browser_shields_cookies">Block 3rd-Party Cookies</string>
     <string name="browser_shields_cookies_desc">Strict mode (keep OFF for Google/GitHub login)</string>
     <string name="browser_shields_custom_btn">EDIT CUSTOM FILTER DOMAINS</string>
+    <string name="browser_shields_site_toggle">Shields for this site</string>
+    <string name="browser_shields_site_toggle_desc">Disable ad blocking only on the current domain</string>
+    <string name="browser_shields_update_now">Update EasyList &amp; EasyPrivacy Now</string>
+
+    <string name="browser_bookmarks">Bookmarks</string>
+    <string name="browser_history">History</string>
+    <string name="browser_downloads_mgr">Download Manager</string>
+    <string name="browser_find_in_page">Find in Page</string>
+    <string name="browser_reader_mode">Reader Mode</string>
+    <string name="browser_translate_page">Translate Page</string>
+    <string name="browser_screenshot">Full-Page Screenshot</string>
+    <string name="browser_page_source">View Page Source</string>
+    <string name="browser_data_saver">Data Saver Mode</string>
+    <string name="browser_bookmark_this">Bookmark This Page</string>
+    <string name="browser_qr_scan">Scan QR Code</string>
+    <string name="browser_voice_search">Voice Search</string>
+    <string name="browser_frequently_visited">Frequently Visited</string>
+    <string name="browser_sniffed_media">Sniffed Media</string>
+    <string name="browser_customize_ui">Browser Customization</string>
 </resources>

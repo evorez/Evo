@@ -8,6 +8,14 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.CookieManager
 import androidx.core.content.FileProvider
+import com.arenalauncher.app.data.db.BrowserDatabase
+import com.arenalauncher.app.data.db.DownloadEntity
+import com.arenalauncher.app.downloads.DownloadNotificationHelper
+import com.arenalauncher.app.downloads.DownloadWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -16,6 +24,7 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -33,16 +42,28 @@ object FastDownloadEngine {
         CANCELED
     }
 
+    enum class FileCategory(val label: String) {
+        VIDEO("Video"),
+        AUDIO("Audio"),
+        DOCUMENT("Docs"),
+        IMAGE("Images"),
+        APK("APK"),
+        ARCHIVE("Archive"),
+        OTHER("Other")
+    }
+
     data class DownloadItem(
         val id: String,
         val url: String,
         val fileName: String,
         val mimeType: String,
         val userAgent: String,
+        val category: FileCategory = FileCategory.OTHER,
         val totalBytes: Long = -1L,
         val downloadedBytes: Long = 0L,
         val speedBytesPerSec: Long = 0L,
         val threadsUsed: Int = 1,
+        val retryCount: Int = 0,
         val status: Status = Status.PROBING,
         val contentUri: String = "",
         val errorMessage: String = "",
@@ -56,16 +77,38 @@ object FastDownloadEngine {
     }
 
     private const val MAX_CONCURRENT_DOWNLOADS = 4
-    private const val MAX_SEGMENTS_PER_FILE = 6
+    private const val MAX_SEGMENTS_PER_FILE = 8
     private const val MIN_SIZE_FOR_SEGMENTATION = 256L * 1024L
     private const val BUFFER_SIZE = 64 * 1024
+    private const val MAX_AUTO_RETRIES = 2
 
+    private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val fileExecutor = Executors.newFixedThreadPool(MAX_CONCURRENT_DOWNLOADS)
     private val segmentExecutor = Executors.newFixedThreadPool(MAX_CONCURRENT_DOWNLOADS * MAX_SEGMENTS_PER_FILE)
     private val itemsMap = ConcurrentHashMap<String, DownloadItem>()
     private val controlsMap = ConcurrentHashMap<String, ActiveControl>()
     private val listeners = ConcurrentHashMap.newKeySet<() -> Unit>()
     @Volatile private var loadedFromPrefs = false
+
+    fun detectCategory(fileName: String, mimeType: String): FileCategory {
+        val lowerName = fileName.lowercase(Locale.US)
+        val lowerMime = mimeType.lowercase(Locale.US)
+        return when {
+            lowerMime.startsWith("video/") || lowerName.endsWith(".mp4") || lowerName.endsWith(".mkv") ||
+                lowerName.endsWith(".webm") || lowerName.endsWith(".mov") || lowerName.endsWith(".avi") -> FileCategory.VIDEO
+            lowerMime.startsWith("audio/") || lowerName.endsWith(".mp3") || lowerName.endsWith(".m4a") ||
+                lowerName.endsWith(".flac") || lowerName.endsWith(".wav") || lowerName.endsWith(".ogg") -> FileCategory.AUDIO
+            lowerMime.startsWith("image/") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") ||
+                lowerName.endsWith(".png") || lowerName.endsWith(".webp") || lowerName.endsWith(".gif") -> FileCategory.IMAGE
+            lowerName.endsWith(".apk") || lowerMime.contains("android.package-archive") -> FileCategory.APK
+            lowerName.endsWith(".zip") || lowerName.endsWith(".rar") || lowerName.endsWith(".7z") ||
+                lowerName.endsWith(".tar") || lowerName.endsWith(".gz") -> FileCategory.ARCHIVE
+            lowerMime.startsWith("text/") || lowerMime.contains("pdf") || lowerMime.contains("document") ||
+                lowerName.endsWith(".pdf") || lowerName.endsWith(".doc") || lowerName.endsWith(".docx") ||
+                lowerName.endsWith(".txt") || lowerName.endsWith(".epub") || lowerName.endsWith(".xlsx") -> FileCategory.DOCUMENT
+            else -> FileCategory.OTHER
+        }
+    }
 
     fun addListener(listener: () -> Unit) {
         listeners.add(listener)
@@ -103,17 +146,22 @@ object FastDownloadEngine {
     ): DownloadItem {
         ensureLoaded(context)
         val id = "dl_${System.currentTimeMillis()}_${(1000..9999).random()}"
+        val category = detectCategory(fileName, mimeType)
         val item = DownloadItem(
             id = id,
             url = url,
             fileName = fileName,
             mimeType = mimeType,
             userAgent = userAgent,
+            category = category,
             status = Status.PROBING
         )
         itemsMap[id] = item
         persist(context)
+        syncToRoom(context, item)
         notifyListeners()
+        DownloadNotificationHelper.updateProgress(context.applicationContext, item)
+        DownloadWorker.track(context.applicationContext, id)
         startWorker(context.applicationContext, id)
         return item
     }
@@ -122,8 +170,11 @@ object FastDownloadEngine {
         controlsMap[id]?.paused?.set(true)
         val cur = itemsMap[id] ?: return
         if (cur.status == Status.DOWNLOADING || cur.status == Status.PROBING) {
-            itemsMap[id] = cur.copy(status = Status.PAUSED, speedBytesPerSec = 0L)
+            val updated = cur.copy(status = Status.PAUSED, speedBytesPerSec = 0L)
+            itemsMap[id] = updated
             persist(context)
+            syncToRoom(context, updated)
+            DownloadNotificationHelper.cancelNotification(context, id)
             notifyListeners()
         }
     }
@@ -131,9 +182,12 @@ object FastDownloadEngine {
     fun resume(context: Context, id: String) {
         val cur = itemsMap[id] ?: return
         if (cur.status == Status.PAUSED || cur.status == Status.FAILED) {
-            itemsMap[id] = cur.copy(status = Status.PROBING, errorMessage = "")
+            val updated = cur.copy(status = Status.PROBING, errorMessage = "", retryCount = 0)
+            itemsMap[id] = updated
             persist(context)
+            syncToRoom(context, updated)
             notifyListeners()
+            DownloadWorker.track(context.applicationContext, id)
             startWorker(context.applicationContext, id)
         }
     }
@@ -142,9 +196,12 @@ object FastDownloadEngine {
         controlsMap[id]?.canceled?.set(true)
         controlsMap[id]?.future?.cancel(true)
         val cur = itemsMap[id] ?: return
-        itemsMap[id] = cur.copy(status = Status.CANCELED, speedBytesPerSec = 0L)
+        val updated = cur.copy(status = Status.CANCELED, speedBytesPerSec = 0L)
+        itemsMap[id] = updated
         tempFileFor(context, id).delete()
         persist(context)
+        syncToRoom(context, updated)
+        DownloadNotificationHelper.cancelNotification(context, id)
         notifyListeners()
     }
 
@@ -251,8 +308,8 @@ object FastDownloadEngine {
             val threadCount = if (useMultiThread) {
                 when {
                     total >= 25L * 1024L * 1024L -> MAX_SEGMENTS_PER_FILE
-                    total >= 4L * 1024L * 1024L -> 4
-                    else -> 3
+                    total >= 4L * 1024L * 1024L -> 6
+                    else -> 4
                 }
             } else {
                 1
@@ -271,6 +328,7 @@ object FastDownloadEngine {
             val monitorThread = Thread {
                 var lastBytes = 0L
                 var lastTime = System.currentTimeMillis()
+                var lastNotifTime = 0L
                 while (!progressStop.get()) {
                     try {
                         Thread.sleep(280L)
@@ -286,11 +344,16 @@ object FastDownloadEngine {
 
                     val cur = itemsMap[id]
                     if (cur != null && cur.status == Status.DOWNLOADING) {
-                        itemsMap[id] = cur.copy(
+                        val updated = cur.copy(
                             downloadedBytes = curBytes,
                             speedBytesPerSec = speed
                         )
+                        itemsMap[id] = updated
                         notifyListeners()
+                        if (now - lastNotifTime >= 750L) {
+                            lastNotifTime = now
+                            DownloadNotificationHelper.updateProgress(context, updated)
+                        }
                     }
                 }
             }
@@ -366,27 +429,78 @@ object FastDownloadEngine {
 
             val finalSize = total.takeIf { it > 0L } ?: downloadedCounter.get()
             val cur = itemsMap[id] ?: initial
-            itemsMap[id] = cur.copy(
+            val completedItem = cur.copy(
                 totalBytes = finalSize,
                 downloadedBytes = finalSize,
                 speedBytesPerSec = 0L,
                 status = Status.COMPLETED,
                 contentUri = savedUri.toString()
             )
+            itemsMap[id] = completedItem
             persist(context)
+            syncToRoom(context, completedItem)
+            DownloadNotificationHelper.showCompleted(context, completedItem)
             notifyListeners()
         } catch (e: Exception) {
             if (control.canceled.get() || control.paused.get()) return
             val cur = itemsMap[id] ?: initial
-            itemsMap[id] = cur.copy(
+            if (cur.retryCount < MAX_AUTO_RETRIES) {
+                val retrying = cur.copy(
+                    retryCount = cur.retryCount + 1,
+                    status = Status.PROBING,
+                    speedBytesPerSec = 0L,
+                    errorMessage = "Retrying (${cur.retryCount + 1}/$MAX_AUTO_RETRIES)…"
+                )
+                itemsMap[id] = retrying
+                notifyListeners()
+                try {
+                    Thread.sleep(1200L)
+                } catch (_: InterruptedException) {
+                    return
+                }
+                if (!control.canceled.get() && !control.paused.get()) {
+                    runDownload(context, id, control)
+                    return
+                }
+            }
+            val failedItem = cur.copy(
                 status = Status.FAILED,
                 speedBytesPerSec = 0L,
                 errorMessage = e.message ?: "Download error"
             )
+            itemsMap[id] = failedItem
             persist(context)
+            syncToRoom(context, failedItem)
+            DownloadNotificationHelper.showFailed(context, failedItem)
             notifyListeners()
         } finally {
             controlsMap.remove(id)
+        }
+    }
+
+    private fun syncToRoom(context: Context, item: DownloadItem) {
+        dbScope.launch {
+            try {
+                BrowserDatabase.getInstance(context).browserDao().upsertDownload(
+                    DownloadEntity(
+                        id = item.id,
+                        url = item.url,
+                        fileName = item.fileName,
+                        mimeType = item.mimeType,
+                        category = item.category.name,
+                        totalBytes = item.totalBytes,
+                        downloadedBytes = item.downloadedBytes,
+                        speedBytesPerSec = item.speedBytesPerSec,
+                        threadsUsed = item.threadsUsed,
+                        status = item.status.name,
+                        contentUri = item.contentUri,
+                        errorMessage = item.errorMessage,
+                        retryCount = item.retryCount,
+                        createdAt = item.createdAt
+                    )
+                )
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -525,12 +639,14 @@ object FastDownloadEngine {
                         } catch (_: Exception) {
                             Status.COMPLETED
                         }
+                        val mime = obj.optString("mime", "application/octet-stream")
                         itemsMap[id] = DownloadItem(
                             id = id,
                             url = url,
                             fileName = name,
-                            mimeType = obj.optString("mime", "application/octet-stream"),
+                            mimeType = mime,
                             userAgent = obj.optString("ua", ""),
+                            category = detectCategory(name, mime),
                             totalBytes = obj.optLong("total", -1L),
                             downloadedBytes = obj.optLong("downloaded", 0L),
                             threadsUsed = obj.optInt("threads", 1),

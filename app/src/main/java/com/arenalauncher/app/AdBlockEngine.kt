@@ -14,6 +14,7 @@ object AdBlockEngine {
 
     private val viaHosts = ConcurrentHashMap.newKeySet<String>()
     private val viaPathRules = ConcurrentHashMap.newKeySet<String>()
+    private val dynamicHosts = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var viaRulesLoaded = false
 
     fun init(context: Context) {
@@ -51,9 +52,39 @@ object AdBlockEngine {
             } catch (_: Exception) {
                 // Safe fallback if asset missing.
             }
+            loadDynamicHostsLocked(context)
             viaRulesLoaded = true
         }
     }
+
+    fun reloadDynamicHosts(context: Context) {
+        synchronized(this) {
+            dynamicHosts.clear()
+            loadDynamicHostsLocked(context)
+        }
+    }
+
+    private fun loadDynamicHostsLocked(context: Context) {
+        try {
+            val file = java.io.File(context.filesDir, "adblock_dynamic_hosts.txt")
+            if (!file.exists()) return
+            file.bufferedReader().useLines { lines ->
+                lines.forEach { line ->
+                    val host = line.trim().lowercase(Locale.US)
+                    if (host.isNotEmpty() && !host.startsWith("#") && host.contains('.')) {
+                        dynamicHosts.add(host)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun getTotalRuleCount(): Int {
+        return adAndTrackerHosts.size + adPathMarkers.size + viaHosts.size + viaPathRules.size + dynamicHosts.size
+    }
+
+    fun getDynamicHostCount(): Int = dynamicHosts.size
 
     private class BlockedInputStream : InputStream() {
         override fun read(): Int {
@@ -595,7 +626,9 @@ object AdBlockEngine {
 
         var candidate = lower
         while (candidate.contains('.')) {
-            if (adAndTrackerHosts.contains(candidate) || viaHosts.contains(candidate)) return true
+            if (adAndTrackerHosts.contains(candidate) || viaHosts.contains(candidate) || dynamicHosts.contains(candidate)) {
+                return true
+            }
             val dot = candidate.indexOf('.')
             if (dot < 0 || dot + 1 >= candidate.length) break
             candidate = candidate.substring(dot + 1)
@@ -617,9 +650,11 @@ object AdBlockEngine {
     fun shouldBlockRequest(
         requestUrl: String?,
         isMainFrame: Boolean,
-        prefs: PrefsManager
+        prefs: PrefsManager,
+        documentHost: String? = null
     ): Boolean {
         if (!prefs.adBlockEnabled || requestUrl.isNullOrBlank()) return false
+        if (!documentHost.isNullOrBlank() && !prefs.isSiteShieldsEnabled(documentHost)) return false
         val uri = try {
             Uri.parse(requestUrl)
         } catch (_: Exception) {
