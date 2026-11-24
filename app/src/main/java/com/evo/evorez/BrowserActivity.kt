@@ -2648,6 +2648,8 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun closeTab(index: Int) {
         if (index !in tabs.indices) return
+        val wasActive = (index == activeTabIndex)
+        val currentActive = activeTab()
         val removed = tabs.removeAt(index)
         removed.thumbnail?.recycle()
         removed.thumbnail = null
@@ -2663,8 +2665,14 @@ class BrowserActivity : AppCompatActivity() {
             openNewTab(null, switchTo = true, isIncognito = false)
             return
         }
-        val next = index.coerceAtMost(tabs.lastIndex)
-        switchToTab(next)
+        val nextIndex = if (wasActive) {
+            val parentIdx = removed.parentTab?.let { tabs.indexOf(it) } ?: -1
+            if (parentIdx >= 0) parentIdx else index.coerceAtMost(tabs.lastIndex)
+        } else {
+            val keptIdx = currentActive?.let { tabs.indexOf(it) } ?: -1
+            if (keptIdx >= 0) keptIdx else activeTabIndex.coerceAtMost(tabs.lastIndex)
+        }
+        switchToTab(nextIndex)
     }
 
     private fun closeAllIncognitoTabs() {
@@ -2696,13 +2704,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateNavButtons() {
         val tab = activeTab()
-        val canBack = if (tab?.isHome == true) {
-            !tab.webView.url.isNullOrBlank()
-        } else {
-            tab?.webView?.canGoBack() == true || tab != null
-        }
+        val canBack = tab != null && !tab.isHome
         val canFwd = tab?.isHome == false && tab.webView.canGoForward()
-        val backAlpha = if (canBack) 1f else 0.58f
+        val backAlpha = if (canBack) 1f else 0.45f
         val fwdAlpha = if (canFwd) 1f else 0.45f
         binding.btnBrowserBack.alpha = backAlpha
         binding.btnBrowserForward.alpha = fwdAlpha
@@ -5420,8 +5424,22 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnBrowserBack.setOnClickListener { handleBackStep() }
-        binding.btnNavBarBack.setOnClickListener { handleBackStep() }
+        binding.btnBrowserBack.setOnClickListener {
+            if (activeTab()?.isHome == false || hasAnyOverlayOrFocusOpen()) {
+                handleBackStep()
+            }
+        }
+        binding.btnNavBarBack.setOnClickListener {
+            if (activeTab()?.isHome == false || hasAnyOverlayOrFocusOpen()) {
+                handleBackStep()
+            }
+        }
+        binding.btnBrowserBack.setOnLongClickListener {
+            showTabBackHistoryDialog()
+        }
+        binding.btnNavBarBack.setOnLongClickListener {
+            showTabBackHistoryDialog()
+        }
 
         binding.btnBrowserForward.setOnClickListener {
             closeBottomSheetMenu()
@@ -5569,7 +5587,94 @@ class BrowserActivity : AppCompatActivity() {
         binding.blurSuggestionsCard.bringToFront()
     }
 
+    private fun hasAnyOverlayOrFocusOpen(): Boolean {
+        return customVideoView != null ||
+            binding.customModalOverlay.visibility == View.VISIBLE ||
+            binding.pageSourceOverlay.visibility == View.VISIBLE ||
+            binding.managerOverlay.visibility == View.VISIBLE ||
+            binding.blurFindInPageBar.visibility == View.VISIBLE ||
+            binding.shieldsOverlay.visibility == View.VISIBLE ||
+            binding.tabSwitcherOverlay.visibility == View.VISIBLE ||
+            binding.bottomSheetMenuOverlay.visibility == View.VISIBLE ||
+            binding.blurSuggestionsCard.visibility == View.VISIBLE ||
+            binding.etBrowserUrl.hasFocus() ||
+            binding.etHomeUrl.hasFocus() ||
+            isFullscreenWebMode
+    }
+
+    private fun showTabBackHistoryDialog(): Boolean {
+        val tab = activeTab()
+        if (tab == null || tab.isHome) return false
+        val historyList = tab.webView.copyBackForwardList()
+        val currentIdx = historyList.currentIndex
+        if (currentIdx <= 0) {
+            Toast.makeText(this, "No previous pages in this tab", Toast.LENGTH_SHORT).show()
+            return true
+        }
+        val dark = isDarkUi() || tab.isIncognito
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        showStyledModal(
+            title = "Tab History",
+            buildBody = { body ->
+                val scroll = android.widget.ScrollView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (260 * density).toInt()
+                    )
+                }
+                val listCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
+                for (i in (currentIdx - 1) downTo 0) {
+                    val item = historyList.getItemAtIndex(i)
+                    val title = item.title?.takeIf { it.isNotBlank() } ?: formatAddressDisplay(item.url, false)
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = makeGlassCardDrawable(dark, accent, 12f, 24)
+                        setPadding((12 * density).toInt(), (9 * density).toInt(), (12 * density).toInt(), (9 * density).toInt())
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply {
+                            bottomMargin = (6 * density).toInt()
+                        }
+                        setOnClickListener {
+                            closeCustomModal()
+                            tab.webView.goBackOrForward(i - currentIdx)
+                        }
+                    }
+                    row.addView(TextView(this).apply {
+                        text = title
+                        textSize = 13.5f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextColor(primary)
+                    })
+                    row.addView(TextView(this).apply {
+                        text = item.url
+                        textSize = 11f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextColor(secondary)
+                    })
+                    listCol.addView(row)
+                }
+                scroll.addView(listCol)
+                body.addView(scroll)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Close", secondary, secondary) { closeCustomModal() })
+            }
+        )
+        return true
+    }
+
     private fun handleBackStep(): Boolean {
+        // 1. Exit fullscreen video, close open overlays/menus/sheets, find-in-page, or web fullscreen
         if (customVideoView != null) {
             exitFullscreenVideo()
             return true
@@ -5580,6 +5685,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         if (binding.pageSourceOverlay.visibility == View.VISIBLE) {
             binding.pageSourceOverlay.visibility = View.GONE
+            updateBarVisibilityForActiveTab()
             return true
         }
         if (binding.managerOverlay.visibility == View.VISIBLE) {
@@ -5589,6 +5695,7 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.blurFindInPageBar.visibility == View.VISIBLE) {
             binding.blurFindInPageBar.visibility = View.GONE
             activeWebView()?.clearMatches()
+            updateBarVisibilityForActiveTab()
             return true
         }
         if (binding.shieldsOverlay.visibility == View.VISIBLE) {
@@ -5600,6 +5707,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.tabSortPopupOverlay.visibility = View.GONE
             } else {
                 binding.tabSwitcherOverlay.visibility = View.GONE
+                updateBarVisibilityForActiveTab()
             }
             return true
         }
@@ -5607,30 +5715,44 @@ class BrowserActivity : AppCompatActivity() {
             closeBottomSheetMenu()
             return true
         }
+        if (binding.blurSuggestionsCard.visibility == View.VISIBLE ||
+            binding.etBrowserUrl.hasFocus() ||
+            binding.etHomeUrl.hasFocus()
+        ) {
+            binding.blurSuggestionsCard.visibility = View.GONE
+            binding.etBrowserUrl.clearFocus()
+            binding.etHomeUrl.clearFocus()
+            hideKeyboard()
+            updateBarVisibilityForActiveTab()
+            return true
+        }
         if (isFullscreenWebMode) {
             toggleFullscreenWebMode(false)
             return true
         }
-        val tab = activeTab() ?: return false
-        if (tab.isHome) {
-            if (!tab.webView.url.isNullOrBlank()) {
-                leaveHomeOnTab(tab)
-                updateAddressBarTextForCurrentFocus()
-                return true
-            }
-            if (tabs.size > 1) {
-                closeTab(activeTabIndex)
-                return true
-            }
-            return false
-        }
 
-        if (tab.webView.canGoBack()) {
+        val tab = activeTab() ?: return false
+
+        // 2. Step back one entry in the active WebView's history
+        if (!tab.isHome && tab.webView.canGoBack()) {
             tab.webView.goBack()
             return true
         }
-        showHomeOnActiveTab()
-        return true
+
+        // 3. If tab was opened from another tab, close it and return to parent tab
+        if (!tab.isHome && tab.parentTab != null && tabs.contains(tab.parentTab)) {
+            closeTab(activeTabIndex)
+            return true
+        }
+
+        // 4. On a web page with no history left (and no parent tab): go to Start Page
+        if (!tab.isHome) {
+            showHomeOnActiveTab()
+            return true
+        }
+
+        // 5. Already on Start Page with no overlays open: let caller move app to background / exit
+        return false
     }
 
     private fun showCustomRulesDialog() {
@@ -5661,7 +5783,9 @@ class BrowserActivity : AppCompatActivity() {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (!handleBackStep()) {
-                        finish()
+                        if (!moveTaskToBack(true)) {
+                            finish()
+                        }
                     }
                 }
             }
