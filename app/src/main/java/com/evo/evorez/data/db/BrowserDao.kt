@@ -47,7 +47,7 @@ interface BrowserDao {
     @Query("SELECT * FROM history WHERE title LIKE '%' || :query || '%' OR url LIKE '%' || :query || '%' ORDER BY visitCount DESC, visitedAt DESC LIMIT 6")
     suspend fun searchHistorySuggestions(query: String): List<HistoryEntity>
 
-    @Query("SELECT * FROM history GROUP BY url ORDER BY SUM(visitCount) DESC, MAX(visitedAt) DESC LIMIT 8")
+    @Query("SELECT * FROM history GROUP BY url ORDER BY SUM(visitCount) DESC, MAX(visitedAt) DESC LIMIT 40")
     fun observeFrequentlyVisited(): Flow<List<HistoryEntity>>
 
     @Query("SELECT * FROM history WHERE url = :url LIMIT 1")

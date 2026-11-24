@@ -1,8 +1,10 @@
 package com.evo.evorez.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.evo.evorez.AdBlockEngine
 import com.evo.evorez.PrefsManager
 import com.evo.evorez.browser.BrowserExtrasHelper
 import com.evo.evorez.data.BookmarkHtmlHelper
@@ -12,9 +14,11 @@ import com.evo.evorez.data.db.HistoryEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -37,15 +41,20 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val frequentlyVisited: StateFlow<List<HistoryEntity>> = dao.observeFrequentlyVisited()
+        .map { rows -> dedupeFrequentlyVisited(rows) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun recordVisit(title: String, url: String, isIncognito: Boolean) {
         if (isIncognito || url.isBlank() || url.startsWith("about:")) return
+        val normalizedUrl = normalizeVisitedUrl(url)
         viewModelScope.launch(Dispatchers.IO) {
-            val existing = dao.getHistoryByUrl(url)
+            val existing = dao.getHistoryByUrl(normalizedUrl)
+                ?: dao.getHistoryByUrl("$normalizedUrl/")
+                ?: dao.getHistoryByUrl(url)
             if (existing != null) {
                 dao.upsertHistory(
                     existing.copy(
+                        url = normalizedUrl,
                         title = title.ifBlank { existing.title },
                         visitedAt = System.currentTimeMillis(),
                         visitCount = existing.visitCount + 1
@@ -54,14 +63,90 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 dao.upsertHistory(
                     HistoryEntity(
-                        title = title.ifBlank { url },
-                        url = url,
+                        title = title.ifBlank { normalizedUrl },
+                        url = normalizedUrl,
                         visitedAt = System.currentTimeMillis(),
                         visitCount = 1
                     )
                 )
             }
         }
+    }
+
+    private fun normalizeVisitedUrl(rawUrl: String): String {
+        val cleaned = AdBlockEngine.stripTrackingParams(rawUrl.trim(), prefs)
+        return try {
+            val uri = Uri.parse(cleaned)
+            val scheme = uri.scheme?.lowercase(Locale.US) ?: return cleaned
+            val host = uri.host?.lowercase(Locale.US) ?: return cleaned
+            val path = uri.encodedPath.orEmpty()
+            val normPath = if (path == "/") "" else path.trimEnd('/')
+            val builder = uri.buildUpon()
+                .scheme(scheme)
+                .encodedAuthority(
+                    if (uri.port != -1) "$host:${uri.port}" else host
+                )
+                .encodedPath(normPath)
+                .fragment(null)
+            builder.build().toString()
+        } catch (_: Exception) {
+            cleaned.substringBefore("#").trimEnd('/')
+        }
+    }
+
+    private fun canonicalSiteKey(rawUrl: String): String {
+        return try {
+            val uri = Uri.parse(rawUrl)
+            val host = uri.host?.lowercase(Locale.US)?.trimEnd('.').orEmpty()
+            if (host.isNotBlank()) {
+                host.removePrefix("www.").removePrefix("m.")
+            } else {
+                normalizeVisitedUrl(rawUrl).lowercase(Locale.US)
+            }
+        } catch (_: Exception) {
+            rawUrl.lowercase(Locale.US).trimEnd('/')
+        }
+    }
+
+    private fun dedupeFrequentlyVisited(rows: List<HistoryEntity>): List<HistoryEntity> {
+        if (rows.isEmpty()) return emptyList()
+        data class Bucket(
+            var best: HistoryEntity,
+            var totalCount: Int,
+            var latestAt: Long
+        )
+        val buckets = LinkedHashMap<String, Bucket>()
+        for (row in rows) {
+            val key = canonicalSiteKey(row.url)
+            val current = buckets[key]
+            if (current == null) {
+                buckets[key] = Bucket(
+                    best = row.copy(url = normalizeVisitedUrl(row.url)),
+                    totalCount = row.visitCount,
+                    latestAt = row.visitedAt
+                )
+            } else {
+                current.totalCount += row.visitCount
+                if (row.visitedAt > current.latestAt) {
+                    current.latestAt = row.visitedAt
+                }
+                // Prefer root/shorter canonical URL with higher visitCount as representative card
+                val normRowUrl = normalizeVisitedUrl(row.url)
+                val parsedRow = Uri.parse(normRowUrl)
+                val parsedBest = Uri.parse(current.best.url)
+                val rowIsRoot = parsedRow.encodedPath.isNullOrEmpty() && parsedRow.encodedQuery.isNullOrEmpty()
+                val bestIsRoot = parsedBest.encodedPath.isNullOrEmpty() && parsedBest.encodedQuery.isNullOrEmpty()
+                if ((rowIsRoot && !bestIsRoot) ||
+                    (rowIsRoot == bestIsRoot && row.visitCount > current.best.visitCount)
+                ) {
+                    current.best = row.copy(url = normRowUrl)
+                }
+            }
+        }
+        return buckets.values
+            .map { it.best.copy(visitCount = it.totalCount, visitedAt = it.latestAt) }
+            .sortedWith(compareByDescending<HistoryEntity> { it.visitCount }.thenByDescending { it.visitedAt })
+            .take(8)
     }
 
     fun saveBookmark(title: String, url: String, folder: String = "General") {
