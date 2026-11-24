@@ -410,6 +410,33 @@ class PrefsManager(context: Context) {
             .apply()
     }
 
+    var keepSignedInEnabled: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_SIGNED_IN_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_KEEP_SIGNED_IN_ENABLED, value).apply()
+
+    var keepSignedInHosts: Set<String>
+        get() {
+            if (!prefs.getBoolean(KEY_KEEP_SIGNED_IN_HOSTS_INIT, false)) {
+                return DEFAULT_KEEP_SIGNED_IN_HOSTS
+            }
+            val raw = prefs.getStringSet(KEY_KEEP_SIGNED_IN_HOSTS, emptySet()) ?: emptySet()
+            return raw.mapNotNull { normalizeHostRule(it) }.toSet()
+        }
+        set(value) {
+            val cleaned = value.mapNotNull { normalizeHostRule(it) }.toSet()
+            prefs.edit()
+                .putStringSet(KEY_KEEP_SIGNED_IN_HOSTS, cleaned)
+                .putBoolean(KEY_KEEP_SIGNED_IN_HOSTS_INIT, true)
+                .apply()
+        }
+
+    fun setKeepSignedInHostsFromText(rawText: String) {
+        val parsed = rawText.split(',', '\n', ';', ' ')
+            .mapNotNull { normalizeHostRule(it) }
+            .toCollection(LinkedHashSet())
+        keepSignedInHosts = parsed
+    }
+
     var autoFullscreenAppModeEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_FULLSCREEN_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_FULLSCREEN_ENABLED, value).apply()
@@ -550,6 +577,14 @@ class PrefsManager(context: Context) {
         private const val KEY_AUTO_FS_ALLOWLIST = "auto_fullscreen_allowlist"
         private const val KEY_AUTO_FS_ALLOWLIST_INIT = "auto_fullscreen_allowlist_init"
         private const val KEY_AUTO_FS_EXCLUDED_HOSTS = "auto_fullscreen_excluded_hosts"
+        private const val KEY_KEEP_SIGNED_IN_ENABLED = "keep_signed_in_enabled"
+        private const val KEY_KEEP_SIGNED_IN_HOSTS = "keep_signed_in_hosts"
+        private const val KEY_KEEP_SIGNED_IN_HOSTS_INIT = "keep_signed_in_hosts_init"
+
+        val DEFAULT_KEEP_SIGNED_IN_HOSTS: Set<String> = linkedSetOf(
+            "google.com",
+            "youtube.com"
+        )
 
         val DEFAULT_AUTO_FULLSCREEN_HOSTS: Set<String> = linkedSetOf(
             "youtube.com",

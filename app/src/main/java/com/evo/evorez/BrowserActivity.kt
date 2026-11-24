@@ -3288,10 +3288,20 @@ class BrowserActivity : AppCompatActivity() {
         lateinit var cbAutofill: CheckBox
         lateinit var cbHttpAuth: CheckBox
         lateinit var cbDownloads: CheckBox
+        lateinit var cbKeepSignedIn: CheckBox
+        lateinit var etKeepHosts: EditText
         lateinit var btnConfirm: TextView
         var syncingSelectAll = false
 
         fun currentSelection(): ClearBrowsingDataHelper.ClearSelection {
+            val keepHosts = if (cbKeepSignedIn.isChecked) {
+                etKeepHosts.text.toString()
+                    .split(',', '\n', ';', ' ')
+                    .mapNotNull { PrefsManager.normalizeHostRule(it) }
+                    .toSet()
+            } else {
+                emptySet()
+            }
             return ClearBrowsingDataHelper.ClearSelection(
                 history = cbHistory.isChecked,
                 cache = cbCache.isChecked,
@@ -3301,7 +3311,8 @@ class BrowserActivity : AppCompatActivity() {
                 autofillFormData = cbAutofill.isChecked,
                 httpAuth = cbHttpAuth.isChecked,
                 downloadList = cbDownloads.isChecked,
-                historyTimeRange = selectedRange
+                historyTimeRange = selectedRange,
+                keepSignedInHosts = keepHosts
             )
         }
 
@@ -3430,6 +3441,45 @@ class BrowserActivity : AppCompatActivity() {
                     setTextColor(warnColor)
                     setPadding((32 * density).toInt(), 0, 0, (4 * density).toInt())
                 }
+                cbKeepSignedIn = CheckBox(this).apply {
+                    text = "Keep signed in to:"
+                    isChecked = prefs.keepSignedInEnabled
+                    textSize = 12.5f
+                    setTextColor(primary)
+                    buttonTintList = ColorStateList.valueOf(accent)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginStart = (22 * density).toInt()
+                    }
+                    setOnCheckedChangeListener { _, isChecked ->
+                        prefs.keepSignedInEnabled = isChecked
+                        etKeepHosts.isEnabled = isChecked
+                        etKeepHosts.alpha = if (isChecked) 1f else 0.5f
+                    }
+                }
+                etKeepHosts = makeModalInput(
+                    hintText = "google.com, youtube.com",
+                    initialValue = prefs.keepSignedInHosts.joinToString(", ")
+                ).apply {
+                    textSize = 12.5f
+                    isEnabled = cbKeepSignedIn.isChecked
+                    alpha = if (cbKeepSignedIn.isChecked) 1f else 0.5f
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginStart = (28 * density).toInt()
+                        bottomMargin = (2 * density).toInt()
+                    }
+                }
+                val tvKeepNote = TextView(this).apply {
+                    text = "Best-effort via CookieManager (Android strips HttpOnly/Secure flags on read; verify if sign-in stays active)."
+                    textSize = 10.5f
+                    setTextColor(secondary)
+                    setPadding((28 * density).toInt(), 0, 0, (6 * density).toInt())
+                }
                 cbSiteStorage = makeCheck("Site storage (localStorage / IndexedDB)", false)
                 cbPermissions = makeCheck("Site permissions (geolocation, shields, fullscreen)", false)
                 cbAutofill = makeCheck("Autofill / form data", true)
@@ -3440,6 +3490,9 @@ class BrowserActivity : AppCompatActivity() {
                 content.addView(cbCache)
                 content.addView(cbCookies)
                 content.addView(tvCookieWarning)
+                content.addView(cbKeepSignedIn)
+                content.addView(etKeepHosts)
+                content.addView(tvKeepNote)
                 content.addView(cbSiteStorage)
                 content.addView(cbPermissions)
                 content.addView(cbAutofill)
@@ -3454,6 +3507,8 @@ class BrowserActivity : AppCompatActivity() {
                     closeCustomModal()
                 })
                 btnConfirm = makeModalButton("Clear data (3)", danger, danger) {
+                    prefs.keepSignedInEnabled = cbKeepSignedIn.isChecked
+                    prefs.setKeepSignedInHostsFromText(etKeepHosts.text.toString())
                     val sel = currentSelection()
                     if (sel.selectedCount() == 0) return@makeModalButton
                     closeCustomModal()

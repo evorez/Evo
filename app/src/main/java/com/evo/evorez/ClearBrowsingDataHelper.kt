@@ -27,7 +27,8 @@ object ClearBrowsingDataHelper {
         val autofillFormData: Boolean = true,
         val httpAuth: Boolean = false,
         val downloadList: Boolean = false,
-        val historyTimeRange: HistoryTimeRange = HistoryTimeRange.ALL_TIME
+        val historyTimeRange: HistoryTimeRange = HistoryTimeRange.ALL_TIME,
+        val keepSignedInHosts: Set<String> = emptySet()
     ) {
         fun selectedCount(): Int {
             var count = 0
@@ -118,9 +119,21 @@ object ClearBrowsingDataHelper {
         if (selection.cookies) {
             try {
                 val cm = CookieManager.getInstance()
+                val preserved = if (selection.keepSignedInHosts.isNotEmpty()) {
+                    snapshotCookiesForHosts(cm, selection.keepSignedInHosts)
+                } else {
+                    emptyList()
+                }
                 cm.removeAllCookies {
+                    if (preserved.isNotEmpty()) {
+                        restorePreservedCookies(cm, preserved)
+                    }
                     try { cm.flush() } catch (_: Exception) {}
-                    cleared.add("cookies & logins")
+                    if (preserved.isNotEmpty()) {
+                        cleared.add("cookies (kept ${selection.keepSignedInHosts.joinToString(", ")})")
+                    } else {
+                        cleared.add("cookies & logins")
+                    }
                     onComplete(cleared)
                 }
                 return
@@ -128,5 +141,58 @@ object ClearBrowsingDataHelper {
         }
 
         onComplete(cleared)
+    }
+
+    private fun candidateCookieUrls(host: String): List<String> {
+        val clean = host.lowercase().trim('.').removePrefix("www.")
+        if (clean.isEmpty()) return emptyList()
+        return linkedSetOf(
+            "https://$clean/",
+            "https://www.$clean/",
+            "https://accounts.$clean/",
+            "https://m.$clean/",
+            "https://studio.$clean/"
+        ).toList()
+    }
+
+    private fun snapshotCookiesForHosts(
+        cm: CookieManager,
+        hosts: Set<String>
+    ): List<Pair<String, String>> {
+        val saved = mutableListOf<Pair<String, String>>()
+        for (host in hosts) {
+            for (url in candidateCookieUrls(host)) {
+                val raw = try { cm.getCookie(url) } catch (_: Exception) { null }
+                if (!raw.isNullOrBlank()) {
+                    saved.add(url to raw)
+                }
+            }
+        }
+        return saved
+    }
+
+    private fun restorePreservedCookies(
+        cm: CookieManager,
+        snapshots: List<Pair<String, String>>
+    ) {
+        for ((url, cookieHeader) in snapshots) {
+            val pairs = cookieHeader.split(';')
+            for (rawPair in pairs) {
+                val pair = rawPair.trim()
+                val eq = pair.indexOf('=')
+                if (eq <= 0) continue
+                val name = pair.substring(0, eq).trim()
+                val value = pair.substring(eq + 1).trim()
+                if (name.isEmpty()) continue
+                val attrs = if (name.startsWith("__Host-") || name.startsWith("__Secure-")) {
+                    "$name=$value; Path=/; Secure"
+                } else {
+                    "$name=$value; Path=/; Secure"
+                }
+                try {
+                    cm.setCookie(url, attrs)
+                } catch (_: Exception) {}
+            }
+        }
     }
 }
