@@ -238,6 +238,7 @@ class SetupActivity : AppCompatActivity() {
         binding.seekFontSize.progress = (pct - 80).coerceIn(0, 70)
         binding.tvFontSizeLabel.text = "Page Zoom: $pct%"
         binding.switchHttpsUpgrade.isChecked = prefs.httpsUpgradeEnabled
+        binding.switchHttpsOnly.isChecked = prefs.httpsOnlyMode
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
@@ -355,6 +356,10 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchHttpsUpgrade.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.httpsUpgradeEnabled = isChecked
+        }
+
+        binding.switchHttpsOnly.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.httpsOnlyMode = isChecked
         }
 
         binding.switchDataSaver.setOnCheckedChangeListener { _, isChecked ->

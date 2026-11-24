@@ -185,6 +185,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_HTTPS_UPGRADE, true)
         set(value) = prefs.edit().putBoolean(KEY_HTTPS_UPGRADE, value).apply()
 
+    var httpsOnlyMode: Boolean
+        get() = prefs.getBoolean(KEY_HTTPS_ONLY, false)
+        set(value) = prefs.edit().putBoolean(KEY_HTTPS_ONLY, value).apply()
+
     var dataSaverEnabled: Boolean
         get() = prefs.getBoolean(KEY_DATA_SAVER, false)
         set(value) = prefs.edit().putBoolean(KEY_DATA_SAVER, value).apply()
@@ -287,6 +291,7 @@ class PrefsManager(context: Context) {
         private const val KEY_BROWSER_BAR_LAYOUT = "browser_bar_layout"
         private const val KEY_COOKIE_POLICY = "cookie_policy"
         private const val KEY_HTTPS_UPGRADE = "https_upgrade"
+        private const val KEY_HTTPS_ONLY = "https_only_mode"
         private const val KEY_DATA_SAVER = "data_saver"
         private const val KEY_SWIPE_NAV = "swipe_nav_enabled"
         private const val KEY_FONT_SIZE_PERCENT = "font_size_percent"

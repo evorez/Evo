@@ -159,6 +159,8 @@ class BrowserActivity : AppCompatActivity() {
     private var latestHistory: List<HistoryEntity> = emptyList()
     private var latestFrequent: List<HistoryEntity> = emptyList()
     private val faviconInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val sessionAllowedHttpHosts = ConcurrentHashMap.newKeySet<String>()
+    private val recentlyUpgradedHttpsHosts = ConcurrentHashMap.newKeySet<String>()
 
     private val downloadsListener: () -> Unit = {
         runOnUiThread {
@@ -1296,6 +1298,14 @@ class BrowserActivity : AppCompatActivity() {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
                 }
                 if (!url.isNullOrBlank()) {
+                    if (url.startsWith("https://", ignoreCase = true)) {
+                        try {
+                            Uri.parse(url).host?.lowercase(Locale.US)?.let {
+                                recentlyUpgradedHttpsHosts.remove(it)
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
                     viewModel.recordVisit(view?.title.orEmpty(), url, tabRef.isIncognito)
                 }
                 captureTabThumbnail(tabRef)
@@ -1322,6 +1332,13 @@ class BrowserActivity : AppCompatActivity() {
             ): WebResourceResponse? {
                 val reqUrl = request?.url?.toString()
                 val isMain = request?.isForMainFrame == true
+                if (prefs.httpsOnlyMode && !isMain && reqUrl?.startsWith("http://", ignoreCase = true) == true) {
+                    val reqHost = request.url?.host?.lowercase(Locale.US).orEmpty()
+                    val docHost = tabRef.currentHost?.lowercase(Locale.US).orEmpty()
+                    if (reqHost !in sessionAllowedHttpHosts && docHost !in sessionAllowedHttpHosts) {
+                        return AdBlockEngine.emptyBlockedResponse()
+                    }
+                }
                 if (AdBlockEngine.shouldBlockRequest(reqUrl, isMain, prefs, tabRef.currentHost)) {
                     recordBlockedRequest(tabRef)
                     return AdBlockEngine.emptyBlockedResponse()
@@ -1337,10 +1354,23 @@ class BrowserActivity : AppCompatActivity() {
                 val rawUrl = uri.toString()
                 val scheme = uri.scheme?.lowercase().orEmpty()
 
-                if (scheme == "http" && prefs.httpsUpgradeEnabled && request?.isForMainFrame == true) {
-                    val upgraded = rawUrl.replaceFirst("http://", "https://", ignoreCase = true)
-                    view?.loadUrl(upgraded)
-                    return true
+                if (scheme == "http" && request?.isForMainFrame == true) {
+                    val host = uri.host?.lowercase(Locale.US).orEmpty()
+                    if (prefs.httpsOnlyMode) {
+                        if (host !in sessionAllowedHttpHosts) {
+                            if (host.isNotBlank() && !recentlyUpgradedHttpsHosts.add(host)) {
+                                promptAllowInsecureHttpOnce(view, host, rawUrl)
+                                return true
+                            }
+                            val upgraded = rawUrl.replaceFirst("http://", "https://", ignoreCase = true)
+                            view?.loadUrl(upgraded)
+                            return true
+                        }
+                    } else if (prefs.httpsUpgradeEnabled) {
+                        val upgraded = rawUrl.replaceFirst("http://", "https://", ignoreCase = true)
+                        view?.loadUrl(upgraded)
+                        return true
+                    }
                 }
 
                 if (scheme == "http" || scheme == "https") {
@@ -1731,6 +1761,35 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun promptAllowInsecureHttpOnce(view: WebView?, host: String, httpUrl: String) {
+        val secondary = if (isDarkUi() || activeTab()?.isIncognito == true) {
+            Color.parseColor("#8E8E93")
+        } else {
+            Color.parseColor("#6E6E73")
+        }
+        val accent = activeAccentColor()
+        showStyledModal(
+            title = "HTTPS-Only Blocked",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "$host attempted to load over an unencrypted HTTP connection. Open anyway for this session?"
+                    textSize = 13.5f
+                    setTextColor(if (isDarkUi() || activeTab()?.isIncognito == true) Color.WHITE else Color.BLACK)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Go Back", secondary, secondary) {
+                    closeCustomModal()
+                })
+                footer.addView(makeModalButton("Allow HTTP", Color.parseColor("#FF9500"), accent) {
+                    sessionAllowedHttpHosts.add(host)
+                    closeCustomModal()
+                    view?.loadUrl(httpUrl)
+                })
+            }
+        )
+    }
+
     private fun loadInputOrUrl(rawInput: String, targetTab: BrowserTab? = activeTab()) {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty() || targetTab == null) return
@@ -1742,7 +1801,12 @@ class BrowserActivity : AppCompatActivity() {
 
         val finalUrl = when {
             trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) -> {
-                if (prefs.httpsUpgradeEnabled && trimmed.startsWith("http://", ignoreCase = true)) {
+                val host = try { Uri.parse(trimmed).host?.lowercase(Locale.US).orEmpty() } catch (_: Exception) { "" }
+                if ((prefs.httpsOnlyMode || prefs.httpsUpgradeEnabled) &&
+                    trimmed.startsWith("http://", ignoreCase = true) &&
+                    host !in sessionAllowedHttpHosts
+                ) {
+                    if (prefs.httpsOnlyMode && host.isNotBlank()) recentlyUpgradedHttpsHosts.add(host)
                     trimmed.replaceFirst("http://", "https://", ignoreCase = true)
                 } else {
                     trimmed

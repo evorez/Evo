@@ -564,6 +564,15 @@
                     android:textSize="14sp" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchHttpsOnly"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="HTTPS-Only Mode (Block HTTP)"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchDataSaver"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
