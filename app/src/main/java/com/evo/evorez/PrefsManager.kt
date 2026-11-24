@@ -188,6 +188,13 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_YOUTUBE_SEARCH_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_YOUTUBE_SEARCH_MODE, value).apply()
 
+    var showYoutubeSearchChip: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_YOUTUBE_CHIP, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SHOW_YOUTUBE_CHIP, value).apply()
+            if (!value) youtubeSearchMode = false
+        }
+
     var lastFilterUpdateAt: Long
         get() = prefs.getLong(KEY_LAST_FILTER_UPDATE, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_FILTER_UPDATE, value).apply()
@@ -268,6 +275,7 @@ class PrefsManager(context: Context) {
         private const val KEY_FONT_SIZE_PERCENT = "font_size_percent"
         private const val KEY_HOMEPAGE_BG_URI = "homepage_bg_uri"
         private const val KEY_YOUTUBE_SEARCH_MODE = "youtube_search_mode"
+        private const val KEY_SHOW_YOUTUBE_CHIP = "show_youtube_search_chip"
         private const val KEY_LAST_FILTER_UPDATE = "last_filter_update_at"
         private const val KEY_DISABLED_SHIELD_HOSTS = "disabled_shield_hosts"
     }

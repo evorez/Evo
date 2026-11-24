@@ -913,6 +913,13 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun updateYoutubeToggleUi() {
+        if (!prefs.showYoutubeSearchChip) {
+            if (prefs.youtubeSearchMode) prefs.youtubeSearchMode = false
+            binding.btnYoutubeToggle.visibility = View.GONE
+            binding.etHomeUrl.hint = getString(R.string.browser_search_hint)
+            return
+        }
+        binding.btnYoutubeToggle.visibility = View.VISIBLE
         val active = prefs.youtubeSearchMode
         val dark = isDarkUi() || activeTab()?.isIncognito == true
         val ytRed = Color.parseColor("#FF3B30")
@@ -1910,8 +1917,23 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun canonicalHostKey(rawUrl: String): String {
+        return try {
+            val host = Uri.parse(rawUrl).host?.lowercase(Locale.US)?.trimEnd('.').orEmpty()
+            if (host.isNotBlank()) host.removePrefix("www.").removePrefix("m.") else rawUrl.lowercase(Locale.US)
+        } catch (_: Exception) {
+            rawUrl.lowercase(Locale.US)
+        }
+    }
+
     private fun renderFrequentlyVisited() {
-        if (prefs.homepageLayout == PrefsManager.HomepageLayout.MINIMAL || latestFrequent.isEmpty()) {
+        val favoriteHosts = loadCustomShortcuts()
+            .map { canonicalHostKey(it.url) }
+            .toSet()
+        val filteredFrequent = latestFrequent.filterNot { entry ->
+            canonicalHostKey(entry.url) in favoriteHosts
+        }
+        if (prefs.homepageLayout == PrefsManager.HomepageLayout.MINIMAL || filteredFrequent.isEmpty()) {
             binding.homeFrequentSection.visibility = View.GONE
             return
         }
@@ -1925,7 +1947,7 @@ class BrowserActivity : AppCompatActivity() {
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
 
-        latestFrequent.take(4).forEach { entry ->
+        filteredFrequent.take(4).forEach { entry ->
             val host = try {
                 Uri.parse(entry.url).host ?: entry.url
             } catch (_: Exception) {
@@ -2222,6 +2244,7 @@ class BrowserActivity : AppCompatActivity() {
                         saveCustomShortcuts(updated)
                         closeCustomModal()
                         renderHomeShortcuts()
+                        renderFrequentlyVisited()
                     })
                 }
                 footer.addView(makeModalButton("Cancel", secondary, secondary) {
@@ -2255,6 +2278,7 @@ class BrowserActivity : AppCompatActivity() {
                     saveCustomShortcuts(list)
                     closeCustomModal()
                     renderHomeShortcuts()
+                    renderFrequentlyVisited()
                 })
             }
         )

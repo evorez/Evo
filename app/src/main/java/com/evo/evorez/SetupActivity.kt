@@ -245,6 +245,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchHttpsUpgrade.isChecked = prefs.httpsUpgradeEnabled
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
+        binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
         updateWallpaperRowState()
 
         isBindingState = false
@@ -360,6 +361,10 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchSwipeNav.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.swipeNavigationEnabled = isChecked
+        }
+
+        binding.switchYoutubeChip.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.showYoutubeSearchChip = isChecked
         }
     }
 
