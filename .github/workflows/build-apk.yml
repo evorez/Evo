@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.8.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v2.0.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.9.8.apk
+          path: dist/ArenaLauncher-v2.0.0.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.9.8"
+          TAG="v2.0.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.9.8.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v2.0.0.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.9.8.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v2.0.0.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.9.8" \
-              --notes "Adopts Via Browser 7.4.1's clean minimal layout & style across both the built-in browser (pure AMOLED/White canvas, slim top address pill, centered logo + 4-column shortcuts, 5-button bottom bar with Back/Forward/Home/Tabs/Menu) and Arena.ai's featherweight Liquid Glass styling, and integrates Via 7.4.1's 3,144 built-in AdBlock filter rules (via_simple_filters.txt) into AdBlockEngine."
+              --title "Arena Launcher v2.0.0" \
+              --notes "Safari/iOS-inspired minimal Android Browser & Arena.ai app built with MVVM + Room DB + WorkManager (< 15MB APK): floating bottom Smart URL bar with auto-suggestions, voice search & QR scanner, Google/DuckDuckGo/Bing selector, pull-to-refresh, Find in Page, Reader Mode, Page Source Viewer, Full-Page Long Screenshot, Built-in Page Translator, Data Saver, EasyList/EasyPrivacy weekly auto-updating AdBlocker with per-site toggle & blocked counter, 4-8 thread IDM Download Manager with file type filters, media sniffer & progress notifications, Bookmarks with folders & HTML import/export, searchable History & Frequently Visited, custom Homepage layout & background, and swipe edge navigation."
           fi
