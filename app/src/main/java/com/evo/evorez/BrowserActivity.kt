@@ -1494,6 +1494,7 @@ class BrowserActivity : AppCompatActivity() {
             host == "youtube.com" ||
                 host == "youtu.be" ||
                 host == "youtube-nocookie.com" ||
+                host == "instagram.com" ||
                 host == "vimeo.com" ||
                 host == "twitch.tv" ||
                 host == "tiktok.com" ||
@@ -1502,7 +1503,9 @@ class BrowserActivity : AppCompatActivity() {
                 host == "kick.com" ||
                 host == "bilibili.com" ||
                 host == "netflix.com" ||
-                path.contains("/shorts/") ||
+                path.contains("/shorts") ||
+                path.contains("/reels") ||
+                path.contains("/reel/") ||
                 path.endsWith(".mp4") ||
                 path.endsWith(".webm") ||
                 path.endsWith(".m3u8") ||
@@ -1526,6 +1529,19 @@ class BrowserActivity : AppCompatActivity() {
         val winBg = window.decorView.background
         val mode = prefs.glassBarMode
         val allowLiveBlur = shouldAllowLiveBarBlur()
+        if (!allowLiveBlur) {
+            listOf(
+                binding.blurFindInPageBar,
+                binding.blurSuggestionsCard,
+                binding.tabSwitcherOverlay,
+                binding.blurBottomSheetMenu
+            ).forEach { overlayBlur ->
+                if (overlayBlur.visibility != View.VISIBLE) {
+                    overlayBlur.setBlurAutoUpdate(false)
+                    overlayBlur.setBlurEnabled(false)
+                }
+            }
+        }
         if (DebugPerfMonitor.isEnabled) {
             DebugPerfMonitor.activeHostHint = activeTab()?.currentHost ?: "-"
             DebugPerfMonitor.blurActiveHint = allowLiveBlur && mode == PrefsManager.GlassBarMode.BLUR

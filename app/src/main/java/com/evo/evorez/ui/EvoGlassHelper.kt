@@ -247,6 +247,7 @@ object EvoGlassHelper {
                 blurView.setTag(R.id.tag_blur_initialized, true)
             }
             blurView.setBlurEnabled(true)
+            blurView.setBlurAutoUpdate(true)
             blurView.setBlurRadius(BLUR_RADIUS_DP)
             blurView.setOverlayColor(overlayColor(isDark, isIncognito))
             blurView.background = makeBlurOutlineDrawable(
@@ -259,6 +260,7 @@ object EvoGlassHelper {
                 topCornersOnly = topCornersOnly
             )
         } else {
+            blurView.setBlurAutoUpdate(false)
             blurView.setBlurEnabled(false)
             blurView.background = makeGlassSurface(
                 context = context,
