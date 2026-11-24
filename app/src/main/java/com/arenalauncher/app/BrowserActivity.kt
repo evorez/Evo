@@ -250,35 +250,47 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun makeTechPanelDrawable(
+        dark: Boolean,
+        accentColor: Int,
+        cornerDp: Float,
+        accentBorderAlpha: Int = 78
+    ): GradientDrawable {
+        val density = resources.displayMetrics.density
+        val r = Color.red(accentColor)
+        val g = Color.green(accentColor)
+        val b = Color.blue(accentColor)
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerDp * density
+            setColor(
+                if (dark) Color.argb(215, 7, 8, 12)
+                else Color.argb(232, 255, 255, 255)
+            )
+            setStroke(
+                (1.1f * density).toInt().coerceAtLeast(1),
+                Color.argb(accentBorderAlpha, r, g, b)
+            )
+        }
+    }
+
     private fun applyVisualTheme() {
         val dark = isDarkUi()
         val bg = getColor(if (dark) R.color.surface_bg_dark else R.color.surface_bg_light)
         binding.browserRoot.setBackgroundColor(bg)
         binding.browserHomeView.setBackgroundColor(bg)
 
-        val accent = prefs.accentTheme
         val accentColor = activeAccentColor()
+        binding.homeTechGrid.configure(accentColor, dark, prefs.glossyBlurEnabled)
 
-        val glowRes = when (accent) {
-            PrefsManager.AccentTheme.BLACK_RED -> R.drawable.bg_glow_red
-            PrefsManager.AccentTheme.BLACK_GREEN -> R.drawable.bg_glow_green
-            PrefsManager.AccentTheme.BLACK_PURPLE -> R.drawable.bg_glow_purple
-            PrefsManager.AccentTheme.BLACK_BLUE -> R.drawable.bg_glow_blue
-            PrefsManager.AccentTheme.BLACK_WHITE -> R.drawable.bg_glow_white
-        }
-        val cardRes = when (accent) {
-            PrefsManager.AccentTheme.BLACK_RED -> R.drawable.bg_glass_card_red
-            PrefsManager.AccentTheme.BLACK_GREEN -> R.drawable.bg_glass_card_green
-            PrefsManager.AccentTheme.BLACK_PURPLE -> R.drawable.bg_glass_card_purple
-            PrefsManager.AccentTheme.BLACK_BLUE -> R.drawable.bg_glass_card_blue
-            PrefsManager.AccentTheme.BLACK_WHITE -> R.drawable.bg_glass_card_white
-        }
-
-        binding.homeAmbientGlow.setBackgroundResource(glowRes)
-        binding.homeAmbientGlow.visibility = if (prefs.glossyBlurEnabled) View.VISIBLE else View.GONE
-        binding.cardHomeStats.setBackgroundResource(cardRes)
+        binding.cardHomeStats.background = makeTechPanelDrawable(dark, accentColor, 16f, 92)
+        binding.homeSearchBar.background = makeTechPanelDrawable(dark, accentColor, 14f, 84)
+        binding.omniboxPill.background = makeTechPanelDrawable(dark, accentColor, 14f, 68)
+        binding.browserBottomBar.background = makeTechPanelDrawable(dark, accentColor, 16f, 68)
+        binding.btnHomeShieldStatus.background = makeTechPanelDrawable(dark, accentColor, 10f, 70)
 
         binding.tvHomeBlockedCount.setTextColor(accentColor)
+        binding.tvSearchPromptPrefix.setTextColor(accentColor)
         binding.browserProgress.setIndicatorColor(accentColor)
         binding.btnBrowserArena.imageTintList = ColorStateList.valueOf(accentColor)
 
@@ -590,6 +602,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.ivHomeShieldIcon.setColorFilter(green)
             binding.tvHomeShieldLabel.text = getString(R.string.browser_shields_on)
             binding.tvHomeShieldLabel.setTextColor(green)
+            binding.tvHomeEngineMode.text = getString(R.string.browser_hud_layers_val)
+            binding.tvHomeEngineMode.setTextColor(green)
             if (count > 0) {
                 binding.tvBlockedBadge.visibility = View.VISIBLE
                 binding.tvBlockedBadge.text = if (count > 99) "99+" else count.toString()
@@ -602,6 +616,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.ivHomeShieldIcon.setColorFilter(muted)
             binding.tvHomeShieldLabel.text = getString(R.string.browser_shields_off)
             binding.tvHomeShieldLabel.setTextColor(muted)
+            binding.tvHomeEngineMode.text = getString(R.string.browser_hud_layers_off)
+            binding.tvHomeEngineMode.setTextColor(muted)
             binding.tvBlockedBadge.visibility = View.GONE
         }
     }
@@ -769,22 +785,25 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val iconBoxSize = (54 * density).toInt()
-        val cornerRadius = 18 * density
+        val cornerRadius = 13 * density
+        val r = Color.red(accentColor)
+        val g = Color.green(accentColor)
+        val b = Color.blue(accentColor)
         val tileBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             this.cornerRadius = cornerRadius
             if (item.isArenaApp && item.id == "arena") {
                 setColor(
-                    if (dark) Color.argb(38, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-                    else Color.argb(26, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                    if (dark) Color.argb(42, r, g, b)
+                    else Color.argb(28, r, g, b)
                 )
-                setStroke((1.2f * density).toInt(), accentColor)
+                setStroke((1.3f * density).toInt().coerceAtLeast(1), accentColor)
             } else if (item.isAddButton) {
-                setColor(if (dark) Color.parseColor("#0DFFFFFF") else Color.parseColor("#0A0F172A"))
-                setStroke((1 * density).toInt(), if (dark) Color.parseColor("#26FFFFFF") else Color.parseColor("#220F172A"))
+                setColor(if (dark) Color.parseColor("#CC080A0E") else Color.parseColor("#CCE2E8F0"))
+                setStroke((1 * density).toInt().coerceAtLeast(1), Color.argb(56, r, g, b))
             } else {
-                setColor(if (dark) Color.parseColor("#16FFFFFF") else Color.parseColor("#CCFFFFFF"))
-                setStroke((1 * density).toInt(), if (dark) Color.parseColor("#28FFFFFF") else Color.parseColor("#1F0F172A"))
+                setColor(if (dark) Color.parseColor("#D9090B10") else Color.parseColor("#EEFFFFFF"))
+                setStroke((1 * density).toInt().coerceAtLeast(1), Color.argb(72, r, g, b))
             }
         }
 
@@ -836,7 +855,7 @@ class BrowserActivity : AppCompatActivity() {
                     text = letter
                     textSize = 18f
                     setTextColor(primaryText)
-                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                    typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
                 }
                 iconFrame.addView(badge)
             }

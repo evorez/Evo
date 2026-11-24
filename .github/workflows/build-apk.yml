@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.3.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.4.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.9.3.apk
+          path: dist/ArenaLauncher-v1.9.4.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.9.3"
+          TAG="v1.9.4"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.9.3.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.9.4.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.9.3.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.9.4.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.9.3" \
-              --notes "Sets the minimal Brave-style Browser Homepage as the default app home screen with an Arena.ai featured shortcut, live AdBlock privacy stats card, customizable shortcut grid, and Liquid Glass Black/White theme integration."
+              --title "Arena Launcher v1.9.4" \
+              --notes "Fixes banner/contextual/GIF file-loading & block-visibility AdBlock checks (adblock-tester.com + Yandex/Mail/AdFox + automatic broken-ad collapse), removes the top dark shade on Arena.ai, and upgrades the Browser UI to a precision techie HUD with TechGridView micro-grid, monospace telemetry, and accent-bordered tech docks."
           fi

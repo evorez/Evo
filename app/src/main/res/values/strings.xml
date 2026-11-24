@@ -68,12 +68,17 @@
 
     <string name="browser_open_btn">Open AdBlock Browser</string>
     <string name="browser_home_title">Arena Browser</string>
-    <string name="browser_shields_on">Shields On</string>
-    <string name="browser_shields_off">Shields Off</string>
-    <string name="browser_stats_blocked">Trackers &amp; Ads Blocked</string>
-    <string name="browser_stats_saved">Estimated Data Saved</string>
+    <string name="browser_home_tech_title">ARENA // WEB</string>
+    <string name="browser_shields_on">SHIELD: ON</string>
+    <string name="browser_shields_off">SHIELD: OFF</string>
+    <string name="browser_hud_blocked">BLOCKED</string>
+    <string name="browser_hud_saved">SAVED</string>
+    <string name="browser_hud_layers">FILTER</string>
+    <string name="browser_hud_layers_val">NET·JS·DOM</string>
+    <string name="browser_hud_layers_off">BYPASSED</string>
     <string name="browser_shortcuts_title">Shortcuts</string>
-    <string name="browser_shortcuts_hint">Hold custom to remove</string>
+    <string name="browser_shortcuts_tech_title">// QUICK ACCESS</string>
+    <string name="browser_shortcuts_hint">HOLD CUSTOM TO REMOVE</string>
     <string name="browser_add_shortcut">Add</string>
     <string name="browser_add_shortcut_title">Add Homepage Shortcut</string>
     <string name="browser_shortcut_name_hint">Name (e.g. Wikipedia)</string>

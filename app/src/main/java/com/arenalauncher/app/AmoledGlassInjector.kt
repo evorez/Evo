@@ -247,11 +247,7 @@ object AmoledGlassInjector {
                 }
                 body {
                     background-color: #000000 !important;
-                    background-image:
-                        radial-gradient(ellipse 95% 42% at 50% 0%, ${t.topGlowPrimary} 0%, ${t.topGlowSecondary} 34%, rgba(0, 0, 0, 0) 72%) !important;
-                    background-size: 100% 540px !important;
-                    background-position: top center !important;
-                    background-repeat: no-repeat !important;
+                    background-image: none !important;
                     min-height: 100vh !important;
                 }
                 """.trimIndent()
@@ -278,11 +274,7 @@ object AmoledGlassInjector {
                 }
                 body {
                     background-color: #FFFFFF !important;
-                    background-image:
-                        radial-gradient(ellipse 95% 42% at 50% 0%, ${t.topGlowPrimary} 0%, ${t.topGlowSecondary} 35%, rgba(255, 255, 255, 0) 72%) !important;
-                    background-size: 100% 540px !important;
-                    background-position: top center !important;
-                    background-repeat: no-repeat !important;
+                    background-image: none !important;
                     min-height: 100vh !important;
                 }
                 """.trimIndent()
@@ -317,9 +309,7 @@ object AmoledGlassInjector {
                 /* Sidebar / drawer outer container */
                 aside, [data-sidebar="sidebar"], [data-slot="sidebar-content"] {
                     background-color: $drawerBg !important;
-                    background-image:
-                        radial-gradient(ellipse 100% 38% at 50% 0%, ${t.topGlowPrimary} 0%, rgba(0,0,0,0) 72%) !important;
-                    background-repeat: no-repeat !important;
+                    background-image: none !important;
                     border-color: ${t.borderTint} !important;
                 }
 
