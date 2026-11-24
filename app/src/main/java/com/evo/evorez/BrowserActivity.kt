@@ -811,9 +811,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnManagerAction1.setTextColor(accentColor)
         binding.btnManagerAction2.setTextColor(accentColor)
         binding.btnCopyPageSource.setTextColor(accentColor)
+        val reportColor = shieldStateColor(currentShieldState(null))
         binding.btnShieldsUpdateLists.setTextColor(EvoGlassHelper.EMERALD_SECURITY)
-        binding.ivShieldsPanelIcon.imageTintList = ColorStateList.valueOf(EvoGlassHelper.EMERALD_SECURITY)
-        binding.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(EvoGlassHelper.EMERALD_SECURITY)
+        binding.ivShieldsPanelIcon.imageTintList = ColorStateList.valueOf(shieldStateColor())
+        binding.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(reportColor)
 
         binding.tabSwipeHud.background = makeGlassCardDrawable(dark, accentColor, 22f, 120)
         binding.tabSwipeHud.setTextColor(primaryText)
@@ -823,7 +824,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnExitWebFullscreen.setTextColor(primaryText)
         EvoGlassHelper.applySoftShadow(binding.btnExitWebFullscreen, 3f)
 
-        binding.homePrivacyReportCard.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 22f)
+        binding.homePrivacyReportCard.background = makeGlassCardDrawable(dark, reportColor, 22f)
         binding.btnQuickBookmarks.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnQuickHistory.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnQuickDownloads.background = makeGlassCardDrawable(dark, accentColor, 20f)
@@ -842,7 +843,7 @@ class BrowserActivity : AppCompatActivity() {
             renderBottomSheetMenu()
         }
 
-        binding.shieldsCard.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 24f)
+        binding.shieldsCard.background = makeGlassCardDrawable(dark, shieldStateColor(), 24f)
         binding.managerCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
         binding.pageSourceCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
         binding.customModalCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
@@ -1672,27 +1673,43 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnNavBarForward.alpha = fwdAlpha
     }
 
+    private enum class ShieldState { FULL, PARTIAL, OFF }
+
+    private fun currentShieldState(host: String? = activeTab()?.currentHost): ShieldState {
+        if (!prefs.adBlockEnabled) return ShieldState.OFF
+        val siteEnabled = prefs.isSiteShieldsEnabled(host)
+        val allCoreOn = siteEnabled &&
+            prefs.adBlockCosmeticEnabled &&
+            prefs.adBlockPopupEnabled &&
+            prefs.adBlockTrackerStripEnabled
+        return if (allCoreOn) ShieldState.FULL else ShieldState.PARTIAL
+    }
+
+    private fun shieldStateColor(state: ShieldState = currentShieldState()): Int {
+        return when (state) {
+            ShieldState.FULL -> EvoGlassHelper.EMERALD_SECURITY
+            ShieldState.PARTIAL -> Color.parseColor("#F59E0B")
+            ShieldState.OFF -> Color.parseColor("#8E8E93")
+        }
+    }
+
     private fun updateShieldUi(count: Int = totalBlockedCount.get()) {
         val tab = activeTab()
+        val state = currentShieldState(tab?.currentHost)
+        val stateColor = shieldStateColor(state)
         val siteEnabled = prefs.isSiteShieldsEnabled(tab?.currentHost)
         val pageCount = tab?.blockedOnPage?.get() ?: 0
         val displayCount = if (tab?.isHome == false) pageCount else count
 
-        if (siteEnabled) {
-            val accent = activeAccentColor()
-            binding.ivShield.setColorFilter(accent)
-            binding.ivShieldsPanelIcon.setColorFilter(accent)
-            if (displayCount > 0) {
-                binding.tvBlockedBadge.visibility = View.VISIBLE
-                binding.tvBlockedBadge.setTextColor(accent)
-                binding.tvBlockedBadge.text = if (displayCount > 99) "99+" else displayCount.toString()
-            } else {
-                binding.tvBlockedBadge.visibility = View.GONE
-            }
+        binding.ivShield.setColorFilter(stateColor)
+        binding.ivShieldsPanelIcon.setColorFilter(stateColor)
+        binding.ivPrivacyReportIcon.setColorFilter(shieldStateColor(currentShieldState(null)))
+
+        if (siteEnabled && displayCount > 0) {
+            binding.tvBlockedBadge.visibility = View.VISIBLE
+            binding.tvBlockedBadge.setTextColor(stateColor)
+            binding.tvBlockedBadge.text = if (displayCount > 99) "99+" else displayCount.toString()
         } else {
-            val muted = Color.parseColor("#8E8E93")
-            binding.ivShield.setColorFilter(muted)
-            binding.ivShieldsPanelIcon.setColorFilter(muted)
             binding.tvBlockedBadge.visibility = View.GONE
         }
     }
@@ -2566,7 +2583,7 @@ class BrowserActivity : AppCompatActivity() {
                     toggleFullscreenWebMode(!isFullscreenWebMode)
                 }
             },
-            SheetMenuItem("Privacy & Shields", R.drawable.ic_shield, fixedTint = EvoGlassHelper.EMERALD_SECURITY) {
+            SheetMenuItem("Privacy & Shields", R.drawable.ic_shield, fixedTint = shieldStateColor()) {
                 closeBottomSheetMenu()
                 openShieldsPanel()
             },
@@ -3860,14 +3877,20 @@ class BrowserActivity : AppCompatActivity() {
         binding.swShieldsCosmetic.setOnCheckedChangeListener { _, isChecked ->
             prefs.adBlockCosmeticEnabled = isChecked
             shieldsDirtyReload = true
+            updateShieldUi()
+            updateShieldsTelemetryText()
         }
         binding.swShieldsPopups.setOnCheckedChangeListener { _, isChecked ->
             prefs.adBlockPopupEnabled = isChecked
             shieldsDirtyReload = true
+            updateShieldUi()
+            updateShieldsTelemetryText()
         }
         binding.swShieldsTracking.setOnCheckedChangeListener { _, isChecked ->
             prefs.adBlockTrackerStripEnabled = isChecked
             shieldsDirtyReload = true
+            updateShieldUi()
+            updateShieldsTelemetryText()
         }
         binding.swShieldsCookies.setOnCheckedChangeListener { _, isChecked ->
             prefs.adBlockBlockThirdPartyCookies = isChecked
@@ -3893,13 +3916,16 @@ class BrowserActivity : AppCompatActivity() {
     private fun updateShieldsTelemetryText() {
         val tab = activeTab()
         val pageBlocked = tab?.blockedOnPage?.get() ?: 0
-        val siteEnabled = prefs.isSiteShieldsEnabled(tab?.currentHost)
-        val stateLabel = if (siteEnabled) "ACTIVE" else "PAUSED"
+        val state = currentShieldState(tab?.currentHost)
+        val stateColor = shieldStateColor(state)
+        val stateLabel = when (state) {
+            ShieldState.FULL -> "ON"
+            ShieldState.PARTIAL -> "PARTIAL"
+            ShieldState.OFF -> "OFF"
+        }
         binding.tvShieldsTelemetry.text =
             "$pageBlocked page · ${totalBlockedCount.get()} session · ${prefs.totalBlockedLifetime} total · $stateLabel"
-        binding.tvShieldsTelemetry.setTextColor(
-            if (siteEnabled) EvoGlassHelper.EMERALD_SECURITY else Color.parseColor("#8E8E93")
-        )
+        binding.tvShieldsTelemetry.setTextColor(stateColor)
         val ruleCount = AdBlockEngine.getTotalRuleCount()
         val lastUpdate = if (prefs.lastFilterUpdateAt > 0L) {
             DateUtils.getRelativeTimeSpanString(prefs.lastFilterUpdateAt)
