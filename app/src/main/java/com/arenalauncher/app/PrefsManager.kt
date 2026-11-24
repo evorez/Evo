@@ -116,7 +116,7 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_TRACKERS, value).apply()
 
     var adBlockBlockThirdPartyCookies: Boolean
-        get() = prefs.getBoolean(KEY_ADBLOCK_3P_COOKIES, true)
+        get() = prefs.getBoolean(KEY_ADBLOCK_3P_COOKIES, false)
         set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_3P_COOKIES, value).apply()
 
     var browserDesktopMode: Boolean
@@ -140,6 +140,10 @@ class PrefsManager(context: Context) {
     var customShortcutsJson: String
         get() = prefs.getString(KEY_CUSTOM_SHORTCUTS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CUSTOM_SHORTCUTS, value).apply()
+
+    var browserDownloadsJson: String
+        get() = prefs.getString(KEY_BROWSER_DOWNLOADS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_BROWSER_DOWNLOADS, value).apply()
 
     fun resolveStartUrl(): String {
         return when (startPage) {
@@ -174,10 +178,11 @@ class PrefsManager(context: Context) {
         private const val KEY_ADBLOCK_COSMETIC = "adblock_cosmetic"
         private const val KEY_ADBLOCK_POPUPS = "adblock_popups"
         private const val KEY_ADBLOCK_TRACKERS = "adblock_trackers"
-        private const val KEY_ADBLOCK_3P_COOKIES = "adblock_3p_cookies"
+        private const val KEY_ADBLOCK_3P_COOKIES = "adblock_3p_cookies_v2"
         private const val KEY_BROWSER_DESKTOP = "browser_desktop"
         private const val KEY_ADBLOCK_CUSTOM_RULES = "adblock_custom_rules"
         private const val KEY_TOTAL_BLOCKED_LIFETIME = "total_blocked_lifetime"
         private const val KEY_CUSTOM_SHORTCUTS = "custom_shortcuts_json"
+        private const val KEY_BROWSER_DOWNLOADS = "browser_downloads_json"
     }
 }

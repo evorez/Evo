@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -27,6 +28,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -39,18 +41,19 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import androidx.drawerlayout.widget.DrawerLayout
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebSettingsCompat
@@ -66,7 +69,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private data class BrowserTab(
         val webView: WebView,
-        var isHome: Boolean = true
+        var isHome: Boolean = true,
+        val isIncognito: Boolean = false,
+        val parentTab: BrowserTab? = null
     )
 
     private data class HomeShortcut(
@@ -76,6 +81,13 @@ class BrowserActivity : AppCompatActivity() {
         val isArenaApp: Boolean = false,
         val isCustom: Boolean = false,
         val isAddButton: Boolean = false
+    )
+
+    private data class DownloadEntry(
+        val id: Long,
+        val fileName: String,
+        val mimeType: String,
+        val timestamp: Long
     )
 
     private lateinit var binding: ActivityBrowserBinding
@@ -129,6 +141,7 @@ class BrowserActivity : AppCompatActivity() {
         configureWindow()
         applyVisualTheme()
         setupControls()
+        setupSidebar()
         setupBackNavigation()
 
         val initialUrl = intent.getStringExtra(EXTRA_URL)
@@ -140,6 +153,7 @@ class BrowserActivity : AppCompatActivity() {
         applyVisualTheme()
         refreshHomeStats()
         renderHomeShortcuts()
+        renderSidebarDownloads()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -156,7 +170,8 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun recordBlockedRequest() {
         val count = totalBlockedCount.incrementAndGet()
-        val lifetime = prefs.incrementTotalBlockedLifetime()
+        val isIncognito = activeTab()?.isIncognito == true
+        val lifetime = if (isIncognito) prefs.totalBlockedLifetime else prefs.incrementTotalBlockedLifetime()
         runOnUiThread {
             updateShieldUi(count)
             updateHomeStatsUi(lifetime)
@@ -214,6 +229,7 @@ class BrowserActivity : AppCompatActivity() {
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val bottomPad = maxOf(bars.bottom, ime.bottom)
             view.updatePadding(top = bars.top, bottom = bottomPad)
+            binding.browserSidebar.updatePadding(top = bars.top + (14 * resources.displayMetrics.density).toInt(), bottom = bottomPad)
             insets
         }
 
@@ -240,6 +256,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun activeAccentColor(): Int {
+        if (activeTab()?.isIncognito == true) {
+            return Color.parseColor("#C084FC")
+        }
         val dark = isDarkUi()
         return when (prefs.accentTheme) {
             PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor(if (dark) "#FF5C5C" else "#DC2626")
@@ -264,8 +283,8 @@ class BrowserActivity : AppCompatActivity() {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerDp * density
             setColor(
-                if (dark) Color.argb(215, 7, 8, 12)
-                else Color.argb(232, 255, 255, 255)
+                if (dark) Color.argb(220, 7, 8, 12)
+                else Color.argb(235, 255, 255, 255)
             )
             setStroke(
                 (1.1f * density).toInt().coerceAtLeast(1),
@@ -275,10 +294,18 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun applyVisualTheme() {
-        val dark = isDarkUi()
-        val bg = getColor(if (dark) R.color.surface_bg_dark else R.color.surface_bg_light)
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        val bg = if (isIncognito) {
+            Color.parseColor("#06040B")
+        } else {
+            getColor(if (dark) R.color.surface_bg_dark else R.color.surface_bg_light)
+        }
+
+        binding.browserDrawerLayout.setBackgroundColor(bg)
         binding.browserRoot.setBackgroundColor(bg)
         binding.browserHomeView.setBackgroundColor(bg)
+        binding.browserSidebar.setBackgroundColor(if (dark) Color.parseColor("#050508") else Color.parseColor("#F8FAFC"))
 
         val accentColor = activeAccentColor()
         binding.homeTechGrid.configure(accentColor, dark, prefs.glossyBlurEnabled)
@@ -289,18 +316,62 @@ class BrowserActivity : AppCompatActivity() {
         binding.browserBottomBar.background = makeTechPanelDrawable(dark, accentColor, 16f, 68)
         binding.btnHomeShieldStatus.background = makeTechPanelDrawable(dark, accentColor, 10f, 70)
 
+        binding.btnSidebarIncognito.background = makeTechPanelDrawable(dark, Color.parseColor("#C084FC"), 14f, if (isIncognito) 160 else 72)
+        binding.cardSidebarActions.background = makeTechPanelDrawable(dark, accentColor, 14f, 64)
+        binding.sidebarDownloadsContainer.background = makeTechPanelDrawable(dark, accentColor, 14f, 64)
+
         binding.tvHomeBlockedCount.setTextColor(accentColor)
         binding.tvSearchPromptPrefix.setTextColor(accentColor)
         binding.browserProgress.setIndicatorColor(accentColor)
         binding.btnBrowserArena.imageTintList = ColorStateList.valueOf(accentColor)
 
-        val webBg = getColor(if (dark) R.color.surface_bg_dark else R.color.surface_bg_light)
+        binding.tvHomeTechTitle.text = getString(
+            if (isIncognito) R.string.browser_incognito_title else R.string.browser_home_tech_title
+        )
+        binding.tvSidebarModeBadge.text = if (isIncognito) "INCOGNITO" else "STD"
+        binding.tvSidebarModeBadge.setTextColor(
+            Color.parseColor(if (isIncognito) "#C084FC" else "#22C55E")
+        )
+        binding.btnSidebarDesktop.text = if (prefs.browserDesktopMode) {
+            "${getString(R.string.browser_desktop_site)}: ON"
+        } else {
+            "${getString(R.string.browser_desktop_site)}: OFF"
+        }
+
+        val webBg = bg
         tabs.forEach { tab ->
             tab.webView.setBackgroundColor(webBg)
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
                 WebSettingsCompat.setAlgorithmicDarkeningAllowed(tab.webView.settings, dark)
             }
         }
+        updateOmniboxSecurityIcon()
+    }
+
+    private fun updateOmniboxSecurityIcon() {
+        val tab = activeTab()
+        if (tab?.isIncognito == true) {
+            binding.ivOmniboxIcon.setImageResource(R.drawable.ic_incognito)
+            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#C084FC"))
+            return
+        }
+        val url = tab?.webView?.url.orEmpty()
+        if (tab?.isHome == false && url.startsWith("https://", ignoreCase = true)) {
+            binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
+            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#22C55E"))
+        } else if (tab?.isHome == false && url.startsWith("http://", ignoreCase = true)) {
+            binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
+            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#F59E0B"))
+        } else {
+            binding.ivOmniboxIcon.setImageResource(R.drawable.ic_search)
+            binding.ivOmniboxIcon.clearColorFilter()
+        }
+    }
+
+    private fun buildCleanChromeUa(rawUa: String): String {
+        val chromeMatch = Regex("Chrome/([\\d.]+)").find(rawUa)
+        val chromeVer = chromeMatch?.groupValues?.getOrNull(1) ?: "130.0.0.0"
+        return "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVer Mobile Safari/537.36"
     }
 
     private fun activeTab(): BrowserTab? = tabs.getOrNull(activeTabIndex)
@@ -308,7 +379,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun activeWebView(): WebView? = activeTab()?.webView
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createTabWebView(): WebView {
+    private fun createTabWebView(isIncognito: Boolean): WebView {
         val wv = WebView(this)
         wv.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -317,6 +388,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
+        // Allow OAuth cookies by default so GitHub <-> Google login works seamlessly; user can enable strict blocking in Shields.
         cm.setAcceptThirdPartyCookies(wv, !prefs.adBlockBlockThirdPartyCookies)
 
         wv.addJavascriptInterface(adBlockBridge, "__arenaAdBlock")
@@ -327,26 +399,37 @@ class BrowserActivity : AppCompatActivity() {
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
+            databaseEnabled = !isIncognito
             useWideViewPort = true
             loadWithOverviewMode = true
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
-            javaScriptCanOpenWindowsAutomatically = false
+            // Required for GitHub "Continue with Google" / OAuth popups; ungestured ad popups are still blocked in onCreateWindow.
+            javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(true)
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            // Strict HTTPS mixed-content protection so Google/sites don't flag insecure mixed content.
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             mediaPlaybackRequiresUserGesture = false
+            if (isIncognito) {
+                cacheMode = WebSettings.LOAD_NO_CACHE
+            }
 
             if (defaultMobileUa.isEmpty()) {
-                defaultMobileUa = userAgentString
-                    .replace("; wv)", ")")
-                    .replace("Version/4.0 ", "")
+                defaultMobileUa = buildCleanChromeUa(userAgentString)
             }
             userAgentString = if (prefs.browserDesktopMode) DESKTOP_UA else defaultMobileUa
         }
 
-        val dark = isDarkUi()
+        // Prevent Android WebView from sending X-Requested-With: com.arenalauncher.app (which triggers Google's "browser may not be secure" warning).
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(wv.settings, emptySet())
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
+            WebSettingsCompat.setSafeBrowsingEnabled(wv.settings, true)
+        }
+
+        val dark = isDarkUi() || isIncognito
         wv.setBackgroundColor(getColor(if (dark) R.color.surface_bg_dark else R.color.surface_bg_light))
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
@@ -355,16 +438,22 @@ class BrowserActivity : AppCompatActivity() {
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             try {
                 val request = DownloadManager.Request(Uri.parse(url))
-                request.setMimeType(mimeType)
+                val resolvedMime = mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+                request.setMimeType(resolvedMime)
                 request.addRequestHeader("User-Agent", userAgent)
-                val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val cookies = CookieManager.getInstance().getCookie(url)
+                if (!cookies.isNullOrBlank()) {
+                    request.addRequestHeader("Cookie", cookies)
+                }
+                val fileName = URLUtil.guessFileName(url, contentDisposition, resolvedMime)
                 request.setTitle(fileName)
                 request.setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                 )
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
                 val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                dm.enqueue(request)
+                val downloadId = dm.enqueue(request)
+                recordDownloadEntry(downloadId, fileName, resolvedMime)
                 Toast.makeText(this, "Downloading $fileName", Toast.LENGTH_SHORT).show()
             } catch (_: Exception) {
                 Toast.makeText(this, "Could not start download", Toast.LENGTH_SHORT).show()
@@ -382,6 +471,7 @@ class BrowserActivity : AppCompatActivity() {
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
                         binding.etBrowserUrl.setText(url)
                     }
+                    updateOmniboxSecurityIcon()
                     updateNavButtons()
                 }
             }
@@ -397,10 +487,25 @@ class BrowserActivity : AppCompatActivity() {
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
                         binding.etBrowserUrl.setText(url)
                     }
+                    updateOmniboxSecurityIcon()
                     updateNavButtons()
                 }
                 AdBlockEngine.injectCosmeticRules(view, url, prefs)
                 CookieManager.getInstance().flush()
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                handler?.cancel()
+                val host = error?.url?.let { Uri.parse(it).host } ?: "this site"
+                Toast.makeText(
+                    this@BrowserActivity,
+                    "Blocked unsafe SSL certificate on $host",
+                    Toast.LENGTH_LONG
+                ).show()
             }
 
             override fun shouldInterceptRequest(
@@ -472,10 +577,31 @@ class BrowserActivity : AppCompatActivity() {
                     return false
                 }
                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                val newTab = openNewTab(null, switchTo = true, openAsWebPage = true)
+                val sourceTab = tabs.firstOrNull { it.webView == view }
+                val newTab = openNewTab(
+                    url = null,
+                    switchTo = true,
+                    openAsWebPage = true,
+                    isIncognito = sourceTab?.isIncognito == true,
+                    parentTab = sourceTab
+                )
                 transport.webView = newTab
                 resultMsg.sendToTarget()
                 return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                val idx = tabs.indexOfFirst { it.webView == window }
+                if (idx >= 0) {
+                    val parent = tabs[idx].parentTab
+                    closeTab(idx)
+                    if (parent != null) {
+                        val parentIdx = tabs.indexOf(parent)
+                        if (parentIdx >= 0) {
+                            switchToTab(parentIdx)
+                        }
+                    }
+                }
             }
 
             override fun onShowFileChooser(
@@ -502,10 +628,17 @@ class BrowserActivity : AppCompatActivity() {
     private fun openNewTab(
         url: String?,
         switchTo: Boolean,
-        openAsWebPage: Boolean = !url.isNullOrBlank()
+        openAsWebPage: Boolean = !url.isNullOrBlank(),
+        isIncognito: Boolean = activeTab()?.isIncognito == true && url == null && !openAsWebPage,
+        parentTab: BrowserTab? = null
     ): WebView {
-        val wv = createTabWebView()
-        val tab = BrowserTab(webView = wv, isHome = !openAsWebPage)
+        val wv = createTabWebView(isIncognito)
+        val tab = BrowserTab(
+            webView = wv,
+            isHome = !openAsWebPage,
+            isIncognito = isIncognito,
+            parentTab = parentTab
+        )
         tabs.add(tab)
         binding.webContainer.addView(wv, 0)
         if (switchTo) {
@@ -540,6 +673,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.etBrowserUrl.setText(active.webView.url ?: "")
         }
 
+        applyVisualTheme()
+        renderHomeShortcuts()
         updateTabCount()
         updateNavButtons()
     }
@@ -553,6 +688,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.etBrowserUrl.setText("")
         hideKeyboard()
         refreshHomeStats()
+        updateOmniboxSecurityIcon()
         updateNavButtons()
     }
 
@@ -562,6 +698,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.browserHomeView.visibility = View.GONE
             tab.webView.visibility = View.VISIBLE
         }
+        updateOmniboxSecurityIcon()
         updateNavButtons()
     }
 
@@ -569,14 +706,38 @@ class BrowserActivity : AppCompatActivity() {
         if (index !in tabs.indices) return
         val removed = tabs.removeAt(index)
         binding.webContainer.removeView(removed.webView)
+        if (removed.isIncognito) {
+            removed.webView.clearHistory()
+            removed.webView.clearFormData()
+            removed.webView.clearCache(true)
+        }
         removed.webView.destroy()
 
         if (tabs.isEmpty()) {
-            openNewTab(null, switchTo = true)
+            openNewTab(null, switchTo = true, isIncognito = false)
             return
         }
         val next = index.coerceAtMost(tabs.lastIndex)
         switchToTab(next)
+    }
+
+    private fun closeAllIncognitoTabs() {
+        val incognitoIndices = tabs.indices.filter { tabs[it].isIncognito }.sortedDescending()
+        for (idx in incognitoIndices) {
+            val removed = tabs.removeAt(idx)
+            binding.webContainer.removeView(removed.webView)
+            removed.webView.clearHistory()
+            removed.webView.clearFormData()
+            removed.webView.clearCache(true)
+            removed.webView.destroy()
+        }
+        CookieManager.getInstance().flush()
+        if (tabs.isEmpty()) {
+            openNewTab(null, switchTo = true, isIncognito = false)
+        } else {
+            switchToTab(activeTabIndex.coerceAtMost(tabs.lastIndex))
+        }
+        Toast.makeText(this, "Closed incognito session", Toast.LENGTH_SHORT).show()
     }
 
     private fun updateTabCount() {
@@ -588,7 +749,7 @@ class BrowserActivity : AppCompatActivity() {
         val canBack = if (tab?.isHome == true) {
             !tab.webView.url.isNullOrBlank()
         } else {
-            tab?.webView?.canGoBack() == true || tab?.webView != null
+            tab?.webView?.canGoBack() == true || tab != null
         }
         val canFwd = tab?.isHome == false && tab.webView.canGoForward()
         binding.btnBrowserBack.alpha = if (canBack) 1f else 0.35f
@@ -675,6 +836,167 @@ class BrowserActivity : AppCompatActivity() {
         binding.etBrowserUrl.clearFocus()
     }
 
+    private fun loadDownloadEntries(): MutableList<DownloadEntry> {
+        val list = mutableListOf<DownloadEntry>()
+        val raw = prefs.browserDownloadsJson
+        if (raw.isBlank()) return list
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optLong("id", -1L)
+                val name = obj.optString("name")
+                val mime = obj.optString("mime", "application/octet-stream")
+                val ts = obj.optLong("ts", 0L)
+                if (id >= 0L && name.isNotBlank()) {
+                    list.add(DownloadEntry(id, name, mime, ts))
+                }
+            }
+        } catch (_: Exception) {
+            // Ignore malformed download metadata.
+        }
+        return list
+    }
+
+    private fun saveDownloadEntries(entries: List<DownloadEntry>) {
+        val arr = JSONArray()
+        entries.take(30).forEach { entry ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", entry.id)
+                    put("name", entry.fileName)
+                    put("mime", entry.mimeType)
+                    put("ts", entry.timestamp)
+                }
+            )
+        }
+        prefs.browserDownloadsJson = arr.toString()
+    }
+
+    private fun recordDownloadEntry(id: Long, fileName: String, mimeType: String) {
+        val list = loadDownloadEntries()
+        list.add(0, DownloadEntry(id, fileName, mimeType, System.currentTimeMillis()))
+        saveDownloadEntries(list)
+        runOnUiThread { renderSidebarDownloads() }
+    }
+
+    private fun renderSidebarDownloads() {
+        val container = binding.sidebarDownloadsContainer
+        container.removeAllViews()
+
+        val entries = loadDownloadEntries()
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
+        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#475569")
+        val density = resources.displayMetrics.density
+
+        if (entries.isEmpty()) {
+            val empty = TextView(this).apply {
+                text = getString(R.string.browser_downloads_empty)
+                textSize = 11.5f
+                setTextColor(secondary)
+                setPadding((8 * density).toInt(), (10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt())
+            }
+            container.addView(empty)
+            return
+        }
+
+        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        entries.take(15).forEachIndexed { idx, entry ->
+            var statusLabel = "Completed"
+            var sizeLabel = ""
+            try {
+                val query = DownloadManager.Query().setFilterById(entry.id)
+                dm.query(query)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                        val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                        val soFarIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                        val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
+                        val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L
+                        val soFar = if (soFarIdx >= 0) cursor.getLong(soFarIdx) else 0L
+
+                        statusLabel = when (status) {
+                            DownloadManager.STATUS_SUCCESSFUL -> "Ready · Tap to open"
+                            DownloadManager.STATUS_RUNNING -> if (total > 0) "${(soFar * 100 / total)}%" else "Downloading…"
+                            DownloadManager.STATUS_PENDING -> "Queued…"
+                            DownloadManager.STATUS_PAUSED -> "Paused"
+                            DownloadManager.STATUS_FAILED -> "Failed"
+                            else -> "Saved"
+                        }
+                        if (total > 0) {
+                            sizeLabel = if (total >= 1024 * 1024) {
+                                String.format(" · %.1f MB", total / (1024f * 1024f))
+                            } else {
+                                " · ${total / 1024} KB"
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep fallback status.
+            }
+
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+                setOnClickListener {
+                    openDownloadedFile(dm, entry)
+                }
+            }
+
+            val tvName = TextView(this).apply {
+                text = entry.fileName
+                textSize = 12f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.MIDDLE
+                setTextColor(primary)
+                typeface = android.graphics.Typeface.MONOSPACE
+            }
+
+            val tvMeta = TextView(this).apply {
+                text = "$statusLabel$sizeLabel"
+                textSize = 10.5f
+                setTextColor(secondary)
+                setPadding(0, (2 * density).toInt(), 0, 0)
+            }
+
+            row.addView(tvName)
+            row.addView(tvMeta)
+            container.addView(row)
+
+            if (idx < entries.take(15).lastIndex) {
+                val divider = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        1
+                    )
+                    setBackgroundColor(if (dark) Color.parseColor("#18FFFFFF") else Color.parseColor("#140F172A"))
+                }
+                container.addView(divider)
+            }
+        }
+    }
+
+    private fun openDownloadedFile(dm: DownloadManager, entry: DownloadEntry) {
+        try {
+            val uri = dm.getUriForDownloadedFile(entry.id)
+            if (uri == null) {
+                Toast.makeText(this, "File not ready or moved from Downloads", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, entry.mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(openIntent, entry.fileName))
+        } catch (_: Exception) {
+            Toast.makeText(this, "No app found to open ${entry.fileName}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun loadCustomShortcuts(): MutableList<HomeShortcut> {
         val result = mutableListOf<HomeShortcut>()
         val raw = prefs.customShortcutsJson
@@ -725,7 +1047,7 @@ class BrowserActivity : AppCompatActivity() {
         shortcuts.addAll(loadCustomShortcuts())
         shortcuts.add(HomeShortcut("add", getString(R.string.browser_add_shortcut), "", isAddButton = true))
 
-        val dark = isDarkUi()
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
         val accentColor = activeAccentColor()
         val density = resources.displayMetrics.density
         val tileGap = (8 * density).toInt()
@@ -855,7 +1177,10 @@ class BrowserActivity : AppCompatActivity() {
                     text = letter
                     textSize = 18f
                     setTextColor(primaryText)
-                    typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                    typeface = android.graphics.Typeface.create(
+                        android.graphics.Typeface.MONOSPACE,
+                        android.graphics.Typeface.BOLD
+                    )
                 }
                 iconFrame.addView(badge)
             }
@@ -952,6 +1277,81 @@ class BrowserActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun setupSidebar() {
+        binding.browserDrawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerOpened(drawerView: View) {
+                renderSidebarDownloads()
+                applyVisualTheme()
+            }
+        })
+
+        binding.btnSidebarIncognito.setOnClickListener {
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            openNewTab(null, switchTo = true, isIncognito = true)
+            Toast.makeText(this, "Incognito tab opened", Toast.LENGTH_SHORT).show()
+        }
+
+        binding.btnSidebarNewTab.setOnClickListener {
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            openNewTab(null, switchTo = true, isIncognito = false)
+        }
+
+        binding.btnSidebarDesktop.setOnClickListener {
+            prefs.browserDesktopMode = !prefs.browserDesktopMode
+            val nextUa = if (prefs.browserDesktopMode) DESKTOP_UA else defaultMobileUa
+            tabs.forEach { it.webView.settings.userAgentString = nextUa }
+            applyVisualTheme()
+            if (activeTab()?.isHome == false) {
+                activeWebView()?.reload()
+            }
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+        }
+
+        binding.btnSidebarShields.setOnClickListener {
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            showAdBlockShieldsDialog()
+        }
+
+        binding.btnSidebarArena.setOnClickListener {
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            openArenaDirect()
+        }
+
+        binding.btnSidebarShare.setOnClickListener {
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            val url = activeWebView()?.url ?: "https://arena.ai"
+            startActivity(
+                Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, url)
+                    },
+                    getString(R.string.browser_share)
+                )
+            )
+        }
+
+        binding.btnSidebarClear.setOnClickListener {
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            tabs.forEach { it.webView.clearCache(true) }
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+            Toast.makeText(this, "Browser cache & cookies cleared", Toast.LENGTH_SHORT).show()
+        }
+
+        binding.btnSidebarSettings.setOnClickListener {
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            startActivity(Intent(this, SetupActivity::class.java))
+        }
+
+        binding.btnClearDownloads.setOnClickListener {
+            saveDownloadEntries(emptyList())
+            renderSidebarDownloads()
+        }
+
+        renderSidebarDownloads()
+    }
+
     private fun setupControls() {
         updateShieldUi()
         refreshHomeStats()
@@ -1023,76 +1423,20 @@ class BrowserActivity : AppCompatActivity() {
             showAdBlockShieldsDialog()
         }
 
-        binding.btnBrowserMenu.setOnClickListener { anchor ->
-            val popup = PopupMenu(this, anchor)
-            popup.menu.add(0, MENU_NEW_TAB, 0, getString(R.string.browser_new_tab))
-            popup.menu.add(
-                0,
-                MENU_DESKTOP,
-                1,
-                if (prefs.browserDesktopMode) getString(R.string.browser_mobile_site)
-                else getString(R.string.browser_desktop_site)
-            )
-            popup.menu.add(0, MENU_SHIELDS, 2, getString(R.string.browser_adblock_shields))
-            popup.menu.add(0, MENU_BACK_ARENA, 3, getString(R.string.browser_open_arena))
-            popup.menu.add(0, MENU_SHARE, 4, getString(R.string.browser_share))
-            popup.menu.add(0, MENU_CLEAR_DATA, 5, getString(R.string.browser_clear_cache))
-            popup.menu.add(0, MENU_SETTINGS, 6, getString(R.string.menu_settings))
-
-            popup.setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    MENU_NEW_TAB -> {
-                        openNewTab(null, switchTo = true)
-                        true
-                    }
-                    MENU_DESKTOP -> {
-                        prefs.browserDesktopMode = !prefs.browserDesktopMode
-                        val nextUa = if (prefs.browserDesktopMode) DESKTOP_UA else defaultMobileUa
-                        tabs.forEach { it.webView.settings.userAgentString = nextUa }
-                        if (activeTab()?.isHome == false) {
-                            activeWebView()?.reload()
-                        }
-                        true
-                    }
-                    MENU_SHIELDS -> {
-                        showAdBlockShieldsDialog()
-                        true
-                    }
-                    MENU_BACK_ARENA -> {
-                        openArenaDirect()
-                        true
-                    }
-                    MENU_SHARE -> {
-                        val url = activeWebView()?.url ?: "https://arena.ai"
-                        startActivity(
-                            Intent.createChooser(
-                                Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, url)
-                                },
-                                getString(R.string.browser_share)
-                            )
-                        )
-                        true
-                    }
-                    MENU_CLEAR_DATA -> {
-                        activeWebView()?.clearCache(true)
-                        CookieManager.getInstance().removeAllCookies(null)
-                        Toast.makeText(this, "Browser cache & cookies cleared", Toast.LENGTH_SHORT).show()
-                        true
-                    }
-                    MENU_SETTINGS -> {
-                        startActivity(Intent(this, SetupActivity::class.java))
-                        true
-                    }
-                    else -> false
-                }
+        binding.btnBrowserMenu.setOnClickListener {
+            if (binding.browserDrawerLayout.isDrawerOpen(GravityCompat.END)) {
+                binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            } else {
+                binding.browserDrawerLayout.openDrawer(GravityCompat.END)
             }
-            popup.show()
         }
     }
 
     private fun handleBackStep(): Boolean {
+        if (binding.browserDrawerLayout.isDrawerOpen(GravityCompat.END)) {
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            return true
+        }
         val tab = activeTab() ?: return false
         if (tab.isHome) {
             if (!tab.webView.url.isNullOrBlank()) {
@@ -1117,27 +1461,39 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showTabsDialog() {
         val items = tabs.mapIndexed { idx, tab ->
+            val modeTag = if (tab.isIncognito) "[Incognito] " else ""
             val title = if (tab.isHome) {
-                getString(R.string.browser_home_title)
+                if (tab.isIncognito) "Incognito Home" else getString(R.string.browser_home_title)
             } else {
                 tab.webView.title?.takeIf { it.isNotBlank() } ?: (tab.webView.url ?: "Tab ${idx + 1}")
             }
             val prefix = if (idx == activeTabIndex) "● " else ""
-            "$prefix$title"
+            "$prefix$modeTag$title"
         }.toTypedArray()
 
-        AlertDialog.Builder(this)
+        val hasIncognito = tabs.any { it.isIncognito }
+        val builder = AlertDialog.Builder(this)
             .setTitle("Tabs (${tabs.size})")
             .setItems(items) { _, which ->
                 switchToTab(which)
             }
             .setPositiveButton("New Tab") { _, _ ->
-                openNewTab(null, switchTo = true)
+                openNewTab(null, switchTo = true, isIncognito = false)
             }
-            .setNeutralButton("Close Current") { _, _ ->
+            .setNegativeButton("Incognito") { _, _ ->
+                openNewTab(null, switchTo = true, isIncognito = true)
+            }
+
+        if (hasIncognito) {
+            builder.setNeutralButton("Close Incognito") { _, _ ->
+                closeAllIncognitoTabs()
+            }
+        } else {
+            builder.setNeutralButton("Close Tab") { _, _ ->
                 closeTab(activeTabIndex)
             }
-            .show()
+        }
+        builder.show()
     }
 
     private fun showAdBlockShieldsDialog() {
@@ -1226,13 +1582,6 @@ class BrowserActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "extra_url"
         private const val DESKTOP_UA =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-        private const val MENU_NEW_TAB = 1
-        private const val MENU_DESKTOP = 2
-        private const val MENU_SHIELDS = 3
-        private const val MENU_BACK_ARENA = 4
-        private const val MENU_SHARE = 5
-        private const val MENU_CLEAR_DATA = 6
-        private const val MENU_SETTINGS = 7
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     }
 }

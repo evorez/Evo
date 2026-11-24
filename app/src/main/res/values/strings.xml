@@ -99,4 +99,13 @@
     <string name="browser_share">Share Link</string>
     <string name="browser_clear_cache">Clear Cache &amp; Cookies</string>
     <string name="browser_open_arena">Open Arena.ai</string>
+    <string name="browser_sidebar_open">Open Sidebar</string>
+    <string name="browser_sidebar_title">ARENA // MENU</string>
+    <string name="browser_sidebar_controls">// CONTROLS</string>
+    <string name="browser_sidebar_downloads">DOWNLOADS</string>
+    <string name="browser_clear_list">CLEAR</string>
+    <string name="browser_new_incognito">New Incognito Tab</string>
+    <string name="browser_incognito_desc">Private session · clears cookies &amp; history on close</string>
+    <string name="browser_incognito_title">INCOGNITO // PRIVATE</string>
+    <string name="browser_downloads_empty">No downloads yet</string>
 </resources>

@@ -197,13 +197,20 @@ class ArenaWebViewActivity : AppCompatActivity() {
             displayZoomControls = false
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(true)
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             mediaPlaybackRequiresUserGesture = false
 
-            val cleanUa = userAgentString
-                .replace("; wv)", ")")
-                .replace("Version/4.0 ", "")
-            userAgentString = cleanUa
+            val chromeMatch = Regex("Chrome/([\\d.]+)").find(userAgentString)
+            val chromeVer = chromeMatch?.groupValues?.getOrNull(1) ?: "130.0.0.0"
+            userAgentString =
+                "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVer Mobile Safari/537.36"
+        }
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webView.settings, emptySet())
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
+            WebSettingsCompat.setSafeBrowsingEnabled(webView.settings, true)
         }
 
         val dark = isDarkUi()

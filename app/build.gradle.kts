@@ -11,8 +11,8 @@ android {
         applicationId = "com.arenalauncher.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
-        versionName = "1.9.4"
+        versionCode = 19
+        versionName = "1.9.5"
     }
 
     signingConfigs {
@@ -62,4 +62,5 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.webkit:webkit:1.11.0")
+    implementation("androidx.drawerlayout:drawerlayout:1.2.0")
 }
