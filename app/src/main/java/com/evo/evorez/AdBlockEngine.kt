@@ -620,30 +620,96 @@ object AdBlockEngine {
         }
     """.trimIndent().replace("\n", " ")
 
+    private data class ParsedCustomRules(
+        val raw: String,
+        val hosts: Set<String>,
+        val paths: List<String>
+    )
+
+    @Volatile
+    private var cachedCustomRules: ParsedCustomRules = ParsedCustomRules("", emptySet(), emptyList())
+
+    private fun getParsedCustomRules(raw: String): ParsedCustomRules {
+        if (raw.isBlank()) return ParsedCustomRules("", emptySet(), emptyList())
+        val cached = cachedCustomRules
+        if (cached.raw == raw) return cached
+        val hosts = HashSet<String>()
+        val paths = ArrayList<String>()
+        for (line in raw.lines()) {
+            val rule = line.trim().lowercase(Locale.US)
+            if (rule.isEmpty() || rule.startsWith("#") || rule.startsWith("!")) continue
+            if (rule.startsWith("/")) {
+                paths.add(rule)
+            } else {
+                val clean = rule.removePrefix("||").substringBefore("^").substringBefore("/")
+                if (clean.isNotEmpty()) {
+                    hosts.add(clean)
+                }
+            }
+        }
+        val parsed = ParsedCustomRules(raw, hosts, paths)
+        cachedCustomRules = parsed
+        return parsed
+    }
+
+    private val fastPathMediaCdnSuffixes: List<String> = listOf(
+        "googlevideo.com",
+        "ytimg.com",
+        "ggpht.com",
+        "cdninstagram.com",
+        "fbcdn.net",
+        "tiktokcdn.com",
+        "tiktokv.com",
+        "v.redd.it",
+        "video.twimg.com",
+        "scdn.co"
+    )
+
+    private val fastPathMediaExtensions: Set<String> = hashSetOf(
+        "mp4", "m4s", "m4v", "webm", "ts", "m4a", "aac", "mp3",
+        "mpd", "m3u8", "vtt", "woff", "woff2", "ttf", "otf"
+    )
+
+    private fun isVideoCdnOrSegment(lowerHost: String, pathEndLower: String): Boolean {
+        for (suffix in fastPathMediaCdnSuffixes) {
+            if (lowerHost == suffix || lowerHost.endsWith(".$suffix")) {
+                return true
+            }
+        }
+        val dotIdx = pathEndLower.lastIndexOf('.')
+        if (dotIdx >= 0 && dotIdx + 1 < pathEndLower.length) {
+            val ext = pathEndLower.substring(dotIdx + 1)
+            if (fastPathMediaExtensions.contains(ext)) {
+                return true
+            }
+        }
+        return false
+    }
+
     fun isHostBlocked(host: String?, customRulesRaw: String = ""): Boolean {
         if (host.isNullOrBlank()) return false
         val lower = host.lowercase(Locale.US).trimEnd('.')
 
+        val customHosts = if (customRulesRaw.isNotBlank()) {
+            getParsedCustomRules(customRulesRaw).hosts
+        } else {
+            emptySet()
+        }
+
         var candidate = lower
         while (candidate.contains('.')) {
-            if (adAndTrackerHosts.contains(candidate) || viaHosts.contains(candidate) || dynamicHosts.contains(candidate)) {
+            if (adAndTrackerHosts.contains(candidate) ||
+                viaHosts.contains(candidate) ||
+                dynamicHosts.contains(candidate) ||
+                customHosts.contains(candidate)
+            ) {
                 return true
             }
             val dot = candidate.indexOf('.')
             if (dot < 0 || dot + 1 >= candidate.length) break
             candidate = candidate.substring(dot + 1)
         }
-
-        if (customRulesRaw.isNotBlank()) {
-            for (line in customRulesRaw.lines()) {
-                val rule = line.trim().lowercase(Locale.US)
-                if (rule.isEmpty() || rule.startsWith("#") || rule.startsWith("!")) continue
-                val clean = rule.removePrefix("||").substringBefore("^").substringBefore("/")
-                if (clean.isNotEmpty() && (lower == clean || lower.endsWith(".$clean"))) {
-                    return true
-                }
-            }
-        }
+        if (customHosts.contains(lower)) return true
         return false
     }
 
@@ -655,24 +721,54 @@ object AdBlockEngine {
     ): Boolean {
         if (!prefs.adBlockEnabled || requestUrl.isNullOrBlank()) return false
         if (!documentHost.isNullOrBlank() && !prefs.isSiteShieldsEnabled(documentHost)) return false
-        val uri = try {
-            Uri.parse(requestUrl)
-        } catch (_: Exception) {
-            return false
-        }
-        val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
-        if (scheme != "http" && scheme != "https") return false
 
-        val host = uri.host
-        if (isHostBlocked(host, prefs.customAdBlockRules)) {
+        val schemeLen = when {
+            requestUrl.startsWith("https://", ignoreCase = true) -> 8
+            requestUrl.startsWith("http://", ignoreCase = true) -> 7
+            else -> return false
+        }
+
+        val urlLen = requestUrl.length
+        var authEnd = schemeLen
+        while (authEnd < urlLen) {
+            val c = requestUrl[authEnd]
+            if (c == '/' || c == '?' || c == '#') break
+            authEnd++
+        }
+        if (authEnd <= schemeLen) return false
+        val authority = requestUrl.substring(schemeLen, authEnd)
+        val atIdx = authority.lastIndexOf('@')
+        val hostPort = if (atIdx >= 0) authority.substring(atIdx + 1) else authority
+        val colonIdx = hostPort.indexOf(':')
+        val rawHost = if (colonIdx >= 0) hostPort.substring(0, colonIdx) else hostPort
+        if (rawHost.isEmpty()) return false
+        val lowerHost = rawHost.lowercase(Locale.US).trimEnd('.')
+
+        val customRaw = prefs.customAdBlockRules
+        if (isHostBlocked(lowerHost, customRaw)) {
             return true
         }
 
         if (!isMainFrame) {
-            val lastSeg = uri.lastPathSegment?.lowercase(Locale.US).orEmpty()
-            if (adScriptFilenames.contains(lastSeg)) {
+            var pathEnd = authEnd
+            while (pathEnd < urlLen) {
+                val c = requestUrl[pathEnd]
+                if (c == '?' || c == '#') break
+                pathEnd++
+            }
+            val lastSlash = requestUrl.lastIndexOf('/', (pathEnd - 1).coerceAtLeast(authEnd))
+            val lastSegLower = if (lastSlash in authEnd until pathEnd) {
+                requestUrl.substring(lastSlash + 1, pathEnd).lowercase(Locale.US)
+            } else {
+                ""
+            }
+            if (lastSegLower.isNotEmpty() && adScriptFilenames.contains(lastSegLower)) {
                 return true
             }
+            if (isVideoCdnOrSegment(lowerHost, lastSegLower)) {
+                return false
+            }
+
             val lowerUrl = requestUrl.lowercase(Locale.US)
             for (marker in adPathMarkers) {
                 if (lowerUrl.contains(marker)) return true
@@ -680,10 +776,9 @@ object AdBlockEngine {
             for (vRule in viaPathRules) {
                 if (lowerUrl.contains(vRule)) return true
             }
-            if (prefs.customAdBlockRules.isNotBlank()) {
-                for (line in prefs.customAdBlockRules.lines()) {
-                    val rule = line.trim().lowercase(Locale.US)
-                    if (rule.startsWith("/") && lowerUrl.contains(rule)) return true
+            if (customRaw.isNotBlank()) {
+                for (rule in getParsedCustomRules(customRaw).paths) {
+                    if (lowerUrl.contains(rule)) return true
                 }
             }
         }

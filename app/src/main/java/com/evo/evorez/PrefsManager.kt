@@ -171,10 +171,15 @@ class PrefsManager(context: Context) {
         get() = prefs.getLong(KEY_TOTAL_BLOCKED_LIFETIME, 0L)
         set(value) = prefs.edit().putLong(KEY_TOTAL_BLOCKED_LIFETIME, value).apply()
 
-    fun incrementTotalBlockedLifetime(): Long {
-        val next = totalBlockedLifetime + 1L
+    fun incrementTotalBlockedLifetimeBy(delta: Int): Long {
+        if (delta <= 0) return totalBlockedLifetime
+        val next = totalBlockedLifetime + delta.toLong()
         totalBlockedLifetime = next
         return next
+    }
+
+    fun incrementTotalBlockedLifetime(): Long {
+        return incrementTotalBlockedLifetimeBy(1)
     }
 
     var customShortcutsJson: String

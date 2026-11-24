@@ -147,6 +147,22 @@ class BrowserActivity : AppCompatActivity() {
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTabIndex = 0
     private val totalBlockedCount = AtomicInteger(0)
+    private val pendingLifetimeBlocked = AtomicInteger(0)
+    private val blockedUiFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val flushBlockedStatsRunnable = Runnable {
+        blockedUiFlushScheduled.set(false)
+        val delta = pendingLifetimeBlocked.getAndSet(0)
+        if (delta > 0) {
+            prefs.incrementTotalBlockedLifetimeBy(delta)
+        }
+        if (isFinishing || isDestroyed) return@Runnable
+        val count = totalBlockedCount.get()
+        updateShieldUi(count)
+        updatePrivacyReportCard()
+        if (binding.shieldsOverlay.visibility == View.VISIBLE) {
+            updateShieldsTelemetryText()
+        }
+    }
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var defaultMobileUa: String = ""
     private var shieldsDirtyReload = false
@@ -523,18 +539,14 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun recordBlockedRequest(tab: BrowserTab? = activeTab()) {
-        val count = totalBlockedCount.incrementAndGet()
+        totalBlockedCount.incrementAndGet()
         tab?.blockedOnPage?.incrementAndGet()
         val isIncognito = tab?.isIncognito == true
         if (!isIncognito) {
-            prefs.incrementTotalBlockedLifetime()
+            pendingLifetimeBlocked.incrementAndGet()
         }
-        runOnUiThread {
-            updateShieldUi(count)
-            updatePrivacyReportCard()
-            if (binding.shieldsOverlay.visibility == View.VISIBLE) {
-                updateShieldsTelemetryText()
-            }
+        if (blockedUiFlushScheduled.compareAndSet(false, true)) {
+            mainHandler.postDelayed(flushBlockedStatsRunnable, 400L)
         }
     }
 
@@ -5822,6 +5834,10 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         exitFullscreenVideo()
+        val remainingBlocked = pendingLifetimeBlocked.getAndSet(0)
+        if (remainingBlocked > 0) {
+            prefs.incrementTotalBlockedLifetimeBy(remainingBlocked)
+        }
         if (prefs.cookiePolicy == PrefsManager.CookiePolicy.CLEAR_ON_EXIT) {
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
