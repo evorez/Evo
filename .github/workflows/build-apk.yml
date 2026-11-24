@@ -47,26 +47,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.6-perf1-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.7.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Evo-apk
-          path: dist/Evo-v2.4.6-perf1-debug.apk
+          path: dist/Evo-v2.4.7.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.4.6-perf1"
+          TAG="v2.4.7"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Evo-v2.4.6-perf1-debug.apk --clobber
+            gh release upload "$TAG" dist/Evo-v2.4.7.apk --clobber
           else
-            gh release create "$TAG" dist/Evo-v2.4.6-perf1-debug.apk \
-              --prerelease \
+            gh release create "$TAG" dist/Evo-v2.4.7.apk \
               --target "${{ github.ref_name }}" \
-              --title "Evo v2.4.6 Perf Debug (STEP 1 Instrumentation)" \
-              --notes "Debug-only STEP 1 instrumentation build: enables WebView remote debugging in debuggable builds and logs shouldInterceptRequest / AdBlockJsBridge latency & counts under logcat tag EvoPerf."
+              --title "Evo v2.4.7" \
+              --notes "Evo v2.4.7: Reels/Shorts scroll smoothness fixes (fast-path shouldInterceptRequest for video CDNs/segments & batched stats, removed whole-document MutationObserver & deduplicated cosmetic JS, auto-disable live BlurView on Instagram/reels/shorts), Clear Browsing Data dialog with history-only time range, Keep signed in host list, per-site data clearing in Shields, and Settings Clear on exit checkboxes."
           fi
