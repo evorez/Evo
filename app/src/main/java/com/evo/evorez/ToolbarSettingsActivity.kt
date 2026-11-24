@@ -64,7 +64,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
         val accent = prefs.accentTheme
-        val accentInt = EvoGlassHelper.accentColorInt(accent)
 
         window.decorView.setBackgroundColor(bg)
         binding.toolbarSettingsRoot.setBackgroundColor(bg)
@@ -73,15 +72,16 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = !isNight
         }
 
-        val cardBg = EvoGlassHelper.makeGlassSurface(
+        binding.cardToolbarLayoutStyle.background = EvoGlassHelper.makeGlassSurface(
             context = this,
             isDark = isNight,
-            cornerDp = 24f,
-            accentColor = accentInt,
-            borderAlpha = 50
+            cornerDp = 22f
         )
-        binding.cardToolbarLayoutStyle.background = cardBg
-        binding.cardToolbarScrollBehavior.background = cardBg.constantState?.newDrawable()?.mutate() ?: cardBg
+        binding.cardToolbarScrollBehavior.background = EvoGlassHelper.makeGlassSurface(
+            context = this,
+            isDark = isNight,
+            cornerDp = 22f
+        )
 
         EvoGlassHelper.applyTextAndIconTheme(
             root = binding.toolbarSettingsContentColumn,
