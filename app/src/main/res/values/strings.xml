@@ -13,6 +13,11 @@
     <string name="pref_immersive_desc">Hide status &amp; navigation bars and extend behind camera cutout.</string>
     <string name="pref_keep_screen_on_title">Keep screen awake</string>
     <string name="pref_keep_screen_on_desc">Prevent screen timeout while reading long pages.</string>
+    <string name="pref_auto_fullscreen_title">Auto fullscreen for app sites</string>
+    <string name="pref_auto_fullscreen_desc">Hide browser and system bars automatically on allowlisted HTTPS sites.</string>
+    <string name="pref_auto_fullscreen_sites_title">Fullscreen sites allowlist</string>
+    <string name="browser_menu_disable_auto_fullscreen">Don\'t use fullscreen on this site</string>
+    <string name="browser_menu_enable_auto_fullscreen">Use fullscreen on this site</string>
 
     <string name="section_accent_theme">Theme Accent &amp; Surface</string>
     <string name="accent_blue">Evo Blue</string>

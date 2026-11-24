@@ -6,7 +6,10 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -220,6 +223,8 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
+        binding.switchAutoFullscreenSites.isChecked = prefs.autoFullscreenAppModeEnabled
+        updateAutoFullscreenSummary()
         binding.switchGlossyBlur.isChecked = prefs.glossyBlurEnabled
 
         when (prefs.glassBarMode) {
@@ -299,6 +304,17 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchKeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.keepScreenOn = isChecked
+        }
+
+        binding.switchAutoFullscreenSites.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.autoFullscreenAppModeEnabled = isChecked
+                updateAutoFullscreenSummary()
+            }
+        }
+
+        binding.rowAutoFullscreenSites.setOnClickListener {
+            showManageAutoFullscreenSitesDialog()
         }
 
         binding.switchGlossyBlur.setOnCheckedChangeListener { _, isChecked ->
@@ -453,5 +469,88 @@ class SetupActivity : AppCompatActivity() {
 
         ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
         Toast.makeText(this, R.string.pin_requested, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateAutoFullscreenSummary() {
+        val count = prefs.autoFullscreenAllowlist.size
+        val excluded = prefs.autoFullscreenExcludedHosts.size
+        binding.tvAutoFullscreenSitesState.text = buildString {
+            append("$count ${if (count == 1) "site" else "sites"}")
+            if (excluded > 0) append(" · $excluded paused")
+            if (!prefs.autoFullscreenAppModeEnabled) append(" (Off)")
+        }
+    }
+
+    private fun showManageAutoFullscreenSitesDialog() {
+        val sites = prefs.autoFullscreenAllowlist.sorted().toTypedArray()
+        val excludedCount = prefs.autoFullscreenExcludedHosts.size
+        val title = if (excludedCount > 0) {
+            "Fullscreen Sites ($excludedCount paused)"
+        } else {
+            "Fullscreen Sites"
+        }
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setPositiveButton("Add Site") { _, _ ->
+                showAddAutoFullscreenSiteDialog()
+            }
+            .setNegativeButton("Done", null)
+
+        if (sites.isEmpty()) {
+            builder.setMessage("No sites in the fullscreen allowlist. Tap Add Site or Reset Defaults.")
+        } else {
+            val labels = sites.map { "$it  (tap to remove)" }.toTypedArray()
+            builder.setItems(labels) { _, which ->
+                val target = sites[which]
+                prefs.removeAutoFullscreenHost(target)
+                updateAutoFullscreenSummary()
+                Toast.makeText(this, "Removed $target", Toast.LENGTH_SHORT).show()
+                showManageAutoFullscreenSitesDialog()
+            }
+        }
+
+        builder.setNeutralButton(if (excludedCount > 0) "Reset & Clear Paused" else "Reset Defaults") { _, _ ->
+            prefs.resetAutoFullscreenAllowlist()
+            prefs.autoFullscreenExcludedHosts = emptySet()
+            updateAutoFullscreenSummary()
+            Toast.makeText(this, "Fullscreen sites reset to defaults", Toast.LENGTH_SHORT).show()
+        }
+        builder.show()
+    }
+
+    private fun showAddAutoFullscreenSiteDialog() {
+        val density = resources.displayMetrics.density
+        val padH = (20 * density).toInt()
+        val padV = (8 * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padH, padV, padH, 0)
+        }
+        val input = EditText(this).apply {
+            hint = "example.com"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            isSingleLine = true
+        }
+        container.addView(input)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Add Fullscreen Site")
+            .setMessage("Exact host and subdomains will enter app-mode fullscreen over HTTPS.")
+            .setView(container)
+            .setPositiveButton("Add") { _, _ ->
+                val added = prefs.addAutoFullscreenHost(input.text?.toString().orEmpty())
+                if (added != null) {
+                    prefs.setAutoFullscreenSiteExcluded(added, false)
+                    updateAutoFullscreenSummary()
+                    Toast.makeText(this, "Added $added", Toast.LENGTH_SHORT).show()
+                    showManageAutoFullscreenSitesDialog()
+                } else {
+                    Toast.makeText(this, "Enter a valid domain (e.g. youtube.com)", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                showManageAutoFullscreenSitesDialog()
+            }
+            .show()
     }
 }

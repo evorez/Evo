@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import java.io.File
+import java.util.Locale
 
 class PrefsManager(context: Context) {
 
@@ -388,13 +389,103 @@ class PrefsManager(context: Context) {
 
     fun setSiteShieldsEnabled(host: String, enabled: Boolean) {
         val current = (prefs.getStringSet(KEY_DISABLED_SHIELD_HOSTS, emptySet()) ?: emptySet()).toMutableSet()
-        val lower = host.lowercase()
+        val lower = host.lowercase(Locale.US)
         if (enabled) {
             current.remove(lower)
         } else {
             current.add(lower)
         }
         prefs.edit().putStringSet(KEY_DISABLED_SHIELD_HOSTS, current).apply()
+    }
+
+    var autoFullscreenAppModeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_FULLSCREEN_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_FULLSCREEN_ENABLED, value).apply()
+
+    var autoFullscreenAllowlist: Set<String>
+        get() {
+            if (!prefs.getBoolean(KEY_AUTO_FS_ALLOWLIST_INIT, false)) {
+                return DEFAULT_AUTO_FULLSCREEN_HOSTS
+            }
+            val raw = prefs.getStringSet(KEY_AUTO_FS_ALLOWLIST, emptySet()) ?: emptySet()
+            return raw.mapNotNull { normalizeHostRule(it) }.toSet()
+        }
+        set(value) {
+            val cleaned = value.mapNotNull { normalizeHostRule(it) }.toSet()
+            prefs.edit()
+                .putStringSet(KEY_AUTO_FS_ALLOWLIST, cleaned)
+                .putBoolean(KEY_AUTO_FS_ALLOWLIST_INIT, true)
+                .apply()
+        }
+
+    fun addAutoFullscreenHost(rawHost: String): String? {
+        val normalized = normalizeHostRule(rawHost) ?: return null
+        val updated = autoFullscreenAllowlist.toMutableSet()
+        updated.add(normalized)
+        autoFullscreenAllowlist = updated
+        return normalized
+    }
+
+    fun removeAutoFullscreenHost(host: String) {
+        val normalized = normalizeHostRule(host) ?: return
+        val updated = autoFullscreenAllowlist.toMutableSet()
+        updated.remove(normalized)
+        autoFullscreenAllowlist = updated
+    }
+
+    fun resetAutoFullscreenAllowlist() {
+        autoFullscreenAllowlist = DEFAULT_AUTO_FULLSCREEN_HOSTS
+    }
+
+    var autoFullscreenExcludedHosts: Set<String>
+        get() {
+            val raw = prefs.getStringSet(KEY_AUTO_FS_EXCLUDED_HOSTS, emptySet()) ?: emptySet()
+            return raw.mapNotNull { normalizeHostRule(it) }.toSet()
+        }
+        set(value) {
+            val cleaned = value.mapNotNull { normalizeHostRule(it) }.toSet()
+            prefs.edit().putStringSet(KEY_AUTO_FS_EXCLUDED_HOSTS, cleaned).apply()
+        }
+
+    fun setAutoFullscreenSiteExcluded(host: String, excluded: Boolean) {
+        val normalized = normalizeHostRule(host)?.removePrefix("www.") ?: return
+        val updated = autoFullscreenExcludedHosts.toMutableSet()
+        if (excluded) {
+            updated.add(normalized)
+        } else {
+            updated.remove(normalized)
+            updated.remove("www.$normalized")
+        }
+        autoFullscreenExcludedHosts = updated
+    }
+
+    fun isHostAutoFullscreenExcluded(host: String?): Boolean {
+        val h = host?.lowercase(Locale.US)?.trimEnd('.')?.takeIf { it.isNotBlank() } ?: return false
+        return autoFullscreenExcludedHosts.any { hostMatchesRule(h, it) }
+    }
+
+    fun isHostInAutoFullscreenAllowlist(host: String?): Boolean {
+        val h = host?.lowercase(Locale.US)?.trimEnd('.')?.takeIf { it.isNotBlank() } ?: return false
+        return autoFullscreenAllowlist.any { hostMatchesRule(h, it) }
+    }
+
+    fun matchedAutoFullscreenRule(url: String?): String? {
+        if (!autoFullscreenAppModeEnabled || url.isNullOrBlank()) return null
+        return try {
+            val uri = Uri.parse(url)
+            if (!uri.scheme.equals("https", ignoreCase = true)) return null
+            val host = uri.host?.lowercase(Locale.US)?.trimEnd('.')?.takeIf { it.isNotBlank() } ?: return null
+            if (isHostAutoFullscreenExcluded(host)) return null
+            autoFullscreenAllowlist
+                .filter { hostMatchesRule(host, it) }
+                .maxByOrNull { it.length }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isAutoFullscreenAllowedUrl(url: String?): Boolean {
+        return matchedAutoFullscreenRule(url) != null
     }
 
     fun applyTheme() {
@@ -443,5 +534,48 @@ class PrefsManager(context: Context) {
         private const val KEY_SHOW_YOUTUBE_CHIP = "show_youtube_search_chip"
         private const val KEY_LAST_FILTER_UPDATE = "last_filter_update_at"
         private const val KEY_DISABLED_SHIELD_HOSTS = "disabled_shield_hosts"
+        private const val KEY_AUTO_FULLSCREEN_ENABLED = "auto_fullscreen_app_mode_enabled"
+        private const val KEY_AUTO_FS_ALLOWLIST = "auto_fullscreen_allowlist"
+        private const val KEY_AUTO_FS_ALLOWLIST_INIT = "auto_fullscreen_allowlist_init"
+        private const val KEY_AUTO_FS_EXCLUDED_HOSTS = "auto_fullscreen_excluded_hosts"
+
+        val DEFAULT_AUTO_FULLSCREEN_HOSTS: Set<String> = linkedSetOf(
+            "youtube.com",
+            "snapchat.com",
+            "web.whatsapp.com",
+            "instagram.com",
+            "x.com",
+            "twitter.com",
+            "arena.ai",
+            "aistudio.google.com",
+            "chatgpt.com"
+        )
+
+        fun normalizeHostRule(raw: String): String? {
+            var candidate = raw.trim().lowercase(Locale.US)
+            if (candidate.isEmpty()) return null
+            if (candidate.contains("://")) {
+                candidate = try {
+                    Uri.parse(candidate).host?.lowercase(Locale.US).orEmpty()
+                } catch (_: Exception) {
+                    ""
+                }
+            } else {
+                candidate = candidate.substringBefore('/').substringBefore('?').substringBefore('#')
+                candidate = candidate.substringBefore(':')
+            }
+            candidate = candidate.removePrefix("*.").trim('.')
+            if (candidate.isEmpty() || candidate.contains(' ') || !candidate.contains('.')) {
+                return null
+            }
+            return candidate
+        }
+
+        fun hostMatchesRule(host: String, rule: String): Boolean {
+            val h = host.lowercase(Locale.US).trimEnd('.')
+            val r = rule.lowercase(Locale.US).trimEnd('.')
+            if (h.isEmpty() || r.isEmpty()) return false
+            return h == r || h.endsWith(".$r")
+        }
     }
 }

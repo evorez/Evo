@@ -47,11 +47,14 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.textclassifier.TextClassifier
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -119,6 +122,8 @@ class BrowserActivity : AppCompatActivity() {
         var thumbnail: Bitmap? = null,
         @Volatile var currentHost: String? = null,
         @Volatile var hasVideoContent: Boolean = false,
+        @Volatile var hasSecurityError: Boolean = false,
+        var lastAppModeRule: String? = null,
         val blockedOnPage: AtomicInteger = AtomicInteger(0)
     )
 
@@ -146,11 +151,20 @@ class BrowserActivity : AppCompatActivity() {
     private var defaultMobileUa: String = ""
     private var shieldsDirtyReload = false
     private var isFullscreenWebMode = false
+    private var isAppModeFullscreenActive = false
+    private var isAppModeBarTemporarilyRevealed = false
+    private var activePermissionPromptCount = 0
     private var isBarHiddenByScroll = false
     private var barAnimGeneration = 0
     private var scrollAccumulatedDy = 0
     private var suppressScrollEventsUntilMs = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val appModeHideRunnable = Runnable {
+        if (!isFinishing && !isDestroyed && isAppModeFullscreenActive && canAutoHideAppModeBar()) {
+            isAppModeBarTemporarilyRevealed = false
+            updateBarVisibilityForActiveTab()
+        }
+    }
     private var customVideoView: View? = null
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
     private var lastInsetTopPx: Int = 0
@@ -464,6 +478,9 @@ class BrowserActivity : AppCompatActivity() {
         super.onResume()
         applyVisualTheme()
         applyToolbarLayout()
+        activeTab()?.let { tab ->
+            evaluateAppModeForTab(tab, tab.webView.url, isFirstStartOfLoad = false)
+        }
         updateBarVisibilityForActiveTab()
         applyBrowserPreferencesToTabs()
         renderHomeShortcuts()
@@ -475,7 +492,7 @@ class BrowserActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             updateHomePasteButtonVisibility()
-            if (prefs.immersiveMode || isFullscreenWebMode) {
+            if (prefs.immersiveMode || isFullscreenWebMode || isAppModeFullscreenActive) {
                 hideSystemBars()
             }
         }
@@ -643,7 +660,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun isDockedPlacementActive(): Boolean {
         val tab = activeTab() ?: return false
-        if (tab.isHome || isFullscreenWebMode || customVideoView != null) return false
+        if (tab.isHome || isFullscreenWebMode || isAppModeFullscreenActive || customVideoView != null) return false
         return when (prefs.barPlacementMode) {
             PrefsManager.BarPlacementMode.DOCKED -> true
             PrefsManager.BarPlacementMode.FLOATING_OVERLAY -> false
@@ -653,7 +670,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun canAutoHideActiveTab(): Boolean {
         val tab = activeTab() ?: return false
-        if (tab.isHome || isFullscreenWebMode || customVideoView != null) return false
+        if (tab.isHome || isFullscreenWebMode || isAppModeFullscreenActive || customVideoView != null) return false
         if (lastImeBottomPx > 0) return false
         if (binding.etBrowserUrl.hasFocus()) return false
         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) return false
@@ -662,8 +679,82 @@ class BrowserActivity : AppCompatActivity() {
         return true
     }
 
+    private fun canAutoHideAppModeBar(): Boolean {
+        val tab = activeTab() ?: return false
+        if (tab.isHome || tab.hasSecurityError || customVideoView != null || isFullscreenWebMode) return false
+        if (activePermissionPromptCount > 0) return false
+        if (lastImeBottomPx > 0 || binding.etBrowserUrl.hasFocus()) return false
+        if (binding.customModalOverlay.visibility == View.VISIBLE) return false
+        if (binding.shieldsOverlay.visibility == View.VISIBLE) return false
+        if (binding.managerOverlay.visibility == View.VISIBLE) return false
+        if (binding.pageSourceOverlay.visibility == View.VISIBLE) return false
+        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) return false
+        if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) return false
+        if (binding.blurFindInPageBar.visibility == View.VISIBLE) return false
+        return prefs.isAutoFullscreenAllowedUrl(tab.webView.url)
+    }
+
+    private fun evaluateAppModeForTab(
+        tab: BrowserTab,
+        url: String?,
+        isFirstStartOfLoad: Boolean
+    ) {
+        val matchedRule = if (!tab.isHome && !tab.hasSecurityError) {
+            prefs.matchedAutoFullscreenRule(url)
+        } else {
+            null
+        }
+
+        if (matchedRule == null) {
+            tab.lastAppModeRule = null
+            if (tab == activeTab()) {
+                val wasActive = isAppModeFullscreenActive
+                mainHandler.removeCallbacks(appModeHideRunnable)
+                isAppModeFullscreenActive = false
+                isAppModeBarTemporarilyRevealed = false
+                if (wasActive && !prefs.immersiveMode && !isFullscreenWebMode && customVideoView == null) {
+                    WindowCompat.getInsetsController(window, window.decorView)
+                        .show(WindowInsetsCompat.Type.systemBars())
+                }
+                updateBarVisibilityForActiveTab()
+            }
+            return
+        }
+
+        val isNewHostEntry = tab.lastAppModeRule != matchedRule
+        tab.lastAppModeRule = matchedRule
+        if (tab != activeTab()) return
+
+        val wasActive = isAppModeFullscreenActive
+        isAppModeFullscreenActive = true
+        isBarHiddenByScroll = false
+        hideSystemBars()
+
+        if (!canAutoHideAppModeBar()) {
+            mainHandler.removeCallbacks(appModeHideRunnable)
+            updateBarVisibilityForActiveTab()
+            return
+        }
+
+        if ((isFirstStartOfLoad && isNewHostEntry) || (!wasActive && isNewHostEntry)) {
+            revealAppModeBarTemporarily(2000L)
+        } else if (!isAppModeBarTemporarilyRevealed) {
+            updateBarVisibilityForActiveTab()
+        }
+    }
+
+    private fun revealAppModeBarTemporarily(durationMs: Long = 3500L) {
+        mainHandler.removeCallbacks(appModeHideRunnable)
+        isAppModeBarTemporarilyRevealed = true
+        isBarHiddenByScroll = false
+        updateBarVisibilityForActiveTab()
+        mainHandler.postDelayed(appModeHideRunnable, durationMs)
+    }
+
     private fun updateEdgeHandleVisibility() {
-        val showHandle = isBarHiddenByScroll &&
+        val hiddenByScrollOrAppMode = (isBarHiddenByScroll ||
+            (isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()))
+        val showHandle = hiddenByScrollOrAppMode &&
             activeTab()?.isHome == false &&
             !isFullscreenWebMode &&
             customVideoView == null &&
@@ -1128,7 +1219,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.browserRoot.setBackgroundColor(bg)
         binding.browserHomeView.setBackgroundColor(bg)
 
-        if (!prefs.immersiveMode && !isFullscreenWebMode) {
+        if (!prefs.immersiveMode && !isFullscreenWebMode && !isAppModeFullscreenActive) {
             WindowInsetsControllerCompat(window, window.decorView).apply {
                 isAppearanceLightStatusBars = !dark
                 isAppearanceLightNavigationBars = !dark
@@ -1561,13 +1652,22 @@ class BrowserActivity : AppCompatActivity() {
             binding.evoToolbarContainer.visibility = View.GONE
             binding.btnBarEdgeHandle.visibility = View.GONE
             binding.btnExitWebFullscreen.visibility = View.GONE
+        } else if (isAppModeFullscreenActive && !isHome && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()) {
+            binding.evoToolbarContainer.animate().cancel()
+            binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.visibility = View.GONE
+            binding.btnExitWebFullscreen.visibility = View.GONE
+            updateEdgeHandleVisibility()
         } else {
             if (isHome) {
                 isBarHiddenByScroll = false
+                isAppModeFullscreenActive = false
+                isAppModeBarTemporarilyRevealed = false
+                mainHandler.removeCallbacks(appModeHideRunnable)
                 binding.evoToolbarContainer.animate().cancel()
                 binding.evoToolbarContainer.translationY = 0f
             }
-            if (!isBarHiddenByScroll) {
+            if (!isBarHiddenByScroll || (isAppModeFullscreenActive && (!canAutoHideAppModeBar() || isAppModeBarTemporarilyRevealed))) {
                 binding.evoToolbarContainer.visibility = View.VISIBLE
                 binding.evoToolbarContainer.translationY = 0f
                 binding.btnBarEdgeHandle.visibility = View.GONE
@@ -1583,7 +1683,7 @@ class BrowserActivity : AppCompatActivity() {
         isFullscreenWebMode = enable
         if (enable) {
             hideSystemBars()
-        } else if (!prefs.immersiveMode) {
+        } else if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
         }
@@ -1650,13 +1750,30 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun effectiveUaForUrl(url: String?, globalDesktopMode: Boolean = prefs.browserDesktopMode): String {
+        if (globalDesktopMode) return DESKTOP_UA
+        if (!url.isNullOrBlank()) {
+            try {
+                val uri = Uri.parse(url)
+                if (uri.scheme.equals("https", ignoreCase = true)) {
+                    val host = uri.host?.lowercase(Locale.US)?.trimEnd('.').orEmpty()
+                    if (PrefsManager.hostMatchesRule(host, "web.whatsapp.com")) {
+                        return DESKTOP_UA
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return defaultMobileUa
+    }
+
     private fun applyBrowserPreferencesToTabs() {
-        val nextUa = if (prefs.browserDesktopMode) DESKTOP_UA else defaultMobileUa
         val block3p = prefs.cookiePolicy == PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY ||
             prefs.adBlockBlockThirdPartyCookies
         tabs.forEach { tab ->
+            val nextUa = effectiveUaForUrl(tab.webView.url, prefs.browserDesktopMode)
             tab.webView.settings.apply {
-                if (nextUa.isNotBlank()) userAgentString = nextUa
+                if (nextUa.isNotBlank() && userAgentString != nextUa) userAgentString = nextUa
                 textZoom = prefs.fontSizePercent
                 blockNetworkImage = prefs.dataSaverEnabled
             }
@@ -1866,19 +1983,36 @@ class BrowserActivity : AppCompatActivity() {
             }
             val edgePx = 26f * resources.displayMetrics.density
             val swipePx = 84f * resources.displayMetrics.density
+            val appModeEdgeRevealPx = 28f * resources.displayMetrics.density
+            val appModeSwipeThresholdPx = 32f * resources.displayMetrics.density
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     edgeStartX = event.x
                     edgeStartY = event.y
                     trackingEdge = when {
+                        isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed &&
+                            prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP &&
+                            edgeStartY <= appModeEdgeRevealPx -> 3
+                        isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed &&
+                            prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP &&
+                            edgeStartY >= wv.height - appModeEdgeRevealPx -> 4
                         !prefs.swipeNavigationEnabled -> 0
                         edgeStartX <= edgePx -> 1
                         edgeStartX >= wv.width - edgePx -> 2
                         else -> 0
                     }
                 }
+                MotionEvent.ACTION_MOVE -> {
+                    if (trackingEdge == 3 && (event.y - edgeStartY) >= appModeSwipeThresholdPx) {
+                        trackingEdge = 0
+                        revealAppModeBarTemporarily(3500L)
+                    } else if (trackingEdge == 4 && (edgeStartY - event.y) >= appModeSwipeThresholdPx) {
+                        trackingEdge = 0
+                        revealAppModeBarTemporarily(3500L)
+                    }
+                }
                 MotionEvent.ACTION_UP -> {
-                    if (trackingEdge != 0) {
+                    if (trackingEdge == 1 || trackingEdge == 2) {
                         val dx = event.x - edgeStartX
                         val dy = kotlin.math.abs(event.y - edgeStartY)
                         if (dy < 80f * resources.displayMetrics.density) {
@@ -1888,8 +2022,8 @@ class BrowserActivity : AppCompatActivity() {
                                 wv.goForward()
                             }
                         }
-                        trackingEdge = 0
                     }
+                    trackingEdge = 0
                 }
                 MotionEvent.ACTION_CANCEL -> trackingEdge = 0
             }
@@ -1897,6 +2031,9 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            if (tabRef == activeTab() && isAppModeFullscreenActive) {
+                revealAppModeBarTemporarily(3500L)
+            }
             val resolvedMime = mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
             val fileName = URLUtil.guessFileName(url, contentDisposition, resolvedMime)
             if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
@@ -1926,12 +2063,17 @@ class BrowserActivity : AppCompatActivity() {
 
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                tabRef.hasSecurityError = false
                 tabRef.currentHost = url?.let {
                     try {
                         Uri.parse(it).host
                     } catch (_: Exception) {
                         null
                     }
+                }
+                val desiredUa = effectiveUaForUrl(url)
+                if (desiredUa.isNotBlank() && view?.settings?.userAgentString != desiredUa) {
+                    view?.settings?.userAgentString = desiredUa
                 }
                 tabRef.blockedOnPage.set(0)
                 tabRef.hasVideoContent = isLikelyVideoPage(url)
@@ -1952,12 +2094,20 @@ class BrowserActivity : AppCompatActivity() {
                     updateNavButtons()
                     updateShieldUi()
                     applyGlassBarSurfaceForActiveTab()
+                    evaluateAppModeForTab(tabRef, url, isFirstStartOfLoad = true)
                     updateWebContainerBounds()
                 }
             }
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                tabRef.currentHost = url?.let {
+                    try {
+                        Uri.parse(it).host
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
                 val videoByUrl = isLikelyVideoPage(url)
                 if (tabRef.hasVideoContent != videoByUrl) {
                     tabRef.hasVideoContent = videoByUrl
@@ -1965,6 +2115,14 @@ class BrowserActivity : AppCompatActivity() {
                         applyGlassBarSurfaceForActiveTab()
                         updateBarVisibilityForActiveTab()
                     }
+                }
+                if (view == activeWebView() && !tabRef.isHome) {
+                    if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
+                        binding.etBrowserUrl.gravity = Gravity.CENTER
+                        binding.etBrowserUrl.setText(formatAddressDisplay(url, false))
+                    }
+                    updateOmniboxSecurityIcon()
+                    evaluateAppModeForTab(tabRef, url, isFirstStartOfLoad = false)
                 }
             }
 
@@ -2021,12 +2179,26 @@ class BrowserActivity : AppCompatActivity() {
                 error: SslError?
             ) {
                 handler?.cancel()
+                tabRef.hasSecurityError = true
+                evaluateAppModeForTab(tabRef, error?.url ?: view?.url, isFirstStartOfLoad = false)
                 val host = error?.url?.let { Uri.parse(it).host } ?: "this site"
                 Toast.makeText(
                     this@BrowserActivity,
                     "Blocked unsafe SSL certificate on $host",
                     Toast.LENGTH_LONG
                 ).show()
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    tabRef.hasSecurityError = true
+                    evaluateAppModeForTab(tabRef, request.url?.toString(), isFirstStartOfLoad = false)
+                }
             }
 
             override fun shouldInterceptRequest(
@@ -2082,6 +2254,12 @@ class BrowserActivity : AppCompatActivity() {
                     ) {
                         recordBlockedRequest(tabRef)
                         return true
+                    }
+                    if (request?.isForMainFrame == true) {
+                        val desiredUa = effectiveUaForUrl(rawUrl)
+                        if (desiredUa.isNotBlank() && view?.settings?.userAgentString != desiredUa) {
+                            view?.settings?.userAgentString = desiredUa
+                        }
                     }
                     val cleaned = AdBlockEngine.stripTrackingParams(rawUrl, prefs)
                     if (cleaned != rawUrl) {
@@ -2170,6 +2348,113 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val host = try {
+                    request.origin?.host?.takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                    null
+                } ?: activeTab()?.currentHost ?: "This site"
+                val resourcesList = request.resources.mapNotNull { res ->
+                    when (res) {
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> "Camera"
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> "Microphone"
+                        PermissionRequest.RESOURCE_MIDI_SYSEX -> "MIDI"
+                        PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> "Protected Media"
+                        else -> null
+                    }
+                }.distinct().ifEmpty { listOf("Device permissions") }.joinToString(", ")
+
+                activePermissionPromptCount++
+                updateBarVisibilityForActiveTab()
+                val dark = isDarkUi() || activeTab()?.isIncognito == true
+                val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+                val accent = activeAccentColor()
+                var handled = false
+                showStyledModal(
+                    title = "Site Permission Request",
+                    buildBody = { body ->
+                        body.addView(TextView(this@BrowserActivity).apply {
+                            text = "$host wants access to: $resourcesList"
+                            textSize = 13.5f
+                            setTextColor(if (dark) Color.WHITE else Color.BLACK)
+                        })
+                    },
+                    buildFooter = { footer ->
+                        footer.addView(makeModalButton("Deny", secondary, secondary) {
+                            handled = true
+                            activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                            try { request.deny() } catch (_: Exception) {}
+                            closeCustomModal()
+                        })
+                        footer.addView(makeModalButton("Allow", accent, accent) {
+                            handled = true
+                            activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                            try { request.grant(request.resources) } catch (_: Exception) {}
+                            closeCustomModal()
+                        })
+                    }
+                )
+                binding.btnCustomModalClose.setOnClickListener {
+                    if (!handled) {
+                        handled = true
+                        activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                        try { request.deny() } catch (_: Exception) {}
+                    }
+                    closeCustomModal()
+                }
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?
+            ) {
+                if (callback == null) return
+                val host = try {
+                    origin?.let { Uri.parse(it).host }?.takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                    null
+                } ?: origin ?: "This site"
+                activePermissionPromptCount++
+                updateBarVisibilityForActiveTab()
+                val dark = isDarkUi() || activeTab()?.isIncognito == true
+                val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+                val accent = activeAccentColor()
+                var handled = false
+                showStyledModal(
+                    title = "Location Request",
+                    buildBody = { body ->
+                        body.addView(TextView(this@BrowserActivity).apply {
+                            text = "$host wants to know your location."
+                            textSize = 13.5f
+                            setTextColor(if (dark) Color.WHITE else Color.BLACK)
+                        })
+                    },
+                    buildFooter = { footer ->
+                        footer.addView(makeModalButton("Deny", secondary, secondary) {
+                            handled = true
+                            activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                            callback.invoke(origin, false, false)
+                            closeCustomModal()
+                        })
+                        footer.addView(makeModalButton("Allow", accent, accent) {
+                            handled = true
+                            activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                            callback.invoke(origin, true, false)
+                            closeCustomModal()
+                        })
+                    }
+                )
+                binding.btnCustomModalClose.setOnClickListener {
+                    if (!handled) {
+                        handled = true
+                        activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                        callback.invoke(origin, false, false)
+                    }
+                    closeCustomModal()
+                }
+            }
+
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 if (view == null) {
                     callback?.onCustomViewHidden()
@@ -2226,7 +2511,7 @@ class BrowserActivity : AppCompatActivity() {
         if (!prefs.keepScreenOn) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        if (!prefs.immersiveMode && !isFullscreenWebMode) {
+        if (!prefs.immersiveMode && !isFullscreenWebMode && !isAppModeFullscreenActive) {
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
         }
@@ -2313,6 +2598,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         applyVisualTheme()
+        evaluateAppModeForTab(active, if (active.isHome) null else active.webView.url, isFirstStartOfLoad = false)
         renderHomeShortcuts()
         renderFrequentlyVisited()
         updateTabCount()
@@ -2324,6 +2610,7 @@ class BrowserActivity : AppCompatActivity() {
         val tab = activeTab() ?: return
         if (!tab.isHome) captureTabThumbnail(tab)
         tab.isHome = true
+        tab.lastAppModeRule = null
         tab.webView.visibility = View.INVISIBLE
         tab.webView.isClickable = false
         tab.webView.isFocusable = false
@@ -2333,6 +2620,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.etBrowserUrl.setText("")
         binding.etHomeUrl.setText("")
         hideKeyboard()
+        evaluateAppModeForTab(tab, null, isFirstStartOfLoad = false)
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
         applyGlassBarSurfaceForActiveTab()
@@ -2350,6 +2638,7 @@ class BrowserActivity : AppCompatActivity() {
             tab.webView.isFocusable = true
             tab.webView.isFocusableInTouchMode = true
             tab.webView.bringToFront()
+            evaluateAppModeForTab(tab, tab.webView.url, isFirstStartOfLoad = false)
         }
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
@@ -2529,6 +2818,10 @@ class BrowserActivity : AppCompatActivity() {
             else -> prefs.searchEngine.searchUrl + URLEncoder.encode(trimmed, "UTF-8")
         }
         val cleaned = AdBlockEngine.stripTrackingParams(finalUrl, prefs)
+        val desiredUa = effectiveUaForUrl(cleaned)
+        if (desiredUa.isNotBlank() && targetTab.webView.settings.userAgentString != desiredUa) {
+            targetTab.webView.settings.userAgentString = desiredUa
+        }
         leaveHomeOnTab(targetTab)
         targetTab.webView.loadUrl(cleaned)
     }
@@ -2887,6 +3180,11 @@ class BrowserActivity : AppCompatActivity() {
         binding.customModalBody.removeAllViews()
         binding.customModalFooter.removeAllViews()
         hideKeyboard()
+        updateBarVisibilityForActiveTab()
+        if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {
+            mainHandler.removeCallbacks(appModeHideRunnable)
+            mainHandler.postDelayed(appModeHideRunnable, 1200L)
+        }
     }
 
     private fun showStyledModal(
@@ -2902,6 +3200,7 @@ class BrowserActivity : AppCompatActivity() {
         buildFooter(binding.customModalFooter)
         binding.customModalOverlay.visibility = View.VISIBLE
         binding.customModalOverlay.bringToFront()
+        updateBarVisibilityForActiveTab()
     }
 
     private fun makeModalButton(label: String, textColor: Int, borderAccent: Int, onClick: () -> Unit): TextView {
@@ -3262,7 +3561,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun renderBottomSheetMenu() {
-        val allItems = listOf(
+        val allItems = mutableListOf(
             SheetMenuItem("New Tab", R.drawable.ic_plus) {
                 closeBottomSheetMenu()
                 openNewTab(null, switchTo = true, isIncognito = false)
@@ -3390,27 +3689,60 @@ class BrowserActivity : AppCompatActivity() {
                 } else {
                     toggleFullscreenWebMode(!isFullscreenWebMode)
                 }
-            },
-            SheetMenuItem(
-                title = "Block Images",
-                iconRes = R.drawable.ic_data_saver,
-                isToggle = true,
-                isChecked = prefs.dataSaverEnabled
-            ) {
-                prefs.dataSaverEnabled = !prefs.dataSaverEnabled
-                applyBrowserPreferencesToTabs()
-                applyVisualTheme()
-                if (activeTab()?.isHome == false) activeWebView()?.reload()
-                renderBottomSheetMenu()
-                closeBottomSheetMenu()
-            },
-            SheetMenuItem("Clear History & Website Data", R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30")) {
-                closeBottomSheetMenu()
-                tabs.forEach { it.webView.clearCache(true) }
-                CookieManager.getInstance().removeAllCookies(null)
-                CookieManager.getInstance().flush()
-                Toast.makeText(this, "History & website data cleared", Toast.LENGTH_SHORT).show()
             }
+        )
+
+        val currentTab = activeTab()
+        val activeHost = currentTab?.currentHost?.lowercase(Locale.US)?.trimEnd('.')
+        if (currentTab != null && !currentTab.isHome && activeHost != null &&
+            prefs.autoFullscreenAppModeEnabled && prefs.isHostInAutoFullscreenAllowlist(activeHost)
+        ) {
+            val isExcluded = prefs.isHostAutoFullscreenExcluded(activeHost)
+            allItems.add(
+                SheetMenuItem(
+                    title = getString(
+                        if (isExcluded) R.string.browser_menu_enable_auto_fullscreen
+                        else R.string.browser_menu_disable_auto_fullscreen
+                    ),
+                    iconRes = R.drawable.ic_fullscreen,
+                    isToggle = true,
+                    isChecked = !isExcluded
+                ) {
+                    prefs.setAutoFullscreenSiteExcluded(activeHost, !isExcluded)
+                    closeBottomSheetMenu()
+                    evaluateAppModeForTab(currentTab, currentTab.webView.url, isFirstStartOfLoad = false)
+                    Toast.makeText(
+                        this,
+                        if (!isExcluded) "Fullscreen disabled for $activeHost" else "Fullscreen enabled for $activeHost",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            )
+        }
+
+        allItems.addAll(
+            listOf(
+                SheetMenuItem(
+                    title = "Block Images",
+                    iconRes = R.drawable.ic_data_saver,
+                    isToggle = true,
+                    isChecked = prefs.dataSaverEnabled
+                ) {
+                    prefs.dataSaverEnabled = !prefs.dataSaverEnabled
+                    applyBrowserPreferencesToTabs()
+                    applyVisualTheme()
+                    if (activeTab()?.isHome == false) activeWebView()?.reload()
+                    renderBottomSheetMenu()
+                    closeBottomSheetMenu()
+                },
+                SheetMenuItem("Clear History & Website Data", R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30")) {
+                    closeBottomSheetMenu()
+                    tabs.forEach { it.webView.clearCache(true) }
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                    Toast.makeText(this, "History & website data cleared", Toast.LENGTH_SHORT).show()
+                }
+            )
         )
 
         sheetPages = allItems.chunked(sheetColumnCount.coerceAtLeast(5) * 4)
@@ -3463,6 +3795,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun openBottomSheetMenu() {
+        mainHandler.removeCallbacks(appModeHideRunnable)
         hideKeyboard()
         applyVisualTheme()
         renderBottomSheetMenu()
@@ -3499,6 +3832,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.bottomSheetDimScrim.alpha = 0f
             binding.blurBottomSheetMenu.translationY = 0f
             binding.bottomSheetMenuOverlay.visibility = View.GONE
+            updateBarVisibilityForActiveTab()
             return
         }
 
@@ -3514,6 +3848,11 @@ class BrowserActivity : AppCompatActivity() {
             .withEndAction {
                 binding.blurBottomSheetMenu.translationY = 0f
                 binding.bottomSheetMenuOverlay.visibility = View.GONE
+                updateBarVisibilityForActiveTab()
+                if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {
+                    mainHandler.removeCallbacks(appModeHideRunnable)
+                    mainHandler.postDelayed(appModeHideRunnable, 1500L)
+                }
             }
             .start()
     }
@@ -3905,6 +4244,7 @@ class BrowserActivity : AppCompatActivity() {
         selectedDownloadIds.clear()
         binding.managerOverlay.visibility = View.GONE
         hideKeyboard()
+        updateBarVisibilityForActiveTab()
     }
 
     private fun renderManagerChips() {
@@ -4320,6 +4660,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnTabsDone.setOnClickListener {
             binding.tabSortPopupOverlay.visibility = View.GONE
             binding.tabSwitcherOverlay.visibility = View.GONE
+            updateBarVisibilityForActiveTab()
         }
 
         binding.btnTabsAddNormal.setOnClickListener {
@@ -4761,6 +5102,7 @@ class BrowserActivity : AppCompatActivity() {
             activeWebView()?.reload()
         }
         shieldsDirtyReload = false
+        updateBarVisibilityForActiveTab()
     }
 
     private fun updateShieldsTelemetryText() {
@@ -4955,7 +5297,11 @@ class BrowserActivity : AppCompatActivity() {
         editText.setOnFocusChangeListener { _, hasFocus ->
             if (isAddressBar) {
                 if (hasFocus) {
+                    mainHandler.removeCallbacks(appModeHideRunnable)
                     setBarHiddenByScroll(hidden = false, animate = false)
+                } else if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {
+                    mainHandler.removeCallbacks(appModeHideRunnable)
+                    mainHandler.postDelayed(appModeHideRunnable, 1800L)
                 }
                 updateAddressBarTextForCurrentFocus()
             } else if (hasFocus) {
@@ -5004,7 +5350,38 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.btnBarEdgeHandle.setOnClickListener {
-            setBarHiddenByScroll(hidden = false, animate = true)
+            if (isAppModeFullscreenActive) {
+                revealAppModeBarTemporarily(3500L)
+            } else {
+                setBarHiddenByScroll(hidden = false, animate = true)
+            }
+        }
+        var handleDownY = 0f
+        var handleSwiped = false
+        binding.btnBarEdgeHandle.setOnTouchListener { v, event ->
+            val swipePx = 16f * resources.displayMetrics.density
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    handleDownY = event.rawY
+                    handleSwiped = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!handleSwiped) {
+                        val dy = event.rawY - handleDownY
+                        val isTop = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
+                        if ((isTop && dy >= swipePx) || (!isTop && dy <= -swipePx)) {
+                            handleSwiped = true
+                            v.performClick()
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!handleSwiped) {
+                        v.performClick()
+                    }
+                }
+            }
+            true
         }
 
         binding.homePrivacyReportCard.setOnClickListener { openShieldsPanel() }
