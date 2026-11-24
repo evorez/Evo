@@ -8,6 +8,8 @@
         <item name="android:colorBackground">@color/surface_bg_light</item>
         <item name="colorSurface">@color/surface_card_light</item>
         <item name="colorOutlineVariant">@color/surface_stroke_light</item>
+        <item name="android:textColorPrimary">@color/text_primary_light</item>
+        <item name="android:textColorSecondary">@color/text_secondary_light</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>

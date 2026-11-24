@@ -102,6 +102,7 @@
                                     android:layout_height="28dp"
                                     android:contentDescription="@string/app_name"
                                     android:src="@drawable/ic_brand_mark"
+                                    android:tag="keep"
                                     app:tint="#0A84FF" />
 
                                 <TextView
@@ -122,6 +123,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
+                                android:tag="keep"
                                 android:text="@string/browser_incognito_desc"
                                 android:textColor="#AF52DE"
                                 android:textSize="12sp"
@@ -146,6 +148,7 @@
                                     android:layout_height="16dp"
                                     android:contentDescription="@null"
                                     android:src="@drawable/ic_search"
+                                    android:tag="secondary"
                                     app:tint="?android:attr/textColorSecondary" />
 
                                 <EditText
@@ -174,6 +177,7 @@
                                     android:contentDescription="@string/browser_voice_search"
                                     android:padding="7dp"
                                     android:src="@drawable/ic_mic"
+                                    android:tag="secondary"
                                     app:tint="?android:attr/textColorSecondary" />
 
                                 <ImageButton
@@ -184,6 +188,7 @@
                                     android:contentDescription="@string/browser_qr_scan"
                                     android:padding="7dp"
                                     android:src="@drawable/ic_qr"
+                                    android:tag="secondary"
                                     app:tint="?android:attr/textColorSecondary" />
                             </LinearLayout>
 
@@ -206,6 +211,7 @@
                                     android:layout_height="16dp"
                                     android:contentDescription="@string/browser_youtube_mode_on"
                                     android:src="@drawable/ic_youtube"
+                                    android:tag="keep"
                                     app:tint="?android:attr/textColorSecondary" />
 
                                 <TextView
@@ -213,6 +219,7 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="6dp"
+                                    android:tag="keep"
                                     android:text="YouTube"
                                     android:textColor="?android:attr/textColorSecondary"
                                     android:textSize="11.5sp" />
@@ -266,7 +273,8 @@
                                     android:layout_height="22dp"
                                     android:contentDescription="@null"
                                     android:src="@drawable/ic_shield"
-                                    app:tint="#0A84FF" />
+                                    android:tag="keep"
+                                    app:tint="#10B981" />
 
                                 <TextView
                                     android:id="@+id/tvPrivacyReportSummary"
@@ -274,6 +282,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="12dp"
                                     android:layout_weight="1"
+                                    android:tag="secondary"
                                     android:text="Evo prevented 0 trackers from profiling you."
                                     android:textColor="?android:attr/textColorSecondary"
                                     android:textSize="12.5sp" />
@@ -300,10 +309,12 @@
                                     android:orientation="horizontal">
 
                                     <ImageView
+                                        android:id="@+id/ivQuickBookmarks"
                                         android:layout_width="14dp"
                                         android:layout_height="14dp"
                                         android:contentDescription="@null"
                                         android:src="@drawable/ic_bookmark"
+                                        android:tag="keep"
                                         app:tint="#0A84FF" />
 
                                     <TextView
@@ -327,10 +338,12 @@
                                     android:orientation="horizontal">
 
                                     <ImageView
+                                        android:id="@+id/ivQuickHistory"
                                         android:layout_width="14dp"
                                         android:layout_height="14dp"
                                         android:contentDescription="@null"
                                         android:src="@drawable/ic_history"
+                                        android:tag="keep"
                                         app:tint="#0A84FF" />
 
                                     <TextView
@@ -353,10 +366,12 @@
                                     android:orientation="horizontal">
 
                                     <ImageView
+                                        android:id="@+id/ivQuickDownloads"
                                         android:layout_width="14dp"
                                         android:layout_height="14dp"
                                         android:contentDescription="@null"
                                         android:src="@drawable/ic_download"
+                                        android:tag="keep"
                                         app:tint="#0A84FF" />
 
                                     <TextView
@@ -447,6 +462,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:layout_marginEnd="4dp"
+                    android:tag="secondary"
                     android:text="0/0"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="11.5sp" />
@@ -483,6 +499,7 @@
                     android:contentDescription="@android:string/cancel"
                     android:padding="8dp"
                     android:src="@drawable/ic_close"
+                    android:tag="secondary"
                     app:tint="?android:attr/textColorSecondary" />
             </LinearLayout>
         </eightbitlab.com.blurview.BlurView>
@@ -553,6 +570,7 @@
                             android:layout_gravity="center"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_shield"
+                            android:tag="keep"
                             app:tint="#10B981" />
 
                         <TextView
@@ -562,6 +580,7 @@
                             android:layout_gravity="top|end"
                             android:layout_marginTop="2dp"
                             android:layout_marginEnd="1dp"
+                            android:tag="keep"
                             android:textColor="#10B981"
                             android:textSize="8sp"
                             android:visibility="gone" />
@@ -574,6 +593,7 @@
                         android:layout_marginStart="2dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_lock"
+                        android:tag="keep"
                         app:tint="?android:attr/textColorSecondary" />
 
                     <EditText
@@ -603,6 +623,7 @@
                         android:contentDescription="@string/browser_voice_search"
                         android:padding="7dp"
                         android:src="@drawable/ic_mic"
+                        android:tag="secondary"
                         app:tint="?android:attr/textColorSecondary"
                         android:visibility="gone" />
 
@@ -614,6 +635,7 @@
                         android:contentDescription="@string/browser_share"
                         android:padding="7dp"
                         android:src="@drawable/ic_share"
+                        android:tag="secondary"
                         app:tint="?android:attr/textColorSecondary" />
 
                     <ImageButton
@@ -624,6 +646,7 @@
                         android:contentDescription="@string/menu_refresh"
                         android:padding="7dp"
                         android:src="@drawable/ic_refresh"
+                        android:tag="secondary"
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
             </eightbitlab.com.blurview.BlurView>
@@ -749,6 +772,7 @@
                             android:gravity="center"
                             android:paddingStart="12dp"
                             android:paddingEnd="12dp"
+                            android:tag="keep"
                             android:text="@string/browser_tabs_close_private"
                             android:textColor="#AF52DE"
                             android:textSize="12sp"
@@ -805,6 +829,7 @@
                                 android:layout_height="15dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_incognito"
+                                android:tag="keep"
                                 app:tint="#AF52DE" />
 
                             <TextView
@@ -812,6 +837,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 android:fontFamily="sans-serif-medium"
+                                android:tag="keep"
                                 android:text="Private"
                                 android:textColor="#AF52DE"
                                 android:textSize="13sp" />
@@ -875,6 +901,7 @@
                             android:gravity="center"
                             android:paddingStart="14dp"
                             android:paddingEnd="14dp"
+                            android:tag="keep"
                             android:text="@string/browser_tabs_done"
                             android:textColor="#0A84FF"
                             android:textSize="13.5sp"
@@ -935,7 +962,8 @@
                             android:layout_height="0.5dp"
                             android:layout_marginStart="12dp"
                             android:layout_marginEnd="12dp"
-                            android:background="#288E8E93" />
+                            android:background="#288E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnArrangeTabsByWebsite"
@@ -1007,7 +1035,8 @@
                             android:layout_height="20dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_shield"
-                            app:tint="#0A84FF" />
+                            android:tag="keep"
+                            app:tint="#10B981" />
 
                         <TextView
                             android:layout_width="0dp"
@@ -1028,6 +1057,7 @@
                             android:contentDescription="@android:string/cancel"
                             android:padding="7dp"
                             android:src="@drawable/ic_close"
+                            android:tag="secondary"
                             app:tint="?android:attr/textColorSecondary" />
                     </LinearLayout>
 
@@ -1036,8 +1066,9 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
+                        android:tag="keep"
                         android:text="0 page · 0 session · 0 total"
-                        android:textColor="#0A84FF"
+                        android:textColor="#10B981"
                         android:textSize="12sp" />
 
                     <TextView
@@ -1045,6 +1076,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
+                        android:tag="secondary"
                         android:text="EasyList + EasyPrivacy + Via filters active"
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="11sp" />
@@ -1055,7 +1087,8 @@
                         android:layout_marginTop="10dp"
                         android:layout_marginBottom="8dp"
                         android:alpha="0.16"
-                        android:background="?android:attr/textColorSecondary" />
+                        android:background="?android:attr/textColorSecondary"
+                        android:tag="divider" />
 
                     <LinearLayout
                         android:id="@+id/rowSiteShields"
@@ -1277,8 +1310,9 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
+                        android:tag="keep"
                         android:text="@string/browser_shields_update_now"
-                        android:textColor="#0A84FF"
+                        android:textColor="#10B981"
                         android:textSize="12.5sp" />
 
                     <TextView
@@ -1343,6 +1377,7 @@
                         android:gravity="center"
                         android:paddingStart="10dp"
                         android:paddingEnd="10dp"
+                        android:tag="keep"
                         android:textColor="#0A84FF"
                         android:textSize="11.5sp"
                         android:visibility="gone" />
@@ -1357,6 +1392,7 @@
                         android:gravity="center"
                         android:paddingStart="10dp"
                         android:paddingEnd="10dp"
+                        android:tag="keep"
                         android:textColor="#0A84FF"
                         android:textSize="11.5sp"
                         android:visibility="gone" />
@@ -1369,6 +1405,7 @@
                         android:contentDescription="@android:string/cancel"
                         android:padding="7dp"
                         android:src="@drawable/ic_close"
+                        android:tag="secondary"
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
 
@@ -1464,6 +1501,7 @@
                         android:gravity="center"
                         android:paddingStart="10dp"
                         android:paddingEnd="10dp"
+                        android:tag="keep"
                         android:text="Copy"
                         android:textColor="#0A84FF"
                         android:textSize="12sp" />
@@ -1476,6 +1514,7 @@
                         android:contentDescription="@android:string/cancel"
                         android:padding="7dp"
                         android:src="@drawable/ic_close"
+                        android:tag="secondary"
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
 
@@ -1541,6 +1580,7 @@
                         android:contentDescription="@android:string/cancel"
                         android:padding="6dp"
                         android:src="@drawable/ic_close"
+                        android:tag="secondary"
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
 
@@ -1561,9 +1601,19 @@
             </LinearLayout>
         </FrameLayout>
 
+        <!-- Custom Drawer Dim Scrim following the 28dp rounded left edge of browserSidebar -->
+        <View
+            android:id="@+id/drawerDimScrim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0"
+            android:background="#8C000000"
+            android:elevation="23dp"
+            android:visibility="gone" />
+
     </FrameLayout>
 
-    <!-- Right-side Frosted Glass Page Menu & Downloads Drawer -->
+    <!-- Right-side Frosted Glass Page Menu & Downloads Drawer (28dp rounded left corners) -->
     <eightbitlab.com.blurview.BlurView
         android:id="@+id/browserSidebar"
         android:layout_width="314dp"
@@ -1587,6 +1637,7 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/tvSidebarBrand"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -1602,6 +1653,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
                     android:fontFamily="sans-serif-medium"
+                    android:tag="keep"
                     android:text="Private"
                     android:textColor="#AF52DE"
                     android:textSize="11.5sp"
@@ -1615,6 +1667,7 @@
                     android:contentDescription="@android:string/cancel"
                     android:padding="7dp"
                     android:src="@drawable/ic_close"
+                    android:tag="secondary"
                     app:tint="?android:attr/textColorSecondary" />
             </LinearLayout>
 
@@ -1643,7 +1696,8 @@
                 <View
                     android:layout_width="0.5dp"
                     android:layout_height="20dp"
-                    android:background="#268E8E93" />
+                    android:background="#268E8E93"
+                    android:tag="divider" />
 
                 <ImageButton
                     android:id="@+id/btnBrowserHome"
@@ -1659,7 +1713,8 @@
                 <View
                     android:layout_width="0.5dp"
                     android:layout_height="20dp"
-                    android:background="#268E8E93" />
+                    android:background="#268E8E93"
+                    android:tag="divider" />
 
                 <FrameLayout
                     android:id="@+id/btnBrowserTabs"
@@ -1692,11 +1747,15 @@
             </LinearLayout>
 
             <ScrollView
+                android:id="@+id/sidebarScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_marginTop="12dp"
                 android:layout_weight="1"
+                android:clipToPadding="false"
                 android:overScrollMode="never"
+                android:paddingTop="0dp"
+                android:paddingBottom="4dp"
                 android:scrollbars="none">
 
                 <LinearLayout
@@ -1721,6 +1780,7 @@
                             android:layout_height="20dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_incognito"
+                            android:tag="keep"
                             app:tint="#AF52DE" />
 
                         <LinearLayout
@@ -1744,6 +1804,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
+                                android:tag="secondary"
                                 android:text="@string/browser_incognito_desc"
                                 android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="11sp" />
@@ -1761,7 +1822,7 @@
                         <LinearLayout
                             android:id="@+id/btnSidebarNewTab"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -1790,12 +1851,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarFullscreen"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -1833,7 +1895,7 @@
                         <LinearLayout
                             android:id="@+id/btnSidebarBookmarkPage"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -1862,12 +1924,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarBookmarks"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -1896,12 +1959,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarHistory"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -1930,12 +1994,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarDownloadsMgr"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -1972,7 +2037,7 @@
                         <LinearLayout
                             android:id="@+id/btnSidebarDesktop"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -2002,12 +2067,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarFind"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -2036,12 +2102,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarReader"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -2070,12 +2137,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarTranslate"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -2104,12 +2172,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarScreenshot"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -2138,12 +2207,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarPageSource"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -2167,43 +2237,9 @@
                                 android:textColor="?android:attr/textColorPrimary"
                                 android:textSize="13.5sp" />
                         </LinearLayout>
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="0.5dp"
-                            android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
-
-                        <LinearLayout
-                            android:id="@+id/btnSidebarShare"
-                            android:layout_width="match_parent"
-                            android:layout_height="42dp"
-                            android:background="?attr/selectableItemBackground"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingStart="14dp"
-                            android:paddingEnd="14dp">
-
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_share"
-                                app:tint="?android:attr/textColorPrimary" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="12dp"
-                                android:text="@string/browser_share"
-                                android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="13.5sp" />
-                        </LinearLayout>
                     </LinearLayout>
 
-                    <!-- Group 5: Privacy, Wallpaper & Settings -->
+                    <!-- Group 5: Privacy & Settings -->
                     <LinearLayout
                         android:id="@+id/cardSidebarGroupSystem"
                         android:layout_width="match_parent"
@@ -2214,7 +2250,7 @@
                         <LinearLayout
                             android:id="@+id/btnSidebarShields"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -2224,10 +2260,12 @@
                             android:paddingEnd="14dp">
 
                             <ImageView
+                                android:id="@+id/ivSidebarShieldsIcon"
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_shield"
+                                android:tag="keep"
                                 app:tint="#10B981" />
 
                             <TextView
@@ -2243,12 +2281,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarDataSaver"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -2278,46 +2317,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
-
-                        <LinearLayout
-                            android:id="@+id/btnSidebarWallpaper"
-                            android:layout_width="match_parent"
-                            android:layout_height="42dp"
-                            android:background="?attr/selectableItemBackground"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingStart="14dp"
-                            android:paddingEnd="14dp">
-
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_wallpaper"
-                                app:tint="?android:attr/textColorPrimary" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="12dp"
-                                android:text="@string/browser_set_wallpaper"
-                                android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="13.5sp" />
-                        </LinearLayout>
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="0.5dp"
-                            android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarClear"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -2327,10 +2333,12 @@
                             android:paddingEnd="14dp">
 
                             <ImageView
+                                android:id="@+id/ivSidebarClearIcon"
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_delete"
+                                android:tag="keep"
                                 app:tint="#FF3B30" />
 
                             <TextView
@@ -2346,12 +2354,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="0.5dp"
                             android:layout_marginStart="44dp"
-                            android:background="#228E8E93" />
+                            android:background="#228E8E93"
+                            android:tag="divider" />
 
                         <LinearLayout
                             android:id="@+id/btnSidebarSettings"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -2381,24 +2390,28 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="14dp"
                         android:layout_marginBottom="6dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
                         <ImageView
+                            android:id="@+id/ivSidebarDownloadsHeaderIcon"
                             android:layout_width="14dp"
                             android:layout_height="14dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_download"
+                            android:tag="keep"
                             app:tint="#0A84FF" />
 
                         <TextView
+                            android:id="@+id/tvSidebarDownloadsHeader"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
+                            android:tag="secondary"
                             android:text="@string/browser_sidebar_downloads"
                             android:textColor="?android:attr/textColorSecondary"
                             android:textSize="11.5sp" />
@@ -2410,6 +2423,7 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:padding="4dp"
+                            android:tag="keep"
                             android:text="@string/browser_clear_list"
                             android:textColor="#0A84FF"
                             android:textSize="11.5sp" />

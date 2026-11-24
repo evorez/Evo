@@ -227,20 +227,6 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private val pickWallpaperLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            val ok = prefs.saveWallpaperFromUri(this, uri)
-            if (ok) {
-                applyHomepageCustomization()
-                Toast.makeText(this, "Start Page background saved", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(this, "Failed to load selected image", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
     private val exportBookmarksLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("text/html")
     ) { uri ->
@@ -277,11 +263,12 @@ class BrowserActivity : AppCompatActivity() {
     ) { _ -> }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        prefs = PrefsManager(this)
+        prefs.applyTheme()
         super.onCreate(savedInstanceState)
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        prefs = PrefsManager(this)
         viewModel = ViewModelProvider(this)[BrowserViewModel::class.java]
         AdBlockEngine.init(this)
         AdBlockUpdateWorker.scheduleWeekly(this)
@@ -540,12 +527,22 @@ class BrowserActivity : AppCompatActivity() {
             else -> Color.parseColor("#F2F2F7")
         }
 
+        binding.browserOuterRoot.setBackgroundColor(bg)
         binding.browserDrawerLayout.setBackgroundColor(bg)
         binding.browserRoot.setBackgroundColor(bg)
         binding.browserHomeView.setBackgroundColor(bg)
 
+        if (!prefs.immersiveMode && !isFullscreenWebMode) {
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+
         val accentColor = activeAccentColor()
         val primaryText = if (dark) Color.WHITE else Color.BLACK
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val dividerColor = if (dark) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
         val toolbarTint = ColorStateList.valueOf(primaryText)
         val accentTint = ColorStateList.valueOf(accentColor)
 
@@ -616,11 +613,12 @@ class BrowserActivity : AppCompatActivity() {
             target = binding.browserBlurTarget,
             windowBackground = winBg,
             isDark = dark,
-            cornerDp = 0f,
+            cornerDp = 28f,
             blurEnabled = blurEnabled,
             isIncognito = isIncognito,
-            borderAlpha = 36,
-            shadowDp = 6f
+            borderAlpha = 42,
+            shadowDp = 6f,
+            leftCornersOnly = true
         )
 
         binding.omniboxPill.setBackgroundColor(Color.TRANSPARENT)
@@ -630,8 +628,41 @@ class BrowserActivity : AppCompatActivity() {
         binding.homeSearchPill.background = makeGlassCardDrawable(dark, accentColor, 23f)
         EvoGlassHelper.applySoftShadow(binding.homeSearchPill, 2f)
 
+        val skipDynamicTrees = setOf(
+            R.id.homeShortcutsContainer,
+            R.id.homeFrequentContainer,
+            R.id.tabCardsContainer,
+            R.id.managerChipsRow,
+            R.id.managerListContainer,
+            R.id.customModalBody,
+            R.id.customModalFooter,
+            R.id.sidebarDownloadsContainer
+        )
+        listOf(
+            binding.browserHomeView,
+            binding.evoBottomChrome,
+            binding.blurFindInPageBar,
+            binding.tabSwitcherOverlay,
+            binding.shieldsOverlay,
+            binding.managerOverlay,
+            binding.pageSourceOverlay,
+            binding.customModalOverlay,
+            binding.browserSidebarContent
+        ).forEach { rootView ->
+            EvoGlassHelper.applyTextAndIconTheme(
+                root = rootView,
+                primaryText = primaryText,
+                secondaryText = secondaryText,
+                dividerColor = dividerColor,
+                skipIds = skipDynamicTrees
+            )
+        }
+
         binding.ivHomeLogo.imageTintList = accentTint
         binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
+        binding.ivQuickBookmarks.imageTintList = accentTint
+        binding.ivQuickHistory.imageTintList = accentTint
+        binding.ivQuickDownloads.imageTintList = accentTint
 
         binding.btnBrowserBack.imageTintList = toolbarTint
         binding.btnBrowserForward.imageTintList = toolbarTint
@@ -644,7 +675,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnManagerAction2.setTextColor(accentColor)
         binding.btnCopyPageSource.setTextColor(accentColor)
         binding.btnShieldsUpdateLists.setTextColor(EvoGlassHelper.EMERALD_SECURITY)
+        binding.ivShieldsPanelIcon.imageTintList = ColorStateList.valueOf(EvoGlassHelper.EMERALD_SECURITY)
         binding.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(EvoGlassHelper.EMERALD_SECURITY)
+        binding.ivSidebarDownloadsHeaderIcon.imageTintList = accentTint
+        binding.btnClearDownloads.setTextColor(accentColor)
 
         binding.tvSidebarModeBadge.visibility = if (isIncognito) View.VISIBLE else View.GONE
         binding.tvSidebarModeBadge.text = "Private"
@@ -658,23 +692,43 @@ class BrowserActivity : AppCompatActivity() {
         EvoGlassHelper.applySoftShadow(binding.btnExitWebFullscreen, 3f)
 
         binding.homePrivacyReportCard.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 22f)
-        val quickPillBg = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnQuickBookmarks.background = quickPillBg
-        binding.btnQuickHistory.background = quickPillBg
-        binding.btnQuickDownloads.background = quickPillBg
+        binding.btnQuickBookmarks.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnQuickHistory.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnQuickDownloads.background = makeGlassCardDrawable(dark, accentColor, 20f)
 
-        binding.cardSidebarQuickNav.background = makeGlassCardDrawable(dark, accentColor, 22f)
-        binding.btnSidebarIncognito.background = makeGlassCardDrawable(
-            dark,
-            Color.parseColor("#AF52DE"),
-            22f,
-            if (isIncognito) 160 else -1
+        binding.cardSidebarQuickNav.background = EvoGlassHelper.makeMenuGroupCard(
+            context = this, isDark = dark, cornerDp = 22f, isIncognito = isIncognito
         )
-        binding.cardSidebarActions.background = makeGlassCardDrawable(dark, accentColor, 22f)
-        binding.cardSidebarGroupLibrary.background = makeGlassCardDrawable(dark, accentColor, 22f)
-        binding.cardSidebarGroupPageTools.background = makeGlassCardDrawable(dark, accentColor, 22f)
-        binding.cardSidebarGroupSystem.background = makeGlassCardDrawable(dark, accentColor, 22f)
-        binding.sidebarDownloadsContainer.background = makeGlassCardDrawable(dark, accentColor, 22f)
+        binding.cardSidebarQuickNav.clipToOutline = true
+        binding.cardSidebarQuickNav.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+
+        binding.btnSidebarIncognito.background = EvoGlassHelper.makeMenuGroupCard(
+            context = this,
+            isDark = dark,
+            cornerDp = 20f,
+            accentColor = Color.parseColor("#AF52DE"),
+            borderAlpha = if (isIncognito) 160 else -1,
+            isIncognito = isIncognito
+        )
+        binding.btnSidebarIncognito.clipToOutline = true
+        binding.btnSidebarIncognito.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+
+        listOf(
+            binding.cardSidebarActions,
+            binding.cardSidebarGroupLibrary,
+            binding.cardSidebarGroupPageTools,
+            binding.cardSidebarGroupSystem,
+            binding.sidebarDownloadsContainer
+        ).forEach { menuCard ->
+            menuCard.background = EvoGlassHelper.makeMenuGroupCard(
+                context = this,
+                isDark = dark,
+                cornerDp = 20f,
+                isIncognito = isIncognito
+            )
+            menuCard.clipToOutline = true
+            menuCard.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        }
 
         binding.shieldsCard.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 24f)
         binding.managerCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
@@ -2276,8 +2330,22 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun setupSidebar() {
+        binding.browserDrawerLayout.setScrimColor(Color.TRANSPARENT)
         binding.browserDrawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
         binding.browserDrawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
+                val clamped = slideOffset.coerceIn(0f, 1f)
+                if (clamped > 0f) {
+                    if (binding.drawerDimScrim.visibility != View.VISIBLE) {
+                        binding.drawerDimScrim.visibility = View.VISIBLE
+                    }
+                    binding.drawerDimScrim.alpha = clamped
+                } else {
+                    binding.drawerDimScrim.alpha = 0f
+                    binding.drawerDimScrim.visibility = View.GONE
+                }
+            }
+
             override fun onDrawerOpened(drawerView: View) {
                 binding.browserDrawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
                 renderSidebarDownloads()
@@ -2286,6 +2354,8 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onDrawerClosed(drawerView: View) {
                 binding.browserDrawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
+                binding.drawerDimScrim.alpha = 0f
+                binding.drawerDimScrim.visibility = View.GONE
             }
         })
 
@@ -2336,11 +2406,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnSidebarDownloadsMgr.setOnClickListener {
             binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
             openManager(ManagerMode.DOWNLOADS)
-        }
-
-        binding.btnSidebarWallpaper.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            showWallpaperModal()
         }
 
         binding.btnSidebarDesktop.setOnClickListener {
@@ -2433,11 +2498,6 @@ class BrowserActivity : AppCompatActivity() {
             openShieldsPanel()
         }
 
-        binding.btnSidebarShare.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            shareCurrentUrl()
-        }
-
         binding.btnSidebarClear.setOnClickListener {
             binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
             tabs.forEach { it.webView.clearCache(true) }
@@ -2457,35 +2517,6 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         renderSidebarDownloads()
-    }
-
-    private fun showWallpaperModal() {
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
-        val accent = activeAccentColor()
-        showStyledModal(
-            title = "Start Page Background",
-            buildBody = { body ->
-                val info = TextView(this).apply {
-                    text = "Select a photo from device storage for your Evo Start Page background, or restore the default theme."
-                    textSize = 13.5f
-                    setTextColor(secondary)
-                }
-                body.addView(info)
-            },
-            buildFooter = { footer ->
-                footer.addView(makeModalButton("Reset", secondary, secondary) {
-                    prefs.clearWallpaper(this)
-                    applyHomepageCustomization()
-                    closeCustomModal()
-                    Toast.makeText(this, "Background restored", Toast.LENGTH_SHORT).show()
-                })
-                footer.addView(makeModalButton("Choose Photo", accent, accent) {
-                    closeCustomModal()
-                    pickWallpaperLauncher.launch(arrayOf("image/*"))
-                })
-            }
-        )
     }
 
     private fun shareCurrentUrl() {

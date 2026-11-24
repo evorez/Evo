@@ -2,14 +2,26 @@ package com.evo.evorez.ui
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.webkit.WebView
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.ProgressBar
+import android.widget.SeekBar
+import android.widget.TextView
+import androidx.appcompat.widget.SwitchCompat
 import com.evo.evorez.PrefsManager
 import com.evo.evorez.R
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.materialswitch.MaterialSwitch
 import eightbitlab.com.blurview.BlurTarget
 import eightbitlab.com.blurview.BlurView
 
@@ -64,10 +76,20 @@ object EvoGlassHelper {
             )
         }
         return if (isDark) {
-            Color.argb(if (borderAlpha >= 0) borderAlpha else 42, 255, 255, 255)
+            Color.argb(if (borderAlpha >= 0) borderAlpha else 46, 255, 255, 255)
         } else {
             Color.argb(if (borderAlpha >= 0) borderAlpha else 30, 0, 0, 0)
         }
+    }
+
+    private fun cornerRadiiArray(cornerPx: Float, leftOnly: Boolean): FloatArray? {
+        if (!leftOnly) return null
+        return floatArrayOf(
+            cornerPx, cornerPx, // top-left
+            0f, 0f,             // top-right
+            0f, 0f,             // bottom-right
+            cornerPx, cornerPx  // bottom-left
+        )
     }
 
     /**
@@ -80,19 +102,53 @@ object EvoGlassHelper {
         accentColor: Int? = null,
         borderAlpha: Int = -1,
         isIncognito: Boolean = false,
-        fillOverride: Int? = null
+        fillOverride: Int? = null,
+        leftCornersOnly: Boolean = false
     ): Drawable {
         val density = context.resources.displayMetrics.density
         val strokePx = (0.5f * density).toInt().coerceAtLeast(1)
         val fill = fillOverride ?: fallbackSolidTranslucentColor(isDark, isIncognito)
         val stroke = hairlineStrokeColor(isDark, accentColor, borderAlpha)
+        val cornerPx = cornerDp * density
 
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = cornerDp * density
+            val radii = cornerRadiiArray(cornerPx, leftCornersOnly)
+            if (radii != null) {
+                cornerRadii = radii
+            } else {
+                cornerRadius = cornerPx
+            }
             setColor(fill)
             setStroke(strokePx, stroke)
         }
+    }
+
+    /**
+     * Crisp grouped card drawable rendered inside a frosted BlurView menu sheet.
+     */
+    fun makeMenuGroupCard(
+        context: Context,
+        isDark: Boolean,
+        cornerDp: Float = 20f,
+        accentColor: Int? = null,
+        borderAlpha: Int = -1,
+        isIncognito: Boolean = false
+    ): Drawable {
+        val fill = when {
+            isIncognito -> Color.argb(130, 44, 34, 66)
+            isDark -> Color.argb(128, 44, 44, 46)
+            else -> Color.argb(180, 255, 255, 255)
+        }
+        return makeGlassSurface(
+            context = context,
+            isDark = isDark,
+            cornerDp = cornerDp,
+            accentColor = accentColor,
+            borderAlpha = borderAlpha,
+            isIncognito = isIncognito,
+            fillOverride = fill
+        )
     }
 
     /**
@@ -103,15 +159,22 @@ object EvoGlassHelper {
         isDark: Boolean,
         cornerDp: Float = 24f,
         accentColor: Int? = null,
-        borderAlpha: Int = -1
+        borderAlpha: Int = -1,
+        leftCornersOnly: Boolean = false
     ): Drawable {
         val density = context.resources.displayMetrics.density
         val strokePx = (0.5f * density).toInt().coerceAtLeast(1)
         val stroke = hairlineStrokeColor(isDark, accentColor, borderAlpha)
+        val cornerPx = cornerDp * density
 
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = cornerDp * density
+            val radii = cornerRadiiArray(cornerPx, leftCornersOnly)
+            if (radii != null) {
+                cornerRadii = radii
+            } else {
+                cornerRadius = cornerPx
+            }
             setColor(Color.TRANSPARENT)
             setStroke(strokePx, stroke)
         }
@@ -129,6 +192,10 @@ object EvoGlassHelper {
     /**
      * Configures a Dimezis BlurView against [target] with rounded clipping, 0.5dp hairline border,
      * soft shadow, and automatic solid translucent fallback when blur is disabled or unsupported.
+     *
+     * When [leftCornersOnly] is true, uses a RoundRect outline shifted past the right edge so that
+     * top-left and bottom-left corners clip cleanly to [cornerDp] on all Android API levels while the
+     * right edge stays flush.
      */
     fun applyBlurSurface(
         blurView: BlurView,
@@ -140,7 +207,8 @@ object EvoGlassHelper {
         isIncognito: Boolean = false,
         accentColor: Int? = null,
         borderAlpha: Int = -1,
-        shadowDp: Float = 3f
+        shadowDp: Float = 3f,
+        leftCornersOnly: Boolean = false
     ) {
         val context = blurView.context
         if (blurEnabled) {
@@ -157,7 +225,14 @@ object EvoGlassHelper {
             blurView.setBlurEnabled(true)
             blurView.setBlurRadius(BLUR_RADIUS_DP)
             blurView.setOverlayColor(overlayColor(isDark, isIncognito))
-            blurView.background = makeBlurOutlineDrawable(context, isDark, cornerDp, accentColor, borderAlpha)
+            blurView.background = makeBlurOutlineDrawable(
+                context = context,
+                isDark = isDark,
+                cornerDp = cornerDp,
+                accentColor = accentColor,
+                borderAlpha = borderAlpha,
+                leftCornersOnly = leftCornersOnly
+            )
         } else {
             blurView.setBlurEnabled(false)
             blurView.background = makeGlassSurface(
@@ -166,11 +241,77 @@ object EvoGlassHelper {
                 cornerDp = cornerDp,
                 accentColor = accentColor,
                 borderAlpha = borderAlpha,
-                isIncognito = isIncognito
+                isIncognito = isIncognito,
+                leftCornersOnly = leftCornersOnly
             )
         }
-        blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
+
+        if (leftCornersOnly && cornerDp > 0f) {
+            val radiusPx = (cornerDp * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            blurView.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    if (view.width > 0 && view.height > 0) {
+                        outline.setRoundRect(0, 0, view.width + radiusPx, view.height, radiusPx.toFloat())
+                    }
+                }
+            }
+        } else {
+            blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
+        }
         blurView.clipToOutline = true
         applySoftShadow(blurView, shadowDp)
+    }
+
+    /**
+     * Recursively enforces Light/Dark text, icon, and hairline divider contrast regardless of
+     * system theme overrides or Private mode so text never appears dark-on-dark.
+     *
+     * Views tagged with `"keep"` preserve their semantic/accent colors; views tagged with
+     * `"secondary"` receive [secondaryText]; views tagged with `"divider"` receive [dividerColor].
+     */
+    fun applyTextAndIconTheme(
+        root: View,
+        primaryText: Int,
+        secondaryText: Int,
+        dividerColor: Int,
+        skipIds: Set<Int> = emptySet()
+    ) {
+        if (root.id != View.NO_ID && root.id in skipIds) return
+        if (root is WebView || root is ProgressBar || root is SeekBar ||
+            root is SwitchCompat || root is MaterialSwitch || root is MaterialButtonToggleGroup
+        ) {
+            if (root is MaterialSwitch) {
+                root.setTextColor(primaryText)
+            }
+            return
+        }
+
+        val tagStr = root.tag as? String
+        if (tagStr == "keep") {
+            if (root !is ViewGroup) return
+        } else if (tagStr == "divider") {
+            root.setBackgroundColor(dividerColor)
+            return
+        } else {
+            when (root) {
+                is EditText -> {
+                    root.setTextColor(if (tagStr == "secondary") secondaryText else primaryText)
+                    root.setHintTextColor(secondaryText)
+                }
+                is TextView -> {
+                    root.setTextColor(if (tagStr == "secondary") secondaryText else primaryText)
+                }
+                is ImageView -> {
+                    val tint = if (tagStr == "secondary") secondaryText else primaryText
+                    root.imageTintList = ColorStateList.valueOf(tint)
+                }
+            }
+        }
+
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                applyTextAndIconTheme(root.getChildAt(i), primaryText, secondaryText, dividerColor, skipIds)
+            }
+        }
     }
 }

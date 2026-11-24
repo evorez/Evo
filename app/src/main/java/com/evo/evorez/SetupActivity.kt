@@ -17,9 +17,13 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivitySetupBinding
 import com.evo.evorez.ui.EvoGlassHelper
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class SetupActivity : AppCompatActivity() {
 
@@ -32,6 +36,7 @@ class SetupActivity : AppCompatActivity() {
     ) { uri: Uri? ->
         if (uri != null) {
             val saved = prefs.saveWallpaperFromUri(this, uri)
+            updateWallpaperRowState()
             Toast.makeText(
                 this,
                 if (saved) "Start Page background saved" else "Failed to load image",
@@ -41,12 +46,13 @@ class SetupActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        prefs = PrefsManager(this)
+        prefs.applyTheme()
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivitySetupBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        prefs = PrefsManager(this)
         applySystemBarInsets()
         bindInitialState()
         applyVisualTheme()
@@ -83,6 +89,17 @@ class SetupActivity : AppCompatActivity() {
         val accent = prefs.accentTheme
         val isNight = isNightUi()
 
+        val bgColor = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
+        val primaryText = if (isNight) Color.WHITE else Color.BLACK
+        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+
+        binding.setupRoot.setBackgroundColor(bgColor)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isNight
+            isAppearanceLightNavigationBars = !isNight
+        }
+
         binding.cardAppearance.background = EvoGlassHelper.makeGlassSurface(
             this, isNight, 22f
         )
@@ -102,6 +119,13 @@ class SetupActivity : AppCompatActivity() {
             shadowDp = 3f
         )
 
+        EvoGlassHelper.applyTextAndIconTheme(
+            root = binding.setupContentColumn,
+            primaryText = primaryText,
+            secondaryText = secondaryText,
+            dividerColor = dividerColor
+        )
+
         val (btnBg, btnFg) = when (accent) {
             PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30") to Color.WHITE
             PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759") to Color.WHITE
@@ -113,10 +137,61 @@ class SetupActivity : AppCompatActivity() {
                 Color.parseColor("#1C1C1E") to Color.WHITE
             }
         }
+
+        val toggleBg = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Color.argb(42, Color.red(btnBg), Color.green(btnBg), Color.blue(btnBg)), Color.TRANSPARENT)
+        )
+        val toggleFg = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(btnBg, primaryText)
+        )
+        val toggleStroke = ColorStateList.valueOf(dividerColor)
+        listOf<MaterialButtonToggleGroup>(
+            binding.toggleAccentTheme,
+            binding.toggleTheme,
+            binding.toggleBarLayout,
+            binding.toggleSearchEngine,
+            binding.toggleHomeLayout,
+            binding.toggleCookiePolicy
+        ).forEach { group ->
+            for (i in 0 until group.childCount) {
+                val btn = group.getChildAt(i) as? MaterialButton ?: continue
+                btn.backgroundTintList = toggleBg
+                btn.setTextColor(toggleFg)
+                btn.strokeColor = toggleStroke
+            }
+        }
+
         binding.ivSetupBrand.imageTintList = ColorStateList.valueOf(btnBg)
         binding.btnBackToBrowser.backgroundTintList = ColorStateList.valueOf(btnBg)
         binding.btnBackToBrowser.setTextColor(btnFg)
         binding.btnBackToBrowser.iconTint = ColorStateList.valueOf(btnFg)
+        binding.btnPinShortcut.iconTint = ColorStateList.valueOf(primaryText)
+    }
+
+    private fun updateWallpaperRowState() {
+        binding.tvAppearanceWallpaperState.text = if (prefs.homepageBgUri.isNotBlank()) {
+            "Custom photo active"
+        } else {
+            "Default theme"
+        }
+    }
+
+    private fun showWallpaperDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Start Page Background")
+            .setMessage("Select a photo from device storage for your Evo Start Page background, or restore the default theme.")
+            .setPositiveButton("Choose Photo") { _, _ ->
+                pickBgImageLauncher.launch(arrayOf("image/*"))
+            }
+            .setNeutralButton("Reset") { _, _ ->
+                prefs.clearWallpaper(this)
+                updateWallpaperRowState()
+                Toast.makeText(this, "Background restored", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun bindInitialState() {
@@ -170,6 +245,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchHttpsUpgrade.isChecked = prefs.httpsUpgradeEnabled
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
+        updateWallpaperRowState()
 
         isBindingState = false
     }
@@ -232,6 +308,10 @@ class SetupActivity : AppCompatActivity() {
             }
         }
 
+        binding.rowAppearanceWallpaper.setOnClickListener {
+            showWallpaperDialog()
+        }
+
         binding.btnBackToBrowser.setOnClickListener {
             finish()
         }
@@ -277,15 +357,6 @@ class SetupActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
-
-        binding.btnPickHomeBg.setOnClickListener {
-            pickBgImageLauncher.launch(arrayOf("image/*"))
-        }
-
-        binding.btnResetHomeBg.setOnClickListener {
-            prefs.clearWallpaper(this)
-            Toast.makeText(this, "Default theme background restored", Toast.LENGTH_SHORT).show()
-        }
 
         binding.switchHttpsUpgrade.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.httpsUpgradeEnabled = isChecked
