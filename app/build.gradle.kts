@@ -12,8 +12,8 @@ android {
         applicationId = "com.evo.evorez"
         minSdk = 26
         targetSdk = 34
-        versionCode = 31
-        versionName = "2.4.2"
+        versionCode = 32
+        versionName = "2.4.3"
     }
 
     signingConfigs {
