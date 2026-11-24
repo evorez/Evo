@@ -163,10 +163,10 @@ class SetupActivity : AppCompatActivity() {
             }
         }
 
-        binding.ivSetupBrand.imageTintList = ColorStateList.valueOf(btnBg)
+        binding.ivSetupBrand.imageTintList = null
         binding.btnBackToBrowser.backgroundTintList = ColorStateList.valueOf(btnBg)
         binding.btnBackToBrowser.setTextColor(btnFg)
-        binding.btnBackToBrowser.iconTint = ColorStateList.valueOf(btnFg)
+        binding.btnBackToBrowser.iconTint = null
         binding.btnPinShortcut.iconTint = ColorStateList.valueOf(primaryText)
     }
 
@@ -293,18 +293,10 @@ class SetupActivity : AppCompatActivity() {
 
         binding.toggleBarLayout.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            if (checkedId != R.id.btnBarCompact) {
-                isBindingState = true
-                binding.toggleBarLayout.check(R.id.btnBarCompact)
-                isBindingState = false
-                prefs.browserBarLayout = PrefsManager.BrowserBarLayout.COMPACT
-                Toast.makeText(
-                    this,
-                    "Compact layout is active; Bottom and Top unlock after Compact review.",
-                    Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                prefs.browserBarLayout = PrefsManager.BrowserBarLayout.COMPACT
+            prefs.browserBarLayout = when (checkedId) {
+                R.id.btnBarBottom -> PrefsManager.BrowserBarLayout.BOTTOM
+                R.id.btnBarTop -> PrefsManager.BrowserBarLayout.TOP
+                else -> PrefsManager.BrowserBarLayout.COMPACT
             }
         }
 

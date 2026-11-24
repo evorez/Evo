@@ -92,12 +92,12 @@
 
                                 <ImageView
                                     android:id="@+id/ivHomeLogo"
-                                    android:layout_width="28dp"
-                                    android:layout_height="28dp"
+                                    android:layout_width="96dp"
+                                    android:layout_height="31dp"
                                     android:contentDescription="@string/app_name"
+                                    android:scaleType="fitCenter"
                                     android:src="@drawable/ic_brand_mark"
-                                    android:tag="keep"
-                                    app:tint="#0A84FF" />
+                                    android:tag="keep" />
 
                                 <TextView
                                     android:id="@+id/tvHomeTechTitle"
@@ -498,12 +498,21 @@
             </LinearLayout>
         </eightbitlab.com.blurview.BlurView>
 
-        <!-- Compact Floating Bottom Chrome: [ < ]  [ URL capsule ]  [ ... ] -->
+        <!-- Browser Toolbar Container (supports Compact, Bottom, and Top layouts) -->
+        <LinearLayout
+            android:id="@+id/evoToolbarContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical">
+
+        <!-- Compact / Top / URL Row: [ < ]  [ URL capsule ]  [ ... ] -->
         <LinearLayout
             android:id="@+id/evoBottomChrome"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:gravity="center_vertical"
@@ -661,6 +670,103 @@
                     android:src="@drawable/ic_more_horiz"
                     app:tint="?android:attr/textColorPrimary" />
             </eightbitlab.com.blurview.BlurView>
+        </LinearLayout>
+
+        <!-- Full Bottom Layout Navigation Row (visible only in Bottom layout) -->
+        <eightbitlab.com.blurview.BlurView
+            android:id="@+id/blurExpandedNavRow"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/expandedNavRowContent"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btnNavBarBack"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/browser_back"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_back"
+                    app:tint="?android:attr/textColorPrimary" />
+
+                <ImageButton
+                    android:id="@+id/btnNavBarForward"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/browser_forward"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_forward"
+                    app:tint="?android:attr/textColorPrimary" />
+
+                <ImageButton
+                    android:id="@+id/btnNavBarHome"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/browser_home"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_home"
+                    app:tint="?android:attr/textColorPrimary" />
+
+                <FrameLayout
+                    android:id="@+id/btnNavBarTabs"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="@string/browser_tabs"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:id="@+id/ivNavBarTabsIcon"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_tabs"
+                        app:tint="?android:attr/textColorPrimary" />
+
+                    <TextView
+                        android:id="@+id/tvNavBarTabCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:layout_marginTop="0.5dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="1"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold" />
+                </FrameLayout>
+
+                <ImageButton
+                    android:id="@+id/btnNavBarMenu"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/browser_menu_open"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_more_horiz"
+                    app:tint="?android:attr/textColorPrimary" />
+            </LinearLayout>
+        </eightbitlab.com.blurview.BlurView>
+
         </LinearLayout>
 
         <!-- Floating Exit Full-Screen Web Mode Pill -->

@@ -144,6 +144,8 @@ class BrowserActivity : AppCompatActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var customVideoView: View? = null
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
+    private var lastInsetTopPx: Int = 0
+    private var lastInsetBottomPx: Int = 0
 
     private var suggestionJob: Job? = null
     private var managerMode: ManagerMode = ManagerMode.NONE
@@ -421,23 +423,11 @@ class BrowserActivity : AppCompatActivity() {
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val bottomPad = maxOf(bars.bottom, ime.bottom)
             val density = resources.displayMetrics.density
+            lastInsetTopPx = bars.top
+            lastInsetBottomPx = bottomPad
 
-            // Edge-to-edge web & Start Page content with safe top status-bar clearance
-            binding.browserRoot.updatePadding(top = bars.top, bottom = 0)
-            binding.homeContentColumn.updatePadding(bottom = bottomPad + (84 * density).toInt())
+            applyToolbarLayout()
 
-            (binding.evoBottomChrome.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                lp.bottomMargin = bottomPad + (10 * density).toInt()
-                binding.evoBottomChrome.layoutParams = lp
-            }
-            (binding.blurFindInPageBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                lp.topMargin = bars.top + (10 * density).toInt()
-                binding.blurFindInPageBar.layoutParams = lp
-            }
-            (binding.blurSuggestionsCard.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                lp.bottomMargin = bottomPad + (68 * density).toInt()
-                binding.blurSuggestionsCard.layoutParams = lp
-            }
             (binding.tabSwipeHud.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
                 lp.bottomMargin = bottomPad + (72 * density).toInt()
                 binding.tabSwipeHud.layoutParams = lp
@@ -463,6 +453,134 @@ class BrowserActivity : AppCompatActivity() {
 
         if (prefs.immersiveMode) {
             hideSystemBars()
+        }
+    }
+
+    private fun applyToolbarLayout() {
+        val density = resources.displayMetrics.density
+        val topInset = lastInsetTopPx
+        val bottomPad = lastInsetBottomPx
+        val layoutMode = prefs.browserBarLayout
+        val sidePad = (20 * density).toInt()
+        val sideChromePad = (14 * density).toInt()
+
+        val toolbarLp = binding.evoToolbarContainer.layoutParams as? FrameLayout.LayoutParams
+        val omniLp = binding.blurOmniboxPill.layoutParams as? LinearLayout.LayoutParams
+        val suggestionsLp = binding.blurSuggestionsCard.layoutParams as? FrameLayout.LayoutParams
+        val findLp = binding.blurFindInPageBar.layoutParams as? FrameLayout.LayoutParams
+
+        when (layoutMode) {
+            PrefsManager.BrowserBarLayout.COMPACT -> {
+                toolbarLp?.let {
+                    it.gravity = Gravity.BOTTOM
+                    it.topMargin = 0
+                    it.bottomMargin = bottomPad + (10 * density).toInt()
+                    binding.evoToolbarContainer.layoutParams = it
+                }
+                binding.blurBackPill.visibility = View.VISIBLE
+                binding.blurMenuPill.visibility = View.VISIBLE
+                binding.blurExpandedNavRow.visibility = View.GONE
+                binding.evoBottomChrome.setPadding(
+                    sideChromePad, (6 * density).toInt(), sideChromePad, (10 * density).toInt()
+                )
+                omniLp?.let {
+                    it.marginStart = (8 * density).toInt()
+                    it.marginEnd = (8 * density).toInt()
+                    binding.blurOmniboxPill.layoutParams = it
+                }
+                binding.browserRoot.updatePadding(top = topInset, bottom = 0)
+                binding.homeContentColumn.updatePadding(
+                    left = sidePad,
+                    top = (32 * density).toInt(),
+                    right = sidePad,
+                    bottom = bottomPad + (84 * density).toInt()
+                )
+                suggestionsLp?.let {
+                    it.gravity = Gravity.BOTTOM
+                    it.topMargin = 0
+                    it.bottomMargin = bottomPad + (68 * density).toInt()
+                    binding.blurSuggestionsCard.layoutParams = it
+                }
+                findLp?.let {
+                    it.gravity = Gravity.TOP
+                    it.topMargin = topInset + (10 * density).toInt()
+                    binding.blurFindInPageBar.layoutParams = it
+                }
+            }
+            PrefsManager.BrowserBarLayout.BOTTOM -> {
+                toolbarLp?.let {
+                    it.gravity = Gravity.BOTTOM
+                    it.topMargin = 0
+                    it.bottomMargin = bottomPad
+                    binding.evoToolbarContainer.layoutParams = it
+                }
+                binding.blurBackPill.visibility = View.GONE
+                binding.blurMenuPill.visibility = View.GONE
+                binding.blurExpandedNavRow.visibility = View.VISIBLE
+                binding.evoBottomChrome.setPadding(
+                    sideChromePad, (6 * density).toInt(), sideChromePad, (6 * density).toInt()
+                )
+                omniLp?.let {
+                    it.marginStart = 0
+                    it.marginEnd = 0
+                    binding.blurOmniboxPill.layoutParams = it
+                }
+                binding.browserRoot.updatePadding(top = topInset, bottom = 0)
+                binding.homeContentColumn.updatePadding(
+                    left = sidePad,
+                    top = (32 * density).toInt(),
+                    right = sidePad,
+                    bottom = bottomPad + (130 * density).toInt()
+                )
+                suggestionsLp?.let {
+                    it.gravity = Gravity.BOTTOM
+                    it.topMargin = 0
+                    it.bottomMargin = bottomPad + (116 * density).toInt()
+                    binding.blurSuggestionsCard.layoutParams = it
+                }
+                findLp?.let {
+                    it.gravity = Gravity.TOP
+                    it.topMargin = topInset + (10 * density).toInt()
+                    binding.blurFindInPageBar.layoutParams = it
+                }
+            }
+            PrefsManager.BrowserBarLayout.TOP -> {
+                toolbarLp?.let {
+                    it.gravity = Gravity.TOP
+                    it.topMargin = topInset + (6 * density).toInt()
+                    it.bottomMargin = 0
+                    binding.evoToolbarContainer.layoutParams = it
+                }
+                binding.blurBackPill.visibility = View.VISIBLE
+                binding.blurMenuPill.visibility = View.VISIBLE
+                binding.blurExpandedNavRow.visibility = View.GONE
+                binding.evoBottomChrome.setPadding(
+                    sideChromePad, (6 * density).toInt(), sideChromePad, (6 * density).toInt()
+                )
+                omniLp?.let {
+                    it.marginStart = (8 * density).toInt()
+                    it.marginEnd = (8 * density).toInt()
+                    binding.blurOmniboxPill.layoutParams = it
+                }
+                binding.browserRoot.updatePadding(top = topInset + (62 * density).toInt(), bottom = 0)
+                binding.homeContentColumn.updatePadding(
+                    left = sidePad,
+                    top = (16 * density).toInt(),
+                    right = sidePad,
+                    bottom = bottomPad + (32 * density).toInt()
+                )
+                suggestionsLp?.let {
+                    it.gravity = Gravity.TOP
+                    it.topMargin = topInset + (64 * density).toInt()
+                    it.bottomMargin = 0
+                    binding.blurSuggestionsCard.layoutParams = it
+                }
+                findLp?.let {
+                    it.gravity = Gravity.TOP
+                    it.topMargin = topInset + (64 * density).toInt()
+                    binding.blurFindInPageBar.layoutParams = it
+                }
+            }
         }
     }
 
@@ -577,6 +695,16 @@ class BrowserActivity : AppCompatActivity() {
             shadowDp = 3f
         )
         EvoGlassHelper.applyBlurSurface(
+            blurView = binding.blurExpandedNavRow,
+            target = binding.browserBlurTarget,
+            windowBackground = winBg,
+            isDark = dark,
+            cornerDp = 23f,
+            blurEnabled = blurEnabled,
+            isIncognito = isIncognito,
+            shadowDp = 3f
+        )
+        EvoGlassHelper.applyBlurSurface(
             blurView = binding.blurFindInPageBar,
             target = binding.browserBlurTarget,
             windowBackground = winBg,
@@ -621,6 +749,7 @@ class BrowserActivity : AppCompatActivity() {
         )
 
         binding.omniboxPill.setBackgroundColor(Color.TRANSPARENT)
+        binding.expandedNavRowContent.setBackgroundColor(Color.TRANSPARENT)
         binding.findInPageBar.setBackgroundColor(Color.TRANSPARENT)
         binding.urlSuggestionsCard.setBackgroundColor(Color.TRANSPARENT)
 
@@ -641,7 +770,7 @@ class BrowserActivity : AppCompatActivity() {
         )
         listOf(
             binding.browserHomeView,
-            binding.evoBottomChrome,
+            binding.evoToolbarContainer,
             binding.blurFindInPageBar,
             binding.tabSwitcherOverlay,
             binding.shieldsOverlay,
@@ -659,7 +788,7 @@ class BrowserActivity : AppCompatActivity() {
             )
         }
 
-        binding.ivHomeLogo.imageTintList = accentTint
+        binding.ivHomeLogo.imageTintList = null
         binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
         binding.ivQuickBookmarks.imageTintList = accentTint
         binding.ivQuickHistory.imageTintList = accentTint
@@ -671,6 +800,13 @@ class BrowserActivity : AppCompatActivity() {
         binding.ivTabsIcon.imageTintList = toolbarTint
         binding.tvTabCount.setTextColor(primaryText)
         binding.btnBrowserMenu.imageTintList = toolbarTint
+        binding.btnNavBarBack.imageTintList = toolbarTint
+        binding.btnNavBarForward.imageTintList = toolbarTint
+        binding.btnNavBarHome.imageTintList = toolbarTint
+        binding.ivNavBarTabsIcon.imageTintList = toolbarTint
+        binding.tvNavBarTabCount.setTextColor(primaryText)
+        binding.btnNavBarMenu.imageTintList = toolbarTint
+        applyToolbarLayout()
         binding.btnTabsDone.setTextColor(accentColor)
         binding.btnManagerAction1.setTextColor(accentColor)
         binding.btnManagerAction2.setTextColor(accentColor)
@@ -799,11 +935,11 @@ class BrowserActivity : AppCompatActivity() {
     private fun updateBarVisibilityForActiveTab() {
         val isHome = activeTab()?.isHome != false
         if (isFullscreenWebMode && !isHome) {
-            binding.evoBottomChrome.visibility = View.GONE
+            binding.evoToolbarContainer.visibility = View.GONE
             binding.btnExitWebFullscreen.visibility = View.VISIBLE
             binding.btnExitWebFullscreen.bringToFront()
         } else {
-            binding.evoBottomChrome.visibility = View.VISIBLE
+            binding.evoToolbarContainer.visibility = View.VISIBLE
             binding.btnExitWebFullscreen.visibility = View.GONE
         }
     }
@@ -1515,7 +1651,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun updateTabCount() {
-        binding.tvTabCount.text = tabs.size.toString()
+        val countText = tabs.size.toString()
+        binding.tvTabCount.text = countText
+        binding.tvNavBarTabCount.text = countText
     }
 
     private fun updateNavButtons() {
@@ -1526,8 +1664,12 @@ class BrowserActivity : AppCompatActivity() {
             tab?.webView?.canGoBack() == true || tab != null
         }
         val canFwd = tab?.isHome == false && tab.webView.canGoForward()
-        binding.btnBrowserBack.alpha = if (canBack) 1f else 0.35f
-        binding.btnBrowserForward.alpha = if (canFwd) 1f else 0.35f
+        val backAlpha = if (canBack) 1f else 0.35f
+        val fwdAlpha = if (canFwd) 1f else 0.35f
+        binding.btnBrowserBack.alpha = backAlpha
+        binding.btnBrowserForward.alpha = fwdAlpha
+        binding.btnNavBarBack.alpha = backAlpha
+        binding.btnNavBarForward.alpha = fwdAlpha
     }
 
     private fun updateShieldUi(count: Int = totalBlockedCount.get()) {
@@ -3546,10 +3688,20 @@ class BrowserActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
             }
             val icon = ImageView(this).apply {
-                val sz = (28 * density).toInt()
-                layoutParams = LinearLayout.LayoutParams(sz, sz)
-                setImageResource(if (tab.isIncognito) R.drawable.ic_incognito else R.drawable.ic_brand_mark)
-                imageTintList = ColorStateList.valueOf(cardColor)
+                if (tab.isIncognito) {
+                    val sz = (28 * density).toInt()
+                    layoutParams = LinearLayout.LayoutParams(sz, sz)
+                    setImageResource(R.drawable.ic_incognito)
+                    imageTintList = ColorStateList.valueOf(cardColor)
+                } else {
+                    layoutParams = LinearLayout.LayoutParams(
+                        (76 * density).toInt(),
+                        (26 * density).toInt()
+                    )
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageResource(R.drawable.ic_brand_mark)
+                    imageTintList = null
+                }
             }
             val sub = TextView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
@@ -3624,8 +3776,8 @@ class BrowserActivity : AppCompatActivity() {
                     imageTintList = ColorStateList.valueOf(Color.parseColor("#AF52DE"))
                 }
                 tab.isHome -> {
-                    setImageResource(R.drawable.ic_brand_mark)
-                    imageTintList = ColorStateList.valueOf(accent)
+                    setImageResource(R.drawable.ic_brand_square)
+                    imageTintList = null
                 }
                 webFav != null && !webFav.isRecycled -> setImageBitmap(webFav)
                 cached != null && !cached.isRecycled -> setImageBitmap(cached)
@@ -3949,9 +4101,16 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.btnBrowserBack.setOnClickListener { handleBackStep() }
+        binding.btnNavBarBack.setOnClickListener { handleBackStep() }
 
         binding.btnBrowserForward.setOnClickListener {
             closeBottomSheetMenu()
+            val tab = activeTab() ?: return@setOnClickListener
+            if (!tab.isHome && tab.webView.canGoForward()) {
+                tab.webView.goForward()
+            }
+        }
+        binding.btnNavBarForward.setOnClickListener {
             val tab = activeTab() ?: return@setOnClickListener
             if (!tab.isHome && tab.webView.canGoForward()) {
                 tab.webView.goForward()
@@ -3962,9 +4121,22 @@ class BrowserActivity : AppCompatActivity() {
             closeBottomSheetMenu()
             showHomeOnActiveTab()
         }
+        binding.btnNavBarHome.setOnClickListener {
+            showHomeOnActiveTab()
+        }
+        binding.btnNavBarTabs.setOnClickListener {
+            openTabSwitcher()
+        }
         binding.btnShield.setOnClickListener { openShieldsPanel() }
 
         binding.btnBrowserMenu.setOnClickListener {
+            if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+                closeBottomSheetMenu()
+            } else {
+                openBottomSheetMenu()
+            }
+        }
+        binding.btnNavBarMenu.setOnClickListener {
             if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
                 closeBottomSheetMenu()
             } else {

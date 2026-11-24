@@ -39,12 +39,12 @@
 
                 <ImageView
                     android:id="@+id/ivSetupBrand"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="76dp"
+                    android:layout_height="26dp"
                     android:contentDescription="@string/app_name"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/ic_brand_mark"
-                    android:tag="keep"
-                    app:tint="#0A84FF" />
+                    android:tag="keep" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -685,8 +685,10 @@
                 android:textAllCaps="false"
                 android:textSize="14sp"
                 app:cornerRadius="999dp"
-                app:icon="@drawable/ic_brand_mark"
-                app:iconGravity="textStart" />
+                app:icon="@drawable/ic_brand_square"
+                app:iconGravity="textStart"
+                app:iconSize="22dp"
+                app:iconTint="@null" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPinShortcut"
