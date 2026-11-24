@@ -38,6 +38,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.RoundedCorner
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -158,6 +159,10 @@ class BrowserActivity : AppCompatActivity() {
     private var lastImeBottomPx: Int = 0
     private var lastInsetLeftPx: Int = 0
     private var lastInsetRightPx: Int = 0
+    private var lastCornerTopLeftPx: Int = 0
+    private var lastCornerTopRightPx: Int = 0
+    private var lastCornerBottomLeftPx: Int = 0
+    private var lastCornerBottomRightPx: Int = 0
     private var sheetColumnCount: Int = 5
 
     private var suggestionJob: Job? = null
@@ -567,6 +572,18 @@ class BrowserActivity : AppCompatActivity() {
             lastInsetBottomPx = bottomPad
             lastInsetLeftPx = bars.left
             lastInsetRightPx = bars.right
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val rawInsets = insets.toWindowInsets()
+                lastCornerTopLeftPx = rawInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+                lastCornerTopRightPx = rawInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT)?.radius ?: 0
+                lastCornerBottomLeftPx = rawInsets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0
+                lastCornerBottomRightPx = rawInsets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
+            } else {
+                lastCornerTopLeftPx = 0
+                lastCornerTopRightPx = 0
+                lastCornerBottomLeftPx = 0
+                lastCornerBottomRightPx = 0
+            }
 
             applyToolbarLayout()
             updateBarVisibilityForActiveTab()
@@ -736,17 +753,45 @@ class BrowserActivity : AppCompatActivity() {
         return prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP || binding.etHomeUrl.hasFocus()
     }
 
-    private fun updateWebContainerBounds() {
+    private fun horizontalCornerInsetPx(radiusPx: Int, verticalOffsetPx: Int): Int {
+        if (radiusPx <= 0 || verticalOffsetPx >= radiusPx) return 0
+        val dy = (radiusPx - verticalOffsetPx).toDouble()
+        val r = radiusPx.toDouble()
+        val dx = kotlin.math.ceil(r - kotlin.math.sqrt((r * r - dy * dy).coerceAtLeast(0.0))).toInt()
+        val maxSafe = (36 * resources.displayMetrics.density).toInt()
+        return dx.coerceIn(0, maxSafe)
+    }
+
+    private fun barVerticalGapPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
         val density = resources.displayMetrics.density
+        return when (prefs.barEdgeGap) {
+            PrefsManager.BarEdgeGap.FLUSH -> 0
+            PrefsManager.BarEdgeGap.SMALL -> if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+                (2 * density).toInt()
+            } else {
+                (4 * density).toInt()
+            }
+            PrefsManager.BarEdgeGap.DEFAULT -> if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+                (6 * density).toInt()
+            } else {
+                (10 * density).toInt()
+            }
+        }
+    }
+
+    private fun updateWebContainerBounds() {
         val topInset = lastInsetTopPx
         val systemBottom = lastSystemBottomPx
         val imeBottom = lastImeBottomPx
         val layoutMode = prefs.browserBarLayout
+        val edgeGap = prefs.barEdgeGap
+        val isFlush = edgeGap == PrefsManager.BarEdgeGap.FLUSH
         val barVisible = binding.evoToolbarContainer.visibility == View.VISIBLE
 
         if (!isDockedPlacementActive() || !barVisible) {
             val topPad = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible && activeTab()?.isHome == true) {
-                topInset + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
+                val barHeight = measuredBarHeightPx(layoutMode)
+                if (isFlush) barHeight else topInset + barHeight + barVerticalGapPx(layoutMode)
             } else {
                 topInset
             }
@@ -755,24 +800,34 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val barHeight = measuredBarHeightPx(layoutMode)
+        val verticalGap = barVerticalGapPx(layoutMode)
         when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> {
-                val verticalGap = (10 * density).toInt()
+                val barTotalBottom = if (isFlush) {
+                    if (imeBottom > 0) barHeight + imeBottom else barHeight
+                } else {
+                    barHeight + verticalGap + systemBottom
+                }
                 binding.browserRoot.updatePadding(
                     top = topInset,
-                    bottom = maxOf(barHeight + verticalGap + systemBottom, imeBottom)
+                    bottom = maxOf(barTotalBottom, imeBottom)
                 )
             }
             PrefsManager.BrowserBarLayout.BOTTOM -> {
+                val barTotalBottom = if (isFlush) {
+                    if (imeBottom > 0) barHeight + imeBottom else barHeight
+                } else {
+                    barHeight + systemBottom + (if (edgeGap == PrefsManager.BarEdgeGap.SMALL) verticalGap / 2 else 0)
+                }
                 binding.browserRoot.updatePadding(
                     top = topInset,
-                    bottom = maxOf(barHeight + systemBottom, imeBottom)
+                    bottom = maxOf(barTotalBottom, imeBottom)
                 )
             }
             PrefsManager.BrowserBarLayout.TOP -> {
-                val verticalGap = (6 * density).toInt()
+                val topPad = if (isFlush) barHeight else topInset + barHeight + verticalGap
                 binding.browserRoot.updatePadding(
-                    top = topInset + barHeight + verticalGap,
+                    top = topPad,
                     bottom = imeBottom
                 )
             }
@@ -784,12 +839,35 @@ class BrowserActivity : AppCompatActivity() {
         val topInset = lastInsetTopPx
         val bottomPad = lastInsetBottomPx
         val layoutMode = prefs.browserBarLayout
+        val edgeGap = prefs.barEdgeGap
+        val isFlush = edgeGap == PrefsManager.BarEdgeGap.FLUSH
+        val verticalGap = barVerticalGapPx(layoutMode)
         val sidePad = (20 * density).toInt()
         val sideChromePad = (14 * density).toInt()
-        binding.evoToolbarContainer.updatePadding(left = lastInsetLeftPx, right = lastInsetRightPx)
+
+        val effectiveBottomBarPad = if (lastImeBottomPx > 0) 0 else lastSystemBottomPx
+        val cornerLeft = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+            val yOffset = if (isFlush) topInset + (4 * density).toInt() else topInset + verticalGap
+            horizontalCornerInsetPx(lastCornerTopLeftPx, yOffset)
+        } else {
+            val yOffset = if (isFlush) effectiveBottomBarPad + (8 * density).toInt() else bottomPad + verticalGap
+            horizontalCornerInsetPx(lastCornerBottomLeftPx, yOffset)
+        }
+        val cornerRight = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+            val yOffset = if (isFlush) topInset + (4 * density).toInt() else topInset + verticalGap
+            horizontalCornerInsetPx(lastCornerTopRightPx, yOffset)
+        } else {
+            val yOffset = if (isFlush) effectiveBottomBarPad + (8 * density).toInt() else bottomPad + verticalGap
+            horizontalCornerInsetPx(lastCornerBottomRightPx, yOffset)
+        }
+
+        binding.evoToolbarContainer.updatePadding(left = 0, right = 0)
+        val innerLeftPad = maxOf(lastInsetLeftPx, cornerLeft)
+        val innerRightPad = maxOf(lastInsetRightPx, cornerRight)
 
         val toolbarLp = binding.evoToolbarContainer.layoutParams as? FrameLayout.LayoutParams
         val omniLp = binding.blurOmniboxPill.layoutParams as? LinearLayout.LayoutParams
+        val expandedNavLp = binding.blurExpandedNavRow.layoutParams as? LinearLayout.LayoutParams
         val suggestionsLp = binding.blurSuggestionsCard.layoutParams as? FrameLayout.LayoutParams
         val findLp = binding.blurFindInPageBar.layoutParams as? FrameLayout.LayoutParams
         val edgeHandleLp = binding.btnBarEdgeHandle.layoutParams as? FrameLayout.LayoutParams
@@ -825,14 +903,23 @@ class BrowserActivity : AppCompatActivity() {
                 toolbarLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
-                    it.bottomMargin = bottomPad + (10 * density).toInt()
+                    it.bottomMargin = if (isFlush) lastImeBottomPx else bottomPad + verticalGap
                     binding.evoToolbarContainer.layoutParams = it
                 }
+                binding.evoToolbarInner.updatePadding(
+                    left = innerLeftPad,
+                    top = if (isFlush) (8 * density).toInt() else 0,
+                    right = innerRightPad,
+                    bottom = if (isFlush) effectiveBottomBarPad + (8 * density).toInt() else 0
+                )
                 binding.blurBackPill.visibility = View.VISIBLE
                 binding.blurMenuPill.visibility = View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
-                    sideChromePad, (6 * density).toInt(), sideChromePad, (10 * density).toInt()
+                    sideChromePad,
+                    if (isFlush) 0 else (6 * density).toInt(),
+                    sideChromePad,
+                    if (isFlush) 0 else verticalGap
                 )
                 omniLp?.let {
                     it.marginStart = (8 * density).toInt()
@@ -850,8 +937,10 @@ class BrowserActivity : AppCompatActivity() {
                     it.topMargin = 0
                     it.bottomMargin = if (shouldHideBarForIme()) {
                         bottomPad + (10 * density).toInt()
+                    } else if (isFlush) {
+                        lastImeBottomPx + measuredBarHeightPx(layoutMode) + (8 * density).toInt()
                     } else {
-                        bottomPad + measuredBarHeightPx(layoutMode) + (16 * density).toInt()
+                        bottomPad + measuredBarHeightPx(layoutMode) + verticalGap + (6 * density).toInt()
                     }
                     binding.blurSuggestionsCard.layoutParams = it
                 }
@@ -862,17 +951,31 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             PrefsManager.BrowserBarLayout.BOTTOM -> {
+                val extraGap = if (edgeGap == PrefsManager.BarEdgeGap.SMALL) verticalGap / 2 else 0
                 toolbarLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
-                    it.bottomMargin = bottomPad
+                    it.bottomMargin = if (isFlush) lastImeBottomPx else bottomPad + extraGap
                     binding.evoToolbarContainer.layoutParams = it
                 }
+                binding.evoToolbarInner.updatePadding(
+                    left = innerLeftPad,
+                    top = if (isFlush) (8 * density).toInt() else 0,
+                    right = innerRightPad,
+                    bottom = if (isFlush) effectiveBottomBarPad + (8 * density).toInt() else 0
+                )
                 binding.blurBackPill.visibility = View.GONE
                 binding.blurMenuPill.visibility = View.GONE
                 binding.blurExpandedNavRow.visibility = View.VISIBLE
+                expandedNavLp?.let {
+                    it.bottomMargin = if (isFlush) 0 else verticalGap
+                    binding.blurExpandedNavRow.layoutParams = it
+                }
                 binding.evoBottomChrome.setPadding(
-                    sideChromePad, (6 * density).toInt(), sideChromePad, (6 * density).toInt()
+                    sideChromePad,
+                    if (isFlush) 0 else (6 * density).toInt(),
+                    sideChromePad,
+                    (6 * density).toInt()
                 )
                 omniLp?.let {
                     it.marginStart = 0
@@ -890,6 +993,8 @@ class BrowserActivity : AppCompatActivity() {
                     it.topMargin = 0
                     it.bottomMargin = if (shouldHideBarForIme()) {
                         bottomPad + (10 * density).toInt()
+                    } else if (isFlush) {
+                        lastImeBottomPx + measuredBarHeightPx(layoutMode) + (8 * density).toInt()
                     } else {
                         bottomPad + measuredBarHeightPx(layoutMode) + (10 * density).toInt()
                     }
@@ -904,15 +1009,24 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.TOP -> {
                 toolbarLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = topInset + (6 * density).toInt()
+                    it.topMargin = if (isFlush) 0 else topInset + verticalGap
                     it.bottomMargin = 0
                     binding.evoToolbarContainer.layoutParams = it
                 }
+                binding.evoToolbarInner.updatePadding(
+                    left = innerLeftPad,
+                    top = if (isFlush) topInset + (4 * density).toInt() else 0,
+                    right = innerRightPad,
+                    bottom = if (isFlush) (8 * density).toInt() else 0
+                )
                 binding.blurBackPill.visibility = View.VISIBLE
                 binding.blurMenuPill.visibility = View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
-                    sideChromePad, (6 * density).toInt(), sideChromePad, (6 * density).toInt()
+                    sideChromePad,
+                    if (isFlush) 0 else (6 * density).toInt(),
+                    sideChromePad,
+                    if (isFlush) 0 else (6 * density).toInt()
                 )
                 omniLp?.let {
                     it.marginStart = (8 * density).toInt()
@@ -927,13 +1041,21 @@ class BrowserActivity : AppCompatActivity() {
                 )
                 suggestionsLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = topInset + measuredBarHeightPx(layoutMode) + (10 * density).toInt()
+                    it.topMargin = if (isFlush) {
+                        measuredBarHeightPx(layoutMode) + (8 * density).toInt()
+                    } else {
+                        topInset + measuredBarHeightPx(layoutMode) + verticalGap + (4 * density).toInt()
+                    }
                     it.bottomMargin = 0
                     binding.blurSuggestionsCard.layoutParams = it
                 }
                 findLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = topInset + measuredBarHeightPx(layoutMode) + (10 * density).toInt()
+                    it.topMargin = if (isFlush) {
+                        measuredBarHeightPx(layoutMode) + (8 * density).toInt()
+                    } else {
+                        topInset + measuredBarHeightPx(layoutMode) + verticalGap + (4 * density).toInt()
+                    }
                     binding.blurFindInPageBar.layoutParams = it
                 }
             }
@@ -1112,18 +1234,15 @@ class BrowserActivity : AppCompatActivity() {
         binding.ivQuickHistory.imageTintList = accentTint
         binding.ivQuickDownloads.imageTintList = accentTint
 
-        val sideButtonIconTint = ColorStateList.valueOf(
-            EvoGlassHelper.accentSideButtonIconColor(dark, accentColor, isIncognito)
-        )
         val glassBarSecondary = EvoGlassHelper.liquidGlassSecondaryColor(dark)
         val glassBarSecondaryTint = ColorStateList.valueOf(glassBarSecondary)
 
-        binding.btnBrowserBack.imageTintList = sideButtonIconTint
+        binding.btnBrowserBack.imageTintList = toolbarTint
         binding.btnBrowserForward.imageTintList = toolbarTint
         binding.btnBrowserHome.imageTintList = toolbarTint
         binding.ivTabsIcon.imageTintList = toolbarTint
         binding.tvTabCount.setTextColor(primaryText)
-        binding.btnBrowserMenu.imageTintList = sideButtonIconTint
+        binding.btnBrowserMenu.imageTintList = toolbarTint
         binding.etBrowserUrl.setTextColor(if (dark) Color.WHITE else Color.parseColor("#111114"))
         binding.etBrowserUrl.setHintTextColor(glassBarSecondary)
         val density = resources.displayMetrics.density
@@ -1289,6 +1408,46 @@ class BrowserActivity : AppCompatActivity() {
         val winBg = window.decorView.background
         val mode = prefs.glassBarMode
         val allowLiveBlur = shouldAllowLiveBarBlur()
+        val isFlush = prefs.barEdgeGap == PrefsManager.BarEdgeGap.FLUSH
+        val isTopLayout = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
+
+        if (isFlush) {
+            EvoGlassHelper.applyFlushDockBarSurface(
+                blurView = binding.blurFlushBarSurface,
+                target = binding.browserBlurTarget,
+                windowBackground = winBg,
+                mode = mode,
+                allowLiveBlur = allowLiveBlur,
+                isDark = dark,
+                isTopEdge = isTopLayout,
+                isIncognito = isIncognito
+            )
+            listOf(
+                binding.blurBackPill,
+                binding.blurOmniboxPill,
+                binding.blurMenuPill,
+                binding.blurExpandedNavRow
+            ).forEach { pill ->
+                EvoGlassHelper.clearBarBlurAndApplyDrawable(
+                    blurView = pill,
+                    drawable = EvoGlassHelper.makeFlushInnerCapsuleDrawable(
+                        context = this,
+                        mode = mode,
+                        isDark = dark,
+                        cornerDp = 24f,
+                        isIncognito = isIncognito
+                    ),
+                    elevationDp = 0f
+                )
+            }
+            return
+        }
+
+        EvoGlassHelper.clearBarBlurAndApplyDrawable(
+            blurView = binding.blurFlushBarSurface,
+            drawable = null,
+            elevationDp = 0f
+        )
 
         EvoGlassHelper.applyLiquidGlassBarSurface(
             blurView = binding.blurBackPill,
@@ -1300,7 +1459,7 @@ class BrowserActivity : AppCompatActivity() {
             cornerDp = 24f,
             isIncognito = isIncognito,
             accentColor = accentColor,
-            isAccentSideButton = true,
+            isAccentSideButton = false,
             shadowDp = 5f
         )
         EvoGlassHelper.applyLiquidGlassBarSurface(
@@ -1326,7 +1485,7 @@ class BrowserActivity : AppCompatActivity() {
             cornerDp = 24f,
             isIncognito = isIncognito,
             accentColor = accentColor,
-            isAccentSideButton = true,
+            isAccentSideButton = false,
             shadowDp = 5f
         )
         EvoGlassHelper.applyLiquidGlassBarSurface(

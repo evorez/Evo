@@ -511,15 +511,29 @@
             </LinearLayout>
         </eightbitlab.com.blurview.BlurView>
 
-        <!-- Browser Toolbar Container (supports Compact, Bottom, and Top layouts) -->
-        <LinearLayout
+        <!-- Browser Toolbar Container (supports Compact, Bottom, Top, and Flush/Small/Default edge gaps) -->
+        <FrameLayout
             android:id="@+id/evoToolbarContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
             android:clipChildren="false"
-            android:clipToPadding="false"
-            android:orientation="vertical">
+            android:clipToPadding="false">
+
+            <eightbitlab.com.blurview.BlurView
+                android:id="@+id/blurFlushBarSurface"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <LinearLayout
+                    android:id="@+id/evoToolbarInner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="vertical">
 
         <!-- Compact / Top / URL Row: [ < ]  [ URL capsule ]  [ ... ] -->
         <LinearLayout
@@ -781,7 +795,9 @@
             </LinearLayout>
         </eightbitlab.com.blurview.BlurView>
 
-        </LinearLayout>
+                </LinearLayout>
+            </eightbitlab.com.blurview.BlurView>
+        </FrameLayout>
 
         <!-- Edge Handle to Restore Auto-Hidden Navigation Bar -->
         <FrameLayout

@@ -82,6 +82,12 @@ class PrefsManager(context: Context) {
         AUTO
     }
 
+    enum class BarEdgeGap {
+        FLUSH,
+        SMALL,
+        DEFAULT
+    }
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences("evo_prefs", Context.MODE_PRIVATE)
 
@@ -110,6 +116,13 @@ class PrefsManager(context: Context) {
             return BarPlacementMode.entries.firstOrNull { it.name == raw } ?: BarPlacementMode.AUTO
         }
         set(value) = prefs.edit().putString(KEY_BAR_PLACEMENT_MODE, value.name).apply()
+
+    var barEdgeGap: BarEdgeGap
+        get() {
+            val raw = prefs.getString(KEY_BAR_EDGE_GAP, BarEdgeGap.DEFAULT.name)
+            return BarEdgeGap.entries.firstOrNull { it.name == raw } ?: BarEdgeGap.DEFAULT
+        }
+        set(value) = prefs.edit().putString(KEY_BAR_EDGE_GAP, value.name).apply()
 
     var themeMode: ThemeMode
         get() {
@@ -185,7 +198,8 @@ class PrefsManager(context: Context) {
     fun runStartupMigrations(context: Context) {
         val needSearchMigration = !prefs.getBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, false)
         val needBarPlacementMigration = !prefs.getBoolean(KEY_BAR_PLACEMENT_MIGRATION_DONE, false)
-        if (!needSearchMigration && !needBarPlacementMigration) return
+        val needBarEdgeGapMigration = !prefs.getBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, false)
+        if (!needSearchMigration && !needBarPlacementMigration && !needBarEdgeGapMigration) return
 
         val isExistingInstall = hasExistingInstallData(context)
 
@@ -226,6 +240,25 @@ class PrefsManager(context: Context) {
                     .apply()
             }
         }
+
+        if (needBarEdgeGapMigration) {
+            val existingGap = prefs.getString(KEY_BAR_EDGE_GAP, null)
+            if (existingGap == null) {
+                val migrated = if (isExistingInstall) {
+                    BarEdgeGap.DEFAULT
+                } else {
+                    BarEdgeGap.FLUSH
+                }
+                prefs.edit()
+                    .putString(KEY_BAR_EDGE_GAP, migrated.name)
+                    .putBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, true)
+                    .apply()
+            } else {
+                prefs.edit()
+                    .putBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, true)
+                    .apply()
+            }
+        }
     }
 
     private fun hasExistingInstallData(context: Context): Boolean {
@@ -233,7 +266,9 @@ class PrefsManager(context: Context) {
             KEY_SEARCH_ENGINE,
             KEY_SEARCH_ENGINE_MIGRATION_DONE,
             KEY_BAR_PLACEMENT_MODE,
-            KEY_BAR_PLACEMENT_MIGRATION_DONE
+            KEY_BAR_PLACEMENT_MIGRATION_DONE,
+            KEY_BAR_EDGE_GAP,
+            KEY_BAR_EDGE_GAP_MIGRATION_DONE
         )
         val hasPriorPrefs = prefs.all.keys.any { it !in migrationKeys }
         if (hasPriorPrefs) return true
@@ -379,6 +414,8 @@ class PrefsManager(context: Context) {
         private const val KEY_GLASS_BAR_MODE = "glass_bar_mode"
         private const val KEY_BAR_PLACEMENT_MODE = "bar_placement_mode"
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
+        private const val KEY_BAR_EDGE_GAP = "bar_edge_gap"
+        private const val KEY_BAR_EDGE_GAP_MIGRATION_DONE = "bar_edge_gap_migration_done"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT_THEME = "accent_theme"
         private const val KEY_ADBLOCK_ENABLED = "adblock_enabled"

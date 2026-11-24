@@ -554,6 +554,198 @@ object EvoGlassHelper {
         }
     }
 
+    /**
+     * Configures the full-width edge-to-edge flush dock surface (Off / Frosted / Blur) with a
+     * subtle 0.5dp hairline along the edge facing the page (top for bottom bar, bottom for top bar).
+     */
+    fun applyFlushDockBarSurface(
+        blurView: BlurView,
+        target: BlurTarget,
+        windowBackground: Drawable?,
+        mode: PrefsManager.GlassBarMode,
+        allowLiveBlur: Boolean,
+        isDark: Boolean,
+        isTopEdge: Boolean,
+        isIncognito: Boolean = false
+    ) {
+        val context = blurView.context
+        val effectiveMode = when {
+            mode == PrefsManager.GlassBarMode.OFF -> PrefsManager.GlassBarMode.OFF
+            mode == PrefsManager.GlassBarMode.BLUR && allowLiveBlur && canUseBarBackdropBlur(context) ->
+                PrefsManager.GlassBarMode.BLUR
+            else -> PrefsManager.GlassBarMode.FROSTED
+        }
+
+        val density = context.resources.displayMetrics.density
+        val fillColor = when (effectiveMode) {
+            PrefsManager.GlassBarMode.BLUR -> when {
+                isIncognito -> Color.argb(148, 28, 22, 42)
+                isDark -> Color.argb(150, 22, 22, 26)
+                else -> Color.argb(156, 246, 248, 252)
+            }
+            PrefsManager.GlassBarMode.FROSTED -> when {
+                isIncognito -> Color.argb(214, 26, 20, 40)
+                isDark -> Color.argb(214, 24, 24, 28)
+                else -> Color.argb(222, 248, 250, 253)
+            }
+            PrefsManager.GlassBarMode.OFF -> when {
+                isIncognito -> Color.parseColor("#1D162B")
+                isDark -> Color.parseColor("#141416")
+                else -> Color.parseColor("#FFFFFF")
+            }
+        }
+        val hairlineColor = if (isDark) {
+            Color.argb(if (effectiveMode == PrefsManager.GlassBarMode.OFF) 38 else 56, 255, 255, 255)
+        } else {
+            Color.argb(if (effectiveMode == PrefsManager.GlassBarMode.OFF) 28 else 36, 0, 0, 0)
+        }
+
+        if (effectiveMode == PrefsManager.GlassBarMode.BLUR) {
+            val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
+            if (!alreadySetup) {
+                val facade = blurView.setupWith(target, 2f, false)
+                    .setBlurRadius(12f)
+                    .setBlurAutoUpdate(true)
+                if (windowBackground != null) {
+                    facade.setFrameClearDrawable(windowBackground)
+                }
+                blurView.setTag(R.id.tag_blur_initialized, true)
+            }
+            blurView.setBlurAutoUpdate(true)
+            blurView.setBlurEnabled(true)
+            blurView.setBlurRadius(12f)
+            blurView.setOverlayColor(Color.TRANSPARENT)
+        } else {
+            if (blurView.getTag(R.id.tag_blur_initialized) == true) {
+                blurView.setBlurAutoUpdate(false)
+            }
+            blurView.setBlurEnabled(false)
+        }
+
+        blurView.background = FlushDockDrawable(
+            density = density,
+            fillColor = fillColor,
+            hairlineColor = hairlineColor,
+            borderAtBottom = isTopEdge
+        )
+        blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
+        blurView.clipToOutline = false
+        blurView.elevation = (if (effectiveMode == PrefsManager.GlassBarMode.OFF) 2f else 4f) * density
+    }
+
+    /**
+     * Disables backdrop blur on [blurView] (used for outer dock in floating modes and for inner
+     * pills when the outer flush dock already provides the glass surface).
+     */
+    fun clearBarBlurAndApplyDrawable(blurView: BlurView, drawable: Drawable?, elevationDp: Float = 0f) {
+        if (blurView.getTag(R.id.tag_blur_initialized) == true) {
+            blurView.setBlurAutoUpdate(false)
+        }
+        blurView.setBlurEnabled(false)
+        blurView.background = drawable
+        blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
+        blurView.clipToOutline = drawable != null
+        blurView.elevation = elevationDp * blurView.resources.displayMetrics.density
+    }
+
+    fun makeFlushInnerCapsuleDrawable(
+        context: Context,
+        mode: PrefsManager.GlassBarMode,
+        isDark: Boolean,
+        cornerDp: Float = 24f,
+        isIncognito: Boolean = false
+    ): Drawable {
+        if (mode == PrefsManager.GlassBarMode.OFF) {
+            val fill = when {
+                isIncognito -> Color.parseColor("#2A1F40")
+                isDark -> Color.parseColor("#242428")
+                else -> Color.parseColor("#F0F1F5")
+            }
+            val stroke = if (isDark) Color.argb(36, 255, 255, 255) else Color.argb(24, 0, 0, 0)
+            return makeGlassSurface(
+                context = context,
+                isDark = isDark,
+                cornerDp = cornerDp,
+                isIncognito = isIncognito,
+                fillOverride = fill
+            ).also {
+                (it as? GradientDrawable)?.setStroke(
+                    (0.75f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1),
+                    stroke
+                )
+            }
+        }
+        val fill = when {
+            isIncognito -> Color.argb(92, 54, 40, 84)
+            isDark -> Color.argb(88, 255, 255, 255)
+            else -> Color.argb(138, 255, 255, 255)
+        }
+        val finalFill = if (isDark && !isIncognito) Color.argb(92, 48, 48, 54) else fill
+        return makeGlassSurface(
+            context = context,
+            isDark = isDark,
+            cornerDp = cornerDp,
+            borderAlpha = if (isDark) 52 else 44,
+            isIncognito = isIncognito,
+            fillOverride = finalFill
+        )
+    }
+
+    private class FlushDockDrawable(
+        density: Float,
+        fillColor: Int,
+        hairlineColor: Int,
+        private val borderAtBottom: Boolean
+    ) : Drawable() {
+        private val strokePx = (0.65f * density).coerceAtLeast(1f)
+        private val fillPaint = Paint().apply {
+            style = Paint.Style.FILL
+            color = fillColor
+        }
+        private val linePaint = Paint().apply {
+            style = Paint.Style.FILL
+            color = hairlineColor
+        }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            if (b.width() <= 0 || b.height() <= 0) return
+            canvas.drawRect(b, fillPaint)
+            if (borderAtBottom) {
+                canvas.drawRect(
+                    b.left.toFloat(),
+                    b.bottom - strokePx,
+                    b.right.toFloat(),
+                    b.bottom.toFloat(),
+                    linePaint
+                )
+            } else {
+                canvas.drawRect(
+                    b.left.toFloat(),
+                    b.top.toFloat(),
+                    b.right.toFloat(),
+                    b.top + strokePx,
+                    linePaint
+                )
+            }
+        }
+
+        override fun setAlpha(alpha: Int) {
+            fillPaint.alpha = alpha
+            linePaint.alpha = alpha
+            invalidateSelf()
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            fillPaint.colorFilter = colorFilter
+            linePaint.colorFilter = colorFilter
+            invalidateSelf()
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
     private class LiquidGlassDrawable(
         private val density: Float,
         private val cornerDp: Float,

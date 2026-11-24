@@ -153,6 +153,7 @@ class SetupActivity : AppCompatActivity() {
             binding.toggleGlassBarMode,
             binding.toggleBarLayout,
             binding.toggleBarPlacement,
+            binding.toggleBarEdgeGap,
             binding.toggleHomeLayout,
             binding.toggleCookiePolicy
         ).forEach { group ->
@@ -244,6 +245,12 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.BarPlacementMode.DOCKED -> binding.toggleBarPlacement.check(R.id.btnPlacementDocked)
             PrefsManager.BarPlacementMode.FLOATING_OVERLAY -> binding.toggleBarPlacement.check(R.id.btnPlacementOverlay)
             PrefsManager.BarPlacementMode.AUTO -> binding.toggleBarPlacement.check(R.id.btnPlacementAuto)
+        }
+
+        when (prefs.barEdgeGap) {
+            PrefsManager.BarEdgeGap.FLUSH -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapFlush)
+            PrefsManager.BarEdgeGap.SMALL -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapSmall)
+            PrefsManager.BarEdgeGap.DEFAULT -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapDefault)
         }
 
         binding.tvSearchEngineState.text = prefs.searchEngine.label
@@ -339,6 +346,15 @@ class SetupActivity : AppCompatActivity() {
                 R.id.btnPlacementDocked -> PrefsManager.BarPlacementMode.DOCKED
                 R.id.btnPlacementOverlay -> PrefsManager.BarPlacementMode.FLOATING_OVERLAY
                 else -> PrefsManager.BarPlacementMode.AUTO
+            }
+        }
+
+        binding.toggleBarEdgeGap.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.barEdgeGap = when (checkedId) {
+                R.id.btnEdgeGapFlush -> PrefsManager.BarEdgeGap.FLUSH
+                R.id.btnEdgeGapSmall -> PrefsManager.BarEdgeGap.SMALL
+                else -> PrefsManager.BarEdgeGap.DEFAULT
             }
         }
 
