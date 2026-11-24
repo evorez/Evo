@@ -521,7 +521,7 @@ class BrowserActivity : AppCompatActivity() {
                 suggestionsLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
-                    it.bottomMargin = bottomPad + (68 * density).toInt()
+                    it.bottomMargin = bottomPad + (70 * density).toInt()
                     binding.blurSuggestionsCard.layoutParams = it
                 }
                 findLp?.let {
@@ -558,7 +558,7 @@ class BrowserActivity : AppCompatActivity() {
                 suggestionsLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
-                    it.bottomMargin = bottomPad + (116 * density).toInt()
+                    it.bottomMargin = bottomPad + (120 * density).toInt()
                     binding.blurSuggestionsCard.layoutParams = it
                 }
                 findLp?.let {
@@ -585,7 +585,7 @@ class BrowserActivity : AppCompatActivity() {
                     it.marginEnd = (8 * density).toInt()
                     binding.blurOmniboxPill.layoutParams = it
                 }
-                binding.browserRoot.updatePadding(top = topInset + (62 * density).toInt(), bottom = 0)
+                binding.browserRoot.updatePadding(top = topInset + (64 * density).toInt(), bottom = 0)
                 binding.homeContentColumn.updatePadding(
                     left = sidePad,
                     top = (16 * density).toInt(),
@@ -594,13 +594,13 @@ class BrowserActivity : AppCompatActivity() {
                 )
                 suggestionsLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = topInset + (64 * density).toInt()
+                    it.topMargin = topInset + (66 * density).toInt()
                     it.bottomMargin = 0
                     binding.blurSuggestionsCard.layoutParams = it
                 }
                 findLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = topInset + (64 * density).toInt()
+                    it.topMargin = topInset + (66 * density).toInt()
                     binding.blurFindInPageBar.layoutParams = it
                 }
             }
@@ -686,46 +686,42 @@ class BrowserActivity : AppCompatActivity() {
         val toolbarTint = ColorStateList.valueOf(primaryText)
         val accentTint = ColorStateList.valueOf(accentColor)
 
-        // Compact floating glass pieces: [ < ]  [ URL capsule ]  [ ... ]
-        EvoGlassHelper.applyBlurSurface(
+        // Stage 1 liquid glass floating bar: [ < ]  [ URL capsule ]  [ ... ] (no real blur)
+        EvoGlassHelper.applyLiquidGlassBarSurface(
             blurView = binding.blurBackPill,
-            target = binding.browserBlurTarget,
-            windowBackground = winBg,
             isDark = dark,
-            cornerDp = 23f,
-            blurEnabled = blurEnabled,
+            cornerDp = 24f,
             isIncognito = isIncognito,
-            shadowDp = 3f
+            accentColor = accentColor,
+            isAccentSideButton = true,
+            shadowDp = 5f
         )
-        EvoGlassHelper.applyBlurSurface(
+        EvoGlassHelper.applyLiquidGlassBarSurface(
             blurView = binding.blurOmniboxPill,
-            target = binding.browserBlurTarget,
-            windowBackground = winBg,
             isDark = dark,
-            cornerDp = 23f,
-            blurEnabled = blurEnabled,
+            cornerDp = 24f,
             isIncognito = isIncognito,
-            shadowDp = 3f
+            accentColor = accentColor,
+            isAccentSideButton = false,
+            shadowDp = 5f
         )
-        EvoGlassHelper.applyBlurSurface(
+        EvoGlassHelper.applyLiquidGlassBarSurface(
             blurView = binding.blurMenuPill,
-            target = binding.browserBlurTarget,
-            windowBackground = winBg,
             isDark = dark,
-            cornerDp = 23f,
-            blurEnabled = blurEnabled,
+            cornerDp = 24f,
             isIncognito = isIncognito,
-            shadowDp = 3f
+            accentColor = accentColor,
+            isAccentSideButton = true,
+            shadowDp = 5f
         )
-        EvoGlassHelper.applyBlurSurface(
+        EvoGlassHelper.applyLiquidGlassBarSurface(
             blurView = binding.blurExpandedNavRow,
-            target = binding.browserBlurTarget,
-            windowBackground = winBg,
             isDark = dark,
-            cornerDp = 23f,
-            blurEnabled = blurEnabled,
+            cornerDp = 24f,
             isIncognito = isIncognito,
-            shadowDp = 3f
+            accentColor = accentColor,
+            isAccentSideButton = false,
+            shadowDp = 5f
         )
         EvoGlassHelper.applyBlurSurface(
             blurView = binding.blurFindInPageBar,
@@ -817,12 +813,23 @@ class BrowserActivity : AppCompatActivity() {
         binding.ivQuickHistory.imageTintList = accentTint
         binding.ivQuickDownloads.imageTintList = accentTint
 
-        binding.btnBrowserBack.imageTintList = toolbarTint
+        val sideButtonIconTint = ColorStateList.valueOf(
+            EvoGlassHelper.accentSideButtonIconColor(dark, accentColor, isIncognito)
+        )
+        val glassBarSecondary = EvoGlassHelper.liquidGlassSecondaryColor(dark)
+        val glassBarSecondaryTint = ColorStateList.valueOf(glassBarSecondary)
+
+        binding.btnBrowserBack.imageTintList = sideButtonIconTint
         binding.btnBrowserForward.imageTintList = toolbarTint
         binding.btnBrowserHome.imageTintList = toolbarTint
         binding.ivTabsIcon.imageTintList = toolbarTint
         binding.tvTabCount.setTextColor(primaryText)
-        binding.btnBrowserMenu.imageTintList = toolbarTint
+        binding.btnBrowserMenu.imageTintList = sideButtonIconTint
+        binding.etBrowserUrl.setTextColor(if (dark) Color.WHITE else Color.parseColor("#111114"))
+        binding.etBrowserUrl.setHintTextColor(glassBarSecondary)
+        binding.btnVoiceSearch.imageTintList = glassBarSecondaryTint
+        binding.btnOmniboxShare.imageTintList = glassBarSecondaryTint
+        binding.btnBrowserReload.imageTintList = glassBarSecondaryTint
         binding.btnNavBarBack.imageTintList = toolbarTint
         binding.btnNavBarForward.imageTintList = toolbarTint
         binding.btnNavBarHome.imageTintList = toolbarTint
@@ -1110,8 +1117,9 @@ class BrowserActivity : AppCompatActivity() {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
             binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#FF9500"))
         } else {
+            val dark = isDarkUi()
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_search)
-            binding.ivOmniboxIcon.clearColorFilter()
+            binding.ivOmniboxIcon.setColorFilter(EvoGlassHelper.liquidGlassSecondaryColor(dark))
         }
     }
 

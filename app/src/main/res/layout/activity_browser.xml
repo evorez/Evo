@@ -525,8 +525,8 @@
             <!-- Separate Round Glass Back Button -->
             <eightbitlab.com.blurview.BlurView
                 android:id="@+id/blurBackPill"
-                android:layout_width="46dp"
-                android:layout_height="46dp">
+                android:layout_width="48dp"
+                android:layout_height="48dp">
 
                 <ImageButton
                     android:id="@+id/btnBrowserBack"
@@ -543,7 +543,7 @@
             <eightbitlab.com.blurview.BlurView
                 android:id="@+id/blurOmniboxPill"
                 android:layout_width="0dp"
-                android:layout_height="46dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1">
@@ -559,8 +559,8 @@
 
                     <FrameLayout
                         android:id="@+id/btnShield"
-                        android:layout_width="32dp"
-                        android:layout_height="36dp"
+                        android:layout_width="34dp"
+                        android:layout_height="match_parent"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:clickable="true"
                         android:contentDescription="@string/browser_adblock_shields"
@@ -581,7 +581,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_gravity="top|end"
-                            android:layout_marginTop="2dp"
+                            android:layout_marginTop="5dp"
                             android:layout_marginEnd="1dp"
                             android:tag="keep"
                             android:textColor="#10B981"
@@ -620,11 +620,11 @@
 
                     <ImageButton
                         android:id="@+id/btnVoiceSearch"
-                        android:layout_width="30dp"
-                        android:layout_height="36dp"
+                        android:layout_width="32dp"
+                        android:layout_height="match_parent"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/browser_voice_search"
-                        android:padding="7dp"
+                        android:padding="8dp"
                         android:src="@drawable/ic_mic"
                         android:tag="secondary"
                         app:tint="?android:attr/textColorSecondary"
@@ -632,22 +632,22 @@
 
                     <ImageButton
                         android:id="@+id/btnOmniboxShare"
-                        android:layout_width="30dp"
-                        android:layout_height="36dp"
+                        android:layout_width="32dp"
+                        android:layout_height="match_parent"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/browser_share"
-                        android:padding="7dp"
+                        android:padding="8dp"
                         android:src="@drawable/ic_share"
                         android:tag="secondary"
                         app:tint="?android:attr/textColorSecondary" />
 
                     <ImageButton
                         android:id="@+id/btnBrowserReload"
-                        android:layout_width="32dp"
-                        android:layout_height="36dp"
+                        android:layout_width="34dp"
+                        android:layout_height="match_parent"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/menu_refresh"
-                        android:padding="7dp"
+                        android:padding="8dp"
                         android:src="@drawable/ic_refresh"
                         android:tag="secondary"
                         app:tint="?android:attr/textColorSecondary" />
@@ -657,8 +657,8 @@
             <!-- Separate Round Glass Menu (...) Button -->
             <eightbitlab.com.blurview.BlurView
                 android:id="@+id/blurMenuPill"
-                android:layout_width="46dp"
-                android:layout_height="46dp">
+                android:layout_width="48dp"
+                android:layout_height="48dp">
 
                 <ImageButton
                     android:id="@+id/btnBrowserMenu"
@@ -676,7 +676,7 @@
         <eightbitlab.com.blurview.BlurView
             android:id="@+id/blurExpandedNavRow"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginStart="14dp"
             android:layout_marginEnd="14dp"
             android:layout_marginBottom="10dp"

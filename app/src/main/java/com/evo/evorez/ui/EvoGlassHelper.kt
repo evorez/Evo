@@ -3,8 +3,16 @@ package com.evo.evorez.ui
 import android.app.ActivityManager
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -18,6 +26,7 @@ import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.graphics.ColorUtils
 import com.evo.evorez.PrefsManager
 import com.evo.evorez.R
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -286,6 +295,288 @@ object EvoGlassHelper {
         }
         blurView.clipToOutline = true
         applySoftShadow(blurView, shadowDp)
+    }
+
+    /**
+     * Liquid glass secondary text/icon tint inside the floating address pill so placeholders
+     * and icons maintain high contrast over both bright and dark pages.
+     */
+    fun liquidGlassSecondaryColor(isDark: Boolean): Int {
+        return if (isDark) Color.parseColor("#D8D8DF") else Color.parseColor("#45454A")
+    }
+
+    /**
+     * Contrasting icon tint for accent-tinted circular side buttons across all accent colors
+     * (including Mono in Dark/Light modes).
+     */
+    fun accentSideButtonIconColor(
+        isDark: Boolean,
+        accentColor: Int,
+        isIncognito: Boolean = false
+    ): Int {
+        if (!isIncognito && ColorUtils.calculateLuminance(accentColor) > 0.80) {
+            return Color.parseColor("#111114")
+        }
+        return Color.WHITE
+    }
+
+    /**
+     * Stage 1 frosted liquid glass surface (no real backdrop blur, all API levels).
+     * Combines a translucent gradient fill, vertical liquid sheen overlay, subtle inner rim glow,
+     * 1dp top-lit gradient border, and soft elevation shadow.
+     */
+    fun makeLiquidGlassDrawable(
+        context: Context,
+        isDark: Boolean,
+        cornerDp: Float = 24f,
+        isIncognito: Boolean = false,
+        accentColor: Int? = null,
+        isAccentSideButton: Boolean = false
+    ): Drawable {
+        val density = context.resources.displayMetrics.density
+
+        if (isAccentSideButton && accentColor != null) {
+            val lum = ColorUtils.calculateLuminance(accentColor)
+            // Mono (white) in Dark mode -> frosted silver-white glass
+            if (!isIncognito && lum > 0.80) {
+                return LiquidGlassDrawable(
+                    density = density,
+                    cornerDp = cornerDp,
+                    fillTopColor = Color.argb(198, 245, 245, 250),
+                    fillMidColor = Color.argb(182, 224, 226, 234),
+                    fillBottomColor = Color.argb(192, 204, 206, 216),
+                    innerGlowTopColor = Color.argb(72, 255, 255, 255),
+                    innerGlowBottomColor = Color.argb(24, 255, 255, 255),
+                    borderTopColor = Color.argb(175, 255, 255, 255),
+                    borderMidColor = Color.argb(95, 255, 255, 255),
+                    borderBottomColor = Color.argb(55, 160, 165, 178),
+                    innerRimColor = Color.argb(80, 255, 255, 255)
+                )
+            }
+            // Mono (charcoal) in Light mode -> smoked obsidian glass
+            if (!isIncognito && lum < 0.05) {
+                return LiquidGlassDrawable(
+                    density = density,
+                    cornerDp = cornerDp,
+                    fillTopColor = Color.argb(184, 48, 48, 54),
+                    fillMidColor = Color.argb(176, 28, 28, 34),
+                    fillBottomColor = Color.argb(192, 18, 18, 22),
+                    innerGlowTopColor = Color.argb(44, 255, 255, 255),
+                    innerGlowBottomColor = Color.argb(16, 255, 255, 255),
+                    borderTopColor = Color.argb(128, 255, 255, 255),
+                    borderMidColor = Color.argb(56, 255, 255, 255),
+                    borderBottomColor = Color.argb(32, 255, 255, 255),
+                    innerRimColor = Color.argb(50, 255, 255, 255)
+                )
+            }
+            // Colored accent glass (Blue, Red, Green, Purple, Private Purple)
+            val deepBase = ColorUtils.blendARGB(Color.parseColor("#101016"), accentColor, 0.25f)
+            val topRgb = ColorUtils.blendARGB(deepBase, accentColor, 0.72f)
+            val midRgb = ColorUtils.blendARGB(deepBase, accentColor, 0.58f)
+            val bottomRgb = ColorUtils.blendARGB(deepBase, accentColor, 0.44f)
+            return LiquidGlassDrawable(
+                density = density,
+                cornerDp = cornerDp,
+                fillTopColor = ColorUtils.setAlphaComponent(topRgb, 186),
+                fillMidColor = ColorUtils.setAlphaComponent(midRgb, 172),
+                fillBottomColor = ColorUtils.setAlphaComponent(bottomRgb, 188),
+                innerGlowTopColor = Color.argb(54, 255, 255, 255),
+                innerGlowBottomColor = Color.argb(22, 255, 255, 255),
+                borderTopColor = Color.argb(135, 255, 255, 255),
+                borderMidColor = Color.argb(64, 255, 255, 255),
+                borderBottomColor = Color.argb(36, 255, 255, 255),
+                innerRimColor = Color.argb(56, 255, 255, 255)
+            )
+        }
+
+        return if (isDark) {
+            val baseR = if (isIncognito) 28 else 22
+            val baseG = if (isIncognito) 20 else 22
+            val baseB = if (isIncognito) 44 else 28
+            LiquidGlassDrawable(
+                density = density,
+                cornerDp = cornerDp,
+                fillTopColor = Color.argb(172, baseR + 14, baseG + 14, baseB + 18),
+                fillMidColor = Color.argb(162, baseR, baseG, baseB),
+                fillBottomColor = Color.argb(176, (baseR - 6).coerceAtLeast(0), (baseG - 6).coerceAtLeast(0), (baseB - 4).coerceAtLeast(0)),
+                innerGlowTopColor = Color.argb(36, 255, 255, 255),
+                innerGlowBottomColor = Color.argb(16, 255, 255, 255),
+                borderTopColor = Color.argb(118, 255, 255, 255),
+                borderMidColor = Color.argb(46, 255, 255, 255),
+                borderBottomColor = Color.argb(26, 255, 255, 255),
+                innerRimColor = Color.argb(44, 255, 255, 255)
+            )
+        } else {
+            LiquidGlassDrawable(
+                density = density,
+                cornerDp = cornerDp,
+                fillTopColor = Color.argb(198, 250, 251, 255),
+                fillMidColor = Color.argb(178, 234, 238, 245),
+                fillBottomColor = Color.argb(190, 218, 223, 232),
+                innerGlowTopColor = Color.argb(80, 255, 255, 255),
+                innerGlowBottomColor = Color.argb(28, 255, 255, 255),
+                borderTopColor = Color.argb(220, 255, 255, 255),
+                borderMidColor = Color.argb(120, 180, 188, 200),
+                borderBottomColor = Color.argb(72, 60, 65, 75),
+                innerRimColor = Color.argb(96, 255, 255, 255)
+            )
+        }
+    }
+
+    /**
+     * Applies Stage 1 frosted liquid glass styling onto a floating bar BlurView container
+     * with real backdrop blur disabled (Stage 2 will add optional blur behind a setting).
+     */
+    fun applyLiquidGlassBarSurface(
+        blurView: BlurView,
+        isDark: Boolean,
+        cornerDp: Float = 24f,
+        isIncognito: Boolean = false,
+        accentColor: Int? = null,
+        isAccentSideButton: Boolean = false,
+        shadowDp: Float = 5f
+    ) {
+        blurView.setBlurEnabled(false)
+        blurView.background = makeLiquidGlassDrawable(
+            context = blurView.context,
+            isDark = isDark,
+            cornerDp = cornerDp,
+            isIncognito = isIncognito,
+            accentColor = accentColor,
+            isAccentSideButton = isAccentSideButton
+        )
+        blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
+        blurView.clipToOutline = true
+        val density = blurView.resources.displayMetrics.density
+        blurView.elevation = shadowDp * density
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            blurView.outlineAmbientShadowColor = Color.argb(if (isDark) 60 else 38, 0, 0, 0)
+            blurView.outlineSpotShadowColor = Color.argb(if (isDark) 96 else 56, 0, 0, 0)
+        }
+    }
+
+    private class LiquidGlassDrawable(
+        private val density: Float,
+        private val cornerDp: Float,
+        private val fillTopColor: Int,
+        private val fillMidColor: Int,
+        private val fillBottomColor: Int,
+        private val innerGlowTopColor: Int,
+        private val innerGlowBottomColor: Int,
+        private val borderTopColor: Int,
+        private val borderMidColor: Int,
+        private val borderBottomColor: Int,
+        private val innerRimColor: Int
+    ) : Drawable() {
+
+        private val strokePx = (1f * density).coerceAtLeast(1f)
+        private val rimStrokePx = (0.75f * density).coerceAtLeast(0.75f)
+
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = rimStrokePx
+        }
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+        }
+
+        private val rect = RectF()
+        private val rimRect = RectF()
+        private val strokeRect = RectF()
+
+        override fun onBoundsChange(bounds: Rect) {
+            super.onBoundsChange(bounds)
+            rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
+            val h = rect.height()
+            if (rect.width() <= 0f || h <= 0f) return
+
+            val halfStroke = strokePx * 0.5f
+            strokeRect.set(
+                rect.left + halfStroke,
+                rect.top + halfStroke,
+                rect.right - halfStroke,
+                rect.bottom - halfStroke
+            )
+            val rimInset = strokePx + rimStrokePx * 0.5f
+            rimRect.set(
+                rect.left + rimInset,
+                rect.top + rimInset,
+                rect.right - rimInset,
+                rect.bottom - rimInset
+            )
+
+            fillPaint.shader = LinearGradient(
+                0f, rect.top, 0f, rect.bottom,
+                intArrayOf(fillTopColor, fillMidColor, fillBottomColor),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            sheenPaint.shader = LinearGradient(
+                0f, rect.top, 0f, rect.bottom,
+                intArrayOf(innerGlowTopColor, Color.TRANSPARENT, innerGlowBottomColor),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            rimPaint.shader = LinearGradient(
+                0f, rimRect.top, 0f, rimRect.bottom,
+                intArrayOf(innerRimColor, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.55f),
+                Shader.TileMode.CLAMP
+            )
+            strokePaint.shader = LinearGradient(
+                0f, strokeRect.top, 0f, strokeRect.bottom,
+                intArrayOf(borderTopColor, borderMidColor, borderBottomColor),
+                floatArrayOf(0f, 0.42f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+
+        override fun draw(canvas: Canvas) {
+            val w = rect.width()
+            val h = rect.height()
+            if (w <= 0f || h <= 0f) return
+
+            val radius = (cornerDp * density).coerceAtMost(minOf(w, h) * 0.5f)
+            canvas.drawRoundRect(rect, radius, radius, fillPaint)
+            canvas.drawRoundRect(rect, radius, radius, sheenPaint)
+
+            val rimRadius = (radius - (strokePx + rimStrokePx * 0.5f)).coerceAtLeast(0f)
+            canvas.drawRoundRect(rimRect, rimRadius, rimRadius, rimPaint)
+
+            val strokeRadius = (radius - strokePx * 0.5f).coerceAtLeast(0f)
+            canvas.drawRoundRect(strokeRect, strokeRadius, strokeRadius, strokePaint)
+        }
+
+        override fun getOutline(outline: Outline) {
+            val w = bounds.width()
+            val h = bounds.height()
+            if (w > 0 && h > 0) {
+                val radius = (cornerDp * density).coerceAtMost(minOf(w, h) * 0.5f)
+                outline.setRoundRect(bounds, radius)
+            }
+        }
+
+        override fun setAlpha(alpha: Int) {
+            fillPaint.alpha = alpha
+            sheenPaint.alpha = alpha
+            rimPaint.alpha = alpha
+            strokePaint.alpha = alpha
+            invalidateSelf()
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            fillPaint.colorFilter = colorFilter
+            sheenPaint.colorFilter = colorFilter
+            rimPaint.colorFilter = colorFilter
+            strokePaint.colorFilter = colorFilter
+            invalidateSelf()
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
     /**
