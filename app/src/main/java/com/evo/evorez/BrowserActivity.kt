@@ -17,7 +17,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
@@ -85,6 +85,7 @@ import com.evo.evorez.data.db.BookmarkEntity
 import com.evo.evorez.data.db.HistoryEntity
 import com.evo.evorez.databinding.ActivityBrowserBinding
 import com.evo.evorez.downloads.DownloadNotificationHelper
+import com.evo.evorez.ui.SafariGlassHelper
 import com.evo.evorez.viewmodel.BrowserViewModel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -482,78 +483,80 @@ class BrowserActivity : AppCompatActivity() {
         dark: Boolean,
         accentColor: Int,
         cornerDp: Float,
-        borderAlpha: Int = 26,
+        borderAlpha: Int = 34,
         fillColor: Int? = null
-    ): GradientDrawable {
-        val density = resources.displayMetrics.density
-        val r = Color.red(accentColor)
-        val g = Color.green(accentColor)
-        val b = Color.blue(accentColor)
-        val bg = fillColor ?: if (dark) Color.parseColor("#1C1C1E") else Color.WHITE
-        val strokeColor = if (borderAlpha >= 100) {
-            Color.argb(borderAlpha, r, g, b)
-        } else if (dark) {
-            Color.argb(borderAlpha, 255, 255, 255)
-        } else {
-            Color.argb(borderAlpha, 0, 0, 0)
-        }
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = cornerDp * density
-            setColor(bg)
-            setStroke((0.8f * density).toInt().coerceAtLeast(1), strokeColor)
-        }
+    ): Drawable {
+        return SafariGlassHelper.makeGlassSurface(
+            context = this,
+            isDark = dark,
+            cornerDp = cornerDp,
+            accentColor = accentColor,
+            baseAlpha = if (dark) 204 else 224,
+            borderAlpha = borderAlpha,
+            crimsonReflection = true,
+            fillOverride = fillColor
+        )
+    }
+
+    private fun updateOverlayBackdropBlur() {
+        val anyOverlayOpen = binding.tabSwitcherOverlay.visibility == View.VISIBLE ||
+            binding.shieldsOverlay.visibility == View.VISIBLE ||
+            binding.managerOverlay.visibility == View.VISIBLE ||
+            binding.pageSourceOverlay.visibility == View.VISIBLE ||
+            binding.customModalOverlay.visibility == View.VISIBLE ||
+            binding.browserDrawerLayout.isDrawerOpen(GravityCompat.END)
+        SafariGlassHelper.applyBackdropBlur(
+            binding.browserRoot,
+            enabled = anyOverlayOpen && prefs.glossyBlurEnabled,
+            radiusDp = 16f
+        )
     }
 
     private fun applyVisualTheme() {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi() || isIncognito
         val bg = when {
-            isIncognito -> Color.parseColor("#0A0812")
-            dark -> Color.parseColor("#000000")
+            isIncognito -> Color.parseColor("#08060F")
+            dark -> Color.parseColor("#040407")
             else -> Color.parseColor("#F2F2F7")
         }
-        val chromeBg = when {
-            isIncognito -> Color.parseColor("#EB130F1D")
-            dark -> Color.parseColor("#EB141416")
-            else -> Color.parseColor("#F5F5F7")
-        }
         val pillColor = when {
-            isIncognito -> Color.parseColor("#241B35")
-            dark -> Color.parseColor("#2C2C2E")
-            else -> Color.WHITE
+            isIncognito -> Color.argb(208, 30, 22, 46)
+            dark -> Color.argb(206, 20, 20, 26)
+            else -> Color.argb(232, 255, 255, 255)
         }
         val startSearchColor = when {
-            isIncognito -> Color.parseColor("#1F182D")
-            dark -> Color.parseColor("#1C1C1E")
-            else -> Color.parseColor("#E5E5EA")
+            isIncognito -> Color.argb(204, 24, 18, 38)
+            dark -> Color.argb(202, 16, 16, 22)
+            else -> Color.argb(226, 232, 232, 238)
         }
 
         binding.browserDrawerLayout.setBackgroundColor(bg)
         binding.browserRoot.setBackgroundColor(bg)
         binding.browserHomeView.setBackgroundColor(bg)
-        binding.browserSidebar.setBackgroundColor(if (dark) Color.parseColor("#111113") else Color.parseColor("#F2F2F7"))
+        binding.browserSidebar.background = SafariGlassHelper.makeToolbarGlassSurface(this, dark, isIncognito)
         binding.tabSwitcherOverlay.setBackgroundColor(
-            if (dark) Color.parseColor("#F2000000") else Color.parseColor("#F2F2F2F7")
+            if (dark) Color.argb(214, 6, 6, 10) else Color.argb(224, 242, 242, 247)
         )
 
         val accentColor = activeAccentColor()
-        val density = resources.displayMetrics.density
 
-        binding.safariBottomChrome.setBackgroundColor(chromeBg)
+        binding.safariBottomChrome.background = SafariGlassHelper.makeToolbarGlassSurface(this, dark, isIncognito)
+        binding.findInPageBar.background = SafariGlassHelper.makeToolbarGlassSurface(this, dark, isIncognito)
+        binding.etFindInPage.background = makeSafariCardDrawable(dark, accentColor, 14f, 34, pillColor)
         binding.browserTopBar.setBackgroundColor(Color.TRANSPARENT)
         binding.browserBottomBar.setBackgroundColor(Color.TRANSPARENT)
         binding.safariChromeHairline.setBackgroundColor(
-            if (dark) Color.argb(38, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+            if (dark) Color.argb(42, 255, 255, 255) else Color.argb(26, 0, 0, 0)
         )
 
-        binding.omniboxPill.background = makeSafariCardDrawable(dark, accentColor, 16f, 24, pillColor)
-        binding.homeSearchPill.background = makeSafariCardDrawable(dark, accentColor, 20f, 22, startSearchColor)
+        binding.omniboxPill.background = makeSafariCardDrawable(dark, accentColor, 18f, 38, pillColor)
+        binding.homeSearchPill.background = makeSafariCardDrawable(dark, accentColor, 20f, 36, startSearchColor)
 
         binding.ivHomeLogo.imageTintList = ColorStateList.valueOf(accentColor)
         binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
 
-        // Tint Safari bottom toolbar icons in Safari Blue / Active Accent
+        // Tint Safari bottom toolbar icons in active Safari accent
         val toolbarTint = ColorStateList.valueOf(accentColor)
         binding.btnBrowserBack.imageTintList = toolbarTint
         binding.btnBrowserForward.imageTintList = toolbarTint
@@ -565,18 +568,18 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnManagerAction1.setTextColor(accentColor)
         binding.btnManagerAction2.setTextColor(accentColor)
         binding.btnCopyPageSource.setTextColor(accentColor)
-        binding.btnShieldsUpdateLists.setTextColor(accentColor)
+        binding.btnShieldsUpdateLists.setTextColor(SafariGlassHelper.EMERALD_SECURITY)
         binding.tvSidebarModeBadge.setTextColor(accentColor)
-        binding.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(accentColor)
+        binding.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(SafariGlassHelper.EMERALD_SECURITY)
 
-        binding.tabSwipeHud.background = makeSafariCardDrawable(dark, accentColor, 16f, 150)
+        binding.tabSwipeHud.background = makeSafariCardDrawable(dark, accentColor, 18f, 120)
         binding.tabSwipeHud.setTextColor(if (dark) Color.WHITE else Color.BLACK)
-        binding.btnExitWebFullscreen.background = makeSafariCardDrawable(dark, accentColor, 16f, 150)
+        binding.btnExitWebFullscreen.background = makeSafariCardDrawable(dark, accentColor, 18f, 120)
         binding.btnExitWebFullscreen.setTextColor(if (dark) Color.WHITE else Color.BLACK)
-        binding.urlSuggestionsCard.background = makeSafariCardDrawable(dark, accentColor, 16f, 40)
+        binding.urlSuggestionsCard.background = makeSafariCardDrawable(dark, accentColor, 16f, 44)
 
-        binding.homePrivacyReportCard.background = makeSafariCardDrawable(dark, accentColor, 16f, 24)
-        val quickPillBg = makeSafariCardDrawable(dark, accentColor, 12f, 22)
+        binding.homePrivacyReportCard.background = makeSafariCardDrawable(dark, SafariGlassHelper.EMERALD_SECURITY, 16f, 38)
+        val quickPillBg = makeSafariCardDrawable(dark, accentColor, 14f, 32)
         binding.btnQuickBookmarks.background = quickPillBg
         binding.btnQuickHistory.background = quickPillBg
         binding.btnQuickDownloads.background = quickPillBg
@@ -587,16 +590,18 @@ class BrowserActivity : AppCompatActivity() {
             16f,
             if (isIncognito) 160 else 48
         )
-        binding.cardSidebarActions.background = makeSafariCardDrawable(dark, accentColor, 16f, 24)
-        binding.sidebarDownloadsContainer.background = makeSafariCardDrawable(dark, accentColor, 16f, 24)
+        binding.cardSidebarActions.background = makeSafariCardDrawable(dark, accentColor, 16f, 32)
+        binding.sidebarDownloadsContainer.background = makeSafariCardDrawable(dark, accentColor, 16f, 32)
 
-        binding.shieldsCard.background = makeSafariCardDrawable(dark, accentColor, 20f, 36)
-        binding.managerCard.background = makeSafariCardDrawable(dark, accentColor, 20f, 36)
-        binding.pageSourceCard.background = makeSafariCardDrawable(dark, accentColor, 20f, 36)
-        binding.customModalCard.background = makeSafariCardDrawable(dark, accentColor, 20f, 36)
+        binding.shieldsCard.background = makeSafariCardDrawable(dark, SafariGlassHelper.EMERALD_SECURITY, 22f, 44)
+        binding.managerCard.background = makeSafariCardDrawable(dark, accentColor, 22f, 42)
+        binding.pageSourceCard.background = makeSafariCardDrawable(dark, accentColor, 22f, 42)
+        binding.customModalCard.background = makeSafariCardDrawable(dark, accentColor, 22f, 44)
         binding.btnShieldsCustomRules.background = makeSafariCardDrawable(dark, accentColor, 12f, 40)
-        binding.btnShieldsUpdateLists.background = makeSafariCardDrawable(dark, accentColor, 12f, 70)
+        binding.btnShieldsUpdateLists.background = makeSafariCardDrawable(dark, SafariGlassHelper.EMERALD_SECURITY, 12f, 70)
+        binding.btnTabsAddNormal.background = makeSafariCardDrawable(dark, accentColor, 14f, 34)
         binding.btnTabsAddIncognito.background = makeSafariCardDrawable(dark, Color.parseColor("#AF52DE"), 16f, 95)
+        binding.btnTabsDone.background = makeSafariCardDrawable(dark, accentColor, 14f, 40)
         binding.btnCopyPageSource.background = makeSafariCardDrawable(dark, accentColor, 10f, 40)
         binding.btnManagerAction1.background = makeSafariCardDrawable(dark, accentColor, 10f, 40)
         binding.btnManagerAction2.background = makeSafariCardDrawable(dark, accentColor, 10f, 40)
@@ -629,7 +634,7 @@ class BrowserActivity : AppCompatActivity() {
             getString(R.string.browser_home_title)
         }
         binding.etBrowserUrl.hint = "Search ${prefs.searchEngine.label} or enter website"
-        binding.tvSidebarModeBadge.text = if (isIncognito) "Private" else "Safari Mode"
+        binding.tvSidebarModeBadge.text = if (isIncognito) "Private" else "Safari Glass"
         binding.btnSidebarDesktop.text = if (prefs.browserDesktopMode) {
             "${getString(R.string.browser_desktop_site)}: ON"
         } else {
@@ -646,12 +651,10 @@ class BrowserActivity : AppCompatActivity() {
             "${getString(R.string.browser_fullscreen_web)}: OFF"
         }
 
-        // Prevent subtle unused warning on density
-        if (density > 0f) {
-            updatePrivacyReportCard()
-        }
+        updatePrivacyReportCard()
         updateYoutubeToggleUi()
         applyHomepageCustomization()
+        updateOverlayBackdropBlur()
 
         tabs.forEach { tab ->
             tab.webView.setBackgroundColor(bg)
@@ -721,8 +724,17 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun applyHomepageCustomization() {
         val density = resources.displayMetrics.density
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        binding.homeAmbientLayer.visibility = if (dark && !isIncognito) View.VISIBLE else View.GONE
+        SafariGlassHelper.applyBackdropBlur(
+            binding.homeAmbientLayer,
+            enabled = dark && !isIncognito && prefs.glossyBlurEnabled,
+            radiusDp = 28f
+        )
+
         val bgPath = prefs.homepageBgUri
-        if (bgPath.isNotBlank() && activeTab()?.isIncognito != true) {
+        if (bgPath.isNotBlank() && !isIncognito) {
             val loadedBmp = try {
                 val file = File(bgPath)
                 if (file.exists()) {
@@ -739,11 +751,18 @@ class BrowserActivity : AppCompatActivity() {
                 binding.ivHomeCustomBg.setImageBitmap(loadedBmp)
                 binding.ivHomeCustomBg.visibility = View.VISIBLE
                 binding.homeCustomBgScrim.visibility = View.VISIBLE
+                SafariGlassHelper.applyBackdropBlur(
+                    binding.ivHomeCustomBg,
+                    enabled = prefs.glossyBlurEnabled,
+                    radiusDp = 12f
+                )
             } else {
+                SafariGlassHelper.applyBackdropBlur(binding.ivHomeCustomBg, enabled = false)
                 binding.ivHomeCustomBg.visibility = View.GONE
                 binding.homeCustomBgScrim.visibility = View.GONE
             }
         } else {
+            SafariGlassHelper.applyBackdropBlur(binding.ivHomeCustomBg, enabled = false)
             binding.ivHomeCustomBg.visibility = View.GONE
             binding.homeCustomBgScrim.visibility = View.GONE
         }
@@ -836,7 +855,7 @@ class BrowserActivity : AppCompatActivity() {
         val url = tab?.webView?.url.orEmpty()
         if (isPage && url.startsWith("https://", ignoreCase = true)) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
-            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#8E8E93"))
+            binding.ivOmniboxIcon.setColorFilter(SafariGlassHelper.EMERALD_SECURITY)
         } else if (isPage && url.startsWith("http://", ignoreCase = true)) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
             binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#FF9500"))
@@ -1718,23 +1737,17 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val iconBoxSize = (56 * density).toInt()
-        val cornerRadius = 14 * density
-        val tileBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            this.cornerRadius = cornerRadius
-            if (item.isAddButton) {
-                setColor(if (dark) Color.parseColor("#1C1C1E") else Color.parseColor("#E5E5EA"))
-                setStroke((0.8f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(26, 255, 255, 255) else Color.argb(20, 0, 0, 0))
-            } else {
-                setColor(if (dark) Color.parseColor("#1C1C1E") else Color.WHITE)
-                setStroke((0.8f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(28, 255, 255, 255) else Color.argb(22, 0, 0, 0))
-            }
-        }
+        val tileBg = makeSafariCardDrawable(
+            dark = dark,
+            accentColor = accentColor,
+            cornerDp = 14f,
+            borderAlpha = if (item.isAddButton) 26 else 36
+        )
 
         val iconFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize)
             background = tileBg
-            elevation = if (item.isAddButton) 0f else 2f * density
+            elevation = if (item.isAddButton) 0f else 3f * density
             clipToOutline = true
         }
 
@@ -1830,6 +1843,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.customModalOverlay.visibility = View.GONE
         binding.customModalBody.removeAllViews()
         binding.customModalFooter.removeAllViews()
+        updateOverlayBackdropBlur()
         hideKeyboard()
     }
 
@@ -1846,6 +1860,7 @@ class BrowserActivity : AppCompatActivity() {
         buildFooter(binding.customModalFooter)
         binding.customModalOverlay.visibility = View.VISIBLE
         binding.customModalOverlay.bringToFront()
+        updateOverlayBackdropBlur()
     }
 
     private fun makeModalButton(label: String, textColor: Int, borderAccent: Int, onClick: () -> Unit): TextView {
@@ -2196,10 +2211,12 @@ class BrowserActivity : AppCompatActivity() {
                 binding.browserDrawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
                 renderSidebarDownloads()
                 applyVisualTheme()
+                updateOverlayBackdropBlur()
             }
 
             override fun onDrawerClosed(drawerView: View) {
                 binding.browserDrawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
+                updateOverlayBackdropBlur()
             }
         })
 
@@ -2325,6 +2342,7 @@ class BrowserActivity : AppCompatActivity() {
                     binding.tvPageSourceContent.text = html.take(120_000)
                     binding.pageSourceOverlay.visibility = View.VISIBLE
                     binding.pageSourceOverlay.bringToFront()
+                    updateOverlayBackdropBlur()
                 }
             }
         }
@@ -2541,6 +2559,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun setupPageSourceOverlay() {
         binding.btnClosePageSource.setOnClickListener {
             binding.pageSourceOverlay.visibility = View.GONE
+            updateOverlayBackdropBlur()
         }
         binding.btnCopyPageSource.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -2625,6 +2644,7 @@ class BrowserActivity : AppCompatActivity() {
         renderManagerContent()
         binding.managerOverlay.visibility = View.VISIBLE
         binding.managerOverlay.bringToFront()
+        updateOverlayBackdropBlur()
     }
 
     private fun updateDownloadManagerTopButtons() {
@@ -2748,6 +2768,7 @@ class BrowserActivity : AppCompatActivity() {
         isDownloadSelectDeleteMode = false
         selectedDownloadIds.clear()
         binding.managerOverlay.visibility = View.GONE
+        updateOverlayBackdropBlur()
         hideKeyboard()
     }
 
@@ -3163,15 +3184,18 @@ class BrowserActivity : AppCompatActivity() {
     private fun setupTabSwitcherOverlay() {
         binding.btnTabsDone.setOnClickListener {
             binding.tabSwitcherOverlay.visibility = View.GONE
+            updateOverlayBackdropBlur()
         }
 
         binding.btnTabsAddNormal.setOnClickListener {
             binding.tabSwitcherOverlay.visibility = View.GONE
+            updateOverlayBackdropBlur()
             openNewTab(null, switchTo = true, isIncognito = false)
         }
 
         binding.btnTabsAddIncognito.setOnClickListener {
             binding.tabSwitcherOverlay.visibility = View.GONE
+            updateOverlayBackdropBlur()
             openNewTab(null, switchTo = true, isIncognito = true)
         }
 
@@ -3193,6 +3217,7 @@ class BrowserActivity : AppCompatActivity() {
             scaleY = 0.96f
             visibility = View.VISIBLE
             bringToFront()
+            updateOverlayBackdropBlur()
             animate()
                 .alpha(1f)
                 .scaleX(1f)
@@ -3262,33 +3287,27 @@ class BrowserActivity : AppCompatActivity() {
     ): View {
         val isActive = index == activeTabIndex
         val cardColor = if (tab.isIncognito) Color.parseColor("#AF52DE") else accent
-        val cardRadius = 16f * density
-        val borderWidth = if (isActive) (2.0f * density).toInt() else (0.8f * density).toInt()
-
-        val cardBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = cardRadius
-            setColor(
-                when {
-                    tab.isIncognito -> Color.parseColor("#181224")
-                    dark -> Color.parseColor("#1C1C1E")
-                    else -> Color.WHITE
-                }
-            )
-            setStroke(
-                borderWidth,
-                if (isActive) cardColor else if (dark) Color.argb(30, 255, 255, 255) else Color.argb(24, 0, 0, 0)
-            )
-        }
+        val cardBg = SafariGlassHelper.makeGlassSurface(
+            context = this,
+            isDark = dark || tab.isIncognito,
+            cornerDp = 16f,
+            accentColor = cardColor,
+            baseAlpha = if (dark || tab.isIncognito) 210 else 232,
+            borderAlpha = if (isActive) 185 else 38,
+            crimsonReflection = !tab.isIncognito,
+            fillOverride = if (tab.isIncognito) Color.argb(214, 24, 18, 38) else null
+        )
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = cardBg
+            elevation = if (isActive) 6f * density else 2f * density
             clipToOutline = true
             isClickable = true
             isFocusable = true
             setOnClickListener {
                 binding.tabSwitcherOverlay.visibility = View.GONE
+                updateOverlayBackdropBlur()
                 switchToTab(index)
             }
         }
@@ -3484,10 +3503,12 @@ class BrowserActivity : AppCompatActivity() {
 
         binding.shieldsOverlay.visibility = View.VISIBLE
         binding.shieldsOverlay.bringToFront()
+        updateOverlayBackdropBlur()
     }
 
     private fun closeShieldsPanel() {
         binding.shieldsOverlay.visibility = View.GONE
+        updateOverlayBackdropBlur()
         if (shieldsDirtyReload && activeTab()?.isHome == false) {
             activeWebView()?.reload()
         }
@@ -3502,7 +3523,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvShieldsTelemetry.text =
             "$pageBlocked page · ${totalBlockedCount.get()} session · ${prefs.totalBlockedLifetime} total · $stateLabel"
         binding.tvShieldsTelemetry.setTextColor(
-            if (siteEnabled) activeAccentColor() else Color.parseColor("#8E8E93")
+            if (siteEnabled) SafariGlassHelper.EMERALD_SECURITY else Color.parseColor("#8E8E93")
         )
         val ruleCount = AdBlockEngine.getTotalRuleCount()
         val lastUpdate = if (prefs.lastFilterUpdateAt > 0L) {
@@ -3781,6 +3802,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         if (binding.pageSourceOverlay.visibility == View.VISIBLE) {
             binding.pageSourceOverlay.visibility = View.GONE
+            updateOverlayBackdropBlur()
             return true
         }
         if (binding.managerOverlay.visibility == View.VISIBLE) {
@@ -3798,6 +3820,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
             binding.tabSwitcherOverlay.visibility = View.GONE
+            updateOverlayBackdropBlur()
             return true
         }
         if (binding.browserDrawerLayout.isDrawerOpen(GravityCompat.END)) {

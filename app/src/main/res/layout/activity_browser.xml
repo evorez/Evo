@@ -121,6 +121,13 @@
                     android:layout_height="match_parent"
                     android:visibility="visible">
 
+                    <View
+                        android:id="@+id/homeAmbientLayer"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:alpha="0.45"
+                        android:background="@drawable/bg_glow_red" />
+
                     <ImageView
                         android:id="@+id/ivHomeCustomBg"
                         android:layout_width="match_parent"
@@ -133,7 +140,7 @@
                         android:id="@+id/homeCustomBgScrim"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:background="#55000000"
+                        android:background="#66000000"
                         android:visibility="gone" />
 
                     <ScrollView

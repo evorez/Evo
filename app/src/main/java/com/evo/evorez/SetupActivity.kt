@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -21,6 +20,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivitySetupBinding
+import com.evo.evorez.ui.SafariGlassHelper
 
 class SetupActivity : AppCompatActivity() {
 
@@ -79,19 +79,6 @@ class SetupActivity : AppCompatActivity() {
         }
     }
 
-    private fun makeSafariGroupCardDrawable(isDark: Boolean): GradientDrawable {
-        val density = resources.displayMetrics.density
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 16f * density
-            setColor(if (isDark) Color.parseColor("#1C1C1E") else Color.WHITE)
-            setStroke(
-                (0.75f * density).toInt().coerceAtLeast(1),
-                if (isDark) Color.argb(30, 255, 255, 255) else Color.argb(20, 0, 0, 0)
-            )
-        }
-    }
-
     private fun applyVisualTheme() {
         val blurEnabled = prefs.glossyBlurEnabled
         val accent = prefs.accentTheme
@@ -107,11 +94,20 @@ class SetupActivity : AppCompatActivity() {
 
         binding.ambientGlowLayer.setBackgroundResource(glowRes)
         binding.ambientGlowLayer.visibility = if (blurEnabled) View.VISIBLE else View.GONE
+        SafariGlassHelper.applyBackdropBlur(binding.ambientGlowLayer, blurEnabled, 24f)
 
-        val cardBg = makeSafariGroupCardDrawable(isNight)
-        binding.cardAppearance.background = cardBg
-        binding.cardBehavior.background = makeSafariGroupCardDrawable(isNight)
-        binding.cardBrowserCustom.background = makeSafariGroupCardDrawable(isNight)
+        binding.cardAppearance.background = SafariGlassHelper.makeGlassSurface(
+            this, isNight, 18f, baseAlpha = if (isNight) 208 else 228
+        )
+        binding.cardBehavior.background = SafariGlassHelper.makeGlassSurface(
+            this, isNight, 18f, baseAlpha = if (isNight) 208 else 228
+        )
+        binding.cardBrowserCustom.background = SafariGlassHelper.makeGlassSurface(
+            this, isNight, 18f, baseAlpha = if (isNight) 208 else 228
+        )
+        binding.floatingBottomDock.background = SafariGlassHelper.makeGlassSurface(
+            this, isNight, 999f, baseAlpha = if (isNight) 216 else 232, borderAlpha = if (isNight) 44 else 30
+        )
 
         val (btnBg, btnFg) = when (accent) {
             PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30") to Color.WHITE
