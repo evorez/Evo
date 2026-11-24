@@ -151,7 +151,6 @@ class SetupActivity : AppCompatActivity() {
             binding.toggleAccentTheme,
             binding.toggleTheme,
             binding.toggleBarLayout,
-            binding.toggleSearchEngine,
             binding.toggleHomeLayout,
             binding.toggleCookiePolicy
         ).forEach { group ->
@@ -221,11 +220,7 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.TOP -> binding.toggleBarLayout.check(R.id.btnBarTop)
         }
 
-        when (prefs.searchEngine) {
-            PrefsManager.SearchEngine.GOOGLE -> binding.toggleSearchEngine.check(R.id.btnSearchGoogle)
-            PrefsManager.SearchEngine.DUCKDUCKGO -> binding.toggleSearchEngine.check(R.id.btnSearchDuck)
-            PrefsManager.SearchEngine.BING -> binding.toggleSearchEngine.check(R.id.btnSearchBing)
-        }
+        binding.tvSearchEngineState.text = prefs.searchEngine.label
 
         when (prefs.homepageLayout) {
             PrefsManager.HomepageLayout.STANDARD -> binding.toggleHomeLayout.check(R.id.btnLayoutStandard)
@@ -313,13 +308,20 @@ class SetupActivity : AppCompatActivity() {
             pinHomeScreenShortcut()
         }
 
-        binding.toggleSearchEngine.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.searchEngine = when (checkedId) {
-                R.id.btnSearchDuck -> PrefsManager.SearchEngine.DUCKDUCKGO
-                R.id.btnSearchBing -> PrefsManager.SearchEngine.BING
-                else -> PrefsManager.SearchEngine.GOOGLE
-            }
+        binding.rowSearchEngine.setOnClickListener {
+            val engines = PrefsManager.SearchEngine.entries
+            val labels = engines.map { it.label }.toTypedArray()
+            val checked = engines.indexOf(prefs.searchEngine).coerceAtLeast(0)
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Default Search Engine")
+                .setSingleChoiceItems(labels, checked) { dialog, which ->
+                    val chosen = engines[which]
+                    prefs.searchEngine = chosen
+                    binding.tvSearchEngineState.text = chosen.label
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
         binding.toggleHomeLayout.addOnButtonCheckedListener { _, checkedId, isChecked ->

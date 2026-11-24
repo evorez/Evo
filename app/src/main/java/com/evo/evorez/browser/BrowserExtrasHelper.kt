@@ -303,7 +303,7 @@ object BrowserExtrasHelper {
         engine: PrefsManager.SearchEngine
     ): List<String> = withContext(Dispatchers.IO) {
         val clean = query.trim()
-        if (clean.length < 2) return@withContext emptyList()
+        if (clean.length < 2 || engine.suggestUrl.isBlank()) return@withContext emptyList()
         try {
             val url = engine.suggestUrl + URLEncoder.encode(clean, "UTF-8")
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {

@@ -394,53 +394,51 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Search Engine"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
-
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/toggleSearchEngine"
+                <LinearLayout
+                    android:id="@+id/rowSearchEngine"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="14dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSearchGoogle"
-                        style="?attr/materialButtonOutlinedStyle"
+                    <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Google"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
+                        android:orientation="vertical">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSearchDuck"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="DuckDuckGo"
-                        android:textAllCaps="false"
-                        android:textSize="11.5sp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="Search Engine"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:textSize="14sp" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSearchBing"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
+                        <TextView
+                            android:id="@+id/tvSearchEngineState"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:tag="secondary"
+                            android:text="DuckDuckGo"
+                            android:textColor="?android:attr/textColorSecondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Bing"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                        android:tag="secondary"
+                        android:text="Change ›"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
 
                 <TextView
                     android:layout_width="match_parent"

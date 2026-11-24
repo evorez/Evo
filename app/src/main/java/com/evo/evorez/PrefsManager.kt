@@ -23,15 +23,25 @@ class PrefsManager(context: Context) {
     }
 
     enum class SearchEngine(val label: String, val searchUrl: String, val suggestUrl: String) {
-        GOOGLE(
-            "Google",
-            "https://www.google.com/search?q=",
-            "https://suggestqueries.google.com/complete/search?client=firefox&q="
-        ),
         DUCKDUCKGO(
             "DuckDuckGo",
             "https://duckduckgo.com/?q=",
             "https://duckduckgo.com/ac/?type=list&q="
+        ),
+        BRAVE(
+            "Brave Search",
+            "https://search.brave.com/search?q=",
+            ""
+        ),
+        STARTPAGE(
+            "Startpage",
+            "https://www.startpage.com/sp/search?query=",
+            ""
+        ),
+        GOOGLE(
+            "Google",
+            "https://www.google.com/search?q=",
+            "https://suggestqueries.google.com/complete/search?client=firefox&q="
         ),
         BING(
             "Bing",
@@ -135,8 +145,15 @@ class PrefsManager(context: Context) {
 
     var searchEngine: SearchEngine
         get() {
-            val raw = prefs.getString(KEY_SEARCH_ENGINE, SearchEngine.GOOGLE.name)
-            return SearchEngine.entries.firstOrNull { it.name == raw } ?: SearchEngine.GOOGLE
+            val raw = prefs.getString(KEY_SEARCH_ENGINE, null)
+            if (raw != null) {
+                return SearchEngine.entries.firstOrNull { it.name == raw } ?: SearchEngine.DUCKDUCKGO
+            }
+            // Do not silently change search engine for existing users who already have saved prefs.
+            val isExistingInstall = prefs.all.keys.any { it != KEY_SEARCH_ENGINE }
+            val fallback = if (isExistingInstall) SearchEngine.GOOGLE else SearchEngine.DUCKDUCKGO
+            prefs.edit().putString(KEY_SEARCH_ENGINE, fallback.name).apply()
+            return fallback
         }
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.name).apply()
 
