@@ -47,25 +47,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.7.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.8.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Evo-apk
-          path: dist/Evo-v2.4.7.apk
+          path: dist/Evo-v2.4.8.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.4.7"
+          TAG="v2.4.8"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Evo-v2.4.7.apk --clobber
+            gh release upload "$TAG" dist/Evo-v2.4.8.apk --clobber
           else
-            gh release create "$TAG" dist/Evo-v2.4.7.apk \
+            gh release create "$TAG" dist/Evo-v2.4.8.apk \
               --target "${{ github.ref_name }}" \
-              --title "Evo v2.4.7" \
-              --notes "Evo v2.4.7: Reels/Shorts scroll smoothness fixes (fast-path shouldInterceptRequest for video CDNs/segments & batched stats, removed whole-document MutationObserver & deduplicated cosmetic JS, auto-disable live BlurView on Instagram/reels/shorts), Clear Browsing Data dialog with history-only time range, Keep signed in host list, per-site data clearing in Shields, and Settings Clear on exit checkboxes."
+              --title "Evo v2.4.8" \
+              --notes "Evo v2.4.8: Scroll-based toolbar (Minimize to compact domain+shield pill / Hide / Off) with hybrid WebView + touch + inner-container JS scroll detection, dedicated Toolbar Settings screen, and Start Page wallpaper white-tint fix with Photo Picker, downsampling, dim/blur sliders, and Remove option."
           fi
