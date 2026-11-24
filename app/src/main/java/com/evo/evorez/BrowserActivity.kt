@@ -146,6 +146,9 @@ class BrowserActivity : AppCompatActivity() {
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
     private var lastInsetTopPx: Int = 0
     private var lastInsetBottomPx: Int = 0
+    private var lastInsetLeftPx: Int = 0
+    private var lastInsetRightPx: Int = 0
+    private var sheetColumnCount: Int = 5
 
     private var suggestionJob: Job? = null
     private var managerMode: ManagerMode = ManagerMode.NONE
@@ -359,6 +362,18 @@ class BrowserActivity : AppCompatActivity() {
         CookieManager.getInstance().flush()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyVisualTheme()
+        applyToolbarLayout()
+        binding.browserFrameWrapper.post {
+            updateBottomSheetMetrics()
+            if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+                renderBottomSheetMenu()
+            }
+        }
+    }
+
     private fun recordBlockedRequest(tab: BrowserTab? = activeTab()) {
         val count = totalBlockedCount.incrementAndGet()
         tab?.blockedOnPage?.incrementAndGet()
@@ -422,11 +437,14 @@ class BrowserActivity : AppCompatActivity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            val mandatoryGestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val bottomPad = maxOf(bars.bottom, ime.bottom)
+            val bottomPad = maxOf(bars.bottom, mandatoryGestures.bottom, ime.bottom)
             val density = resources.displayMetrics.density
             lastInsetTopPx = bars.top
             lastInsetBottomPx = bottomPad
+            lastInsetLeftPx = bars.left
+            lastInsetRightPx = bars.right
 
             applyToolbarLayout()
 
@@ -436,20 +454,22 @@ class BrowserActivity : AppCompatActivity() {
             }
             (binding.btnExitWebFullscreen.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
                 lp.bottomMargin = bottomPad + (14 * density).toInt()
+                lp.marginEnd = bars.right + (14 * density).toInt()
                 binding.btnExitWebFullscreen.layoutParams = lp
             }
             binding.tabSwitcherContent.updatePadding(
-                left = (14 * density).toInt(),
+                left = bars.left + (14 * density).toInt(),
                 top = bars.top + (10 * density).toInt(),
-                right = (14 * density).toInt(),
+                right = bars.right + (14 * density).toInt(),
                 bottom = bottomPad + (10 * density).toInt()
             )
             binding.bottomSheetContent.updatePadding(
-                left = (14 * density).toInt(),
+                left = bars.left + (14 * density).toInt(),
                 top = (10 * density).toInt(),
-                right = (14 * density).toInt(),
+                right = bars.right + (14 * density).toInt(),
                 bottom = bottomPad + (12 * density).toInt()
             )
+            updateBottomSheetMetrics()
             insets
         }
 
@@ -465,6 +485,7 @@ class BrowserActivity : AppCompatActivity() {
         val layoutMode = prefs.browserBarLayout
         val sidePad = (20 * density).toInt()
         val sideChromePad = (14 * density).toInt()
+        binding.evoToolbarContainer.updatePadding(left = lastInsetLeftPx, right = lastInsetRightPx)
 
         val toolbarLp = binding.evoToolbarContainer.layoutParams as? FrameLayout.LayoutParams
         val omniLp = binding.blurOmniboxPill.layoutParams as? LinearLayout.LayoutParams
@@ -2375,6 +2396,7 @@ class BrowserActivity : AppCompatActivity() {
 
         binding.bottomSheetContent.sheetSurface = binding.blurBottomSheetMenu
         binding.bottomSheetContent.scrimView = binding.bottomSheetDimScrim
+        binding.bottomSheetContent.scrollableChild = binding.sheetMenuScroll
         binding.bottomSheetContent.onDismissRequested = { closeBottomSheetMenu() }
 
         binding.dotSheetPage0.setOnClickListener {
@@ -2409,7 +2431,8 @@ class BrowserActivity : AppCompatActivity() {
                 val accent = activeAccentColor()
                 val density = resources.displayMetrics.density
 
-                val rowCount = ((items.size + 4) / 5).coerceAtLeast(1)
+                val cols = sheetColumnCount.coerceAtLeast(5)
+                val rowCount = ((items.size + cols - 1) / cols).coerceAtLeast(1)
                 for (rowIdx in 0 until rowCount) {
                     val row = LinearLayout(this@BrowserActivity).apply {
                         layoutParams = LinearLayout.LayoutParams(
@@ -2422,8 +2445,8 @@ class BrowserActivity : AppCompatActivity() {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.TOP
                     }
-                    for (colIdx in 0 until 5) {
-                        val idx = rowIdx * 5 + colIdx
+                    for (colIdx in 0 until cols) {
+                        val idx = rowIdx * cols + colIdx
                         val item = items.getOrNull(idx)
                         if (item == null) {
                             row.addView(View(this@BrowserActivity).apply {
@@ -2700,15 +2723,61 @@ class BrowserActivity : AppCompatActivity() {
             }
         )
 
-        sheetPages = allItems.chunked(20)
+        sheetPages = allItems.chunked(sheetColumnCount.coerceAtLeast(5) * 4)
         sheetPagerAdapter?.notifyDataSetChanged()
         updateSheetPageDots(binding.sheetMenuPager.currentItem)
+    }
+
+    private fun updateBottomSheetMetrics() {
+        val density = resources.displayMetrics.density
+        val screenW = binding.browserFrameWrapper.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        val screenH = binding.browserFrameWrapper.height.takeIf { it > 0 }
+            ?: resources.displayMetrics.heightPixels
+
+        val usableW = (screenW - lastInsetLeftPx - lastInsetRightPx).coerceAtLeast(1)
+        val newCols = if (usableW >= (560 * density)) 6 else 5
+        val colsChanged = newCols != sheetColumnCount
+        sheetColumnCount = newCols
+        if (colsChanged && sheetPages.isNotEmpty()) {
+            renderBottomSheetMenu()
+        }
+
+        val itemCount = sheetPages.maxOfOrNull { it.size } ?: 17
+        val rowCount = ((itemCount + sheetColumnCount - 1) / sheetColumnCount).coerceAtLeast(1)
+        val isShortOrLandscape = screenW > screenH || screenH < (600 * density)
+        val rowHeightDp = if (isShortOrLandscape) 64f else 74f
+        val desiredPagerHeightPx = (rowCount * rowHeightDp * density).toInt()
+
+        val topSafePx = maxOf(lastInsetTopPx, (12 * density).toInt())
+        val bottomSafePx = lastInsetBottomPx + (12 * density).toInt()
+        val chromeOverheadPx = (122 * density).toInt() + bottomSafePx
+        val maxSheetHeightPx = (screenH - topSafePx - (12 * density).toInt())
+            .coerceAtLeast((220 * density).toInt())
+        val maxScrollHeightPx = (maxSheetHeightPx - chromeOverheadPx)
+            .coerceAtLeast((96 * density).toInt())
+        val finalScrollHeightPx = minOf(desiredPagerHeightPx, maxScrollHeightPx)
+
+        binding.sheetMenuPager.layoutParams?.let { lp ->
+            if (lp.height != desiredPagerHeightPx) {
+                lp.height = desiredPagerHeightPx
+                binding.sheetMenuPager.layoutParams = lp
+            }
+        }
+        (binding.sheetMenuScroll.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            if (lp.height != finalScrollHeightPx) {
+                lp.height = finalScrollHeightPx
+                binding.sheetMenuScroll.layoutParams = lp
+            }
+        }
     }
 
     private fun openBottomSheetMenu() {
         hideKeyboard()
         applyVisualTheme()
         renderBottomSheetMenu()
+        updateBottomSheetMetrics()
+        binding.sheetMenuScroll.scrollTo(0, 0)
         binding.bottomSheetMenuOverlay.visibility = View.VISIBLE
         binding.bottomSheetMenuOverlay.bringToFront()
 

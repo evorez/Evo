@@ -1819,13 +1819,22 @@
                         </FrameLayout>
                     </LinearLayout>
 
-                    <!-- Single-Page 5x4 Icon Grid (or Swipeable Pages if > 20 items) -->
-                    <androidx.viewpager2.widget.ViewPager2
-                        android:id="@+id/sheetMenuPager"
+                    <!-- Scrollable Sheet Grid (fits without scrolling in portrait, scrolls smoothly on short/landscape screens) -->
+                    <ScrollView
+                        android:id="@+id/sheetMenuScroll"
                         android:layout_width="match_parent"
                         android:layout_height="304dp"
                         android:layout_marginTop="12dp"
-                        android:overScrollMode="never" />
+                        android:fillViewport="true"
+                        android:overScrollMode="never"
+                        android:scrollbars="none">
+
+                        <androidx.viewpager2.widget.ViewPager2
+                            android:id="@+id/sheetMenuPager"
+                            android:layout_width="match_parent"
+                            android:layout_height="304dp"
+                            android:overScrollMode="never" />
+                    </ScrollView>
 
                     <!-- Footer: Centered Page Indicator Dots + Bottom-Right Close Chevron -->
                     <FrameLayout

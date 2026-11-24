@@ -21,6 +21,7 @@ class SwipeDismissSheetLayout @JvmOverloads constructor(
 
     var sheetSurface: View? = null
     var scrimView: View? = null
+    var scrollableChild: View? = null
     var onDismissRequested: (() -> Unit)? = null
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -46,7 +47,8 @@ class SwipeDismissSheetLayout @JvmOverloads constructor(
                 velocityTracker?.addMovement(ev)
                 val dx = ev.rawX - downX
                 val dy = ev.rawY - downY
-                if (dy > touchSlop && dy > abs(dx) * 1.25f) {
+                val childCanScrollUp = scrollableChild?.canScrollVertically(-1) == true
+                if (!childCanScrollUp && dy > touchSlop && dy > abs(dx) * 1.25f) {
                     draggingVertically = true
                     lastRawY = ev.rawY
                     parent?.requestDisallowInterceptTouchEvent(true)
