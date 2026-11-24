@@ -12,8 +12,8 @@ android {
         applicationId = "com.evo.evorez"
         minSdk = 26
         targetSdk = 34
-        versionCode = 28
-        versionName = "2.3.1"
+        versionCode = 29
+        versionName = "2.4.0"
     }
 
     signingConfigs {
@@ -63,7 +63,7 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.webkit:webkit:1.11.0")
-    implementation("androidx.drawerlayout:drawerlayout:1.2.0")
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

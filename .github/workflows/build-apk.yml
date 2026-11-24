@@ -47,25 +47,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.3.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Evo-apk
-          path: dist/Evo-v2.3.1.apk
+          path: dist/Evo-v2.4.0.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.3.1"
+          TAG="v2.4.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Evo-v2.3.1.apk --clobber
+            gh release upload "$TAG" dist/Evo-v2.4.0.apk --clobber
           else
-            gh release create "$TAG" dist/Evo-v2.3.1.apk \
+            gh release create "$TAG" dist/Evo-v2.4.0.apk \
               --target "${{ github.ref_name }}" \
-              --title "Evo v2.3.1" \
-              --notes "Evo v2.3.1: fixed Dark/Light/Private text & icon contrast, 28dp left-rounded menu panel with matching dimmed-page boundary, 12dp spacing + 20dp full-rounded menu cards, moved Background Image to Appearance, and removed Share from menu."
+              --title "Evo v2.4.0" \
+              --notes "Evo v2.4.0: Frosted glass bottom sheet menu with 28dp top corners, drag handle, swipe-down & tap-outside dismiss, Forward/Home/Tabs capsule, 2-page 5x2 swipeable icon grid with page dots, accent-tinted toggles, and bottom-right close chevron."
           fi

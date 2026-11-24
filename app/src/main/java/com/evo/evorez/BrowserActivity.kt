@@ -65,15 +65,15 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
-import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebSettingsCompat
@@ -161,7 +161,6 @@ class BrowserActivity : AppCompatActivity() {
     private val downloadsListener: () -> Unit = {
         runOnUiThread {
             if (!isFinishing && !isDestroyed) {
-                renderSidebarDownloads()
                 if (managerMode == ManagerMode.DOWNLOADS && binding.managerOverlay.visibility == View.VISIBLE) {
                     renderManagerContent()
                 }
@@ -279,7 +278,7 @@ class BrowserActivity : AppCompatActivity() {
         applyVisualTheme()
         observeViewModel()
         setupControls()
-        setupSidebar()
+        setupBottomSheetMenu()
         setupTabSwitcherOverlay()
         setupShieldsOverlay()
         setupManagerOverlay()
@@ -342,7 +341,6 @@ class BrowserActivity : AppCompatActivity() {
         applyBrowserPreferencesToTabs()
         renderHomeShortcuts()
         renderFrequentlyVisited()
-        renderSidebarDownloads()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -454,9 +452,11 @@ class BrowserActivity : AppCompatActivity() {
                 right = (14 * density).toInt(),
                 bottom = bottomPad + (10 * density).toInt()
             )
-            binding.browserSidebarContent.updatePadding(
-                top = bars.top + (14 * density).toInt(),
-                bottom = bottomPad + (16 * density).toInt()
+            binding.bottomSheetContent.updatePadding(
+                left = (14 * density).toInt(),
+                top = (10 * density).toInt(),
+                right = (14 * density).toInt(),
+                bottom = bottomPad + (12 * density).toInt()
             )
             insets
         }
@@ -528,7 +528,6 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.browserOuterRoot.setBackgroundColor(bg)
-        binding.browserDrawerLayout.setBackgroundColor(bg)
         binding.browserRoot.setBackgroundColor(bg)
         binding.browserHomeView.setBackgroundColor(bg)
 
@@ -609,7 +608,7 @@ class BrowserActivity : AppCompatActivity() {
             shadowDp = 0f
         )
         EvoGlassHelper.applyBlurSurface(
-            blurView = binding.browserSidebar,
+            blurView = binding.blurBottomSheetMenu,
             target = binding.browserBlurTarget,
             windowBackground = winBg,
             isDark = dark,
@@ -617,8 +616,8 @@ class BrowserActivity : AppCompatActivity() {
             blurEnabled = blurEnabled,
             isIncognito = isIncognito,
             borderAlpha = 42,
-            shadowDp = 6f,
-            leftCornersOnly = true
+            shadowDp = 8f,
+            topCornersOnly = true
         )
 
         binding.omniboxPill.setBackgroundColor(Color.TRANSPARENT)
@@ -636,7 +635,9 @@ class BrowserActivity : AppCompatActivity() {
             R.id.managerListContainer,
             R.id.customModalBody,
             R.id.customModalFooter,
-            R.id.sidebarDownloadsContainer
+            R.id.sheetMenuPager,
+            R.id.sheetPageDots,
+            R.id.sheetDragHandle
         )
         listOf(
             binding.browserHomeView,
@@ -647,7 +648,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.managerOverlay,
             binding.pageSourceOverlay,
             binding.customModalOverlay,
-            binding.browserSidebarContent
+            binding.bottomSheetContent
         ).forEach { rootView ->
             EvoGlassHelper.applyTextAndIconTheme(
                 root = rootView,
@@ -677,11 +678,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnShieldsUpdateLists.setTextColor(EvoGlassHelper.EMERALD_SECURITY)
         binding.ivShieldsPanelIcon.imageTintList = ColorStateList.valueOf(EvoGlassHelper.EMERALD_SECURITY)
         binding.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(EvoGlassHelper.EMERALD_SECURITY)
-        binding.ivSidebarDownloadsHeaderIcon.imageTintList = accentTint
-        binding.btnClearDownloads.setTextColor(accentColor)
-
-        binding.tvSidebarModeBadge.visibility = if (isIncognito) View.VISIBLE else View.GONE
-        binding.tvSidebarModeBadge.text = "Private"
 
         binding.tabSwipeHud.background = makeGlassCardDrawable(dark, accentColor, 22f, 120)
         binding.tabSwipeHud.setTextColor(primaryText)
@@ -696,38 +692,18 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnQuickHistory.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnQuickDownloads.background = makeGlassCardDrawable(dark, accentColor, 20f)
 
-        binding.cardSidebarQuickNav.background = EvoGlassHelper.makeMenuGroupCard(
+        binding.sheetDragHandle.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 99f * resources.displayMetrics.density
+            setColor(if (dark) Color.argb(95, 255, 255, 255) else Color.argb(65, 0, 0, 0))
+        }
+        binding.cardSheetQuickNav.background = EvoGlassHelper.makeMenuGroupCard(
             context = this, isDark = dark, cornerDp = 22f, isIncognito = isIncognito
         )
-        binding.cardSidebarQuickNav.clipToOutline = true
-        binding.cardSidebarQuickNav.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-
-        binding.btnSidebarIncognito.background = EvoGlassHelper.makeMenuGroupCard(
-            context = this,
-            isDark = dark,
-            cornerDp = 20f,
-            accentColor = Color.parseColor("#AF52DE"),
-            borderAlpha = if (isIncognito) 160 else -1,
-            isIncognito = isIncognito
-        )
-        binding.btnSidebarIncognito.clipToOutline = true
-        binding.btnSidebarIncognito.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-
-        listOf(
-            binding.cardSidebarActions,
-            binding.cardSidebarGroupLibrary,
-            binding.cardSidebarGroupPageTools,
-            binding.cardSidebarGroupSystem,
-            binding.sidebarDownloadsContainer
-        ).forEach { menuCard ->
-            menuCard.background = EvoGlassHelper.makeMenuGroupCard(
-                context = this,
-                isDark = dark,
-                cornerDp = 20f,
-                isIncognito = isIncognito
-            )
-            menuCard.clipToOutline = true
-            menuCard.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        binding.cardSheetQuickNav.clipToOutline = true
+        binding.cardSheetQuickNav.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+            renderBottomSheetMenu()
         }
 
         binding.shieldsCard.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 24f)
@@ -775,21 +751,6 @@ class BrowserActivity : AppCompatActivity() {
             getString(R.string.browser_home_title)
         }
         binding.etBrowserUrl.hint = "Search ${prefs.searchEngine.label} or enter website"
-        binding.tvSidebarDesktopLabel.text = if (prefs.browserDesktopMode) {
-            "${getString(R.string.browser_desktop_site)}: ON"
-        } else {
-            "${getString(R.string.browser_desktop_site)}: OFF"
-        }
-        binding.tvSidebarDataSaverLabel.text = if (prefs.dataSaverEnabled) {
-            "${getString(R.string.browser_data_saver)}: ON"
-        } else {
-            "${getString(R.string.browser_data_saver)}: OFF"
-        }
-        binding.tvSidebarFullscreenLabel.text = if (isFullscreenWebMode) {
-            "${getString(R.string.browser_fullscreen_web)}: ON"
-        } else {
-            "${getString(R.string.browser_fullscreen_web)}: OFF"
-        }
 
         updatePrivacyReportCard()
         updateYoutubeToggleUi()
@@ -1125,7 +1086,6 @@ class BrowserActivity : AppCompatActivity() {
                     mimeType = resolvedMime,
                     userAgent = userAgent
                 )
-                renderSidebarDownloads()
                 Toast.makeText(this, "Downloading ${item.fileName}", Toast.LENGTH_SHORT).show()
             } else {
                 try {
@@ -2150,373 +2110,403 @@ class BrowserActivity : AppCompatActivity() {
         binding.blurSuggestionsCard.visibility = View.GONE
     }
 
-    private fun renderSidebarDownloads() {
-        val container = binding.sidebarDownloadsContainer
-        container.removeAllViews()
+    private data class SheetMenuItem(
+        val title: String,
+        val iconRes: Int,
+        val isToggle: Boolean = false,
+        val isChecked: Boolean = false,
+        val fixedTint: Int? = null,
+        val onClick: () -> Unit
+    )
 
-        val entries = FastDownloadEngine.getItems(this)
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val primary = if (dark) Color.WHITE else Color.BLACK
-        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
-        val accent = activeAccentColor()
-        val density = resources.displayMetrics.density
+    private var sheetPagerAdapter: RecyclerView.Adapter<RecyclerView.ViewHolder>? = null
+    private var sheetPages: List<List<SheetMenuItem>> = emptyList()
 
-        if (entries.isEmpty()) {
-            val empty = TextView(this).apply {
-                text = getString(R.string.browser_downloads_empty)
-                textSize = 12f
-                setTextColor(secondary)
-                setPadding((8 * density).toInt(), (10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt())
-            }
-            container.addView(empty)
-            return
+    private fun setupBottomSheetMenu() {
+        binding.bottomSheetDimScrim.setOnClickListener { closeBottomSheetMenu() }
+        binding.btnSheetClose.setOnClickListener { closeBottomSheetMenu() }
+
+        binding.bottomSheetContent.sheetSurface = binding.blurBottomSheetMenu
+        binding.bottomSheetContent.scrimView = binding.bottomSheetDimScrim
+        binding.bottomSheetContent.onDismissRequested = { closeBottomSheetMenu() }
+
+        binding.dotSheetPage0.setOnClickListener {
+            binding.sheetMenuPager.setCurrentItem(0, true)
+        }
+        binding.dotSheetPage1.setOnClickListener {
+            binding.sheetMenuPager.setCurrentItem(1, true)
         }
 
-        entries.take(10).forEachIndexed { idx, entry ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                isClickable = true
-                isFocusable = true
-                setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
-                setOnClickListener {
-                    when (entry.status) {
-                        FastDownloadEngine.Status.COMPLETED -> openDownloadedItem(entry)
-                        FastDownloadEngine.Status.DOWNLOADING,
-                        FastDownloadEngine.Status.PROBING -> FastDownloadEngine.pause(this@BrowserActivity, entry.id)
-                        FastDownloadEngine.Status.PAUSED,
-                        FastDownloadEngine.Status.FAILED -> FastDownloadEngine.resume(this@BrowserActivity, entry.id)
-                        FastDownloadEngine.Status.CANCELED -> FastDownloadEngine.removeCancelledOrPartialTask(this@BrowserActivity, entry.id)
-                    }
-                }
-            }
+        val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount(): Int = sheetPages.size
 
-            val topLine = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-
-            val tvName = TextView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                text = entry.fileName
-                textSize = 12f
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.MIDDLE
-                setTextColor(primary)
-            }
-
-            val tvAction = TextView(this).apply {
-                textSize = 10.5f
-                setPadding((6 * density).toInt(), (2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt())
-                when (entry.status) {
-                    FastDownloadEngine.Status.DOWNLOADING,
-                    FastDownloadEngine.Status.PROBING -> {
-                        text = "Pause"
-                        setTextColor(accent)
-                    }
-                    FastDownloadEngine.Status.PAUSED,
-                    FastDownloadEngine.Status.FAILED -> {
-                        text = "Resume"
-                        setTextColor(Color.parseColor("#34C759"))
-                    }
-                    FastDownloadEngine.Status.COMPLETED -> {
-                        text = "Open"
-                        setTextColor(accent)
-                    }
-                    FastDownloadEngine.Status.CANCELED -> {
-                        text = "Remove"
-                        setTextColor(secondary)
-                    }
-                }
-            }
-
-            topLine.addView(tvName)
-            topLine.addView(tvAction)
-            row.addView(topLine)
-
-            val pct = if (entry.totalBytes > 0L) {
-                ((entry.downloadedBytes * 100L) / entry.totalBytes).toInt().coerceIn(0, 100)
-            } else {
-                0
-            }
-
-            if (entry.status == FastDownloadEngine.Status.DOWNLOADING ||
-                entry.status == FastDownloadEngine.Status.PROBING ||
-                entry.status == FastDownloadEngine.Status.PAUSED
-            ) {
-                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                    layoutParams = LinearLayout.LayoutParams(
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val pageRoot = LinearLayout(parent.context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        (4 * density).toInt()
-                    ).apply {
-                        topMargin = (5 * density).toInt()
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.TOP
+                }
+                return object : RecyclerView.ViewHolder(pageRoot) {}
+            }
+
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val pageRoot = holder.itemView as LinearLayout
+                pageRoot.removeAllViews()
+                val items = sheetPages.getOrNull(position) ?: return
+                val dark = isDarkUi() || activeTab()?.isIncognito == true
+                val isIncognito = activeTab()?.isIncognito == true
+                val primary = if (dark) Color.WHITE else Color.BLACK
+                val accent = activeAccentColor()
+                val density = resources.displayMetrics.density
+
+                for (rowIdx in 0 until 2) {
+                    val row = LinearLayout(this@BrowserActivity).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            0,
+                            1f
+                        ).apply {
+                            if (rowIdx == 1) topMargin = (6 * density).toInt()
+                        }
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.TOP
                     }
-                    max = 100
-                    isIndeterminate = entry.status == FastDownloadEngine.Status.PROBING || entry.totalBytes <= 0L
-                    progress = pct
-                    progressTintList = ColorStateList.valueOf(accent)
-                }
-                row.addView(bar)
-            }
-
-            val metaLine = when (entry.status) {
-                FastDownloadEngine.Status.PROBING -> entry.errorMessage.ifBlank { "Probing parallel streams…" }
-                FastDownloadEngine.Status.DOWNLOADING -> {
-                    val speedText = if (entry.speedBytesPerSec > 0) "${formatBytes(entry.speedBytesPerSec)}/s" else "…"
-                    val sizeText = if (entry.totalBytes > 0) {
-                        "${formatBytes(entry.downloadedBytes)} / ${formatBytes(entry.totalBytes)} ($pct%)"
-                    } else {
-                        formatBytes(entry.downloadedBytes)
+                    for (colIdx in 0 until 5) {
+                        val idx = rowIdx * 5 + colIdx
+                        val item = items.getOrNull(idx)
+                        if (item == null) {
+                            row.addView(View(this@BrowserActivity).apply {
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                            })
+                        } else {
+                            row.addView(buildSheetMenuTile(item, dark, isIncognito, primary, accent, density))
+                        }
                     }
-                    "${entry.threadsUsed}x · ${entry.category.label} · $speedText · $sizeText"
-                }
-                FastDownloadEngine.Status.PAUSED -> "Paused · ${formatBytes(entry.downloadedBytes)} · Tap to resume"
-                FastDownloadEngine.Status.COMPLETED -> "${formatBytes(entry.totalBytes)} · ${entry.category.label} · Tap to open"
-                FastDownloadEngine.Status.FAILED -> "Failed · Tap to retry"
-                FastDownloadEngine.Status.CANCELED -> "Canceled · Tap to remove"
-            }
-
-            val tvMeta = TextView(this).apply {
-                text = metaLine
-                textSize = 10.5f
-                setTextColor(secondary)
-                setPadding(0, (3 * density).toInt(), 0, 0)
-            }
-            row.addView(tvMeta)
-            container.addView(row)
-
-            if (idx < entries.take(10).lastIndex) {
-                val divider = View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
-                    setBackgroundColor(if (dark) Color.parseColor("#18FFFFFF") else Color.parseColor("#14000000"))
-                }
-                container.addView(divider)
-            }
-        }
-    }
-
-    private fun openDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
-        if (entry.contentUri.isBlank()) {
-            Toast.makeText(this, "File unavailable", Toast.LENGTH_SHORT).show()
-            return
-        }
-        try {
-            val uri = Uri.parse(entry.contentUri)
-            val openIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, entry.mimeType)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(Intent.createChooser(openIntent, entry.fileName))
-        } catch (_: Exception) {
-            Toast.makeText(this, "No app found to open ${entry.fileName}", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun shareDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
-        if (entry.contentUri.isBlank()) {
-            Toast.makeText(this, "File unavailable to share", Toast.LENGTH_SHORT).show()
-            return
-        }
-        try {
-            val uri = Uri.parse(entry.contentUri)
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = entry.mimeType.ifBlank { "*/*" }
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(Intent.createChooser(shareIntent, "Share ${entry.fileName}"))
-        } catch (_: Exception) {
-            Toast.makeText(this, "Unable to share ${entry.fileName}", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun setupSidebar() {
-        binding.browserDrawerLayout.setScrimColor(Color.TRANSPARENT)
-        binding.browserDrawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
-        binding.browserDrawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
-            override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
-                val clamped = slideOffset.coerceIn(0f, 1f)
-                if (clamped > 0f) {
-                    if (binding.drawerDimScrim.visibility != View.VISIBLE) {
-                        binding.drawerDimScrim.visibility = View.VISIBLE
-                    }
-                    binding.drawerDimScrim.alpha = clamped
-                } else {
-                    binding.drawerDimScrim.alpha = 0f
-                    binding.drawerDimScrim.visibility = View.GONE
+                    pageRoot.addView(row)
                 }
             }
-
-            override fun onDrawerOpened(drawerView: View) {
-                binding.browserDrawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
-                renderSidebarDownloads()
-                applyVisualTheme()
-            }
-
-            override fun onDrawerClosed(drawerView: View) {
-                binding.browserDrawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
-                binding.drawerDimScrim.alpha = 0f
-                binding.drawerDimScrim.visibility = View.GONE
+        }
+        sheetPagerAdapter = adapter
+        binding.sheetMenuPager.adapter = adapter
+        binding.sheetMenuPager.offscreenPageLimit = 2
+        binding.sheetMenuPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                updateSheetPageDots(position)
             }
         })
+        renderBottomSheetMenu()
+    }
 
-        binding.btnSidebarCloseMenu.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+    private fun buildSheetMenuTile(
+        item: SheetMenuItem,
+        dark: Boolean,
+        isIncognito: Boolean,
+        primaryText: Int,
+        accentColor: Int,
+        density: Float
+    ): View {
+        val activeOn = item.isToggle && item.isChecked
+        val tileTint = when {
+            activeOn -> accentColor
+            item.fixedTint != null -> item.fixedTint
+            else -> primaryText
+        }
+        val labelColor = if (activeOn) accentColor else primaryText
+
+        val tile = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+            isClickable = true
+            isFocusable = true
+            setPadding((2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt())
+            setOnClickListener { item.onClick() }
         }
 
-        binding.btnSidebarIncognito.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            openNewTab(null, switchTo = true, isIncognito = true)
-            Toast.makeText(this, "Private tab opened", Toast.LENGTH_SHORT).show()
-        }
-
-        binding.btnSidebarNewTab.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            openNewTab(null, switchTo = true, isIncognito = false)
-        }
-
-        binding.btnSidebarFullscreen.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            if (activeTab()?.isHome == true && !isFullscreenWebMode) {
-                Toast.makeText(this, "Open a webpage to use Full-Screen Web Mode", Toast.LENGTH_SHORT).show()
+        val iconBoxSize = (46 * density).toInt()
+        val iconBox = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize)
+            background = if (activeOn) {
+                EvoGlassHelper.makeGlassSurface(
+                    context = this@BrowserActivity,
+                    isDark = dark,
+                    cornerDp = 15f,
+                    accentColor = accentColor,
+                    borderAlpha = 180,
+                    isIncognito = isIncognito,
+                    fillOverride = Color.argb(42, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                )
             } else {
-                toggleFullscreenWebMode(!isFullscreenWebMode)
+                EvoGlassHelper.makeMenuGroupCard(
+                    context = this@BrowserActivity,
+                    isDark = dark,
+                    cornerDp = 15f,
+                    isIncognito = isIncognito
+                )
+            }
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        }
+
+        val iv = ImageView(this).apply {
+            val iconSz = (21 * density).toInt()
+            layoutParams = FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER)
+            setImageResource(item.iconRes)
+            imageTintList = ColorStateList.valueOf(tileTint)
+        }
+        iconBox.addView(iv)
+
+        val tv = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (5 * density).toInt()
+            }
+            text = item.title
+            textSize = 10.5f
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_HORIZONTAL
+            setTextColor(labelColor)
+            setLineSpacing(0f, 1.05f)
+        }
+
+        tile.addView(iconBox)
+        tile.addView(tv)
+        return tile
+    }
+
+    private fun updateSheetPageDots(selectedIndex: Int) {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val activeColor = if (dark) Color.WHITE else Color.BLACK
+        val inactiveColor = if (dark) Color.argb(72, 255, 255, 255) else Color.argb(60, 0, 0, 0)
+        val density = resources.displayMetrics.density
+
+        listOf(binding.dotSheetPage0, binding.dotSheetPage1).forEachIndexed { idx, dot ->
+            dot.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                cornerRadius = 99f * density
+                setColor(if (idx == selectedIndex) activeColor else inactiveColor)
             }
         }
+    }
 
-        binding.btnSidebarBookmarkPage.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            val tab = activeTab()
-            if (tab == null || tab.isHome || tab.webView.url.isNullOrBlank()) {
-                Toast.makeText(this, "Open a webpage first to bookmark", Toast.LENGTH_SHORT).show()
-            } else {
-                showSaveBookmarkDialog(tab.webView.title.orEmpty(), tab.webView.url.orEmpty())
-            }
-        }
-
-        binding.btnSidebarBookmarks.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            openManager(ManagerMode.BOOKMARKS)
-        }
-
-        binding.btnSidebarHistory.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            openManager(ManagerMode.HISTORY)
-        }
-
-        binding.btnSidebarDownloadsMgr.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            openManager(ManagerMode.DOWNLOADS)
-        }
-
-        binding.btnSidebarDesktop.setOnClickListener {
-            prefs.browserDesktopMode = !prefs.browserDesktopMode
-            applyBrowserPreferencesToTabs()
-            applyVisualTheme()
-            if (activeTab()?.isHome == false) activeWebView()?.reload()
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-        }
-
-        binding.btnSidebarFind.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            if (activeTab()?.isHome == false) {
-                binding.blurFindInPageBar.visibility = View.VISIBLE
-                binding.blurFindInPageBar.bringToFront()
-                binding.etFindInPage.requestFocus()
-            } else {
-                Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        binding.btnSidebarReader.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            val wv = activeWebView()
-            if (activeTab()?.isHome == true || wv == null) {
-                Toast.makeText(this, "Open an article first", Toast.LENGTH_SHORT).show()
-            } else {
-                wv.evaluateJavascript("Boolean(window.__evoReaderActive)") { res ->
-                    if (res == "true") {
-                        wv.reload()
-                    } else {
-                        BrowserExtrasHelper.enterReaderMode(wv, isDarkUi(), prefs.fontSizePercent)
+    private fun renderBottomSheetMenu() {
+        val page1 = listOf(
+            SheetMenuItem("New Tab", R.drawable.ic_plus) {
+                closeBottomSheetMenu()
+                openNewTab(null, switchTo = true, isIncognito = false)
+            },
+            SheetMenuItem("Private Tab", R.drawable.ic_incognito, fixedTint = Color.parseColor("#AF52DE")) {
+                closeBottomSheetMenu()
+                openNewTab(null, switchTo = true, isIncognito = true)
+                Toast.makeText(this, "Private tab opened", Toast.LENGTH_SHORT).show()
+            },
+            SheetMenuItem("Bookmarks", R.drawable.ic_bookmark) {
+                closeBottomSheetMenu()
+                openManager(ManagerMode.BOOKMARKS)
+            },
+            SheetMenuItem("History", R.drawable.ic_history) {
+                closeBottomSheetMenu()
+                openManager(ManagerMode.HISTORY)
+            },
+            SheetMenuItem("Downloads", R.drawable.ic_download) {
+                closeBottomSheetMenu()
+                openManager(ManagerMode.DOWNLOADS)
+            },
+            SheetMenuItem("Add Bookmark", R.drawable.ic_bookmark_add) {
+                closeBottomSheetMenu()
+                val tab = activeTab()
+                if (tab == null || tab.isHome || tab.webView.url.isNullOrBlank()) {
+                    Toast.makeText(this, "Open a webpage first to bookmark", Toast.LENGTH_SHORT).show()
+                } else {
+                    showSaveBookmarkDialog(tab.webView.title.orEmpty(), tab.webView.url.orEmpty())
+                }
+            },
+            SheetMenuItem(
+                title = "Desktop Site",
+                iconRes = R.drawable.ic_desktop,
+                isToggle = true,
+                isChecked = prefs.browserDesktopMode
+            ) {
+                prefs.browserDesktopMode = !prefs.browserDesktopMode
+                applyBrowserPreferencesToTabs()
+                applyVisualTheme()
+                if (activeTab()?.isHome == false) activeWebView()?.reload()
+                renderBottomSheetMenu()
+                closeBottomSheetMenu()
+            },
+            SheetMenuItem("Find on Page", R.drawable.ic_find) {
+                closeBottomSheetMenu()
+                if (activeTab()?.isHome == false) {
+                    binding.blurFindInPageBar.visibility = View.VISIBLE
+                    binding.blurFindInPageBar.bringToFront()
+                    binding.etFindInPage.requestFocus()
+                } else {
+                    Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
+                }
+            },
+            SheetMenuItem("Reader", R.drawable.ic_reader) {
+                closeBottomSheetMenu()
+                val wv = activeWebView()
+                if (activeTab()?.isHome == true || wv == null) {
+                    Toast.makeText(this, "Open an article first", Toast.LENGTH_SHORT).show()
+                } else {
+                    wv.evaluateJavascript("Boolean(window.__evoReaderActive)") { res ->
+                        if (res == "true") {
+                            wv.reload()
+                        } else {
+                            BrowserExtrasHelper.enterReaderMode(wv, isDarkUi(), prefs.fontSizePercent)
+                        }
                     }
                 }
+            },
+            SheetMenuItem("Appearance", R.drawable.ic_settings) {
+                closeBottomSheetMenu()
+                startActivity(Intent(this, SetupActivity::class.java))
             }
-        }
+        )
 
-        binding.btnSidebarTranslate.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            val wv = activeWebView()
-            if (activeTab()?.isHome == true || wv == null) {
-                Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
-            } else {
-                showTranslateDialog(wv)
-            }
-        }
-
-        binding.btnSidebarScreenshot.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            val wv = activeWebView()
-            if (activeTab()?.isHome == true || wv == null) {
-                Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(this, "Capturing full page…", Toast.LENGTH_SHORT).show()
-                lifecycleScope.launch {
-                    val saved = BrowserExtrasHelper.captureFullPageScreenshot(this@BrowserActivity, wv)
-                    if (saved != null) {
-                        Toast.makeText(this@BrowserActivity, "Saved to Pictures/Evo", Toast.LENGTH_LONG).show()
-                    } else {
-                        Toast.makeText(this@BrowserActivity, "Screenshot failed", Toast.LENGTH_SHORT).show()
+        val page2 = listOf(
+            SheetMenuItem("Translate", R.drawable.ic_translate) {
+                closeBottomSheetMenu()
+                val wv = activeWebView()
+                if (activeTab()?.isHome == true || wv == null) {
+                    Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
+                } else {
+                    showTranslateDialog(wv)
+                }
+            },
+            SheetMenuItem("Full-Page Screenshot", R.drawable.ic_screenshot) {
+                closeBottomSheetMenu()
+                val wv = activeWebView()
+                if (activeTab()?.isHome == true || wv == null) {
+                    Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Capturing full page…", Toast.LENGTH_SHORT).show()
+                    lifecycleScope.launch {
+                        val saved = BrowserExtrasHelper.captureFullPageScreenshot(this@BrowserActivity, wv)
+                        if (saved != null) {
+                            Toast.makeText(this@BrowserActivity, "Saved to Pictures/Evo", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(this@BrowserActivity, "Screenshot failed", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
-            }
-        }
-
-        binding.btnSidebarPageSource.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            val wv = activeWebView()
-            if (activeTab()?.isHome == true || wv == null) {
-                Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
-            } else {
-                BrowserExtrasHelper.fetchPageSource(wv) { html ->
-                    binding.tvPageSourceContent.text = html.take(120_000)
-                    binding.pageSourceOverlay.visibility = View.VISIBLE
-                    binding.pageSourceOverlay.bringToFront()
+            },
+            SheetMenuItem("View Source", R.drawable.ic_code) {
+                closeBottomSheetMenu()
+                val wv = activeWebView()
+                if (activeTab()?.isHome == true || wv == null) {
+                    Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
+                } else {
+                    BrowserExtrasHelper.fetchPageSource(wv) { html ->
+                        binding.tvPageSourceContent.text = html.take(120_000)
+                        binding.pageSourceOverlay.visibility = View.VISIBLE
+                        binding.pageSourceOverlay.bringToFront()
+                    }
                 }
+            },
+            SheetMenuItem(
+                title = "Full-Screen Mode",
+                iconRes = R.drawable.ic_fullscreen,
+                isToggle = true,
+                isChecked = isFullscreenWebMode
+            ) {
+                closeBottomSheetMenu()
+                if (activeTab()?.isHome == true && !isFullscreenWebMode) {
+                    Toast.makeText(this, "Open a webpage to use Full-Screen Web Mode", Toast.LENGTH_SHORT).show()
+                } else {
+                    toggleFullscreenWebMode(!isFullscreenWebMode)
+                }
+            },
+            SheetMenuItem("Privacy & Shields", R.drawable.ic_shield, fixedTint = EvoGlassHelper.EMERALD_SECURITY) {
+                closeBottomSheetMenu()
+                openShieldsPanel()
+            },
+            SheetMenuItem(
+                title = "Data Saver",
+                iconRes = R.drawable.ic_data_saver,
+                isToggle = true,
+                isChecked = prefs.dataSaverEnabled
+            ) {
+                prefs.dataSaverEnabled = !prefs.dataSaverEnabled
+                applyBrowserPreferencesToTabs()
+                applyVisualTheme()
+                if (activeTab()?.isHome == false) activeWebView()?.reload()
+                renderBottomSheetMenu()
+                closeBottomSheetMenu()
+            },
+            SheetMenuItem("Clear History & Website Data", R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30")) {
+                closeBottomSheetMenu()
+                tabs.forEach { it.webView.clearCache(true) }
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                Toast.makeText(this, "History & website data cleared", Toast.LENGTH_SHORT).show()
             }
+        )
+
+        sheetPages = listOf(page1, page2)
+        sheetPagerAdapter?.notifyDataSetChanged()
+        updateSheetPageDots(binding.sheetMenuPager.currentItem)
+    }
+
+    private fun openBottomSheetMenu() {
+        hideKeyboard()
+        applyVisualTheme()
+        renderBottomSheetMenu()
+        binding.bottomSheetMenuOverlay.visibility = View.VISIBLE
+        binding.bottomSheetMenuOverlay.bringToFront()
+
+        binding.bottomSheetDimScrim.animate().cancel()
+        binding.blurBottomSheetMenu.animate().cancel()
+
+        val startOffset = (binding.blurBottomSheetMenu.height.takeIf { it > 0 }
+            ?: (360 * resources.displayMetrics.density).toInt()).toFloat()
+        binding.bottomSheetDimScrim.alpha = 0f
+        binding.blurBottomSheetMenu.translationY = startOffset
+
+        binding.bottomSheetDimScrim.animate()
+            .alpha(1f)
+            .setDuration(220L)
+            .start()
+        binding.blurBottomSheetMenu.animate()
+            .translationY(0f)
+            .setDuration(240L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun closeBottomSheetMenu(immediate: Boolean = false) {
+        if (binding.bottomSheetMenuOverlay.visibility != View.VISIBLE) return
+        binding.bottomSheetDimScrim.animate().cancel()
+        binding.blurBottomSheetMenu.animate().cancel()
+
+        if (immediate) {
+            binding.bottomSheetDimScrim.alpha = 0f
+            binding.blurBottomSheetMenu.translationY = 0f
+            binding.bottomSheetMenuOverlay.visibility = View.GONE
+            return
         }
 
-        binding.btnSidebarDataSaver.setOnClickListener {
-            prefs.dataSaverEnabled = !prefs.dataSaverEnabled
-            applyBrowserPreferencesToTabs()
-            applyVisualTheme()
-            if (activeTab()?.isHome == false) activeWebView()?.reload()
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-        }
-
-        binding.btnSidebarShields.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            openShieldsPanel()
-        }
-
-        binding.btnSidebarClear.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            tabs.forEach { it.webView.clearCache(true) }
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            Toast.makeText(this, "History & website data cleared", Toast.LENGTH_SHORT).show()
-        }
-
-        binding.btnSidebarSettings.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            startActivity(Intent(this, SetupActivity::class.java))
-        }
-
-        binding.btnClearDownloads.setOnClickListener {
-            FastDownloadEngine.clearHistoryOnly(this)
-            renderSidebarDownloads()
-        }
-
-        renderSidebarDownloads()
+        val endOffset = (binding.blurBottomSheetMenu.height.takeIf { it > 0 }
+            ?: (360 * resources.displayMetrics.density).toInt()).toFloat()
+        binding.bottomSheetDimScrim.animate()
+            .alpha(0f)
+            .setDuration(180L)
+            .start()
+        binding.blurBottomSheetMenu.animate()
+            .translationY(endOffset)
+            .setDuration(200L)
+            .withEndAction {
+                binding.blurBottomSheetMenu.translationY = 0f
+                binding.bottomSheetMenuOverlay.visibility = View.GONE
+            }
+            .start()
     }
 
     private fun shareCurrentUrl() {
@@ -3805,7 +3795,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.btnBrowserTabs.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            closeBottomSheetMenu(immediate = true)
             openTabSwitcher()
         }
     }
@@ -3926,7 +3916,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnBrowserBack.setOnClickListener { handleBackStep() }
 
         binding.btnBrowserForward.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            closeBottomSheetMenu()
             val tab = activeTab() ?: return@setOnClickListener
             if (!tab.isHome && tab.webView.canGoForward()) {
                 tab.webView.goForward()
@@ -3934,16 +3924,16 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.btnBrowserHome.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            closeBottomSheetMenu()
             showHomeOnActiveTab()
         }
         binding.btnShield.setOnClickListener { openShieldsPanel() }
 
         binding.btnBrowserMenu.setOnClickListener {
-            if (binding.browserDrawerLayout.isDrawerOpen(GravityCompat.END)) {
-                binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+                closeBottomSheetMenu()
             } else {
-                binding.browserDrawerLayout.openDrawer(GravityCompat.END)
+                openBottomSheetMenu()
             }
         }
         binding.btnBrowserMenu.setOnLongClickListener {
@@ -4032,8 +4022,8 @@ class BrowserActivity : AppCompatActivity() {
             }
             return true
         }
-        if (binding.browserDrawerLayout.isDrawerOpen(GravityCompat.END)) {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+        if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+            closeBottomSheetMenu()
             return true
         }
         if (isFullscreenWebMode) {

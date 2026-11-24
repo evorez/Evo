@@ -82,14 +82,26 @@ object EvoGlassHelper {
         }
     }
 
-    private fun cornerRadiiArray(cornerPx: Float, leftOnly: Boolean): FloatArray? {
-        if (!leftOnly) return null
-        return floatArrayOf(
-            cornerPx, cornerPx, // top-left
-            0f, 0f,             // top-right
-            0f, 0f,             // bottom-right
-            cornerPx, cornerPx  // bottom-left
-        )
+    private fun cornerRadiiArray(
+        cornerPx: Float,
+        leftOnly: Boolean,
+        topOnly: Boolean
+    ): FloatArray? {
+        return when {
+            topOnly -> floatArrayOf(
+                cornerPx, cornerPx, // top-left
+                cornerPx, cornerPx, // top-right
+                0f, 0f,             // bottom-right
+                0f, 0f              // bottom-left
+            )
+            leftOnly -> floatArrayOf(
+                cornerPx, cornerPx, // top-left
+                0f, 0f,             // top-right
+                0f, 0f,             // bottom-right
+                cornerPx, cornerPx  // bottom-left
+            )
+            else -> null
+        }
     }
 
     /**
@@ -103,7 +115,8 @@ object EvoGlassHelper {
         borderAlpha: Int = -1,
         isIncognito: Boolean = false,
         fillOverride: Int? = null,
-        leftCornersOnly: Boolean = false
+        leftCornersOnly: Boolean = false,
+        topCornersOnly: Boolean = false
     ): Drawable {
         val density = context.resources.displayMetrics.density
         val strokePx = (0.5f * density).toInt().coerceAtLeast(1)
@@ -113,7 +126,7 @@ object EvoGlassHelper {
 
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            val radii = cornerRadiiArray(cornerPx, leftCornersOnly)
+            val radii = cornerRadiiArray(cornerPx, leftCornersOnly, topCornersOnly)
             if (radii != null) {
                 cornerRadii = radii
             } else {
@@ -160,7 +173,8 @@ object EvoGlassHelper {
         cornerDp: Float = 24f,
         accentColor: Int? = null,
         borderAlpha: Int = -1,
-        leftCornersOnly: Boolean = false
+        leftCornersOnly: Boolean = false,
+        topCornersOnly: Boolean = false
     ): Drawable {
         val density = context.resources.displayMetrics.density
         val strokePx = (0.5f * density).toInt().coerceAtLeast(1)
@@ -169,7 +183,7 @@ object EvoGlassHelper {
 
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            val radii = cornerRadiiArray(cornerPx, leftCornersOnly)
+            val radii = cornerRadiiArray(cornerPx, leftCornersOnly, topCornersOnly)
             if (radii != null) {
                 cornerRadii = radii
             } else {
@@ -208,7 +222,8 @@ object EvoGlassHelper {
         accentColor: Int? = null,
         borderAlpha: Int = -1,
         shadowDp: Float = 3f,
-        leftCornersOnly: Boolean = false
+        leftCornersOnly: Boolean = false,
+        topCornersOnly: Boolean = false
     ) {
         val context = blurView.context
         if (blurEnabled) {
@@ -231,7 +246,8 @@ object EvoGlassHelper {
                 cornerDp = cornerDp,
                 accentColor = accentColor,
                 borderAlpha = borderAlpha,
-                leftCornersOnly = leftCornersOnly
+                leftCornersOnly = leftCornersOnly,
+                topCornersOnly = topCornersOnly
             )
         } else {
             blurView.setBlurEnabled(false)
@@ -242,11 +258,21 @@ object EvoGlassHelper {
                 accentColor = accentColor,
                 borderAlpha = borderAlpha,
                 isIncognito = isIncognito,
-                leftCornersOnly = leftCornersOnly
+                leftCornersOnly = leftCornersOnly,
+                topCornersOnly = topCornersOnly
             )
         }
 
-        if (leftCornersOnly && cornerDp > 0f) {
+        if (topCornersOnly && cornerDp > 0f) {
+            val radiusPx = (cornerDp * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            blurView.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    if (view.width > 0 && view.height > 0) {
+                        outline.setRoundRect(0, 0, view.width, view.height + radiusPx, radiusPx.toFloat())
+                    }
+                }
+            }
+        } else if (leftCornersOnly && cornerDp > 0f) {
             val radiusPx = (cornerDp * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
             blurView.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {

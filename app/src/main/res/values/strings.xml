@@ -65,8 +65,7 @@
     <string name="browser_exit_fullscreen">Exit Fullscreen</string>
     <string name="browser_share">Share</string>
     <string name="browser_clear_cache">Clear History &amp; Website Data</string>
-    <string name="browser_sidebar_open">More Options</string>
-    <string name="browser_sidebar_downloads">Downloads</string>
+    <string name="browser_menu_open">More Options</string>
     <string name="browser_clear_list">Clear</string>
     <string name="browser_new_incognito">New Private Tab</string>
     <string name="browser_incognito_desc">Private Browsing · clears cookies &amp; history when closed</string>
