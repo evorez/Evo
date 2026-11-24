@@ -89,6 +89,12 @@ class PrefsManager(context: Context) {
         DEFAULT
     }
 
+    enum class ScrollToolbarMode {
+        MINIMIZE,
+        HIDE,
+        OFF
+    }
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences("evo_prefs", Context.MODE_PRIVATE)
 
@@ -124,6 +130,13 @@ class PrefsManager(context: Context) {
             return BarEdgeGap.entries.firstOrNull { it.name == raw } ?: BarEdgeGap.DEFAULT
         }
         set(value) = prefs.edit().putString(KEY_BAR_EDGE_GAP, value.name).apply()
+
+    var scrollToolbarMode: ScrollToolbarMode
+        get() {
+            val raw = prefs.getString(KEY_SCROLL_TOOLBAR_MODE, ScrollToolbarMode.MINIMIZE.name)
+            return ScrollToolbarMode.entries.firstOrNull { it.name == raw } ?: ScrollToolbarMode.MINIMIZE
+        }
+        set(value) = prefs.edit().putString(KEY_SCROLL_TOOLBAR_MODE, value.name).apply()
 
     var themeMode: ThemeMode
         get() {
@@ -603,6 +616,7 @@ class PrefsManager(context: Context) {
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
         private const val KEY_BAR_EDGE_GAP = "bar_edge_gap"
         private const val KEY_BAR_EDGE_GAP_MIGRATION_DONE = "bar_edge_gap_migration_done"
+        private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT_THEME = "accent_theme"
         private const val KEY_ADBLOCK_ENABLED = "adblock_enabled"

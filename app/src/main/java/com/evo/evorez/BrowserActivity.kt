@@ -40,6 +40,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.RoundedCorner
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -128,6 +129,8 @@ class BrowserActivity : AppCompatActivity() {
         @Volatile var currentHost: String? = null,
         @Volatile var hasVideoContent: Boolean = false,
         @Volatile var hasSecurityError: Boolean = false,
+        @Volatile var isLoading: Boolean = false,
+        @Volatile var hasInnerScrollContainer: Boolean = false,
         var lastAppModeRule: String? = null,
         val blockedOnPage: AtomicInteger = AtomicInteger(0)
     )
@@ -257,6 +260,55 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private val documentStartScript by lazy { AdBlockEngine.buildDocumentStartScript() }
+
+    private inner class EvoScrollJsBridge(private val ownerTab: BrowserTab) {
+        @JavascriptInterface
+        fun onInnerScroll(dyCssPx: Int, scrollTopCssPx: Int, isAtTop: Boolean) {
+            if (dyCssPx == 0 && !isAtTop) return
+            ownerTab.hasInnerScrollContainer = true
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (ownerTab != activeTab()) return@post
+                val density = resources.displayMetrics.density
+                val dyPx = (dyCssPx * density).toInt()
+                handleScrollDirectionInput(
+                    dyPx = dyPx,
+                    isAtTop = isAtTop,
+                    allowHide = scrollTopCssPx > 36
+                )
+            }
+        }
+    }
+
+    private val scrollCaptureScript: String = """
+        (function() {
+            if (window.__evoScrollCaptureInit) return;
+            window.__evoScrollCaptureInit = true;
+            var lastMap = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+            var lastSentMs = 0;
+            document.addEventListener('scroll', function(e) {
+                if (!window.__evoScrollBridge) return;
+                var t = e && e.target;
+                if (!t || t === document || t === document.documentElement || t === document.body) return;
+                if (typeof t.scrollTop !== 'number') return;
+                if ((t.scrollHeight || 0) <= (t.clientHeight || 0) + 48) return;
+                var curTop = t.scrollTop;
+                var prevTop = lastMap ? (lastMap.get(t) || 0) : 0;
+                if (lastMap) lastMap.set(t, curTop);
+                var dy = curTop - prevTop;
+                var now = Date.now();
+                if (curTop <= 8) {
+                    lastSentMs = now;
+                    window.__evoScrollBridge.onInnerScroll(Math.round(dy), Math.round(curTop), true);
+                    return;
+                }
+                if (Math.abs(dy) < 6) return;
+                if (now - lastSentMs < 80) return;
+                lastSentMs = now;
+                window.__evoScrollBridge.onInnerScroll(Math.round(dy), Math.round(curTop), false);
+            }, { passive: true, capture: true });
+        })();
+    """.trimIndent()
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -698,13 +750,20 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun canAutoHideActiveTab(): Boolean {
+        if (prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.OFF) return false
         val tab = activeTab() ?: return false
         if (tab.isHome || isFullscreenWebMode || isAppModeFullscreenActive || customVideoView != null) return false
+        if (tab.isLoading || binding.browserProgress.visibility == View.VISIBLE) return false
+        if (activePermissionPromptCount > 0) return false
         if (lastImeBottomPx > 0) return false
         if (binding.etBrowserUrl.hasFocus()) return false
         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) return false
         if (binding.blurFindInPageBar.visibility == View.VISIBLE) return false
         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) return false
+        if (binding.customModalOverlay.visibility == View.VISIBLE) return false
+        if (binding.shieldsOverlay.visibility == View.VISIBLE) return false
+        if (binding.managerOverlay.visibility == View.VISIBLE) return false
+        if (binding.pageSourceOverlay.visibility == View.VISIBLE) return false
         return true
     }
 
@@ -780,17 +839,82 @@ class BrowserActivity : AppCompatActivity() {
         mainHandler.postDelayed(appModeHideRunnable, durationMs)
     }
 
+    private fun updateMiniPillContent() {
+        val tab = activeTab()
+        val url = tab?.webView?.url
+        val hostLabel = tab?.currentHost?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+            ?: formatAddressDisplay(url, false).ifBlank { "evo" }
+        binding.tvMiniDomain.text = hostLabel
+        val stateColor = shieldStateColor(currentShieldState(tab?.currentHost))
+        binding.ivMiniShield.setColorFilter(stateColor)
+    }
+
     private fun updateEdgeHandleVisibility() {
-        val hiddenByScrollOrAppMode = (isBarHiddenByScroll ||
-            (isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()))
-        val showHandle = hiddenByScrollOrAppMode &&
-            activeTab()?.isHome == false &&
+        val tab = activeTab()
+        val canShowMiniOrHandle = tab != null &&
+            !tab.isHome &&
             !isFullscreenWebMode &&
             customVideoView == null &&
             lastImeBottomPx == 0
+
+        val showAppModeHandle = canShowMiniOrHandle &&
+            isAppModeFullscreenActive &&
+            !isAppModeBarTemporarilyRevealed &&
+            canAutoHideAppModeBar()
+
+        val scrollMode = prefs.scrollToolbarMode
+        val showScrollHidden = canShowMiniOrHandle &&
+            !isAppModeFullscreenActive &&
+            isBarHiddenByScroll &&
+            scrollMode != PrefsManager.ScrollToolbarMode.OFF
+
+        val showMiniPill = showScrollHidden && scrollMode == PrefsManager.ScrollToolbarMode.MINIMIZE
+        val showHandle = showAppModeHandle || (showScrollHidden && scrollMode == PrefsManager.ScrollToolbarMode.HIDE)
+
+        if (showMiniPill) {
+            updateMiniPillContent()
+            if (binding.btnMiniToolbarPill.visibility != View.VISIBLE) {
+                binding.btnMiniToolbarPill.alpha = 0f
+                binding.btnMiniToolbarPill.visibility = View.VISIBLE
+                binding.btnMiniToolbarPill.animate().alpha(1f).setDuration(160L).start()
+            }
+            binding.btnMiniToolbarPill.bringToFront()
+        } else {
+            binding.btnMiniToolbarPill.animate().cancel()
+            binding.btnMiniToolbarPill.visibility = View.GONE
+        }
+
         binding.btnBarEdgeHandle.visibility = if (showHandle) View.VISIBLE else View.GONE
         if (showHandle) {
             binding.btnBarEdgeHandle.bringToFront()
+        }
+    }
+
+    private fun handleScrollDirectionInput(dyPx: Int, isAtTop: Boolean, allowHide: Boolean) {
+        if (!canAutoHideActiveTab()) return
+        val now = SystemClock.uptimeMillis()
+        if (now < suppressScrollEventsUntilMs) return
+
+        val density = resources.displayMetrics.density
+        val triggerPx = (14 * density).toInt()
+
+        if (isAtTop) {
+            scrollAccumulatedDy = 0
+            if (isBarHiddenByScroll) {
+                setBarHiddenByScroll(hidden = false, animate = true)
+            }
+            return
+        }
+
+        if ((dyPx > 0 && scrollAccumulatedDy < 0) || (dyPx < 0 && scrollAccumulatedDy > 0)) {
+            scrollAccumulatedDy = 0
+        }
+        scrollAccumulatedDy += dyPx
+
+        if (scrollAccumulatedDy >= triggerPx && allowHide && !isBarHiddenByScroll) {
+            setBarHiddenByScroll(hidden = true, animate = true)
+        } else if (scrollAccumulatedDy <= -triggerPx && isBarHiddenByScroll) {
+            setBarHiddenByScroll(hidden = false, animate = true)
         }
     }
 
@@ -799,7 +923,8 @@ class BrowserActivity : AppCompatActivity() {
         if (isBarHiddenByScroll == hidden &&
             ((hidden && binding.evoToolbarContainer.visibility != View.VISIBLE) ||
                 (!hidden && binding.evoToolbarContainer.visibility == View.VISIBLE &&
-                    binding.evoToolbarContainer.translationY == 0f))
+                    binding.evoToolbarContainer.translationY == 0f &&
+                    binding.evoToolbarContainer.alpha >= 0.99f))
         ) {
             updateEdgeHandleVisibility()
             return
@@ -823,6 +948,7 @@ class BrowserActivity : AppCompatActivity() {
         if (hidden) {
             if (!animate) {
                 binding.evoToolbarContainer.translationY = offscreenY
+                binding.evoToolbarContainer.alpha = 0f
                 binding.evoToolbarContainer.visibility = View.GONE
                 suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
                 updateWebContainerBounds()
@@ -831,6 +957,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.evoToolbarContainer.visibility = View.VISIBLE
                 binding.evoToolbarContainer.animate()
                     .translationY(offscreenY)
+                    .alpha(0f)
                     .setDuration(200L)
                     .setInterpolator(DecelerateInterpolator())
                     .withEndAction {
@@ -844,20 +971,27 @@ class BrowserActivity : AppCompatActivity() {
             }
         } else {
             binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnMiniToolbarPill.animate().cancel()
+            binding.btnMiniToolbarPill.visibility = View.GONE
             if (isFullscreenWebMode && activeTab()?.isHome == false) {
                 return
             }
             binding.evoToolbarContainer.visibility = View.VISIBLE
             if (!animate) {
                 binding.evoToolbarContainer.translationY = 0f
+                binding.evoToolbarContainer.alpha = 1f
                 suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
                 updateWebContainerBounds()
             } else {
                 if (binding.evoToolbarContainer.translationY == 0f) {
                     binding.evoToolbarContainer.translationY = offscreenY
                 }
+                if (binding.evoToolbarContainer.alpha >= 0.99f) {
+                    binding.evoToolbarContainer.alpha = 0f
+                }
                 binding.evoToolbarContainer.animate()
                     .translationY(0f)
+                    .alpha(1f)
                     .setDuration(200L)
                     .setInterpolator(DecelerateInterpolator())
                     .withEndAction {
@@ -1019,6 +1153,18 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             binding.btnBarEdgeHandle.layoutParams = lp
+        }
+        (binding.btnMiniToolbarPill.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = topInset + (4 * density).toInt()
+                lp.bottomMargin = 0
+            } else {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = 0
+                lp.bottomMargin = lastSystemBottomPx + (4 * density).toInt()
+            }
+            binding.btnMiniToolbarPill.layoutParams = lp
         }
 
         when (layoutMode) {
@@ -1556,6 +1702,20 @@ class BrowserActivity : AppCompatActivity() {
         val isFlush = prefs.barEdgeGap == PrefsManager.BarEdgeGap.FLUSH
         val isTopLayout = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
 
+        EvoGlassHelper.applyLiquidGlassBarSurface(
+            blurView = binding.blurMiniToolbarPill,
+            target = binding.browserBlurTarget,
+            windowBackground = winBg,
+            mode = mode,
+            allowLiveBlur = allowLiveBlur,
+            isDark = dark,
+            cornerDp = 17f,
+            isIncognito = isIncognito,
+            accentColor = accentColor,
+            isAccentSideButton = false,
+            shadowDp = 4f
+        )
+
         if (isFlush) {
             EvoGlassHelper.applyFlushDockBarSurface(
                 blurView = binding.blurFlushBarSurface,
@@ -1690,41 +1850,53 @@ class BrowserActivity : AppCompatActivity() {
         if (customVideoView != null) {
             binding.evoToolbarContainer.animate().cancel()
             binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.alpha = 1f
             binding.evoToolbarContainer.visibility = View.GONE
             binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnMiniToolbarPill.visibility = View.GONE
             binding.btnExitWebFullscreen.visibility = View.GONE
         } else if (isFullscreenWebMode && !isHome) {
             binding.evoToolbarContainer.animate().cancel()
             binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.alpha = 1f
             binding.evoToolbarContainer.visibility = View.GONE
             binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnMiniToolbarPill.visibility = View.GONE
             binding.btnExitWebFullscreen.visibility = View.VISIBLE
             binding.btnExitWebFullscreen.bringToFront()
         } else if (shouldHideBarForIme()) {
             binding.evoToolbarContainer.animate().cancel()
             binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.alpha = 1f
             binding.evoToolbarContainer.visibility = View.GONE
             binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnMiniToolbarPill.visibility = View.GONE
             binding.btnExitWebFullscreen.visibility = View.GONE
         } else if (isAppModeFullscreenActive && !isHome && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()) {
             binding.evoToolbarContainer.animate().cancel()
             binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.alpha = 1f
             binding.evoToolbarContainer.visibility = View.GONE
             binding.btnExitWebFullscreen.visibility = View.GONE
             updateEdgeHandleVisibility()
         } else {
-            if (isHome) {
+            if (isHome || !canAutoHideActiveTab()) {
                 isBarHiddenByScroll = false
-                isAppModeFullscreenActive = false
-                isAppModeBarTemporarilyRevealed = false
-                mainHandler.removeCallbacks(appModeHideRunnable)
+                if (isHome) {
+                    isAppModeFullscreenActive = false
+                    isAppModeBarTemporarilyRevealed = false
+                    mainHandler.removeCallbacks(appModeHideRunnable)
+                }
                 binding.evoToolbarContainer.animate().cancel()
                 binding.evoToolbarContainer.translationY = 0f
+                binding.evoToolbarContainer.alpha = 1f
             }
             if (!isBarHiddenByScroll || (isAppModeFullscreenActive && (!canAutoHideAppModeBar() || isAppModeBarTemporarilyRevealed))) {
                 binding.evoToolbarContainer.visibility = View.VISIBLE
                 binding.evoToolbarContainer.translationY = 0f
+                binding.evoToolbarContainer.alpha = 1f
                 binding.btnBarEdgeHandle.visibility = View.GONE
+                binding.btnMiniToolbarPill.visibility = View.GONE
             } else {
                 updateEdgeHandleVisibility()
             }
@@ -1947,8 +2119,10 @@ class BrowserActivity : AppCompatActivity() {
         cm.setAcceptThirdPartyCookies(wv, !block3p)
 
         wv.addJavascriptInterface(AdBlockJsBridge(tabRef), "__evoAdBlock")
+        wv.addJavascriptInterface(EvoScrollJsBridge(tabRef), "__evoScrollBridge")
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(wv, documentStartScript, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(wv, scrollCaptureScript, setOf("*"))
         }
 
         wv.settings.apply {
@@ -1991,40 +2165,26 @@ class BrowserActivity : AppCompatActivity() {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
         }
 
-        // Preserve WebView IME / contenteditable touch focus (e.g. Telegram Web) + edge-swipe nav
+        // Preserve WebView IME / contenteditable touch focus + hybrid scroll detection (a) WebView, (b) touch, (c) JS bridge
         var edgeStartX = 0f
         var edgeStartY = 0f
         var trackingEdge = 0
+        var touchStartRawX = 0f
+        var touchStartRawY = 0f
+        var touchLastRawY = 0f
+        var touchDirectionDecided = false
+        var touchVelocityTracker: VelocityTracker? = null
         wv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
             if (wv != activeWebView()) return@setOnScrollChangeListener
-            if (!canAutoHideActiveTab()) return@setOnScrollChangeListener
-            val now = SystemClock.uptimeMillis()
-            if (now < suppressScrollEventsUntilMs) return@setOnScrollChangeListener
-
             val density = resources.displayMetrics.density
             val topSnapPx = (8 * density).toInt()
-            val triggerPx = (14 * density).toInt()
             val minHideScrollY = (48 * density).toInt()
-
-            if (scrollY <= topSnapPx) {
-                scrollAccumulatedDy = 0
-                if (isBarHiddenByScroll) {
-                    setBarHiddenByScroll(hidden = false, animate = true)
-                }
-                return@setOnScrollChangeListener
-            }
-
             val dy = scrollY - oldScrollY
-            if ((dy > 0 && scrollAccumulatedDy < 0) || (dy < 0 && scrollAccumulatedDy > 0)) {
-                scrollAccumulatedDy = 0
-            }
-            scrollAccumulatedDy += dy
-
-            if (scrollAccumulatedDy >= triggerPx && scrollY > minHideScrollY && !isBarHiddenByScroll) {
-                setBarHiddenByScroll(hidden = true, animate = true)
-            } else if (scrollAccumulatedDy <= -triggerPx && isBarHiddenByScroll) {
-                setBarHiddenByScroll(hidden = false, animate = true)
-            }
+            handleScrollDirectionInput(
+                dyPx = dy,
+                isAtTop = scrollY <= topSnapPx,
+                allowHide = scrollY > minHideScrollY
+            )
         }
         wv.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -2035,14 +2195,22 @@ class BrowserActivity : AppCompatActivity() {
                     wv.requestFocus()
                 }
             }
-            val edgePx = 26f * resources.displayMetrics.density
-            val swipePx = 84f * resources.displayMetrics.density
-            val appModeEdgeRevealPx = 28f * resources.displayMetrics.density
-            val appModeSwipeThresholdPx = 32f * resources.displayMetrics.density
+            val density = resources.displayMetrics.density
+            val edgePx = 26f * density
+            val swipePx = 84f * density
+            val appModeEdgeRevealPx = 28f * density
+            val appModeSwipeThresholdPx = 32f * density
+            val touchScrollTriggerPx = 14f * density
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     edgeStartX = event.x
                     edgeStartY = event.y
+                    touchStartRawX = event.rawX
+                    touchStartRawY = event.rawY
+                    touchLastRawY = event.rawY
+                    touchDirectionDecided = false
+                    touchVelocityTracker?.recycle()
+                    touchVelocityTracker = VelocityTracker.obtain()?.apply { addMovement(event) }
                     trackingEdge = when {
                         isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed &&
                             prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP &&
@@ -2057,29 +2225,69 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    touchVelocityTracker?.addMovement(event)
                     if (trackingEdge == 3 && (event.y - edgeStartY) >= appModeSwipeThresholdPx) {
                         trackingEdge = 0
                         revealAppModeBarTemporarily(3500L)
                     } else if (trackingEdge == 4 && (edgeStartY - event.y) >= appModeSwipeThresholdPx) {
                         trackingEdge = 0
                         revealAppModeBarTemporarily(3500L)
+                    } else if (trackingEdge == 0 && !touchDirectionDecided && event.pointerCount == 1 &&
+                        wv == activeWebView() && !wv.canScrollVertically(1) && !wv.canScrollVertically(-1)
+                    ) {
+                        val totalDx = kotlin.math.abs(event.rawX - touchStartRawX)
+                        val totalDy = touchStartRawY - event.rawY // >0 means scrolling down
+                        if (kotlin.math.abs(totalDy) >= touchScrollTriggerPx &&
+                            kotlin.math.abs(totalDy) > totalDx * 1.4f
+                        ) {
+                            touchDirectionDecided = true
+                            val stepDy = (touchLastRawY - event.rawY).toInt()
+                            handleScrollDirectionInput(
+                                dyPx = if (stepDy != 0) stepDy else totalDy.toInt(),
+                                isAtTop = false,
+                                allowHide = true
+                            )
+                        }
                     }
+                    touchLastRawY = event.rawY
                 }
                 MotionEvent.ACTION_UP -> {
                     if (trackingEdge == 1 || trackingEdge == 2) {
                         val dx = event.x - edgeStartX
                         val dy = kotlin.math.abs(event.y - edgeStartY)
-                        if (dy < 80f * resources.displayMetrics.density) {
+                        if (dy < 80f * density) {
                             if (trackingEdge == 1 && dx > swipePx && wv.canGoBack()) {
                                 wv.goBack()
                             } else if (trackingEdge == 2 && dx < -swipePx && wv.canGoForward()) {
                                 wv.goForward()
                             }
                         }
+                    } else if (trackingEdge == 0 && !touchDirectionDecided && wv == activeWebView() &&
+                        !wv.canScrollVertically(1) && !wv.canScrollVertically(-1)
+                    ) {
+                        touchVelocityTracker?.let { vt ->
+                            vt.addMovement(event)
+                            vt.computeCurrentVelocity(1000)
+                            val vy = -vt.yVelocity // >0 means fling scroll down
+                            val minFlingPxPerSec = 260f * density
+                            if (kotlin.math.abs(vy) >= minFlingPxPerSec) {
+                                handleScrollDirectionInput(
+                                    dyPx = if (vy > 0) (16 * density).toInt() else -(16 * density).toInt(),
+                                    isAtTop = false,
+                                    allowHide = true
+                                )
+                            }
+                        }
                     }
+                    touchVelocityTracker?.recycle()
+                    touchVelocityTracker = null
                     trackingEdge = 0
                 }
-                MotionEvent.ACTION_CANCEL -> trackingEdge = 0
+                MotionEvent.ACTION_CANCEL -> {
+                    touchVelocityTracker?.recycle()
+                    touchVelocityTracker = null
+                    trackingEdge = 0
+                }
             }
             false
         }
@@ -2129,14 +2337,18 @@ class BrowserActivity : AppCompatActivity() {
                 if (desiredUa.isNotBlank() && view?.settings?.userAgentString != desiredUa) {
                     view?.settings?.userAgentString = desiredUa
                 }
+                tabRef.isLoading = true
+                tabRef.hasInnerScrollContainer = false
                 tabRef.blockedOnPage.set(0)
                 tabRef.hasVideoContent = isLikelyVideoPage(url)
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                     view?.evaluateJavascript(documentStartScript, null)
+                    view?.evaluateJavascript(scrollCaptureScript, null)
                 }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     setBarHiddenByScroll(hidden = false, animate = false)
                     binding.browserProgress.visibility = View.VISIBLE
+                    updateMiniPillContent()
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
                         binding.etBrowserUrl.gravity = Gravity.CENTER
                         binding.etBrowserUrl.setText(formatAddressDisplay(url, false))
@@ -2187,8 +2399,10 @@ class BrowserActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                tabRef.isLoading = false
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     binding.browserProgress.visibility = View.GONE
+                    updateMiniPillContent()
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
                         binding.etBrowserUrl.gravity = Gravity.CENTER
                         binding.etBrowserUrl.setText(formatAddressDisplay(url, false))
@@ -2232,7 +2446,12 @@ class BrowserActivity : AppCompatActivity() {
                 error: SslError?
             ) {
                 handler?.cancel()
+                tabRef.isLoading = false
                 tabRef.hasSecurityError = true
+                if (view == activeWebView()) {
+                    binding.browserProgress.visibility = View.GONE
+                    setBarHiddenByScroll(hidden = false, animate = false)
+                }
                 evaluateAppModeForTab(tabRef, error?.url ?: view?.url, isFirstStartOfLoad = false)
                 val host = error?.url?.let { Uri.parse(it).host } ?: "this site"
                 Toast.makeText(
@@ -2249,7 +2468,12 @@ class BrowserActivity : AppCompatActivity() {
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
+                    tabRef.isLoading = false
                     tabRef.hasSecurityError = true
+                    if (view == activeWebView()) {
+                        binding.browserProgress.visibility = View.GONE
+                        setBarHiddenByScroll(hidden = false, animate = false)
+                    }
                     evaluateAppModeForTab(tabRef, request.url?.toString(), isFirstStartOfLoad = false)
                 }
             }
@@ -2346,6 +2570,7 @@ class BrowserActivity : AppCompatActivity() {
 
         wv.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                tabRef.isLoading = newProgress < 100
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     binding.browserProgress.progress = newProgress
                     if (newProgress >= 100) {
@@ -2804,6 +3029,7 @@ class BrowserActivity : AppCompatActivity() {
         val displayCount = if (tab?.isHome == false) pageCount else count
 
         binding.ivShield.setColorFilter(stateColor)
+        binding.ivMiniShield.setColorFilter(stateColor)
         binding.ivShieldsPanelIcon.setColorFilter(stateColor)
         binding.ivPrivacyReportIcon.setColorFilter(shieldStateColor(currentShieldState(null)))
 
@@ -5694,6 +5920,13 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.btnBarEdgeHandle.setOnClickListener {
+            if (isAppModeFullscreenActive) {
+                revealAppModeBarTemporarily(3500L)
+            } else {
+                setBarHiddenByScroll(hidden = false, animate = true)
+            }
+        }
+        binding.btnMiniToolbarPill.setOnClickListener {
             if (isAppModeFullscreenActive) {
                 revealAppModeBarTemporarily(3500L)
             } else {
