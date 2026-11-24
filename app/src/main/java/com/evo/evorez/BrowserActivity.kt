@@ -2509,6 +2509,41 @@ class BrowserActivity : AppCompatActivity() {
             .start()
     }
 
+    private fun openDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
+        if (entry.contentUri.isBlank()) {
+            Toast.makeText(this, "File unavailable", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val uri = Uri.parse(entry.contentUri)
+            val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, entry.mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(openIntent, entry.fileName))
+        } catch (_: Exception) {
+            Toast.makeText(this, "No app found to open ${entry.fileName}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
+        if (entry.contentUri.isBlank()) {
+            Toast.makeText(this, "File unavailable to share", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val uri = Uri.parse(entry.contentUri)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = entry.mimeType.ifBlank { "*/*" }
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(shareIntent, "Share ${entry.fileName}"))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unable to share ${entry.fileName}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun shareCurrentUrl() {
         val url = activeWebView()?.url?.takeIf { activeTab()?.isHome == false }
         if (url.isNullOrBlank()) {
