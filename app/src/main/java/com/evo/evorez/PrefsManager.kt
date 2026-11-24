@@ -2,7 +2,9 @@ package com.evo.evorez
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import java.io.File
 
@@ -146,16 +148,61 @@ class PrefsManager(context: Context) {
     var searchEngine: SearchEngine
         get() {
             val raw = prefs.getString(KEY_SEARCH_ENGINE, null)
-            if (raw != null) {
-                return SearchEngine.entries.firstOrNull { it.name == raw } ?: SearchEngine.DUCKDUCKGO
+            return if (raw != null) {
+                SearchEngine.entries.firstOrNull { it.name == raw } ?: SearchEngine.DUCKDUCKGO
+            } else {
+                SearchEngine.DUCKDUCKGO
             }
-            // Do not silently change search engine for existing users who already have saved prefs.
-            val isExistingInstall = prefs.all.keys.any { it != KEY_SEARCH_ENGINE }
-            val fallback = if (isExistingInstall) SearchEngine.GOOGLE else SearchEngine.DUCKDUCKGO
-            prefs.edit().putString(KEY_SEARCH_ENGINE, fallback.name).apply()
-            return fallback
         }
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.name).apply()
+
+    fun runStartupMigrations(context: Context) {
+        if (prefs.getBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, false)) return
+
+        val existingSearchEngine = prefs.getString(KEY_SEARCH_ENGINE, null)
+        if (existingSearchEngine == null) {
+            val migrated = if (hasExistingInstallData(context)) {
+                SearchEngine.GOOGLE
+            } else {
+                SearchEngine.DUCKDUCKGO
+            }
+            prefs.edit()
+                .putString(KEY_SEARCH_ENGINE, migrated.name)
+                .putBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, true)
+                .apply()
+        } else {
+            prefs.edit()
+                .putBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, true)
+                .apply()
+        }
+    }
+
+    private fun hasExistingInstallData(context: Context): Boolean {
+        val hasPriorPrefs = prefs.all.keys.any {
+            it != KEY_SEARCH_ENGINE && it != KEY_SEARCH_ENGINE_MIGRATION_DONE
+        }
+        if (hasPriorPrefs) return true
+        if (context.getDatabasePath("evo_browser.db").exists()) return true
+        if (File(context.filesDir, "adblock_dynamic_hosts.txt").exists()) return true
+        return isPackageUpgraded(context)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isPackageUpgraded(context: Context): Boolean {
+        return try {
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(0L)
+                )
+            } else {
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            pkgInfo.lastUpdateTime > pkgInfo.firstInstallTime
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     var homepageLayout: HomepageLayout
         get() {
@@ -287,6 +334,7 @@ class PrefsManager(context: Context) {
         private const val KEY_CUSTOM_SHORTCUTS = "custom_shortcuts_json"
         private const val KEY_BROWSER_DOWNLOADS = "browser_downloads_json"
         private const val KEY_SEARCH_ENGINE = "search_engine"
+        private const val KEY_SEARCH_ENGINE_MIGRATION_DONE = "search_engine_migration_done"
         private const val KEY_HOMEPAGE_LAYOUT = "homepage_layout"
         private const val KEY_BROWSER_BAR_LAYOUT = "browser_bar_layout"
         private const val KEY_COOKIE_POLICY = "cookie_policy"

@@ -5,6 +5,8 @@ import android.app.Application
 class EvoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        PrefsManager(this).applyTheme()
+        val prefs = PrefsManager(this)
+        prefs.runStartupMigrations(this)
+        prefs.applyTheme()
     }
 }
