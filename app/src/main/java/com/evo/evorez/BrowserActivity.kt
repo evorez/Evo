@@ -2534,7 +2534,7 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             },
-            SheetMenuItem("Appearance", R.drawable.ic_settings) {
+            SheetMenuItem("Themes & Settings", R.drawable.ic_appearance) {
                 closeBottomSheetMenu()
                 startActivity(Intent(this, SetupActivity::class.java))
             },
@@ -2591,7 +2591,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             },
             SheetMenuItem(
-                title = "Data Saver",
+                title = "Block Images",
                 iconRes = R.drawable.ic_data_saver,
                 isToggle = true,
                 isChecked = prefs.dataSaverEnabled
