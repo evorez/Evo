@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.5.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.6.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.9.5.apk
+          path: dist/ArenaLauncher-v1.9.6.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.9.5"
+          TAG="v1.9.6"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.9.5.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.9.6.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.9.5.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.9.6.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.9.5" \
-              --notes "Restores the colored top glow inside Arena.ai chat, adds a swipe/menu browser sidebar with Downloads (status, size, tap-to-open) and Incognito mode, and fixes Google Sign-In ('website isn't secured') & GitHub Google OAuth login (strips X-Requested-With, uses clean Chrome UA, preserves OAuth cookies, enforces HTTPS Safe Browsing, and supports OAuth popup return)."
+              --title "Arena Launcher v1.9.6" \
+              --notes "Removes the top grey header strip inside Arena.ai chat, locks the browser sidebar to open only from the 3-dots menu, introduces a 2-column Card Tab Switcher with live previews and long-press + left/right swipe tab switching, adds a modern techie AdBlocker Shields panel, implements 1DM-style multi-connection parallel downloads, keeps background tabs alive without refreshing, and removes homepage shortcuts & bottom Arena shortcut icon."
           fi

@@ -108,4 +108,19 @@
     <string name="browser_incognito_desc">Private session · clears cookies &amp; history on close</string>
     <string name="browser_incognito_title">INCOGNITO // PRIVATE</string>
     <string name="browser_downloads_empty">No downloads yet</string>
+    <string name="browser_tabs_header">TABS // ACTIVE</string>
+    <string name="browser_tabs_done">DONE</string>
+    <string name="browser_tabs_close_private">CLOSE PRIVATE</string>
+    <string name="browser_shields_header">ARENA // SHIELDS</string>
+    <string name="browser_shields_master">AdBlock Engine</string>
+    <string name="browser_shields_master_desc">L1 network + L2 JS fetch/XHR + L3 service worker</string>
+    <string name="browser_shields_cosmetic">Cosmetic &amp; YouTube Ad Hiding</string>
+    <string name="browser_shields_cosmetic_desc">Collapses ad slots, banners, and video overlays</string>
+    <string name="browser_shields_popups">Popup &amp; Redirect Blocker</string>
+    <string name="browser_shields_popups_desc">Blocks ungestured ad popups while allowing OAuth</string>
+    <string name="browser_shields_tracking">Strip Tracking Parameters</string>
+    <string name="browser_shields_tracking_desc">Removes utm_*, fbclid, gclid, and ref tags</string>
+    <string name="browser_shields_cookies">Block 3rd-Party Cookies</string>
+    <string name="browser_shields_cookies_desc">Strict mode (keep OFF for Google/GitHub login)</string>
+    <string name="browser_shields_custom_btn">EDIT CUSTOM FILTER DOMAINS</string>
 </resources>

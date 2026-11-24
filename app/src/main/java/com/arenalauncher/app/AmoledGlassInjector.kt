@@ -25,6 +25,19 @@ object AmoledGlassInjector {
                 var STYLE_ID = 'arena-amoled-glass-style';
                 var cssText = $quotedCss;
 
+                function markTopHeaderBars() {
+                    var candidates = document.querySelectorAll('header, [role="banner"], nav, main > div, body > div > div');
+                    for (var i = 0; i < candidates.length; i++) {
+                        var el = candidates[i];
+                        if (!el || el.tagName === 'ASIDE' || el.tagName === 'FORM') continue;
+                        if (el.getAttribute('role') === 'dialog' || el.querySelector('textarea')) continue;
+                        var rect = el.getBoundingClientRect();
+                        if (rect.top >= -4 && rect.top <= 16 && rect.height >= 32 && rect.height <= 88 && rect.width >= window.innerWidth * 0.55) {
+                            el.setAttribute('data-arena-top-bar', 'true');
+                        }
+                    }
+                }
+
                 function applyStyle() {
                     var target = document.head || document.documentElement;
                     if (!target) return;
@@ -37,20 +50,23 @@ object AmoledGlassInjector {
                     if (el.textContent !== cssText) {
                         el.textContent = cssText;
                     }
+                    markTopHeaderBars();
                 }
 
                 applyStyle();
 
                 if (!window.__arenaGlassObserver) {
                     window.__arenaGlassObserver = true;
-                    var observeTarget = document.head || document.documentElement;
+                    var observeTarget = document.documentElement || document.head;
                     if (observeTarget) {
                         var obs = new MutationObserver(function() {
                             if (!document.getElementById(STYLE_ID)) {
                                 applyStyle();
+                            } else {
+                                markTopHeaderBars();
                             }
                         });
-                        obs.observe(observeTarget, { childList: true, subtree: false });
+                        obs.observe(observeTarget, { childList: true, subtree: true });
                     }
                     window.addEventListener('popstate', applyStyle);
                 }
@@ -278,7 +294,11 @@ object AmoledGlassInjector {
                 }
                 body {
                     background-color: #FFFFFF !important;
-                    background-image: none !important;
+                    background-image:
+                        radial-gradient(ellipse 95% 40% at 50% 0%, ${t.topGlowPrimary} 0%, ${t.topGlowSecondary} 32%, rgba(255, 255, 255, 0) 70%) !important;
+                    background-size: 100% 500px !important;
+                    background-position: top center !important;
+                    background-repeat: no-repeat !important;
                     min-height: 100vh !important;
                 }
                 """.trimIndent()
@@ -289,7 +309,6 @@ object AmoledGlassInjector {
         if (glossyBlur) {
             val drawerBg = if (isDark) "rgba(4, 4, 6, 0.92)" else "rgba(248, 250, 252, 0.94)"
             val capsuleBg = if (isDark) "rgba(12, 10, 14, 0.78)" else "rgba(255, 255, 255, 0.86)"
-            val headerPillBg = if (isDark) "rgba(14, 14, 18, 0.76)" else "rgba(255, 255, 255, 0.84)"
             val rowDivider = if (isDark) "rgba(255, 255, 255, 0.06)" else "rgba(15, 23, 42, 0.06)"
 
             val cardRim = "inset 0 1px 0 ${t.rimHighlight}, 0 8px 24px rgba(0, 0, 0, ${if (isDark) "0.65" else "0.06"})"
@@ -297,17 +316,30 @@ object AmoledGlassInjector {
 
             sb.append(
                 """
-                /* Transparent atmospheric top header with crisp pill buttons */
-                header, [role="banner"] {
+                /* Fully transparent top header bar (removes the grey strip behind Arena web / icons) */
+                header,
+                header > div,
+                [role="banner"],
+                [role="banner"] > div,
+                nav[class*="sticky"],
+                nav[class*="fixed"],
+                div[class*="sticky"][class*="top-0"]:not(:has(textarea)),
+                div[class*="fixed"][class*="top-0"]:not([role="dialog"]):not(:has(textarea)),
+                [data-arena-top-bar="true"] {
+                    background: transparent !important;
                     background-color: transparent !important;
                     background-image: none !important;
+                    -webkit-backdrop-filter: none !important;
+                    backdrop-filter: none !important;
                     border-bottom-color: transparent !important;
+                    border-color: transparent !important;
+                    box-shadow: none !important;
                 }
 
-                header a, header button, [role="banner"] a, [role="banner"] button {
-                    background-color: $headerPillBg !important;
+                header a, header button, [role="banner"] a, [role="banner"] button, [data-arena-top-bar="true"] button, [data-arena-top-bar="true"] a {
+                    background-color: transparent !important;
                     border-radius: 9999px !important;
-                    border-color: ${t.borderTint} !important;
+                    border-color: transparent !important;
                 }
 
                 /* Sidebar / drawer outer container */
