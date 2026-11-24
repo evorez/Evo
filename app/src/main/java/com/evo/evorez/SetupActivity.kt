@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.widget.FrameLayout
 import android.widget.SeekBar
 import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -19,11 +20,15 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
 import com.evo.evorez.databinding.ActivitySetupBinding
 import com.evo.evorez.ui.EvoGlassHelper
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SetupActivity : AppCompatActivity() {
 
@@ -32,16 +37,25 @@ class SetupActivity : AppCompatActivity() {
     private var isBindingState = false
 
     private val pickBgImageLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
+        ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            val saved = prefs.saveWallpaperFromUri(this, uri)
-            updateWallpaperRowState()
-            Toast.makeText(
-                this,
-                if (saved) "Start Page background saved" else "Failed to load image",
-                Toast.LENGTH_SHORT
-            ).show()
+            lifecycleScope.launch(Dispatchers.IO) {
+                val saved = prefs.saveWallpaperFromUri(this@SetupActivity, uri)
+                withContext(Dispatchers.Main) {
+                    if (isDestroyed) return@withContext
+                    updateWallpaperRowState()
+                    Toast.makeText(
+                        this@SetupActivity,
+                        if (saved) {
+                            "Start Page wallpaper saved"
+                        } else {
+                            "Couldn't decode selected image. Please try another photo."
+                        },
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
         }
     }
 
@@ -206,27 +220,38 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun updateWallpaperRowState() {
-        binding.tvAppearanceWallpaperState.text = if (prefs.homepageBgUri.isNotBlank()) {
-            "Custom photo active"
+        val hasWallpaper = prefs.homepageBgUri.isNotBlank()
+        binding.tvAppearanceWallpaperState.text = if (hasWallpaper) {
+            "Custom photo active · Dim ${prefs.wallpaperDimPercent}% · Blur ${prefs.wallpaperBlurRadius}"
         } else {
             "Default theme"
         }
+        binding.layoutWallpaperControls.visibility = if (hasWallpaper) android.view.View.VISIBLE else android.view.View.GONE
+        binding.seekWallpaperDim.progress = prefs.wallpaperDimPercent
+        binding.tvWallpaperDimLabel.text = "Background Dim: ${prefs.wallpaperDimPercent}%"
+        binding.seekWallpaperBlur.progress = prefs.wallpaperBlurRadius
+        binding.tvWallpaperBlurLabel.text = "Background Blur: ${prefs.wallpaperBlurRadius}"
     }
 
     private fun showWallpaperDialog() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Start Page Background")
-            .setMessage("Select a photo from device storage for your Evo Start Page background, or restore the default theme.")
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle("Start Page Wallpaper")
+            .setMessage("Choose a photo for your Evo Start Page background. It will be saved privately and scaled for your screen.")
             .setPositiveButton("Choose Photo") { _, _ ->
-                pickBgImageLauncher.launch(arrayOf("image/*"))
-            }
-            .setNeutralButton("Reset") { _, _ ->
-                prefs.clearWallpaper(this)
-                updateWallpaperRowState()
-                Toast.makeText(this, "Background restored", Toast.LENGTH_SHORT).show()
+                pickBgImageLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+
+        if (prefs.homepageBgUri.isNotBlank()) {
+            builder.setNeutralButton(R.string.pref_wallpaper_remove) { _, _ ->
+                prefs.clearWallpaper(this)
+                updateWallpaperRowState()
+                Toast.makeText(this, "Wallpaper removed", Toast.LENGTH_SHORT).show()
+            }
+        }
+        builder.show()
     }
 
     private fun bindInitialState() {
@@ -333,6 +358,42 @@ class SetupActivity : AppCompatActivity() {
 
         binding.rowAppearanceWallpaper.setOnClickListener {
             showWallpaperDialog()
+        }
+
+        binding.seekWallpaperDim.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val dim = progress.coerceIn(0, 85)
+                binding.tvWallpaperDimLabel.text = "Background Dim: $dim%"
+                if (!isBindingState && fromUser) {
+                    prefs.wallpaperDimPercent = dim
+                    binding.tvAppearanceWallpaperState.text =
+                        "Custom photo active · Dim $dim% · Blur ${prefs.wallpaperBlurRadius}"
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        binding.seekWallpaperBlur.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val blur = progress.coerceIn(0, 24)
+                binding.tvWallpaperBlurLabel.text = "Background Blur: $blur"
+                if (!isBindingState && fromUser) {
+                    prefs.wallpaperBlurRadius = blur
+                    binding.tvAppearanceWallpaperState.text =
+                        "Custom photo active · Dim ${prefs.wallpaperDimPercent}% · Blur $blur"
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        binding.btnRemoveWallpaper.setOnClickListener {
+            prefs.clearWallpaper(this)
+            updateWallpaperRowState()
+            Toast.makeText(this, "Wallpaper removed", Toast.LENGTH_SHORT).show()
         }
 
         binding.btnBackToBrowser.setOnClickListener {

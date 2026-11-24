@@ -18,6 +18,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -102,6 +104,9 @@ import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.viewmodel.BrowserViewModel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -258,6 +263,11 @@ class BrowserActivity : AppCompatActivity() {
                 prefs.isSiteShieldsEnabled(ownerTab.currentHost)
         }
     }
+
+    private var cachedWallpaperKey: String? = null
+    private var cachedWallpaperBitmap: Bitmap? = null
+    private var lastFailedWallpaperPath: String? = null
+    private var wallpaperLoadGeneration: Int = 0
 
     private val documentStartScript by lazy { AdBlockEngine.buildDocumentStartScript() }
 
@@ -586,6 +596,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyVisualTheme()
+        applyHomepageCustomization()
         applyToolbarLayout()
         binding.browserFrameWrapper.post {
             updateBottomSheetMetrics()
@@ -1462,7 +1473,15 @@ class BrowserActivity : AppCompatActivity() {
         binding.findInPageBar.setBackgroundColor(Color.TRANSPARENT)
         binding.urlSuggestionsCard.setBackgroundColor(Color.TRANSPARENT)
 
-        binding.homeSearchPill.background = makeGlassCardDrawable(dark, accentColor, 23f)
+        val hasWallpaperForeground = prefs.homepageBgUri.isNotBlank() &&
+            !isIncognito &&
+            prefs.wallpaperDimPercent >= 20
+        val homeDark = dark || hasWallpaperForeground
+        val homePrimaryText = if (homeDark) Color.WHITE else primaryText
+        val homeSecondaryText = if (homeDark) Color.parseColor("#E5E5EA") else secondaryText
+        val homeDividerColor = if (homeDark) Color.argb(56, 255, 255, 255) else dividerColor
+
+        binding.homeSearchPill.background = makeGlassCardDrawable(homeDark, accentColor, 23f)
         EvoGlassHelper.applySoftShadow(binding.homeSearchPill, 2f)
 
         val skipDynamicTrees = setOf(
@@ -1477,8 +1496,14 @@ class BrowserActivity : AppCompatActivity() {
             R.id.sheetPageDots,
             R.id.sheetDragHandle
         )
+        EvoGlassHelper.applyTextAndIconTheme(
+            root = binding.browserHomeView,
+            primaryText = homePrimaryText,
+            secondaryText = homeSecondaryText,
+            dividerColor = homeDividerColor,
+            skipIds = skipDynamicTrees
+        )
         listOf(
-            binding.browserHomeView,
             binding.evoToolbarContainer,
             binding.blurFindInPageBar,
             binding.tabSwitcherOverlay,
@@ -1497,6 +1522,7 @@ class BrowserActivity : AppCompatActivity() {
             )
         }
 
+        binding.ivHomeCustomBg.imageTintList = null
         binding.ivHomeLogo.imageTintList = null
         binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
         binding.ivQuickBookmarks.imageTintList = accentTint
@@ -1547,10 +1573,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnExitWebFullscreen.setTextColor(primaryText)
         EvoGlassHelper.applySoftShadow(binding.btnExitWebFullscreen, 3f)
 
-        binding.homePrivacyReportCard.background = makeGlassCardDrawable(dark, reportColor, 22f)
-        binding.btnQuickBookmarks.background = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnQuickHistory.background = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnQuickDownloads.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.homePrivacyReportCard.background = makeGlassCardDrawable(homeDark, reportColor, 22f)
+        binding.btnQuickBookmarks.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
+        binding.btnQuickHistory.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
+        binding.btnQuickDownloads.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
 
         binding.sheetDragHandle.background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
@@ -1922,27 +1948,95 @@ class BrowserActivity : AppCompatActivity() {
 
         val bgPath = prefs.homepageBgUri
         if (bgPath.isNotBlank() && !isIncognito) {
-            val loadedBmp = try {
-                val file = File(bgPath)
-                if (file.exists()) {
-                    BitmapFactory.decodeFile(file.absolutePath)
+            val dimPercent = prefs.wallpaperDimPercent
+            val blurRadiusDp = prefs.wallpaperBlurRadius
+            val mtime = try {
+                File(bgPath).let { if (it.exists()) it.lastModified() else 0L }
+            } catch (_: Exception) {
+                0L
+            }
+            val softwareBlurKey = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) blurRadiusDp else 0
+            val cacheKey = "$bgPath|$mtime|$softwareBlurKey"
+            val dm = resources.displayMetrics
+            val maxEdge = maxOf(dm.widthPixels, dm.heightPixels)
+
+            val applyWallpaperUi: (Bitmap?) -> Unit = { bmp ->
+                if (bmp != null) {
+                    binding.ivHomeCustomBg.imageTintList = null
+                    binding.ivHomeCustomBg.setImageBitmap(bmp)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (blurRadiusDp > 0) {
+                            val px = (blurRadiusDp * density).coerceAtLeast(1f)
+                            binding.ivHomeCustomBg.setRenderEffect(
+                                RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP)
+                            )
+                        } else {
+                            binding.ivHomeCustomBg.setRenderEffect(null)
+                        }
+                    }
+                    binding.ivHomeCustomBg.visibility = View.VISIBLE
+                    if (dimPercent > 0) {
+                        binding.homeCustomBgScrim.setBackgroundColor(
+                            Color.argb((dimPercent * 255 / 100).coerceIn(0, 225), 0, 0, 0)
+                        )
+                        binding.homeCustomBgScrim.visibility = View.VISIBLE
+                    } else {
+                        binding.homeCustomBgScrim.visibility = View.GONE
+                    }
+                    lastFailedWallpaperPath = null
                 } else {
-                    contentResolver.openInputStream(Uri.parse(bgPath))?.use {
-                        BitmapFactory.decodeStream(it)
+                    binding.ivHomeCustomBg.setImageDrawable(null)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        binding.ivHomeCustomBg.setRenderEffect(null)
+                    }
+                    binding.ivHomeCustomBg.visibility = View.GONE
+                    binding.homeCustomBgScrim.visibility = View.GONE
+                    if (lastFailedWallpaperPath != bgPath) {
+                        lastFailedWallpaperPath = bgPath
+                        Toast.makeText(
+                            this,
+                            "Couldn't load Start Page wallpaper",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 }
-            } catch (_: Exception) {
-                null
             }
-            if (loadedBmp != null) {
-                binding.ivHomeCustomBg.setImageBitmap(loadedBmp)
-                binding.ivHomeCustomBg.visibility = View.VISIBLE
-                binding.homeCustomBgScrim.visibility = View.VISIBLE
+
+            val cached = cachedWallpaperBitmap
+            if (cachedWallpaperKey == cacheKey && cached != null && !cached.isRecycled) {
+                applyWallpaperUi(cached)
             } else {
-                binding.ivHomeCustomBg.visibility = View.GONE
-                binding.homeCustomBgScrim.visibility = View.GONE
+                val gen = ++wallpaperLoadGeneration
+                lifecycleScope.launch(Dispatchers.IO) {
+                    var loaded = prefs.loadWallpaperBitmap(this@BrowserActivity, maxEdge)
+                    if (loaded != null && softwareBlurKey > 0) {
+                        val blurred = fastSoftwareBlur(loaded, softwareBlurKey)
+                        if (blurred !== loaded) {
+                            loaded.recycle()
+                            loaded = blurred
+                        }
+                    }
+                    withContext(Dispatchers.Main) {
+                        if (gen != wallpaperLoadGeneration || isDestroyed) return@withContext
+                        if (loaded != null) {
+                            cachedWallpaperKey = cacheKey
+                            cachedWallpaperBitmap = loaded
+                        } else {
+                            cachedWallpaperKey = null
+                            cachedWallpaperBitmap = null
+                        }
+                        if (prefs.homepageBgUri == bgPath && activeTab()?.isIncognito != true) {
+                            applyWallpaperUi(loaded)
+                        }
+                    }
+                }
             }
         } else {
+            wallpaperLoadGeneration++
+            binding.ivHomeCustomBg.setImageDrawable(null)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                binding.ivHomeCustomBg.setRenderEffect(null)
+            }
             binding.ivHomeCustomBg.visibility = View.GONE
             binding.homeCustomBgScrim.visibility = View.GONE
         }
@@ -1974,6 +2068,73 @@ class BrowserActivity : AppCompatActivity() {
                 binding.homeContentColumn.updatePadding(top = (44 * density).toInt())
             }
         }
+    }
+
+    private fun fastSoftwareBlur(source: Bitmap, radius: Int): Bitmap {
+        val r = radius.coerceIn(1, 24)
+        val scale = (320f / maxOf(source.width, source.height)).coerceAtMost(1f)
+        val w = (source.width * scale).toInt().coerceAtLeast(16)
+        val h = (source.height * scale).toInt().coerceAtLeast(16)
+        val small = Bitmap.createScaledBitmap(source, w, h, true)
+        val pix = IntArray(w * h)
+        small.getPixels(pix, 0, w, 0, 0, w, h)
+        val tmp = IntArray(w * h)
+        val box = (r / 2).coerceIn(1, 12)
+        val div = box * 2 + 1
+
+        repeat(2) {
+            for (y in 0 until h) {
+                val rowOff = y * w
+                var rSum = 0
+                var gSum = 0
+                var bSum = 0
+                for (i in -box..box) {
+                    val c = pix[rowOff + i.coerceIn(0, w - 1)]
+                    rSum += (c ushr 16) and 0xFF
+                    gSum += (c ushr 8) and 0xFF
+                    bSum += c and 0xFF
+                }
+                for (x in 0 until w) {
+                    tmp[rowOff + x] = (0xFF shl 24) or
+                        ((rSum / div) shl 16) or
+                        ((gSum / div) shl 8) or
+                        (bSum / div)
+                    val outIdx = (x - box).coerceIn(0, w - 1)
+                    val inIdx = (x + box + 1).coerceIn(0, w - 1)
+                    val cOut = pix[rowOff + outIdx]
+                    val cIn = pix[rowOff + inIdx]
+                    rSum += ((cIn ushr 16) and 0xFF) - ((cOut ushr 16) and 0xFF)
+                    gSum += ((cIn ushr 8) and 0xFF) - ((cOut ushr 8) and 0xFF)
+                    bSum += (cIn and 0xFF) - (cOut and 0xFF)
+                }
+            }
+            for (x in 0 until w) {
+                var rSum = 0
+                var gSum = 0
+                var bSum = 0
+                for (i in -box..box) {
+                    val c = tmp[i.coerceIn(0, h - 1) * w + x]
+                    rSum += (c ushr 16) and 0xFF
+                    gSum += (c ushr 8) and 0xFF
+                    bSum += c and 0xFF
+                }
+                for (y in 0 until h) {
+                    pix[y * w + x] = (0xFF shl 24) or
+                        ((rSum / div) shl 16) or
+                        ((gSum / div) shl 8) or
+                        (bSum / div)
+                    val outIdx = (y - box).coerceIn(0, h - 1)
+                    val inIdx = (y + box + 1).coerceIn(0, h - 1)
+                    val cOut = tmp[outIdx * w + x]
+                    val cIn = tmp[inIdx * w + x]
+                    rSum += ((cIn ushr 16) and 0xFF) - ((cOut ushr 16) and 0xFF)
+                    gSum += ((cIn ushr 8) and 0xFF) - ((cOut ushr 8) and 0xFF)
+                    bSum += (cIn and 0xFF) - (cOut and 0xFF)
+                }
+            }
+        }
+        small.setPixels(pix, 0, w, 0, 0, w, h)
+        return small
     }
 
     private fun effectiveUaForUrl(url: String?, globalDesktopMode: Boolean = prefs.browserDesktopMode): String {
