@@ -150,6 +150,7 @@ class BrowserActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         prefs = PrefsManager(this)
+        AdBlockEngine.init(this)
         configureServiceWorkerAdBlock()
         configureWindow()
         applyVisualTheme()
@@ -335,12 +336,18 @@ class BrowserActivity : AppCompatActivity() {
         )
 
         val accentColor = activeAccentColor()
-        binding.homeTechGrid.configure(accentColor, dark, prefs.glossyBlurEnabled)
-
-        binding.cardHomeStats.background = makeTechPanelDrawable(dark, accentColor, 16f, 92)
-        binding.omniboxPill.background = makeTechPanelDrawable(dark, accentColor, 14f, 68)
-        binding.browserBottomBar.background = makeTechPanelDrawable(dark, accentColor, 16f, 68)
-        binding.btnHomeShieldStatus.background = makeTechPanelDrawable(dark, accentColor, 10f, 70)
+        val hairline = if (dark) Color.argb(30, 255, 255, 255) else Color.argb(24, 15, 23, 42)
+        val pillBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 19f * resources.displayMetrics.density
+            setColor(if (dark) Color.parseColor("#111115") else Color.parseColor("#F1F5F9"))
+            setStroke((1f * resources.displayMetrics.density).toInt().coerceAtLeast(1), hairline)
+        }
+        binding.omniboxPill.background = pillBg
+        binding.browserBottomBar.setBackgroundColor(bg)
+        binding.bottomBarDivider.setBackgroundColor(hairline)
+        binding.ivHomeLogo.imageTintList = ColorStateList.valueOf(accentColor)
+        binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
         binding.tabSwipeHud.background = makeTechPanelDrawable(dark, accentColor, 18f, 165, 240)
         binding.tabSwipeHud.setTextColor(if (dark) Color.WHITE else Color.parseColor("#0F172A"))
 
@@ -382,13 +389,14 @@ class BrowserActivity : AppCompatActivity() {
             sw.trackTintList = switchTrackTint
         }
 
-        binding.tvHomeBlockedCount.setTextColor(accentColor)
         binding.browserProgress.setIndicatorColor(accentColor)
 
-        binding.tvHomeTechTitle.text = getString(
-            if (isIncognito) R.string.browser_incognito_title else R.string.browser_home_tech_title
-        )
-        binding.tvSidebarModeBadge.text = if (isIncognito) "INCOGNITO" else "STD"
+        binding.tvHomeTechTitle.text = if (isIncognito) {
+            getString(R.string.browser_incognito_title)
+        } else {
+            getString(R.string.app_name)
+        }
+        binding.tvSidebarModeBadge.text = if (isIncognito) "Incognito" else "Standard"
         binding.tvSidebarModeBadge.setTextColor(
             Color.parseColor(if (isIncognito) "#C084FC" else "#22C55E")
         )
@@ -926,12 +934,7 @@ class BrowserActivity : AppCompatActivity() {
         if (prefs.adBlockEnabled) {
             val green = Color.parseColor("#22C55E")
             binding.ivShield.setColorFilter(green)
-            binding.ivHomeShieldIcon.setColorFilter(green)
             binding.ivShieldsPanelIcon.setColorFilter(green)
-            binding.tvHomeShieldLabel.text = getString(R.string.browser_shields_on)
-            binding.tvHomeShieldLabel.setTextColor(green)
-            binding.tvHomeEngineMode.text = getString(R.string.browser_hud_layers_val)
-            binding.tvHomeEngineMode.setTextColor(green)
             if (count > 0) {
                 binding.tvBlockedBadge.visibility = View.VISIBLE
                 binding.tvBlockedBadge.text = if (count > 99) "99+" else count.toString()
@@ -941,27 +944,18 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             val muted = Color.parseColor("#94A3B8")
             binding.ivShield.setColorFilter(muted)
-            binding.ivHomeShieldIcon.setColorFilter(muted)
             binding.ivShieldsPanelIcon.setColorFilter(muted)
-            binding.tvHomeShieldLabel.text = getString(R.string.browser_shields_off)
-            binding.tvHomeShieldLabel.setTextColor(muted)
-            binding.tvHomeEngineMode.text = getString(R.string.browser_hud_layers_off)
-            binding.tvHomeEngineMode.setTextColor(muted)
             binding.tvBlockedBadge.visibility = View.GONE
         }
     }
 
     private fun refreshHomeStats() {
-        updateHomeStatsUi(prefs.totalBlockedLifetime)
+        // Via-style minimal homepage keeps telemetry tucked inside the Shields panel.
     }
 
     private fun updateHomeStatsUi(lifetimeBlocked: Long) {
-        binding.tvHomeBlockedCount.text = formatCompactCount(lifetimeBlocked)
-        val estimatedKb = lifetimeBlocked * 42L
-        binding.tvHomeDataSaved.text = when {
-            estimatedKb >= 1024L * 1024L -> String.format("%.1f GB", estimatedKb / (1024f * 1024f))
-            estimatedKb >= 1024L -> String.format("%.1f MB", estimatedKb / 1024f)
-            else -> "$estimatedKb KB"
+        if (binding.shieldsOverlay.visibility == View.VISIBLE) {
+            updateShieldsTelemetryText()
         }
     }
 
@@ -1110,8 +1104,8 @@ class BrowserActivity : AppCompatActivity() {
             setPadding((2 * density).toInt(), (4 * density).toInt(), (2 * density).toInt(), (4 * density).toInt())
         }
 
-        val iconBoxSize = (54 * density).toInt()
-        val cornerRadius = 13 * density
+        val iconBoxSize = (50 * density).toInt()
+        val cornerRadius = 15 * density
         val r = Color.red(accentColor)
         val g = Color.green(accentColor)
         val b = Color.blue(accentColor)
@@ -1120,16 +1114,16 @@ class BrowserActivity : AppCompatActivity() {
             this.cornerRadius = cornerRadius
             if (item.isArenaApp && item.id == "arena") {
                 setColor(
-                    if (dark) Color.argb(42, r, g, b)
-                    else Color.argb(28, r, g, b)
+                    if (dark) Color.argb(34, r, g, b)
+                    else Color.argb(24, r, g, b)
                 )
-                setStroke((1.3f * density).toInt().coerceAtLeast(1), accentColor)
+                setStroke((1f * density).toInt().coerceAtLeast(1), Color.argb(120, r, g, b))
             } else if (item.isAddButton) {
-                setColor(if (dark) Color.parseColor("#CC080A0E") else Color.parseColor("#CCE2E8F0"))
-                setStroke((1 * density).toInt().coerceAtLeast(1), Color.argb(56, r, g, b))
+                setColor(if (dark) Color.parseColor("#111115") else Color.parseColor("#F1F5F9"))
+                setStroke((1f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(26, 255, 255, 255) else Color.argb(22, 15, 23, 42))
             } else {
-                setColor(if (dark) Color.parseColor("#D9090B10") else Color.parseColor("#EEFFFFFF"))
-                setStroke((1 * density).toInt().coerceAtLeast(1), Color.argb(72, r, g, b))
+                setColor(if (dark) Color.parseColor("#141418") else Color.parseColor("#F4F5F7"))
+                setStroke((1f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(28, 255, 255, 255) else Color.argb(20, 15, 23, 42))
             }
         }
 
@@ -1181,10 +1175,7 @@ class BrowserActivity : AppCompatActivity() {
                     text = letter
                     textSize = 18f
                     setTextColor(primaryText)
-                    typeface = android.graphics.Typeface.create(
-                        android.graphics.Typeface.MONOSPACE,
-                        android.graphics.Typeface.BOLD
-                    )
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
                 }
                 iconFrame.addView(badge)
             }
@@ -1980,18 +1971,9 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        binding.cardHomeStats.setOnClickListener {
-            openShieldsPanel()
-        }
-
-        binding.btnHomeShieldStatus.setOnClickListener {
-            openShieldsPanel()
-        }
-
         binding.btnBrowserReload.setOnClickListener {
             val tab = activeTab() ?: return@setOnClickListener
             if (tab.isHome) {
-                refreshHomeStats()
                 renderHomeShortcuts()
             } else {
                 tab.webView.reload()
@@ -2011,10 +1993,6 @@ class BrowserActivity : AppCompatActivity() {
 
         binding.btnBrowserHome.setOnClickListener {
             showHomeOnActiveTab()
-        }
-
-        binding.btnBrowserNewTab.setOnClickListener {
-            openNewTab(null, switchTo = true)
         }
 
         binding.btnShield.setOnClickListener {

@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.7.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.8.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.9.7.apk
+          path: dist/ArenaLauncher-v1.9.8.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.9.7"
+          TAG="v1.9.8"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.9.7.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.9.8.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.9.7.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.9.8.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.9.7" \
-              --notes "Brings back the 4-column homepage shortcuts grid (with Arena.ai and custom shortcuts), removes the homepage search bar (keeping the top omnibox), and adds true large-screen landscape HTML5 fullscreen video playback (onShowCustomView/onHideCustomView) across both BrowserActivity and ArenaWebViewActivity."
+              --title "Arena Launcher v1.9.8" \
+              --notes "Adopts Via Browser 7.4.1's clean minimal layout & style across both the built-in browser (pure AMOLED/White canvas, slim top address pill, centered logo + 4-column shortcuts, 5-button bottom bar with Back/Forward/Home/Tabs/Menu) and Arena.ai's featherweight Liquid Glass styling, and integrates Via 7.4.1's 3,144 built-in AdBlock filter rules (via_simple_filters.txt) into AdBlockEngine."
           fi

@@ -1,5 +1,6 @@
 package com.arenalauncher.app
 
+import android.content.Context
 import android.net.Uri
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -7,8 +8,52 @@ import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 object AdBlockEngine {
+
+    private val viaHosts = ConcurrentHashMap.newKeySet<String>()
+    private val viaPathRules = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var viaRulesLoaded = false
+
+    fun init(context: Context) {
+        if (viaRulesLoaded) return
+        synchronized(this) {
+            if (viaRulesLoaded) return
+            try {
+                context.assets.open("via_simple_filters.txt").bufferedReader().useLines { lines ->
+                    lines.forEach { raw ->
+                        val line = raw.trim().lowercase(Locale.US)
+                        if (line.isEmpty() || line.startsWith("!") || line.startsWith("#") || line.contains("##")) {
+                            return@forEach
+                        }
+                        when {
+                            line.startsWith("||") && line.endsWith("^") -> {
+                                val host = line.removePrefix("||").removeSuffix("^")
+                                if (host.isNotEmpty() && !host.contains("/")) {
+                                    viaHosts.add(host)
+                                }
+                            }
+                            line.startsWith("||") -> {
+                                val pathRule = line.removePrefix("||").substringBefore("^")
+                                if (pathRule.contains("/")) {
+                                    viaPathRules.add(pathRule)
+                                } else if (pathRule.isNotEmpty()) {
+                                    viaHosts.add(pathRule)
+                                }
+                            }
+                            line.startsWith("/") -> {
+                                viaPathRules.add(line)
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Safe fallback if asset missing.
+            }
+            viaRulesLoaded = true
+        }
+    }
 
     private class BlockedInputStream : InputStream() {
         override fun read(): Int {
@@ -550,7 +595,7 @@ object AdBlockEngine {
 
         var candidate = lower
         while (candidate.contains('.')) {
-            if (adAndTrackerHosts.contains(candidate)) return true
+            if (adAndTrackerHosts.contains(candidate) || viaHosts.contains(candidate)) return true
             val dot = candidate.indexOf('.')
             if (dot < 0 || dot + 1 >= candidate.length) break
             candidate = candidate.substring(dot + 1)
@@ -596,6 +641,9 @@ object AdBlockEngine {
             val lowerUrl = requestUrl.lowercase(Locale.US)
             for (marker in adPathMarkers) {
                 if (lowerUrl.contains(marker)) return true
+            }
+            for (vRule in viaPathRules) {
+                if (lowerUrl.contains(vRule)) return true
             }
             if (prefs.customAdBlockRules.isNotBlank()) {
                 for (line in prefs.customAdBlockRules.lines()) {

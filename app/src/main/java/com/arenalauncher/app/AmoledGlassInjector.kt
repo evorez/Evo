@@ -307,12 +307,12 @@ object AmoledGlassInjector {
         }
 
         if (glossyBlur) {
-            val drawerBg = if (isDark) "rgba(4, 4, 6, 0.92)" else "rgba(248, 250, 252, 0.94)"
-            val capsuleBg = if (isDark) "rgba(12, 10, 14, 0.78)" else "rgba(255, 255, 255, 0.86)"
+            val drawerBg = if (isDark) "rgba(0, 0, 0, 0.94)" else "rgba(255, 255, 255, 0.96)"
+            val capsuleBg = if (isDark) "rgba(12, 12, 16, 0.84)" else "rgba(248, 250, 252, 0.92)"
             val rowDivider = if (isDark) "rgba(255, 255, 255, 0.06)" else "rgba(15, 23, 42, 0.06)"
 
-            val cardRim = "inset 0 1px 0 ${t.rimHighlight}, 0 8px 24px rgba(0, 0, 0, ${if (isDark) "0.65" else "0.06"})"
-            val capsuleRim = "inset 0 1px 0 ${t.rimHighlight}, 0 10px 28px rgba(0, 0, 0, ${if (isDark) "0.75" else "0.08"})"
+            val cardRim = "inset 0 1px 0 ${t.rimHighlight}, 0 2px 12px rgba(0, 0, 0, ${if (isDark) "0.35" else "0.04"})"
+            val capsuleRim = "inset 0 1px 0 ${t.rimHighlight}, 0 4px 16px rgba(0, 0, 0, ${if (isDark) "0.42" else "0.05"})"
 
             sb.append(
                 """
