@@ -47,25 +47,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.4.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.5.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Evo-apk
-          path: dist/Evo-v2.4.4.apk
+          path: dist/Evo-v2.4.5.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.4.4"
+          TAG="v2.4.5"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Evo-v2.4.4.apk --clobber
+            gh release upload "$TAG" dist/Evo-v2.4.5.apk --clobber
           else
-            gh release create "$TAG" dist/Evo-v2.4.4.apk \
+            gh release create "$TAG" dist/Evo-v2.4.5.apk \
               --target "${{ github.ref_name }}" \
-              --title "Evo v2.4.4" \
-              --notes "Evo v2.4.4: Liquid Glass floating bottom bar restyle (Stage 1 Frosted default across all Android versions + Stage 2 optional Glass bar: Off / Frosted / Blur setting on Android 12+ via BlurView with automatic Frosted fallback on video, Shorts, and fullscreen pages)."
+              --title "Evo v2.4.5" \
+              --notes "Evo v2.4.5: Translucent glass bar contrast & Start Page omnibox cleanup, privacy-safe Paste/Paste & Go chip, Share/Process-Text/View intent handling with strict scheme validation, and Docked/Auto-hide/IME/Shorts Bar Placement."
           fi
