@@ -1,4 +1,4 @@
-package com.arenalauncher.app.data.db
+package com.evorez.evoweb.data.db
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey

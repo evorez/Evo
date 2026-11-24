@@ -1,8 +1,8 @@
-package com.arenalauncher.app
+package com.evorez.evoweb
 
 import android.app.Application
 
-class ArenaApplication : Application() {
+class EvoWebApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         PrefsManager(this).applyTheme()

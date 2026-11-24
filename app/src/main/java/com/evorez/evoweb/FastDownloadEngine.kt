@@ -1,4 +1,4 @@
-package com.arenalauncher.app
+package com.evorez.evoweb
 
 import android.content.ContentValues
 import android.content.Context
@@ -8,16 +8,17 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.CookieManager
 import androidx.core.content.FileProvider
-import com.arenalauncher.app.data.db.BrowserDatabase
-import com.arenalauncher.app.data.db.DownloadEntity
-import com.arenalauncher.app.downloads.DownloadNotificationHelper
-import com.arenalauncher.app.downloads.DownloadWorker
+import com.evorez.evoweb.data.db.BrowserDatabase
+import com.evorez.evoweb.data.db.DownloadEntity
+import com.evorez.evoweb.downloads.DownloadNotificationHelper
+import com.evorez.evoweb.downloads.DownloadWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -32,6 +33,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 object FastDownloadEngine {
+
+    init {
+        System.setProperty("http.keepAlive", "true")
+        System.setProperty("http.maxConnections", "32")
+    }
 
     enum class Status {
         PROBING,
@@ -70,16 +76,22 @@ object FastDownloadEngine {
         val createdAt: Long = System.currentTimeMillis()
     )
 
+    private data class SegmentState(
+        val start: Long,
+        @Volatile var current: Long,
+        val end: Long
+    )
+
     private class ActiveControl {
         val paused = AtomicBoolean(false)
         val canceled = AtomicBoolean(false)
         @Volatile var future: Future<*>? = null
     }
 
-    private const val MAX_CONCURRENT_DOWNLOADS = 4
+    private const val MAX_CONCURRENT_DOWNLOADS = 6
     private const val MAX_SEGMENTS_PER_FILE = 8
-    private const val MIN_SIZE_FOR_SEGMENTATION = 256L * 1024L
-    private const val BUFFER_SIZE = 64 * 1024
+    private const val MIN_SIZE_FOR_SEGMENTATION = 512L * 1024L
+    private const val BUFFER_SIZE = 256 * 1024
     private const val MAX_AUTO_RETRIES = 2
 
     private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -127,14 +139,87 @@ object FastDownloadEngine {
         return itemsMap.values.sortedByDescending { it.createdAt }
     }
 
-    fun clearHistory(context: Context) {
+    /**
+     * 1. Clear Download History Only:
+     * Removes finished database & history records WITHOUT deleting physical files.
+     */
+    fun clearHistoryOnly(context: Context) {
         ensureLoaded(context)
         val keysToRemove = itemsMap.values
             .filter { it.status == Status.COMPLETED || it.status == Status.FAILED || it.status == Status.CANCELED }
             .map { it.id }
-        keysToRemove.forEach { itemsMap.remove(it) }
+        keysToRemove.forEach { id ->
+            itemsMap.remove(id)
+            deleteRecordFromRoom(context, id)
+        }
         persist(context)
         notifyListeners()
+    }
+
+    /**
+     * 3. Remove From History:
+     * Removes an individual record while preserving its downloaded file on storage.
+     */
+    fun removeFromHistoryOnly(context: Context, id: String) {
+        ensureLoaded(context)
+        itemsMap.remove(id)
+        deleteRecordFromRoom(context, id)
+        persist(context)
+        notifyListeners()
+    }
+
+    /**
+     * 2. Delete Downloaded File:
+     * Deletes the actual physical downloaded file from storage and removes its record.
+     */
+    fun deleteDownloadedFileAndRecord(context: Context, id: String): Boolean {
+        ensureLoaded(context)
+        val item = itemsMap[id] ?: return false
+        val deleted = deletePhysicalFile(context, item.contentUri)
+        tempFileFor(context, id).delete()
+        metaFileFor(context, id).delete()
+        itemsMap.remove(id)
+        deleteRecordFromRoom(context, id)
+        persist(context)
+        notifyListeners()
+        return deleted
+    }
+
+    /**
+     * Batch delete physical files for selected completed download IDs.
+     */
+    fun deleteSelectedFiles(context: Context, ids: Collection<String>): Int {
+        var count = 0
+        ids.forEach { id ->
+            if (deleteDownloadedFileAndRecord(context, id)) count++
+        }
+        return count
+    }
+
+    fun removeCancelledOrPartialTask(context: Context, id: String) {
+        controlsMap[id]?.canceled?.set(true)
+        controlsMap[id]?.future?.cancel(true)
+        tempFileFor(context, id).delete()
+        metaFileFor(context, id).delete()
+        itemsMap.remove(id)
+        deleteRecordFromRoom(context, id)
+        DownloadNotificationHelper.cancelNotification(context, id)
+        persist(context)
+        notifyListeners()
+    }
+
+    private fun deletePhysicalFile(context: Context, contentUriStr: String): Boolean {
+        if (contentUriStr.isBlank()) return false
+        return try {
+            val uri = Uri.parse(contentUriStr)
+            when (uri.scheme?.lowercase(Locale.US)) {
+                "content" -> context.contentResolver.delete(uri, null, null) > 0
+                "file" -> uri.path?.let { File(it).delete() } == true
+                else -> false
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun enqueue(
@@ -199,6 +284,7 @@ object FastDownloadEngine {
         val updated = cur.copy(status = Status.CANCELED, speedBytesPerSec = 0L)
         itemsMap[id] = updated
         tempFileFor(context, id).delete()
+        metaFileFor(context, id).delete()
         persist(context)
         syncToRoom(context, updated)
         DownloadNotificationHelper.cancelNotification(context, id)
@@ -209,6 +295,54 @@ object FastDownloadEngine {
         val dir = File(context.cacheDir, "fast_downloads")
         if (!dir.exists()) dir.mkdirs()
         return File(dir, "$id.part")
+    }
+
+    private fun metaFileFor(context: Context, id: String): File {
+        val dir = File(context.cacheDir, "fast_downloads")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "$id.meta")
+    }
+
+    private fun saveSegmentsMeta(metaFile: File, totalBytes: Long, segments: List<SegmentState>) {
+        try {
+            val arr = JSONArray()
+            segments.forEach { s ->
+                arr.put(JSONObject().apply {
+                    put("start", s.start)
+                    put("cur", s.current)
+                    put("end", s.end)
+                })
+            }
+            val root = JSONObject().apply {
+                put("total", totalBytes)
+                put("segments", arr)
+            }
+            metaFile.writeText(root.toString())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadSegmentsMeta(metaFile: File, expectedTotal: Long): List<SegmentState>? {
+        if (!metaFile.exists()) return null
+        return try {
+            val root = JSONObject(metaFile.readText())
+            if (root.optLong("total", -1L) != expectedTotal) return null
+            val arr = root.optJSONArray("segments") ?: return null
+            val out = mutableListOf<SegmentState>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                out.add(
+                    SegmentState(
+                        start = obj.getLong("start"),
+                        current = obj.getLong("cur"),
+                        end = obj.getLong("end")
+                    )
+                )
+            }
+            out.takeIf { it.isNotEmpty() }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun startWorker(context: Context, id: String) {
@@ -231,12 +365,13 @@ object FastDownloadEngine {
         while (redirects < 6) {
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
-                connectTimeout = 15_000
-                readTimeout = 25_000
+                connectTimeout = 12_000
+                readTimeout = 20_000
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", userAgent)
                 setRequestProperty("Accept", "*/*")
                 setRequestProperty("Accept-Encoding", "identity")
+                setRequestProperty("Connection", "keep-alive")
                 val cookies = try {
                     CookieManager.getInstance().getCookie(currentUrl)
                 } catch (_: Exception) {
@@ -300,6 +435,7 @@ object FastDownloadEngine {
     private fun runDownload(context: Context, id: String, control: ActiveControl) {
         val initial = itemsMap[id] ?: return
         val tempFile = tempFileFor(context, id)
+        val metaFile = metaFileFor(context, id)
 
         try {
             val probe = probeUrl(initial.url, initial.userAgent)
@@ -307,31 +443,54 @@ object FastDownloadEngine {
             val useMultiThread = probe.supportsRanges && total >= MIN_SIZE_FOR_SEGMENTATION
             val threadCount = if (useMultiThread) {
                 when {
-                    total >= 25L * 1024L * 1024L -> MAX_SEGMENTS_PER_FILE
-                    total >= 4L * 1024L * 1024L -> 6
+                    total >= 8L * 1024L * 1024L -> MAX_SEGMENTS_PER_FILE
+                    total >= 2L * 1024L * 1024L -> 6
                     else -> 4
                 }
             } else {
                 1
             }
 
+            val segments: List<SegmentState>? = if (useMultiThread) {
+                val existing = if (tempFile.exists() && tempFile.length() == total) {
+                    loadSegmentsMeta(metaFile, total)
+                } else {
+                    null
+                }
+                existing ?: run {
+                    RandomAccessFile(tempFile, "rw").use { it.setLength(total) }
+                    val chunkSize = total / threadCount
+                    (0 until threadCount).map { partIdx ->
+                        val start = partIdx * chunkSize
+                        val end = if (partIdx == threadCount - 1) total - 1 else (start + chunkSize - 1)
+                        SegmentState(start = start, current = start, end = end)
+                    }
+                }
+            } else {
+                null
+            }
+
+            val alreadyDone = segments?.sumOf { (it.current - it.start).coerceAtLeast(0L) } ?: 0L
+
             itemsMap[id] = initial.copy(
                 totalBytes = total,
-                threadsUsed = threadCount,
+                downloadedBytes = alreadyDone,
+                threadsUsed = segments?.size ?: 1,
                 status = Status.DOWNLOADING
             )
             notifyListeners()
 
-            val downloadedCounter = AtomicLong(0L)
+            val downloadedCounter = AtomicLong(alreadyDone)
             val progressStop = AtomicBoolean(false)
 
             val monitorThread = Thread {
-                var lastBytes = 0L
+                var lastBytes = alreadyDone
                 var lastTime = System.currentTimeMillis()
                 var lastNotifTime = 0L
+                var lastMetaSave = 0L
                 while (!progressStop.get()) {
                     try {
-                        Thread.sleep(280L)
+                        Thread.sleep(260L)
                     } catch (_: InterruptedException) {
                         break
                     }
@@ -342,6 +501,11 @@ object FastDownloadEngine {
                     lastBytes = curBytes
                     lastTime = now
 
+                    if (segments != null && now - lastMetaSave >= 1000L) {
+                        lastMetaSave = now
+                        saveSegmentsMeta(metaFile, total, segments)
+                    }
+
                     val cur = itemsMap[id]
                     if (cur != null && cur.status == Status.DOWNLOADING) {
                         val updated = cur.copy(
@@ -350,7 +514,7 @@ object FastDownloadEngine {
                         )
                         itemsMap[id] = updated
                         notifyListeners()
-                        if (now - lastNotifTime >= 750L) {
+                        if (now - lastNotifTime >= 700L) {
                             lastNotifTime = now
                             DownloadNotificationHelper.updateProgress(context, updated)
                         }
@@ -360,25 +524,19 @@ object FastDownloadEngine {
             monitorThread.start()
 
             try {
-                if (useMultiThread) {
-                    RandomAccessFile(tempFile, "rw").use { raf ->
-                        raf.setLength(total)
-                    }
-                    val chunkSize = total / threadCount
+                if (segments != null) {
                     val futures = mutableListOf<Future<*>>()
                     val segError = AtomicBoolean(false)
 
-                    for (partIdx in 0 until threadCount) {
-                        val start = partIdx * chunkSize
-                        val end = if (partIdx == threadCount - 1) total - 1 else (start + chunkSize - 1)
+                    for (seg in segments) {
+                        if (seg.current > seg.end) continue
                         futures.add(segmentExecutor.submit {
                             try {
-                                downloadRangeSegment(
+                                downloadRangeSegmentResumable(
                                     url = probe.finalUrl,
                                     userAgent = initial.userAgent,
                                     destFile = tempFile,
-                                    startByte = start,
-                                    endByte = end,
+                                    seg = seg,
                                     counter = downloadedCounter,
                                     control = control
                                 )
@@ -395,6 +553,7 @@ object FastDownloadEngine {
                             segError.set(true)
                         }
                     }
+                    saveSegmentsMeta(metaFile, total, segments)
                     if (segError.get() && !control.paused.get() && !control.canceled.get()) {
                         throw RuntimeException("Parallel segment transfer failed")
                     }
@@ -403,6 +562,7 @@ object FastDownloadEngine {
                         url = probe.finalUrl,
                         userAgent = initial.userAgent,
                         destFile = tempFile,
+                        supportsRangeResume = probe.supportsRanges,
                         counter = downloadedCounter,
                         control = control
                     )
@@ -414,18 +574,26 @@ object FastDownloadEngine {
 
             if (control.canceled.get()) {
                 tempFile.delete()
+                metaFile.delete()
                 return
             }
             if (control.paused.get()) {
                 val cur = itemsMap[id] ?: return
-                itemsMap[id] = cur.copy(status = Status.PAUSED, speedBytesPerSec = 0L)
+                val updated = cur.copy(
+                    downloadedBytes = downloadedCounter.get(),
+                    status = Status.PAUSED,
+                    speedBytesPerSec = 0L
+                )
+                itemsMap[id] = updated
                 persist(context)
+                syncToRoom(context, updated)
                 notifyListeners()
                 return
             }
 
             val savedUri = saveTempToDownloads(context, tempFile, initial.fileName, initial.mimeType)
             tempFile.delete()
+            metaFile.delete()
 
             val finalSize = total.takeIf { it > 0L } ?: downloadedCounter.get()
             val cur = itemsMap[id] ?: initial
@@ -454,7 +622,7 @@ object FastDownloadEngine {
                 itemsMap[id] = retrying
                 notifyListeners()
                 try {
-                    Thread.sleep(1200L)
+                    Thread.sleep(1000L)
                 } catch (_: InterruptedException) {
                     return
                 }
@@ -478,61 +646,49 @@ object FastDownloadEngine {
         }
     }
 
-    private fun syncToRoom(context: Context, item: DownloadItem) {
-        dbScope.launch {
-            try {
-                BrowserDatabase.getInstance(context).browserDao().upsertDownload(
-                    DownloadEntity(
-                        id = item.id,
-                        url = item.url,
-                        fileName = item.fileName,
-                        mimeType = item.mimeType,
-                        category = item.category.name,
-                        totalBytes = item.totalBytes,
-                        downloadedBytes = item.downloadedBytes,
-                        speedBytesPerSec = item.speedBytesPerSec,
-                        threadsUsed = item.threadsUsed,
-                        status = item.status.name,
-                        contentUri = item.contentUri,
-                        errorMessage = item.errorMessage,
-                        retryCount = item.retryCount,
-                        createdAt = item.createdAt
-                    )
-                )
-            } catch (_: Exception) {
-            }
-        }
-    }
-
-    private fun downloadRangeSegment(
+    private fun downloadRangeSegmentResumable(
         url: String,
         userAgent: String,
         destFile: File,
-        startByte: Long,
-        endByte: Long,
+        seg: SegmentState,
         counter: AtomicLong,
         control: ActiveControl
     ) {
-        val conn = openConnection(url, userAgent, "bytes=$startByte-$endByte")
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                throw RuntimeException("HTTP $code")
-            }
-            val buffer = ByteArray(BUFFER_SIZE)
-            RandomAccessFile(destFile, "rw").use { raf ->
-                raf.seek(startByte)
-                conn.inputStream.use { input ->
-                    var read: Int
-                    while (input.read(buffer).also { read = it } != -1) {
-                        if (control.canceled.get() || control.paused.get()) return
-                        raf.write(buffer, 0, read)
-                        counter.addAndGet(read.toLong())
+        var segRetries = 0
+        while (seg.current <= seg.end && !control.canceled.get() && !control.paused.get()) {
+            val conn = openConnection(url, userAgent, "bytes=${seg.current}-${seg.end}")
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    throw RuntimeException("HTTP $code")
+                }
+                val buffer = ByteArray(BUFFER_SIZE)
+                RandomAccessFile(destFile, "rw").use { raf ->
+                    raf.seek(seg.current)
+                    BufferedInputStream(conn.inputStream, BUFFER_SIZE).use { input ->
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            if (control.canceled.get() || control.paused.get()) return
+                            raf.write(buffer, 0, read)
+                            seg.current += read.toLong()
+                            counter.addAndGet(read.toLong())
+                        }
                     }
                 }
+                break
+            } catch (e: Exception) {
+                segRetries++
+                if (segRetries >= 3 || control.canceled.get() || control.paused.get()) {
+                    throw e
+                }
+                try {
+                    Thread.sleep(600L)
+                } catch (_: InterruptedException) {
+                    return
+                }
+            } finally {
+                conn.disconnect()
             }
-        } finally {
-            conn.disconnect()
         }
     }
 
@@ -540,18 +696,26 @@ object FastDownloadEngine {
         url: String,
         userAgent: String,
         destFile: File,
+        supportsRangeResume: Boolean,
         counter: AtomicLong,
         control: ActiveControl
     ) {
-        val conn = openConnection(url, userAgent, null)
+        val existingOffset = if (supportsRangeResume && destFile.exists()) destFile.length() else 0L
+        if (existingOffset > 0L) {
+            counter.set(existingOffset)
+        }
+        val rangeHdr = if (existingOffset > 0L) "bytes=$existingOffset-" else null
+        val conn = openConnection(url, userAgent, rangeHdr)
         try {
             val code = conn.responseCode
             if (code !in 200..299) {
                 throw RuntimeException("HTTP $code")
             }
+            val append = (code == 206 && existingOffset > 0L)
+            if (!append) counter.set(0L)
             val buffer = ByteArray(BUFFER_SIZE)
-            FileOutputStream(destFile, false).use { out ->
-                conn.inputStream.use { input ->
+            FileOutputStream(destFile, append).use { out ->
+                BufferedInputStream(conn.inputStream, BUFFER_SIZE).use { input ->
                     var read: Int
                     while (input.read(buffer).also { read = it } != -1) {
                         if (control.canceled.get() || control.paused.get()) return
@@ -584,7 +748,7 @@ object FastDownloadEngine {
                 ?: throw RuntimeException("MediaStore insert failed")
             try {
                 resolver.openOutputStream(uri)?.use { out ->
-                    FileInputStream(tempFile).use { input ->
+                    BufferedInputStream(FileInputStream(tempFile), BUFFER_SIZE).use { input ->
                         input.copyTo(out, BUFFER_SIZE)
                     }
                 } ?: throw RuntimeException("Failed to open output stream")
@@ -608,12 +772,47 @@ object FastDownloadEngine {
                     if (ext.isNotEmpty()) "${base}_${System.currentTimeMillis()}.$ext" else "${base}_${System.currentTimeMillis()}"
                 )
             }
-            FileInputStream(tempFile).use { input ->
+            BufferedInputStream(FileInputStream(tempFile), BUFFER_SIZE).use { input ->
                 FileOutputStream(target).use { out ->
                     input.copyTo(out, BUFFER_SIZE)
                 }
             }
             return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)
+        }
+    }
+
+    private fun syncToRoom(context: Context, item: DownloadItem) {
+        dbScope.launch {
+            try {
+                BrowserDatabase.getInstance(context).browserDao().upsertDownload(
+                    DownloadEntity(
+                        id = item.id,
+                        url = item.url,
+                        fileName = item.fileName,
+                        mimeType = item.mimeType,
+                        category = item.category.name,
+                        totalBytes = item.totalBytes,
+                        downloadedBytes = item.downloadedBytes,
+                        speedBytesPerSec = item.speedBytesPerSec,
+                        threadsUsed = item.threadsUsed,
+                        status = item.status.name,
+                        contentUri = item.contentUri,
+                        errorMessage = item.errorMessage,
+                        retryCount = item.retryCount,
+                        createdAt = item.createdAt
+                    )
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun deleteRecordFromRoom(context: Context, id: String) {
+        dbScope.launch {
+            try {
+                BrowserDatabase.getInstance(context).browserDao().deleteDownloadById(id)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -656,7 +855,6 @@ object FastDownloadEngine {
                         )
                     }
                 } catch (_: Exception) {
-                    // Ignore malformed history.
                 }
             }
             loadedFromPrefs = true
@@ -668,7 +866,7 @@ object FastDownloadEngine {
         val arr = JSONArray()
         itemsMap.values
             .sortedByDescending { it.createdAt }
-            .take(30)
+            .take(40)
             .forEach { item ->
                 arr.put(
                     JSONObject().apply {

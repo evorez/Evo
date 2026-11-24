@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ArenaLauncher"
+rootProject.name = "EvoWeb"
 include(":app")

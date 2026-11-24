@@ -1,11 +1,11 @@
-package com.arenalauncher.app
+package com.evorez.evoweb
 
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.util.Patterns
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.SeekBar
@@ -19,7 +19,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
-import com.arenalauncher.app.databinding.ActivitySetupBinding
+import com.evorez.evoweb.databinding.ActivitySetupBinding
 
 class SetupActivity : AppCompatActivity() {
 
@@ -31,15 +31,12 @@ class SetupActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            try {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: Exception) {
-            }
-            prefs.homepageBgUri = uri.toString()
-            Toast.makeText(this, "Homepage background updated", Toast.LENGTH_SHORT).show()
+            val saved = prefs.saveWallpaperFromUri(this, uri)
+            Toast.makeText(
+                this,
+                if (saved) "Homepage wallpaper saved" else "Failed to load image",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -94,13 +91,11 @@ class SetupActivity : AppCompatActivity() {
         binding.ambientGlowLayer.visibility = if (blurEnabled) View.VISIBLE else View.GONE
 
         binding.cardAppearance.setBackgroundResource(cardRes)
-        binding.cardLaunchMode.setBackgroundResource(cardRes)
-        binding.cardStartPage.setBackgroundResource(cardRes)
         binding.cardBehavior.setBackgroundResource(cardRes)
         binding.cardBrowserCustom.setBackgroundResource(cardRes)
 
-        val isNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
         val (btnBg, btnFg) = when (accent) {
             PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#EF4444") to Color.WHITE
             PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#22C55E") to Color.parseColor("#052E16")
@@ -112,9 +107,9 @@ class SetupActivity : AppCompatActivity() {
                 Color.parseColor("#0F172A") to Color.WHITE
             }
         }
-        binding.btnLaunchNow.backgroundTintList = ColorStateList.valueOf(btnBg)
-        binding.btnLaunchNow.setTextColor(btnFg)
-        binding.btnLaunchNow.iconTint = ColorStateList.valueOf(btnFg)
+        binding.btnBackToBrowser.backgroundTintList = ColorStateList.valueOf(btnBg)
+        binding.btnBackToBrowser.setTextColor(btnFg)
+        binding.btnBackToBrowser.iconTint = ColorStateList.valueOf(btnFg)
     }
 
     private fun bindInitialState() {
@@ -128,26 +123,6 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.AccentTheme.BLACK_WHITE -> binding.toggleAccentTheme.check(R.id.btnAccentWhite)
         }
 
-        when (prefs.launchMode) {
-            PrefsManager.LaunchMode.CUSTOM_TAB -> binding.rbCustomTab.isChecked = true
-            PrefsManager.LaunchMode.WEBVIEW -> binding.rbWebView.isChecked = true
-        }
-
-        when (prefs.startPage) {
-            PrefsManager.StartPage.CHAT -> binding.toggleStartPage.check(R.id.btnPageChat)
-            PrefsManager.StartPage.LEADERBOARD -> binding.toggleStartPage.check(R.id.btnPageLeaderboard)
-            PrefsManager.StartPage.CUSTOM -> binding.toggleStartPage.check(R.id.btnPageCustom)
-        }
-
-        binding.etCustomUrl.setText(prefs.customUrl)
-        updateCustomUrlVisibility(prefs.startPage == PrefsManager.StartPage.CUSTOM)
-
-        when (prefs.homeScreenMode) {
-            PrefsManager.HomeScreenMode.BROWSER -> binding.toggleHomeScreen.check(R.id.btnHomeBrowser)
-            PrefsManager.HomeScreenMode.ARENA -> binding.toggleHomeScreen.check(R.id.btnHomeArena)
-        }
-
-        binding.switchAutoLaunch.isChecked = prefs.autoLaunch
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
         binding.switchGlossyBlur.isChecked = prefs.glossyBlurEnabled
@@ -199,39 +174,6 @@ class SetupActivity : AppCompatActivity() {
             applyVisualTheme()
         }
 
-        binding.rgLaunchMode.setOnCheckedChangeListener { _, checkedId ->
-            if (isBindingState) return@setOnCheckedChangeListener
-            prefs.launchMode = if (checkedId == R.id.rbWebView) {
-                PrefsManager.LaunchMode.WEBVIEW
-            } else {
-                PrefsManager.LaunchMode.CUSTOM_TAB
-            }
-        }
-
-        binding.toggleStartPage.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            val page = when (checkedId) {
-                R.id.btnPageLeaderboard -> PrefsManager.StartPage.LEADERBOARD
-                R.id.btnPageCustom -> PrefsManager.StartPage.CUSTOM
-                else -> PrefsManager.StartPage.CHAT
-            }
-            prefs.startPage = page
-            updateCustomUrlVisibility(page == PrefsManager.StartPage.CUSTOM)
-        }
-
-        binding.toggleHomeScreen.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.homeScreenMode = if (checkedId == R.id.btnHomeArena) {
-                PrefsManager.HomeScreenMode.ARENA
-            } else {
-                PrefsManager.HomeScreenMode.BROWSER
-            }
-        }
-
-        binding.switchAutoLaunch.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.autoLaunch = isChecked
-        }
-
         binding.switchImmersive.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.immersiveMode = isChecked
         }
@@ -260,14 +202,8 @@ class SetupActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnLaunchNow.setOnClickListener {
-            if (!persistCustomUrlIfNeeded()) return@setOnClickListener
-            prefs.setupCompleted = true
-            ArenaLauncherHelper.launch(this, prefs)
-        }
-
-        binding.btnOpenBrowser.setOnClickListener {
-            startActivity(Intent(this, BrowserActivity::class.java))
+        binding.btnBackToBrowser.setOnClickListener {
+            finish()
         }
 
         binding.btnPinShortcut.setOnClickListener {
@@ -317,7 +253,7 @@ class SetupActivity : AppCompatActivity() {
         }
 
         binding.btnResetHomeBg.setOnClickListener {
-            prefs.homepageBgUri = ""
+            prefs.clearWallpaper(this)
             Toast.makeText(this, "Solid background restored", Toast.LENGTH_SHORT).show()
         }
 
@@ -334,45 +270,22 @@ class SetupActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateCustomUrlVisibility(visible: Boolean) {
-        binding.tilCustomUrl.visibility = if (visible) View.VISIBLE else View.GONE
-    }
-
-    private fun persistCustomUrlIfNeeded(): Boolean {
-        if (prefs.startPage != PrefsManager.StartPage.CUSTOM) return true
-        val raw = binding.etCustomUrl.text?.toString()?.trim().orEmpty()
-        val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) {
-            raw
-        } else {
-            "https://$raw"
-        }
-        if (!Patterns.WEB_URL.matcher(normalized).matches()) {
-            binding.tilCustomUrl.error = getString(R.string.invalid_url)
-            return false
-        }
-        binding.tilCustomUrl.error = null
-        prefs.customUrl = normalized
-        return true
-    }
-
     private fun pinHomeScreenShortcut() {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
-            Toast.makeText(this, getString(R.string.pin_not_supported), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.pin_not_supported, Toast.LENGTH_LONG).show()
             return
         }
-
         val launchIntent = Intent(this, LauncherActivity::class.java).apply {
-            action = LauncherActivity.ACTION_LAUNCH_CONFIGURED
+            action = LauncherActivity.ACTION_OPEN_BROWSER
         }
-
-        val shortcut = ShortcutInfoCompat.Builder(this, "arena_direct_pin")
+        val shortcut = ShortcutInfoCompat.Builder(this, "evoweb_direct_pin")
             .setShortLabel(getString(R.string.app_name))
-            .setLongLabel(getString(R.string.shortcut_launch_long))
+            .setLongLabel(getString(R.string.shortcut_browser_long))
             .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
             .setIntent(launchIntent)
             .build()
 
         ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
-        Toast.makeText(this, getString(R.string.pin_requested), Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, R.string.pin_requested, Toast.LENGTH_SHORT).show()
     }
 }

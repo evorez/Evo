@@ -5,15 +5,15 @@ plugins {
 }
 
 android {
-    namespace = "com.arenalauncher.app"
+    namespace = "com.evorez.evoweb"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.arenalauncher.app"
+        applicationId = "com.evorez.evoweb"
         minSdk = 26
         targetSdk = 34
-        versionCode = 23
-        versionName = "2.0.0"
+        versionCode = 24
+        versionName = "2.1.0"
     }
 
     signingConfigs {
@@ -64,7 +64,6 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.drawerlayout:drawerlayout:1.2.0")
-    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

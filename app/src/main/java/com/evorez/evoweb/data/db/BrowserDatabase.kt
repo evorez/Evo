@@ -1,4 +1,4 @@
-package com.arenalauncher.app.data.db
+package com.evorez.evoweb.data.db
 
 import android.content.Context
 import androidx.room.Database
@@ -22,7 +22,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     BrowserDatabase::class.java,
-                    "arena_browser.db"
+                    "evoweb_browser.db"
                 )
                     .fallbackToDestructiveMigration()
                     .build()

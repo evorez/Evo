@@ -1,4 +1,4 @@
-package com.arenalauncher.app
+package com.evorez.evoweb
 
 import android.content.Context
 import android.graphics.Canvas

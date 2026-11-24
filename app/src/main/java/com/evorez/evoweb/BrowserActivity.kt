@@ -1,4 +1,4 @@
-package com.arenalauncher.app
+package com.evorez.evoweb
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -52,6 +53,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -61,7 +63,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
@@ -78,22 +79,29 @@ import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.arenalauncher.app.adblock.AdBlockUpdateWorker
-import com.arenalauncher.app.browser.BrowserExtrasHelper
-import com.arenalauncher.app.data.db.BookmarkEntity
-import com.arenalauncher.app.data.db.HistoryEntity
-import com.arenalauncher.app.databinding.ActivityBrowserBinding
-import com.arenalauncher.app.downloads.DownloadNotificationHelper
-import com.arenalauncher.app.viewmodel.BrowserViewModel
+import com.evorez.evoweb.adblock.AdBlockUpdateWorker
+import com.evorez.evoweb.browser.BrowserExtrasHelper
+import com.evorez.evoweb.data.db.BookmarkEntity
+import com.evorez.evoweb.data.db.HistoryEntity
+import com.evorez.evoweb.databinding.ActivityBrowserBinding
+import com.evorez.evoweb.downloads.DownloadNotificationHelper
+import com.evorez.evoweb.viewmodel.BrowserViewModel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 class BrowserActivity : AppCompatActivity() {
@@ -112,8 +120,6 @@ class BrowserActivity : AppCompatActivity() {
         val id: String,
         val title: String,
         val url: String,
-        val isArenaApp: Boolean = false,
-        val isCustom: Boolean = false,
         val isAddButton: Boolean = false
     )
 
@@ -133,6 +139,7 @@ class BrowserActivity : AppCompatActivity() {
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var defaultMobileUa: String = ""
     private var shieldsDirtyReload = false
+    private var isFullscreenWebMode = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var customVideoView: View? = null
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
@@ -141,11 +148,14 @@ class BrowserActivity : AppCompatActivity() {
     private var managerMode: ManagerMode = ManagerMode.NONE
     private var selectedBookmarkFolder: String = "All"
     private var selectedDownloadFilter: String = "ALL"
+    private var isDownloadSelectDeleteMode: Boolean = false
+    private val selectedDownloadIds = linkedSetOf<String>()
     private var sniffedMediaCache: List<BrowserExtrasHelper.SniffedMedia> = emptyList()
     private var latestBookmarks: List<BookmarkEntity> = emptyList()
     private var latestFolders: List<String> = emptyList()
     private var latestHistory: List<HistoryEntity> = emptyList()
     private var latestFrequent: List<HistoryEntity> = emptyList()
+    private val faviconInFlight = ConcurrentHashMap.newKeySet<String>()
 
     private val downloadsListener: () -> Unit = {
         runOnUiThread {
@@ -216,6 +226,20 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private val pickWallpaperLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val ok = prefs.saveWallpaperFromUri(this, uri)
+            if (ok) {
+                applyHomepageCustomization()
+                Toast.makeText(this, "Homepage wallpaper saved", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Failed to load selected image", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private val exportBookmarksLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("text/html")
     ) { uri ->
@@ -272,6 +296,7 @@ class BrowserActivity : AppCompatActivity() {
         setupShieldsOverlay()
         setupManagerOverlay()
         setupPageSourceOverlay()
+        setupCustomModalOverlay()
         setupFindInPage()
         setupBackNavigation()
 
@@ -334,7 +359,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && prefs.immersiveMode) {
+        if (hasFocus && (prefs.immersiveMode || isFullscreenWebMode)) {
             hideSystemBars()
         }
     }
@@ -513,6 +538,8 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
         binding.tabSwipeHud.background = makeTechPanelDrawable(dark, accentColor, 16f, 165, 240)
         binding.tabSwipeHud.setTextColor(if (dark) Color.WHITE else Color.parseColor("#0F172A"))
+        binding.btnExitWebFullscreen.background = makeTechPanelDrawable(dark, accentColor, 16f, 150, 235)
+        binding.btnExitWebFullscreen.setTextColor(if (dark) Color.WHITE else Color.parseColor("#0F172A"))
         binding.urlSuggestionsCard.background = makeTechPanelDrawable(dark, accentColor, 16f, 90, 245)
 
         val quickPillBg = makeTechPanelDrawable(dark, accentColor, 14f, 45, 210)
@@ -532,6 +559,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.shieldsCard.background = makeTechPanelDrawable(dark, accentColor, 20f, 110, 248)
         binding.managerCard.background = makeTechPanelDrawable(dark, accentColor, 20f, 90, 250)
         binding.pageSourceCard.background = makeTechPanelDrawable(dark, accentColor, 20f, 90, 250)
+        binding.customModalCard.background = makeTechPanelDrawable(dark, accentColor, 20f, 110, 248)
         binding.btnShieldsCustomRules.background = makeTechPanelDrawable(dark, accentColor, 12f, 85)
         binding.btnShieldsUpdateLists.background = makeTechPanelDrawable(dark, Color.parseColor("#22C55E"), 12f, 95)
         binding.btnTabsDone.background = makeTechPanelDrawable(dark, accentColor, 12f, 90)
@@ -566,14 +594,12 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.browserProgress.setIndicatorColor(accentColor)
-        binding.browserSwipeRefresh.setColorSchemeColors(accentColor)
 
         binding.tvHomeTechTitle.text = if (isIncognito) {
             getString(R.string.browser_incognito_title)
         } else {
             getString(R.string.app_name)
         }
-        binding.tvHomeSearchHint.text = "Search ${prefs.searchEngine.label} or enter URL"
         binding.etBrowserUrl.hint = "Search ${prefs.searchEngine.label} or enter website"
         binding.tvSidebarModeBadge.text = if (isIncognito) "Incognito" else "Standard"
         binding.tvSidebarModeBadge.setTextColor(
@@ -589,7 +615,13 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             "${getString(R.string.browser_data_saver)}: OFF"
         }
+        binding.btnSidebarFullscreen.text = if (isFullscreenWebMode) {
+            "${getString(R.string.browser_fullscreen_web)}: ON"
+        } else {
+            "${getString(R.string.browser_fullscreen_web)}: OFF"
+        }
 
+        updateYoutubeToggleUi()
         applyHomepageCustomization()
 
         tabs.forEach { tab ->
@@ -599,17 +631,77 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
         updateOmniboxSecurityIcon()
+        updateBarVisibilityForActiveTab()
+    }
+
+    private fun updateYoutubeToggleUi() {
+        val active = prefs.youtubeSearchMode
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val ytRed = Color.parseColor("#EF4444")
+        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+
+        if (active) {
+            binding.btnYoutubeToggle.background = makeTechPanelDrawable(dark, ytRed, 14f, 180, 210)
+            binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(ytRed)
+            binding.tvYoutubeToggleLabel.setTextColor(ytRed)
+            binding.tvYoutubeToggleLabel.text = getString(R.string.browser_youtube_mode_on)
+            binding.etHomeUrl.hint = getString(R.string.browser_youtube_search_hint)
+        } else {
+            binding.btnYoutubeToggle.background = makeTechPanelDrawable(dark, secondary, 14f, 45, 180)
+            binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(secondary)
+            binding.tvYoutubeToggleLabel.setTextColor(secondary)
+            binding.tvYoutubeToggleLabel.text = "YouTube"
+            binding.etHomeUrl.hint = "Search ${prefs.searchEngine.label} or enter website"
+        }
+    }
+
+    private fun updateBarVisibilityForActiveTab() {
+        val isHome = activeTab()?.isHome != false
+        if (isFullscreenWebMode && !isHome) {
+            binding.browserTopBar.visibility = View.GONE
+            binding.browserBottomBar.visibility = View.GONE
+            binding.btnExitWebFullscreen.visibility = View.VISIBLE
+            binding.btnExitWebFullscreen.bringToFront()
+        } else {
+            binding.btnExitWebFullscreen.visibility = View.GONE
+            binding.browserBottomBar.visibility = View.VISIBLE
+            // On Homepage, keep ONLY ONE combined search/URL bar (homeSearchPill)
+            binding.browserTopBar.visibility = if (isHome) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun toggleFullscreenWebMode(enable: Boolean) {
+        isFullscreenWebMode = enable
+        if (enable) {
+            hideSystemBars()
+        } else if (!prefs.immersiveMode) {
+            WindowCompat.getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
+        applyVisualTheme()
     }
 
     private fun applyHomepageCustomization() {
         val density = resources.displayMetrics.density
-        val bgUri = prefs.homepageBgUri
-        if (bgUri.isNotBlank() && activeTab()?.isIncognito != true) {
-            try {
-                binding.ivHomeCustomBg.setImageURI(Uri.parse(bgUri))
+        val bgPath = prefs.homepageBgUri
+        if (bgPath.isNotBlank() && activeTab()?.isIncognito != true) {
+            val loadedBmp = try {
+                val file = File(bgPath)
+                if (file.exists()) {
+                    BitmapFactory.decodeFile(file.absolutePath)
+                } else {
+                    contentResolver.openInputStream(Uri.parse(bgPath))?.use {
+                        BitmapFactory.decodeStream(it)
+                    }
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (loadedBmp != null) {
+                binding.ivHomeCustomBg.setImageBitmap(loadedBmp)
                 binding.ivHomeCustomBg.visibility = View.VISIBLE
                 binding.homeCustomBgScrim.visibility = View.VISIBLE
-            } catch (_: Exception) {
+            } else {
                 binding.ivHomeCustomBg.visibility = View.GONE
                 binding.homeCustomBgScrim.visibility = View.GONE
             }
@@ -696,6 +788,9 @@ class BrowserActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
+        // Ensure IME / contenteditable elements (e.g. Telegram Web) properly gain touch focus
+        wv.isFocusable = true
+        wv.isFocusableInTouchMode = true
 
         val tabRef = BrowserTab(
             webView = wv,
@@ -709,7 +804,7 @@ class BrowserActivity : AppCompatActivity() {
             prefs.adBlockBlockThirdPartyCookies
         cm.setAcceptThirdPartyCookies(wv, !block3p)
 
-        wv.addJavascriptInterface(AdBlockJsBridge(tabRef), "__arenaAdBlock")
+        wv.addJavascriptInterface(AdBlockJsBridge(tabRef), "__evoWebAdBlock")
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(wv, documentStartScript, setOf("*"))
         }
@@ -718,6 +813,8 @@ class BrowserActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = !isIncognito
+            allowContentAccess = true
+            allowFileAccess = true
             useWideViewPort = true
             loadWithOverviewMode = true
             setSupportZoom(true)
@@ -752,11 +849,19 @@ class BrowserActivity : AppCompatActivity() {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
         }
 
-        // Edge-swipe left/right for Back/Forward navigation when enabled
+        // Preserve native WebView text selection & contenteditable IME focus + edge-swipe back/forward
         var edgeStartX = 0f
         var edgeStartY = 0f
-        var trackingEdge = 0 // 1 = left, 2 = right
+        var trackingEdge = 0
         wv.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                if (binding.etBrowserUrl.hasFocus()) binding.etBrowserUrl.clearFocus()
+                if (binding.etHomeUrl.hasFocus()) binding.etHomeUrl.clearFocus()
+                binding.urlSuggestionsCard.visibility = View.GONE
+                if (!wv.hasFocus()) {
+                    wv.requestFocus()
+                }
+            }
             val edgePx = 26f * resources.displayMetrics.density
             val swipePx = 84f * resources.displayMetrics.density
             when (event.actionMasked) {
@@ -789,7 +894,6 @@ class BrowserActivity : AppCompatActivity() {
             false
         }
 
-        // High-speed 1DM-style 4-8 thread parallel downloader
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             val resolvedMime = mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
             val fileName = URLUtil.guessFileName(url, contentDisposition, resolvedMime)
@@ -804,7 +908,7 @@ class BrowserActivity : AppCompatActivity() {
                 renderSidebarDownloads()
                 Toast.makeText(
                     this,
-                    "1DM Turbo Download started: ${item.fileName}",
+                    "Download started: ${item.fileName}",
                     Toast.LENGTH_SHORT
                 ).show()
             } else {
@@ -858,7 +962,6 @@ class BrowserActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                binding.browserSwipeRefresh.isRefreshing = false
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     binding.browserProgress.visibility = View.GONE
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
@@ -1066,7 +1169,7 @@ class BrowserActivity : AppCompatActivity() {
         if (!prefs.keepScreenOn) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        if (!prefs.immersiveMode) {
+        if (!prefs.immersiveMode && !isFullscreenWebMode) {
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
         }
@@ -1100,7 +1203,6 @@ class BrowserActivity : AppCompatActivity() {
     ): WebView {
         val wv = createTabWebView(isIncognito)
         val tab = tabs.last()
-        // Update fields that differ from default BrowserTab
         val fixedTab = tab.copy(isHome = !openAsWebPage, parentTab = parentTab)
         tabs[tabs.lastIndex] = fixedTab
         binding.webContainer.addView(wv, 0)
@@ -1131,6 +1233,7 @@ class BrowserActivity : AppCompatActivity() {
             tab.webView.visibility = if (isActiveWeb) View.VISIBLE else View.INVISIBLE
             tab.webView.isClickable = isActiveWeb
             tab.webView.isFocusable = isActiveWeb
+            tab.webView.isFocusableInTouchMode = isActiveWeb
             if (isActiveWeb) {
                 tab.webView.bringToFront()
             }
@@ -1141,11 +1244,10 @@ class BrowserActivity : AppCompatActivity() {
             binding.browserHomeView.bringToFront()
             binding.browserProgress.visibility = View.GONE
             binding.etBrowserUrl.setText("")
-            binding.browserSwipeRefresh.isEnabled = false
+            binding.etHomeUrl.setText("")
         } else {
             binding.browserHomeView.visibility = View.GONE
             binding.etBrowserUrl.setText(active.webView.url ?: "")
-            binding.browserSwipeRefresh.isEnabled = true
         }
 
         applyVisualTheme()
@@ -1166,11 +1268,11 @@ class BrowserActivity : AppCompatActivity() {
         binding.browserHomeView.visibility = View.VISIBLE
         binding.browserHomeView.bringToFront()
         binding.browserProgress.visibility = View.GONE
-        binding.browserSwipeRefresh.isEnabled = false
-        binding.browserSwipeRefresh.isRefreshing = false
         binding.etBrowserUrl.setText("")
+        binding.etHomeUrl.setText("")
         hideKeyboard()
         updateOmniboxSecurityIcon()
+        updateBarVisibilityForActiveTab()
         updateNavButtons()
         updateShieldUi()
         renderFrequentlyVisited()
@@ -1183,10 +1285,11 @@ class BrowserActivity : AppCompatActivity() {
             tab.webView.visibility = View.VISIBLE
             tab.webView.isClickable = true
             tab.webView.isFocusable = true
+            tab.webView.isFocusableInTouchMode = true
             tab.webView.bringToFront()
-            binding.browserSwipeRefresh.isEnabled = true
         }
         updateOmniboxSecurityIcon()
+        updateBarVisibilityForActiveTab()
         updateNavButtons()
     }
 
@@ -1287,24 +1390,26 @@ class BrowserActivity : AppCompatActivity() {
         if (trimmed.isEmpty() || targetTab == null) return
 
         binding.urlSuggestionsCard.visibility = View.GONE
+        val isDirectUrl = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true) ||
+            (!trimmed.contains(" ") && Patterns.WEB_URL.matcher(trimmed).matches())
+
         val finalUrl = when {
-            trimmed.startsWith("http://") || trimmed.startsWith("https://") -> {
+            trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) -> {
                 if (prefs.httpsUpgradeEnabled && trimmed.startsWith("http://", ignoreCase = true)) {
                     trimmed.replaceFirst("http://", "https://", ignoreCase = true)
                 } else {
                     trimmed
                 }
             }
-            !trimmed.contains(" ") && Patterns.WEB_URL.matcher(trimmed).matches() -> "https://$trimmed"
+            isDirectUrl -> "https://$trimmed"
+            prefs.youtubeSearchMode && targetTab.isHome ->
+                "https://www.youtube.com/results?search_query=${URLEncoder.encode(trimmed, "UTF-8")}"
             else -> prefs.searchEngine.searchUrl + URLEncoder.encode(trimmed, "UTF-8")
         }
         val cleaned = AdBlockEngine.stripTrackingParams(finalUrl, prefs)
         leaveHomeOnTab(targetTab)
         targetTab.webView.loadUrl(cleaned)
-    }
-
-    private fun openArenaDirect(url: String = "https://arena.ai") {
-        ArenaLauncherHelper.launch(this, prefs, urlOverride = url)
     }
 
     private fun loadCustomShortcuts(): MutableList<HomeShortcut> {
@@ -1319,7 +1424,7 @@ class BrowserActivity : AppCompatActivity() {
                 val title = obj.optString("title")
                 val url = obj.optString("url")
                 if (id.isNotBlank() && title.isNotBlank() && url.isNotBlank()) {
-                    result.add(HomeShortcut(id = id, title = title, url = url, isCustom = true))
+                    result.add(HomeShortcut(id = id, title = title, url = url))
                 }
             }
         } catch (_: Exception) {
@@ -1329,7 +1434,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun saveCustomShortcuts(list: List<HomeShortcut>) {
         val arr = JSONArray()
-        list.filter { it.isCustom }.forEach { item ->
+        list.filter { !it.isAddButton }.forEach { item ->
             arr.put(
                 JSONObject().apply {
                     put("id", item.id)
@@ -1341,19 +1446,84 @@ class BrowserActivity : AppCompatActivity() {
         prefs.customShortcutsJson = arr.toString()
     }
 
+    private fun faviconFileForHost(host: String): File {
+        val dir = File(filesDir, "favicons")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "${host.lowercase(Locale.US).hashCode()}.png")
+    }
+
+    private fun loadCachedFavicon(url: String): Bitmap? {
+        val host = try {
+            Uri.parse(url).host?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val file = faviconFileForHost(host)
+        if (!file.exists()) return null
+        return try {
+            BitmapFactory.decodeFile(file.absolutePath)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun fetchFaviconIfMissing(url: String) {
+        val host = try {
+            Uri.parse(url).host?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        } ?: return
+        val file = faviconFileForHost(host)
+        if (file.exists() || !faviconInFlight.add(host)) return
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val candidates = listOf(
+                    "https://www.google.com/s2/favicons?domain=${URLEncoder.encode(host, "UTF-8")}&sz=128",
+                    "https://$host/favicon.ico"
+                )
+                var savedBmp: Bitmap? = null
+                for (iconUrl in candidates) {
+                    try {
+                        val conn = (URL(iconUrl).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 4000
+                            readTimeout = 4000
+                            setRequestProperty("User-Agent", "Mozilla/5.0")
+                        }
+                        if (conn.responseCode in 200..299) {
+                            val bmp = BitmapFactory.decodeStream(conn.inputStream)
+                            if (bmp != null && bmp.width >= 16 && bmp.height >= 16) {
+                                savedBmp = bmp
+                                conn.disconnect()
+                                break
+                            }
+                        }
+                        conn.disconnect()
+                    } catch (_: Exception) {
+                    }
+                }
+                if (savedBmp != null) {
+                    FileOutputStream(file).use { out ->
+                        savedBmp.compress(Bitmap.CompressFormat.PNG, 95, out)
+                    }
+                    savedBmp.recycle()
+                    withContext(Dispatchers.Main) {
+                        if (!isFinishing && !isDestroyed && activeTab()?.isHome == true) {
+                            renderHomeShortcuts()
+                        }
+                    }
+                }
+            } finally {
+                faviconInFlight.remove(host)
+            }
+        }
+    }
+
     private fun renderHomeShortcuts() {
         val container = binding.homeShortcutsContainer
         container.removeAllViews()
 
-        val shortcuts = mutableListOf(
-            HomeShortcut("arena", "Arena.ai", "https://arena.ai", isArenaApp = true),
-            HomeShortcut("leaderboard", "Leaderboard", "https://arena.ai/leaderboard", isArenaApp = true),
-            HomeShortcut("google", "Google", "https://www.google.com"),
-            HomeShortcut("youtube", "YouTube", "https://m.youtube.com"),
-            HomeShortcut("github", "GitHub", "https://github.com"),
-            HomeShortcut("adblock", "AdBlock Test", "https://adblock.turtlecute.org/")
-        )
-        shortcuts.addAll(loadCustomShortcuts())
+        val shortcuts = loadCustomShortcuts()
         shortcuts.add(HomeShortcut("add", getString(R.string.browser_add_shortcut), "", isAddButton = true))
 
         val dark = isDarkUi() || activeTab()?.isIncognito == true
@@ -1475,65 +1645,55 @@ class BrowserActivity : AppCompatActivity() {
 
         val iconBoxSize = (50 * density).toInt()
         val cornerRadius = 16 * density
-        val r = Color.red(accentColor)
-        val g = Color.green(accentColor)
-        val b = Color.blue(accentColor)
         val tileBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             this.cornerRadius = cornerRadius
-            if (item.isArenaApp && item.id == "arena") {
-                setColor(
-                    if (dark) Color.argb(38, r, g, b)
-                    else Color.argb(24, r, g, b)
-                )
-                setStroke((1f * density).toInt().coerceAtLeast(1), Color.argb(120, r, g, b))
-            } else if (item.isAddButton) {
+            if (item.isAddButton) {
                 setColor(if (dark) Color.parseColor("#111115") else Color.parseColor("#F1F5F9"))
                 setStroke((1f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(26, 255, 255, 255) else Color.argb(22, 15, 23, 42))
             } else {
                 setColor(if (dark) Color.parseColor("#141418") else Color.parseColor("#F4F5F7"))
-                setStroke((1f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(28, 255, 255, 255) else Color.argb(20, 15, 23, 42))
+                setStroke((1f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(36, 255, 255, 255) else Color.argb(24, 15, 23, 42))
             }
         }
 
         val iconFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize)
             background = tileBg
+            clipToOutline = true
         }
 
         val primaryText = if (dark) Color.WHITE else Color.parseColor("#0F172A")
         val secondaryText = if (dark) Color.parseColor("#A1A1AA") else Color.parseColor("#475569")
 
-        when {
-            item.isArenaApp -> {
-                val logo = ImageView(this).apply {
-                    val pad = (15 * density).toInt()
+        if (item.isAddButton) {
+            val plus = ImageView(this).apply {
+                val pad = (16 * density).toInt()
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setPadding(pad, pad, pad, pad)
+                setImageResource(R.drawable.ic_plus)
+                imageTintList = ColorStateList.valueOf(secondaryText)
+            }
+            iconFrame.addView(plus)
+        } else {
+            val cachedFavicon = loadCachedFavicon(item.url)
+            if (cachedFavicon != null) {
+                val iv = ImageView(this).apply {
+                    val pad = (11 * density).toInt()
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     setPadding(pad, pad, pad, pad)
-                    setImageResource(R.drawable.ic_brand_mark)
-                    imageTintList = ColorStateList.valueOf(
-                        if (item.id == "arena") accentColor else primaryText
-                    )
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageBitmap(cachedFavicon)
                 }
-                iconFrame.addView(logo)
-            }
-            item.isAddButton -> {
-                val plus = ImageView(this).apply {
-                    val pad = (16 * density).toInt()
-                    layoutParams = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    setPadding(pad, pad, pad, pad)
-                    setImageResource(R.drawable.ic_plus)
-                    imageTintList = ColorStateList.valueOf(secondaryText)
-                }
-                iconFrame.addView(plus)
-            }
-            else -> {
+                iconFrame.addView(iv)
+            } else {
+                fetchFaviconIfMissing(item.url)
                 val letter = item.title.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
                 val badge = TextView(this).apply {
                     layoutParams = FrameLayout.LayoutParams(
@@ -1543,7 +1703,7 @@ class BrowserActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER
                     text = letter
                     textSize = 18f
-                    setTextColor(primaryText)
+                    setTextColor(accentColor)
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                 }
                 iconFrame.addView(badge)
@@ -1562,32 +1722,23 @@ class BrowserActivity : AppCompatActivity() {
             textSize = 11.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setTextColor(if (item.isArenaApp && item.id == "arena") primaryText else secondaryText)
+            setTextColor(secondaryText)
         }
 
         tileWrapper.addView(iconFrame)
         tileWrapper.addView(label)
 
         tileWrapper.setOnClickListener {
-            when {
-                item.isAddButton -> showAddShortcutDialog()
-                item.isArenaApp -> openArenaDirect(item.url)
-                else -> loadInputOrUrl(item.url)
+            if (item.isAddButton) {
+                showShortcutEditorModal(existing = null)
+            } else {
+                loadInputOrUrl(item.url)
             }
         }
 
-        if (item.isCustom) {
+        if (!item.isAddButton) {
             tileWrapper.setOnLongClickListener {
-                AlertDialog.Builder(this)
-                    .setTitle(item.title)
-                    .setMessage(getString(R.string.browser_remove_shortcut_msg))
-                    .setPositiveButton(R.string.browser_remove) { _, _ ->
-                        val updated = loadCustomShortcuts().filterNot { it.id == item.id }
-                        saveCustomShortcuts(updated)
-                        renderHomeShortcuts()
-                    }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
+                showShortcutEditorModal(existing = item)
                 true
             }
         }
@@ -1595,56 +1746,192 @@ class BrowserActivity : AppCompatActivity() {
         return tileWrapper
     }
 
-    private fun showAddShortcutDialog() {
-        val pad = (18 * resources.displayMetrics.density).toInt()
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        val etName = EditText(this).apply {
-            hint = getString(R.string.browser_shortcut_name_hint)
-            setSingleLine()
-        }
-        val etUrl = EditText(this).apply {
-            hint = getString(R.string.browser_shortcut_url_hint)
-            setSingleLine()
-        }
-        container.addView(etName)
-        container.addView(etUrl)
+    private fun setupCustomModalOverlay() {
+        binding.customModalOverlay.setOnClickListener { closeCustomModal() }
+        binding.customModalCard.setOnClickListener { }
+        binding.btnCustomModalClose.setOnClickListener { closeCustomModal() }
+    }
 
-        AlertDialog.Builder(this)
-            .setTitle(R.string.browser_add_shortcut_title)
-            .setView(container)
-            .setPositiveButton(R.string.browser_add) { _, _ ->
-                val rawTitle = etName.text?.toString()?.trim().orEmpty()
-                val rawUrl = etUrl.text?.toString()?.trim().orEmpty()
-                if (rawUrl.isBlank()) return@setPositiveButton
-                val normalizedUrl = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
-                    rawUrl
-                } else {
-                    "https://$rawUrl"
-                }
-                val title = rawTitle.ifBlank { Uri.parse(normalizedUrl).host ?: normalizedUrl }
-                val list = loadCustomShortcuts()
-                list.add(
-                    HomeShortcut(
-                        id = "custom_${System.currentTimeMillis()}",
-                        title = title,
-                        url = normalizedUrl,
-                        isCustom = true
-                    )
-                )
-                saveCustomShortcuts(list)
-                renderHomeShortcuts()
+    private fun closeCustomModal() {
+        binding.customModalOverlay.visibility = View.GONE
+        binding.customModalBody.removeAllViews()
+        binding.customModalFooter.removeAllViews()
+        hideKeyboard()
+    }
+
+    private fun showStyledModal(
+        title: String,
+        buildBody: (LinearLayout) -> Unit,
+        buildFooter: (LinearLayout) -> Unit
+    ) {
+        applyVisualTheme()
+        binding.tvCustomModalTitle.text = title
+        binding.customModalBody.removeAllViews()
+        binding.customModalFooter.removeAllViews()
+        buildBody(binding.customModalBody)
+        buildFooter(binding.customModalFooter)
+        binding.customModalOverlay.visibility = View.VISIBLE
+        binding.customModalOverlay.bringToFront()
+    }
+
+    private fun makeModalButton(label: String, textColor: Int, borderAccent: Int, onClick: () -> Unit): TextView {
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        return TextView(this).apply {
+            text = label
+            textSize = 12.5f
+            setTextColor(textColor)
+            background = makeTechPanelDrawable(dark, borderAccent, 12f, 110, 220)
+            gravity = Gravity.CENTER
+            setPadding((14 * density).toInt(), (8 * density).toInt(), (14 * density).toInt(), (8 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = (8 * density).toInt()
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeModalInput(hintText: String, initialValue: String = "", multiLine: Boolean = false): EditText {
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
+        val hintColor = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        return EditText(this).apply {
+            hint = hintText
+            setText(initialValue)
+            setTextColor(primary)
+            setHintTextColor(hintColor)
+            textSize = 13.5f
+            background = makeTechPanelDrawable(dark, activeAccentColor(), 12f, 55, 200)
+            setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+            if (!multiLine) {
+                setSingleLine()
+            } else {
+                minLines = 4
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (10 * density).toInt()
+            }
+        }
+    }
+
+    private fun showShortcutEditorModal(existing: HomeShortcut?) {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
+        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        lateinit var etName: EditText
+        lateinit var etUrl: EditText
+
+        showStyledModal(
+            title = if (existing == null) {
+                getString(R.string.browser_add_shortcut_title)
+            } else {
+                getString(R.string.browser_edit_shortcut_title)
+            },
+            buildBody = { body ->
+                etName = makeModalInput(getString(R.string.browser_shortcut_name_hint), existing?.title.orEmpty())
+                etUrl = makeModalInput(getString(R.string.browser_shortcut_url_hint), existing?.url.orEmpty())
+                body.addView(etName)
+                body.addView(etUrl)
+
+                if (existing != null) {
+                    val reorderRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, (4 * density).toInt(), 0, 0)
+                    }
+                    val tvPos = TextView(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        text = "Position"
+                        textSize = 12.5f
+                        setTextColor(secondary)
+                    }
+                    val btnLeft = makeModalButton("◀ Move Left", primary, accent) {
+                        val list = loadCustomShortcuts()
+                        val idx = list.indexOfFirst { it.id == existing.id }
+                        if (idx > 0) {
+                            val item = list.removeAt(idx)
+                            list.add(idx - 1, item)
+                            saveCustomShortcuts(list)
+                            renderHomeShortcuts()
+                        }
+                    }
+                    val btnRight = makeModalButton("Move Right ▶", primary, accent) {
+                        val list = loadCustomShortcuts()
+                        val idx = list.indexOfFirst { it.id == existing.id }
+                        if (idx >= 0 && idx < list.lastIndex) {
+                            val item = list.removeAt(idx)
+                            list.add(idx + 1, item)
+                            saveCustomShortcuts(list)
+                            renderHomeShortcuts()
+                        }
+                    }
+                    reorderRow.addView(tvPos)
+                    reorderRow.addView(btnLeft)
+                    reorderRow.addView(btnRight)
+                    body.addView(reorderRow)
+                }
+            },
+            buildFooter = { footer ->
+                if (existing != null) {
+                    footer.addView(makeModalButton(getString(R.string.browser_remove), Color.parseColor("#EF4444"), Color.parseColor("#EF4444")) {
+                        val updated = loadCustomShortcuts().filterNot { it.id == existing.id }
+                        saveCustomShortcuts(updated)
+                        closeCustomModal()
+                        renderHomeShortcuts()
+                    })
+                }
+                footer.addView(makeModalButton("Cancel", secondary, secondary) {
+                    closeCustomModal()
+                })
+                footer.addView(makeModalButton(getString(R.string.browser_add), accent, accent) {
+                    val rawTitle = etName.text?.toString()?.trim().orEmpty()
+                    val rawUrl = etUrl.text?.toString()?.trim().orEmpty()
+                    if (rawUrl.isBlank()) return@makeModalButton
+                    val normalizedUrl = if (rawUrl.startsWith("http://", true) || rawUrl.startsWith("https://", true)) {
+                        rawUrl
+                    } else {
+                        "https://$rawUrl"
+                    }
+                    val title = rawTitle.ifBlank { Uri.parse(normalizedUrl).host ?: normalizedUrl }
+                    val list = loadCustomShortcuts()
+                    if (existing == null) {
+                        list.add(
+                            HomeShortcut(
+                                id = "custom_${System.currentTimeMillis()}",
+                                title = title,
+                                url = normalizedUrl
+                            )
+                        )
+                    } else {
+                        val idx = list.indexOfFirst { it.id == existing.id }
+                        if (idx >= 0) {
+                            list[idx] = existing.copy(title = title, url = normalizedUrl)
+                        }
+                    }
+                    saveCustomShortcuts(list)
+                    closeCustomModal()
+                    renderHomeShortcuts()
+                })
+            }
+        )
     }
 
     private fun hideKeyboard() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(binding.etBrowserUrl.windowToken, 0)
+        imm.hideSoftInputFromWindow(binding.etHomeUrl.windowToken, 0)
         binding.etBrowserUrl.clearFocus()
+        binding.etHomeUrl.clearFocus()
         binding.urlSuggestionsCard.visibility = View.GONE
     }
 
@@ -1682,8 +1969,8 @@ class BrowserActivity : AppCompatActivity() {
                         FastDownloadEngine.Status.DOWNLOADING,
                         FastDownloadEngine.Status.PROBING -> FastDownloadEngine.pause(this@BrowserActivity, entry.id)
                         FastDownloadEngine.Status.PAUSED,
-                        FastDownloadEngine.Status.FAILED,
-                        FastDownloadEngine.Status.CANCELED -> FastDownloadEngine.resume(this@BrowserActivity, entry.id)
+                        FastDownloadEngine.Status.FAILED -> FastDownloadEngine.resume(this@BrowserActivity, entry.id)
+                        FastDownloadEngine.Status.CANCELED -> FastDownloadEngine.removeCancelledOrPartialTask(this@BrowserActivity, entry.id)
                     }
                 }
             }
@@ -1721,7 +2008,7 @@ class BrowserActivity : AppCompatActivity() {
                         setTextColor(Color.parseColor("#22C55E"))
                     }
                     FastDownloadEngine.Status.CANCELED -> {
-                        text = "RETRY"
+                        text = "REMOVE"
                         setTextColor(secondary)
                     }
                 }
@@ -1770,7 +2057,7 @@ class BrowserActivity : AppCompatActivity() {
                 FastDownloadEngine.Status.PAUSED -> "Paused · ${formatBytes(entry.downloadedBytes)} · Tap to resume"
                 FastDownloadEngine.Status.COMPLETED -> "${formatBytes(entry.totalBytes)} · ${entry.category.label} · Tap to open"
                 FastDownloadEngine.Status.FAILED -> "Failed · Tap to retry"
-                FastDownloadEngine.Status.CANCELED -> "Canceled"
+                FastDownloadEngine.Status.CANCELED -> "Canceled · Tap to remove"
             }
 
             val tvMeta = TextView(this).apply {
@@ -1794,7 +2081,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun openDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
         if (entry.contentUri.isBlank()) {
-            Toast.makeText(this, "File URI unavailable", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "File unavailable", Toast.LENGTH_SHORT).show()
             return
         }
         try {
@@ -1806,6 +2093,24 @@ class BrowserActivity : AppCompatActivity() {
             startActivity(Intent.createChooser(openIntent, entry.fileName))
         } catch (_: Exception) {
             Toast.makeText(this, "No app found to open ${entry.fileName}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
+        if (entry.contentUri.isBlank()) {
+            Toast.makeText(this, "File unavailable to share", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val uri = Uri.parse(entry.contentUri)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = entry.mimeType.ifBlank { "*/*" }
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(shareIntent, "Share ${entry.fileName}"))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unable to share ${entry.fileName}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1834,6 +2139,15 @@ class BrowserActivity : AppCompatActivity() {
             openNewTab(null, switchTo = true, isIncognito = false)
         }
 
+        binding.btnSidebarFullscreen.setOnClickListener {
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            if (activeTab()?.isHome == true && !isFullscreenWebMode) {
+                Toast.makeText(this, "Open a webpage to use Full-Screen Web Mode", Toast.LENGTH_SHORT).show()
+            } else {
+                toggleFullscreenWebMode(!isFullscreenWebMode)
+            }
+        }
+
         binding.btnSidebarBookmarkPage.setOnClickListener {
             binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
             val tab = activeTab()
@@ -1857,6 +2171,11 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnSidebarDownloadsMgr.setOnClickListener {
             binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
             openManager(ManagerMode.DOWNLOADS)
+        }
+
+        binding.btnSidebarWallpaper.setOnClickListener {
+            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
+            showWallpaperModal()
         }
 
         binding.btnSidebarDesktop.setOnClickListener {
@@ -1883,7 +2202,7 @@ class BrowserActivity : AppCompatActivity() {
             if (activeTab()?.isHome == true || wv == null) {
                 Toast.makeText(this, "Open an article first", Toast.LENGTH_SHORT).show()
             } else {
-                wv.evaluateJavascript("Boolean(window.__arenaReaderActive)") { res ->
+                wv.evaluateJavascript("Boolean(window.__evoWebReaderActive)") { res ->
                     if (res == "true") {
                         wv.reload()
                     } else {
@@ -1913,7 +2232,7 @@ class BrowserActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     val saved = BrowserExtrasHelper.captureFullPageScreenshot(this@BrowserActivity, wv)
                     if (saved != null) {
-                        Toast.makeText(this@BrowserActivity, "Saved to Pictures/ArenaBrowser", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@BrowserActivity, "Saved to Pictures/EvoWeb", Toast.LENGTH_LONG).show()
                     } else {
                         Toast.makeText(this@BrowserActivity, "Screenshot failed", Toast.LENGTH_SHORT).show()
                     }
@@ -1948,11 +2267,6 @@ class BrowserActivity : AppCompatActivity() {
             openShieldsPanel()
         }
 
-        binding.btnSidebarArena.setOnClickListener {
-            binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
-            openArenaDirect()
-        }
-
         binding.btnSidebarShare.setOnClickListener {
             binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
             shareCurrentUrl()
@@ -1972,15 +2286,48 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.btnClearDownloads.setOnClickListener {
-            FastDownloadEngine.clearHistory(this)
+            FastDownloadEngine.clearHistoryOnly(this)
             renderSidebarDownloads()
         }
 
         renderSidebarDownloads()
     }
 
+    private fun showWallpaperModal() {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val accent = activeAccentColor()
+        showStyledModal(
+            title = "Homepage Wallpaper",
+            buildBody = { body ->
+                val info = TextView(this).apply {
+                    text = "Select an image from device storage to use as your EvoWeb homepage wallpaper, or reset to solid theme background."
+                    textSize = 13f
+                    setTextColor(secondary)
+                }
+                body.addView(info)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Reset Solid", secondary, secondary) {
+                    prefs.clearWallpaper(this)
+                    applyHomepageCustomization()
+                    closeCustomModal()
+                    Toast.makeText(this, "Wallpaper cleared", Toast.LENGTH_SHORT).show()
+                })
+                footer.addView(makeModalButton("Choose Image", accent, accent) {
+                    closeCustomModal()
+                    pickWallpaperLauncher.launch(arrayOf("image/*"))
+                })
+            }
+        )
+    }
+
     private fun shareCurrentUrl() {
-        val url = activeWebView()?.url?.takeIf { activeTab()?.isHome == false } ?: "https://arena.ai"
+        val url = activeWebView()?.url?.takeIf { activeTab()?.isHome == false }
+        if (url.isNullOrBlank()) {
+            Toast.makeText(this, "Open a webpage to share", Toast.LENGTH_SHORT).show()
+            return
+        }
         startActivity(
             Intent.createChooser(
                 Intent(Intent.ACTION_SEND).apply {
@@ -1993,39 +2340,37 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun showSaveBookmarkDialog(title: String, url: String) {
-        val pad = (18 * resources.displayMetrics.density).toInt()
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        val etTitle = EditText(this).apply {
-            hint = "Title"
-            setText(title)
-        }
-        val etFolder = EditText(this).apply {
-            hint = "Folder (e.g. General, AI, News)"
-            setText("General")
-        }
-        container.addView(etTitle)
-        container.addView(etFolder)
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val accent = activeAccentColor()
+        lateinit var etTitle: EditText
+        lateinit var etFolder: EditText
 
-        AlertDialog.Builder(this)
-            .setTitle(R.string.browser_bookmark_this)
-            .setView(container)
-            .setPositiveButton("Save") { _, _ ->
-                viewModel.saveBookmark(
-                    etTitle.text?.toString().orEmpty(),
-                    url,
-                    etFolder.text?.toString().orEmpty().ifBlank { "General" }
-                )
-                Toast.makeText(this, "Saved to bookmarks", Toast.LENGTH_SHORT).show()
+        showStyledModal(
+            title = getString(R.string.browser_bookmark_this),
+            buildBody = { body ->
+                etTitle = makeModalInput("Title", title)
+                etFolder = makeModalInput("Folder (e.g. General, Work, News)", "General")
+                body.addView(etTitle)
+                body.addView(etFolder)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Save", accent, accent) {
+                    viewModel.saveBookmark(
+                        etTitle.text?.toString().orEmpty(),
+                        url,
+                        etFolder.text?.toString().orEmpty().ifBlank { "General" }
+                    )
+                    closeCustomModal()
+                    Toast.makeText(this, "Saved to bookmarks", Toast.LENGTH_SHORT).show()
+                })
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        )
     }
 
     private fun showTranslateDialog(wv: WebView) {
-        val languages = arrayOf(
+        val languages = listOf(
             "English" to "en",
             "Hindi" to "hi",
             "Urdu" to "ur",
@@ -2037,21 +2382,55 @@ class BrowserActivity : AppCompatActivity() {
             "Chinese" to "zh-CN",
             "Korean" to "ko"
         )
-        AlertDialog.Builder(this)
-            .setTitle("Translate Page To")
-            .setItems(languages.map { it.first }.toTypedArray()) { _, which ->
-                val (label, code) = languages[which]
-                Toast.makeText(this, "Translating to $label…", Toast.LENGTH_SHORT).show()
-                lifecycleScope.launch {
-                    val ok = BrowserExtrasHelper.translatePage(wv, code)
-                    Toast.makeText(
-                        this@BrowserActivity,
-                        if (ok) "Translated to $label" else "Translation unavailable",
-                        Toast.LENGTH_SHORT
-                    ).show()
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
+        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        showStyledModal(
+            title = "Translate Page To",
+            buildBody = { body ->
+                val scroll = android.widget.ScrollView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (260 * density).toInt()
+                    )
                 }
+                val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                languages.forEach { (label, code) ->
+                    val item = TextView(this).apply {
+                        text = label
+                        textSize = 13.5f
+                        setTextColor(primary)
+                        background = makeTechPanelDrawable(dark, accent, 12f, 45, 200)
+                        setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = (6 * density).toInt() }
+                        setOnClickListener {
+                            closeCustomModal()
+                            Toast.makeText(this@BrowserActivity, "Translating to $label…", Toast.LENGTH_SHORT).show()
+                            lifecycleScope.launch {
+                                val ok = BrowserExtrasHelper.translatePage(wv, code)
+                                Toast.makeText(
+                                    this@BrowserActivity,
+                                    if (ok) "Translated to $label" else "Translation unavailable",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                    listCol.addView(item)
+                }
+                scroll.addView(listCol)
+                body.addView(scroll)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
             }
-            .show()
+        )
     }
 
     private fun setupFindInPage() {
@@ -2061,12 +2440,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.etFindInPage.setText("")
             hideKeyboard()
         }
-        binding.btnFindNext.setOnClickListener {
-            activeWebView()?.findNext(true)
-        }
-        binding.btnFindPrev.setOnClickListener {
-            activeWebView()?.findNext(false)
-        }
+        binding.btnFindNext.setOnClickListener { activeWebView()?.findNext(true) }
+        binding.btnFindPrev.setOnClickListener { activeWebView()?.findNext(false) }
         binding.etFindInPage.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -2100,12 +2475,8 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun setupManagerOverlay() {
-        binding.btnManagerClose.setOnClickListener {
-            closeManagerOverlay()
-        }
-        binding.managerOverlay.setOnClickListener {
-            closeManagerOverlay()
-        }
+        binding.btnManagerClose.setOnClickListener { closeManagerOverlay() }
+        binding.managerOverlay.setOnClickListener { closeManagerOverlay() }
         binding.managerCard.setOnClickListener { }
 
         binding.etManagerSearch.addTextChangedListener(object : TextWatcher {
@@ -2120,6 +2491,8 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun openManager(mode: ManagerMode) {
         managerMode = mode
+        isDownloadSelectDeleteMode = false
+        selectedDownloadIds.clear()
         binding.etManagerSearch.setText("")
         applyVisualTheme()
 
@@ -2136,7 +2509,7 @@ class BrowserActivity : AppCompatActivity() {
                     importBookmarksLauncher.launch(arrayOf("text/html", "*/*"))
                 }
                 binding.btnManagerAction2.setOnClickListener {
-                    exportBookmarksLauncher.launch("arena_bookmarks.html")
+                    exportBookmarksLauncher.launch("evoweb_bookmarks.html")
                 }
             }
             ManagerMode.HISTORY -> {
@@ -2155,12 +2528,8 @@ class BrowserActivity : AppCompatActivity() {
                 binding.etManagerSearch.visibility = View.GONE
                 binding.managerChipsScroll.visibility = View.VISIBLE
                 binding.btnManagerAction1.visibility = View.VISIBLE
-                binding.btnManagerAction2.visibility = View.GONE
-                binding.btnManagerAction1.text = "Clear Done"
-                binding.btnManagerAction1.setOnClickListener {
-                    FastDownloadEngine.clearHistory(this)
-                    renderManagerContent()
-                }
+                binding.btnManagerAction2.visibility = View.VISIBLE
+                updateDownloadManagerTopButtons()
                 if (activeTab()?.isHome == false) {
                     activeWebView()?.let { wv ->
                         BrowserExtrasHelper.scanPageMedia(wv) { found ->
@@ -2183,8 +2552,126 @@ class BrowserActivity : AppCompatActivity() {
         binding.managerOverlay.bringToFront()
     }
 
+    private fun updateDownloadManagerTopButtons() {
+        binding.btnManagerAction1.text = "Clear History"
+        binding.btnManagerAction1.setOnClickListener {
+            confirmClearDownloadHistoryOnly()
+        }
+        if (isDownloadSelectDeleteMode) {
+            binding.btnManagerAction2.text = if (selectedDownloadIds.isEmpty()) "Cancel Select" else "Delete (${selectedDownloadIds.size})"
+            binding.btnManagerAction2.setOnClickListener {
+                if (selectedDownloadIds.isEmpty()) {
+                    isDownloadSelectDeleteMode = false
+                    updateDownloadManagerTopButtons()
+                    renderManagerContent()
+                } else {
+                    confirmDeleteSelectedFiles(selectedDownloadIds.toList())
+                }
+            }
+        } else {
+            binding.btnManagerAction2.text = "Delete Files"
+            binding.btnManagerAction2.setOnClickListener {
+                val hasCompleted = FastDownloadEngine.getItems(this).any {
+                    it.status == FastDownloadEngine.Status.COMPLETED
+                }
+                if (!hasCompleted) {
+                    Toast.makeText(this, "No completed files to delete", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                isDownloadSelectDeleteMode = true
+                selectedDownloadIds.clear()
+                updateDownloadManagerTopButtons()
+                renderManagerContent()
+            }
+        }
+    }
+
+    private fun confirmClearDownloadHistoryOnly() {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val accent = activeAccentColor()
+        showStyledModal(
+            title = "Clear Download History Only",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "This removes finished records from EvoWeb's download list. Your downloaded files will remain untouched on your device."
+                    textSize = 13f
+                    setTextColor(secondary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Clear History", accent, accent) {
+                    FastDownloadEngine.clearHistoryOnly(this)
+                    closeCustomModal()
+                    renderManagerContent()
+                    Toast.makeText(this, "Download history cleared (files kept)", Toast.LENGTH_SHORT).show()
+                })
+            }
+        )
+    }
+
+    private fun confirmDeleteSingleFile(item: FastDownloadEngine.DownloadItem) {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val red = Color.parseColor("#EF4444")
+        showStyledModal(
+            title = "Delete Downloaded File",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "Permanently delete \"${item.fileName}\" from device storage? This cannot be undone."
+                    textSize = 13f
+                    setTextColor(secondary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Delete File", red, red) {
+                    val deleted = FastDownloadEngine.deleteDownloadedFileAndRecord(this, item.id)
+                    closeCustomModal()
+                    renderManagerContent()
+                    Toast.makeText(
+                        this,
+                        if (deleted) "Deleted file from storage" else "Removed record (file missing)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                })
+            }
+        )
+    }
+
+    private fun confirmDeleteSelectedFiles(ids: List<String>) {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val red = Color.parseColor("#EF4444")
+        showStyledModal(
+            title = "Delete ${ids.size} Downloaded File(s)",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "Permanently delete the ${ids.size} selected file(s) from device storage? This cannot be undone."
+                    textSize = 13f
+                    setTextColor(secondary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Delete Files", red, red) {
+                    val deletedCount = FastDownloadEngine.deleteSelectedFiles(this, ids)
+                    isDownloadSelectDeleteMode = false
+                    selectedDownloadIds.clear()
+                    closeCustomModal()
+                    updateDownloadManagerTopButtons()
+                    renderManagerContent()
+                    Toast.makeText(this, "Deleted $deletedCount file(s)", Toast.LENGTH_SHORT).show()
+                })
+            }
+        )
+    }
+
     private fun closeManagerOverlay() {
         managerMode = ManagerMode.NONE
+        isDownloadSelectDeleteMode = false
+        selectedDownloadIds.clear()
         binding.managerOverlay.visibility = View.GONE
         hideKeyboard()
     }
@@ -2327,7 +2814,7 @@ class BrowserActivity : AppCompatActivity() {
                         val card = makeManagerRowCard(
                             title = media.fileName,
                             subtitle = "${media.mimeType} · ${media.url}",
-                            actionLabel = "1DM Download",
+                            actionLabel = "Download",
                             dark = dark,
                             accent = accent,
                             primary = primary,
@@ -2367,54 +2854,168 @@ class BrowserActivity : AppCompatActivity() {
                     return
                 }
                 items.forEach { item ->
-                    val pct = if (item.totalBytes > 0L) {
-                        ((item.downloadedBytes * 100L) / item.totalBytes).toInt().coerceIn(0, 100)
-                    } else 0
-                    val meta = when (item.status) {
-                        FastDownloadEngine.Status.DOWNLOADING ->
-                            "${item.threadsUsed}x · ${formatBytes(item.speedBytesPerSec)}/s · $pct%"
-                        FastDownloadEngine.Status.COMPLETED ->
-                            "${item.category.label} · ${formatBytes(item.totalBytes)} · Completed"
-                        FastDownloadEngine.Status.PAUSED ->
-                            "Paused · ${formatBytes(item.downloadedBytes)}"
-                        FastDownloadEngine.Status.FAILED ->
-                            "Failed: ${item.errorMessage}"
-                        else -> item.status.name
-                    }
-                    val action = when (item.status) {
-                        FastDownloadEngine.Status.DOWNLOADING, FastDownloadEngine.Status.PROBING -> "Pause"
-                        FastDownloadEngine.Status.PAUSED, FastDownloadEngine.Status.FAILED -> "Resume"
-                        FastDownloadEngine.Status.COMPLETED -> "Open"
-                        FastDownloadEngine.Status.CANCELED -> "Retry"
-                    }
-                    val card = makeManagerRowCard(
-                        title = item.fileName,
-                        subtitle = meta,
-                        actionLabel = action,
-                        dark = dark,
-                        accent = accent,
-                        primary = primary,
-                        secondary = secondary,
-                        density = density,
-                        onOpen = {
-                            if (item.status == FastDownloadEngine.Status.COMPLETED) {
-                                openDownloadedItem(item)
-                            }
-                        },
-                        onAction = {
-                            when (item.status) {
-                                FastDownloadEngine.Status.COMPLETED -> openDownloadedItem(item)
-                                FastDownloadEngine.Status.DOWNLOADING, FastDownloadEngine.Status.PROBING ->
-                                    FastDownloadEngine.pause(this, item.id)
-                                else -> FastDownloadEngine.resume(this, item.id)
-                            }
-                        }
-                    )
-                    container.addView(card)
+                    container.addView(buildDownloadManagerCard(item, dark, accent, primary, secondary, density))
                 }
             }
             ManagerMode.NONE -> Unit
         }
+    }
+
+    private fun buildDownloadManagerCard(
+        item: FastDownloadEngine.DownloadItem,
+        dark: Boolean,
+        accent: Int,
+        primary: Int,
+        secondary: Int,
+        density: Float
+    ): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeTechPanelDrawable(dark, accent, 14f, 48, 210)
+            setPadding((14 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (8 * density).toInt()
+            }
+        }
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        if (isDownloadSelectDeleteMode && item.status == FastDownloadEngine.Status.COMPLETED) {
+            val cb = CheckBox(this).apply {
+                isChecked = selectedDownloadIds.contains(item.id)
+                buttonTintList = ColorStateList.valueOf(accent)
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selectedDownloadIds.add(item.id) else selectedDownloadIds.remove(item.id)
+                    updateDownloadManagerTopButtons()
+                }
+            }
+            topRow.addView(cb)
+        }
+
+        val infoCol = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val pct = if (item.totalBytes > 0L) {
+            ((item.downloadedBytes * 100L) / item.totalBytes).toInt().coerceIn(0, 100)
+        } else 0
+
+        val meta = when (item.status) {
+            FastDownloadEngine.Status.PROBING -> item.errorMessage.ifBlank { "Connecting…" }
+            FastDownloadEngine.Status.DOWNLOADING ->
+                "${item.threadsUsed}x · ${formatBytes(item.speedBytesPerSec)}/s · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)} ($pct%)"
+            FastDownloadEngine.Status.COMPLETED ->
+                "${item.category.label} · ${formatBytes(item.totalBytes)} · Completed"
+            FastDownloadEngine.Status.PAUSED ->
+                "Paused · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)}"
+            FastDownloadEngine.Status.FAILED ->
+                "Failed: ${item.errorMessage}"
+            FastDownloadEngine.Status.CANCELED ->
+                "Canceled (partial file deleted)"
+        }
+
+        infoCol.addView(TextView(this).apply {
+            text = item.fileName
+            textSize = 13f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setTextColor(primary)
+        })
+        infoCol.addView(TextView(this).apply {
+            text = meta
+            textSize = 11f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(secondary)
+        })
+        topRow.addView(infoCol)
+        card.addView(topRow)
+
+        if (item.status == FastDownloadEngine.Status.DOWNLOADING ||
+            item.status == FastDownloadEngine.Status.PROBING ||
+            item.status == FastDownloadEngine.Status.PAUSED
+        ) {
+            card.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (4 * density).toInt()
+                ).apply { topMargin = (6 * density).toInt() }
+                max = 100
+                isIndeterminate = item.status == FastDownloadEngine.Status.PROBING || item.totalBytes <= 0L
+                progress = pct
+                progressTintList = ColorStateList.valueOf(accent)
+            })
+        }
+
+        // Action strip (separate Open, Share, Remove From History, Delete File, Pause/Resume, Cancel)
+        val actionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, (8 * density).toInt(), 0, 0)
+        }
+
+        fun makeActionChip(label: String, color: Int, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                textSize = 11f
+                setTextColor(color)
+                background = makeTechPanelDrawable(dark, color, 10f, 75, 190)
+                setPadding((10 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = (6 * density).toInt() }
+                setOnClickListener { onClick() }
+            }
+        }
+
+        val green = Color.parseColor("#22C55E")
+        val red = Color.parseColor("#EF4444")
+
+        when (item.status) {
+            FastDownloadEngine.Status.COMPLETED -> {
+                actionsRow.addView(makeActionChip("Open", green) { openDownloadedItem(item) })
+                actionsRow.addView(makeActionChip("Share", primary) { shareDownloadedItem(item) })
+                actionsRow.addView(makeActionChip("Remove History", secondary) {
+                    FastDownloadEngine.removeFromHistoryOnly(this, item.id)
+                    Toast.makeText(this, "Removed from history (file kept)", Toast.LENGTH_SHORT).show()
+                })
+                actionsRow.addView(makeActionChip("Delete File", red) {
+                    confirmDeleteSingleFile(item)
+                })
+            }
+            FastDownloadEngine.Status.DOWNLOADING, FastDownloadEngine.Status.PROBING -> {
+                actionsRow.addView(makeActionChip("Pause", accent) {
+                    FastDownloadEngine.pause(this, item.id)
+                })
+                actionsRow.addView(makeActionChip("Cancel", red) {
+                    FastDownloadEngine.cancel(this, item.id)
+                })
+            }
+            FastDownloadEngine.Status.PAUSED, FastDownloadEngine.Status.FAILED -> {
+                actionsRow.addView(makeActionChip("Resume", green) {
+                    FastDownloadEngine.resume(this, item.id)
+                })
+                actionsRow.addView(makeActionChip("Cancel", red) {
+                    FastDownloadEngine.cancel(this, item.id)
+                })
+            }
+            FastDownloadEngine.Status.CANCELED -> {
+                actionsRow.addView(makeActionChip("Remove Task", secondary) {
+                    FastDownloadEngine.removeCancelledOrPartialTask(this, item.id)
+                })
+            }
+        }
+
+        card.addView(actionsRow)
+        return card
     }
 
     private fun makeEmptyStateText(msg: String, color: Int, density: Float): TextView {
@@ -2634,7 +3235,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val titleText = when {
             tab.isHome && tab.isIncognito -> "Incognito Home"
-            tab.isHome -> "Arena Browser"
+            tab.isHome -> "EvoWeb"
             else -> tab.webView.title?.takeIf { it.isNotBlank() }
                 ?: Uri.parse(tab.webView.url ?: "").host
                 ?: "Tab ${index + 1}"
@@ -2724,7 +3325,7 @@ class BrowserActivity : AppCompatActivity() {
         card.addView(previewBox)
 
         val domainText = when {
-            tab.isHome -> "arena://home"
+            tab.isHome -> "evoweb://home"
             else -> Uri.parse(tab.webView.url ?: "").host ?: (tab.webView.url ?: "")
         }
         val tvDomain = TextView(this).apply {
@@ -2741,16 +3342,10 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun setupShieldsOverlay() {
-        binding.shieldsOverlay.setOnClickListener {
-            closeShieldsPanel()
-        }
+        binding.shieldsOverlay.setOnClickListener { closeShieldsPanel() }
         binding.shieldsCard.setOnClickListener { }
-        binding.btnShieldsClose.setOnClickListener {
-            closeShieldsPanel()
-        }
-        binding.btnShieldsCustomRules.setOnClickListener {
-            showCustomRulesDialog()
-        }
+        binding.btnShieldsClose.setOnClickListener { closeShieldsPanel() }
+        binding.btnShieldsCustomRules.setOnClickListener { showCustomRulesDialog() }
         binding.btnShieldsUpdateLists.setOnClickListener {
             AdBlockUpdateWorker.runNow(this)
             Toast.makeText(this, "Updating EasyList & EasyPrivacy…", Toast.LENGTH_SHORT).show()
@@ -2950,41 +3545,11 @@ class BrowserActivity : AppCompatActivity() {
         qrScanLauncher.launch(options)
     }
 
-    private fun setupControls() {
-        updateShieldUi()
-        renderHomeShortcuts()
-        setupTabGestureOnFolderButton()
-
-        binding.browserSwipeRefresh.isEnabled = false
-        binding.browserSwipeRefresh.setOnRefreshListener {
-            val tab = activeTab()
-            if (tab != null && !tab.isHome) {
-                tab.webView.reload()
-                mainHandler.postDelayed({ binding.browserSwipeRefresh.isRefreshing = false }, 3500L)
-            } else {
-                binding.browserSwipeRefresh.isRefreshing = false
-            }
-        }
-
-        binding.homeSearchPill.setOnClickListener {
-            binding.etBrowserUrl.requestFocus()
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(binding.etBrowserUrl, InputMethodManager.SHOW_IMPLICIT)
-        }
-
-        binding.btnHomeVoice.setOnClickListener { startVoiceSearch() }
-        binding.btnVoiceSearch.setOnClickListener { startVoiceSearch() }
-        binding.btnHomeQr.setOnClickListener { startQrScan() }
-        binding.btnOmniboxShare.setOnClickListener { shareCurrentUrl() }
-
-        binding.btnQuickBookmarks.setOnClickListener { openManager(ManagerMode.BOOKMARKS) }
-        binding.btnQuickHistory.setOnClickListener { openManager(ManagerMode.HISTORY) }
-        binding.btnQuickDownloads.setOnClickListener { openManager(ManagerMode.DOWNLOADS) }
-
-        binding.etBrowserUrl.addTextChangedListener(object : TextWatcher {
+    private fun setupSuggestionListeners(editText: EditText) {
+        editText.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (!binding.etBrowserUrl.hasFocus()) {
+                if (!editText.hasFocus()) {
                     binding.urlSuggestionsCard.visibility = View.GONE
                     return
                 }
@@ -2997,35 +3562,62 @@ class BrowserActivity : AppCompatActivity() {
                 suggestionJob = lifecycleScope.launch {
                     delay(180L)
                     val list = viewModel.getCombinedSuggestions(q)
-                    renderUrlSuggestions(list)
+                    renderUrlSuggestions(list, editText)
                 }
             }
 
             override fun afterTextChanged(s: Editable?) {}
         })
 
-        binding.etBrowserUrl.setOnFocusChangeListener { _, hasFocus ->
+        editText.setOnFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
                 mainHandler.postDelayed({
-                    if (!binding.etBrowserUrl.hasFocus()) {
+                    if (!binding.etBrowserUrl.hasFocus() && !binding.etHomeUrl.hasFocus()) {
                         binding.urlSuggestionsCard.visibility = View.GONE
                     }
                 }, 150L)
             }
         }
 
-        binding.etBrowserUrl.setOnEditorActionListener { _, actionId, event ->
+        editText.setOnEditorActionListener { _, actionId, event ->
             val isEnter = actionId == EditorInfo.IME_ACTION_GO ||
                 actionId == EditorInfo.IME_ACTION_SEARCH ||
                 (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
             if (isEnter) {
-                loadInputOrUrl(binding.etBrowserUrl.text?.toString().orEmpty())
+                loadInputOrUrl(editText.text?.toString().orEmpty())
                 hideKeyboard()
                 true
             } else {
                 false
             }
         }
+    }
+
+    private fun setupControls() {
+        updateShieldUi()
+        renderHomeShortcuts()
+        setupTabGestureOnFolderButton()
+
+        binding.btnYoutubeToggle.setOnClickListener {
+            prefs.youtubeSearchMode = !prefs.youtubeSearchMode
+            updateYoutubeToggleUi()
+        }
+
+        binding.btnExitWebFullscreen.setOnClickListener {
+            toggleFullscreenWebMode(false)
+        }
+
+        binding.btnHomeVoice.setOnClickListener { startVoiceSearch() }
+        binding.btnVoiceSearch.setOnClickListener { startVoiceSearch() }
+        binding.btnHomeQr.setOnClickListener { startQrScan() }
+        binding.btnOmniboxShare.setOnClickListener { shareCurrentUrl() }
+
+        binding.btnQuickBookmarks.setOnClickListener { openManager(ManagerMode.BOOKMARKS) }
+        binding.btnQuickHistory.setOnClickListener { openManager(ManagerMode.HISTORY) }
+        binding.btnQuickDownloads.setOnClickListener { openManager(ManagerMode.DOWNLOADS) }
+
+        setupSuggestionListeners(binding.etHomeUrl)
+        setupSuggestionListeners(binding.etBrowserUrl)
 
         binding.btnBrowserReload.setOnClickListener {
             val tab = activeTab() ?: return@setOnClickListener
@@ -3058,10 +3650,10 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderUrlSuggestions(items: List<BrowserViewModel.UrlSuggestion>) {
+    private fun renderUrlSuggestions(items: List<BrowserViewModel.UrlSuggestion>, activeInput: EditText) {
         val card = binding.urlSuggestionsCard
         card.removeAllViews()
-        if (items.isEmpty() || !binding.etBrowserUrl.hasFocus()) {
+        if (items.isEmpty() || !activeInput.hasFocus()) {
             card.visibility = View.GONE
             return
         }
@@ -3109,6 +3701,10 @@ class BrowserActivity : AppCompatActivity() {
             exitFullscreenVideo()
             return true
         }
+        if (binding.customModalOverlay.visibility == View.VISIBLE) {
+            closeCustomModal()
+            return true
+        }
         if (binding.pageSourceOverlay.visibility == View.VISIBLE) {
             binding.pageSourceOverlay.visibility = View.GONE
             return true
@@ -3134,6 +3730,10 @@ class BrowserActivity : AppCompatActivity() {
             binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
             return true
         }
+        if (isFullscreenWebMode) {
+            toggleFullscreenWebMode(false)
+            return true
+        }
         val tab = activeTab() ?: return false
         if (tab.isHome) {
             if (!tab.webView.url.isNullOrBlank()) {
@@ -3157,27 +3757,25 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun showCustomRulesDialog() {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (18 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        val input = EditText(this).apply {
-            hint = "One domain per line (e.g. ads.example.com)"
-            setText(prefs.customAdBlockRules)
-            minLines = 4
-        }
-        container.addView(input)
-
-        AlertDialog.Builder(this)
-            .setTitle("Custom AdBlock Rules")
-            .setView(container)
-            .setPositiveButton("Save") { _, _ ->
-                prefs.customAdBlockRules = input.text?.toString().orEmpty()
-                shieldsDirtyReload = true
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val accent = activeAccentColor()
+        lateinit var input: EditText
+        showStyledModal(
+            title = "Custom AdBlock Rules",
+            buildBody = { body ->
+                input = makeModalInput("One domain per line (e.g. ads.example.com)", prefs.customAdBlockRules, multiLine = true)
+                body.addView(input)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Save", accent, accent) {
+                    prefs.customAdBlockRules = input.text?.toString().orEmpty()
+                    shieldsDirtyReload = true
+                    closeCustomModal()
+                })
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        )
     }
 
     private fun setupBackNavigation() {

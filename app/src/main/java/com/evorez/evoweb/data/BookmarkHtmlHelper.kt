@@ -1,6 +1,6 @@
-package com.arenalauncher.app.data
+package com.evorez.evoweb.data
 
-import com.arenalauncher.app.data.db.BookmarkEntity
+import com.evorez.evoweb.data.db.BookmarkEntity
 import java.util.regex.Pattern
 
 object BookmarkHtmlHelper {
@@ -9,7 +9,7 @@ object BookmarkHtmlHelper {
         val sb = StringBuilder()
         sb.appendLine("<!DOCTYPE NETSCAPE-Bookmark-file-1>")
         sb.appendLine("<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">")
-        sb.appendLine("<TITLE>Arena Browser Bookmarks</TITLE>")
+        sb.appendLine("<TITLE>EvoWeb Bookmarks</TITLE>")
         sb.appendLine("<H1>Bookmarks</H1>")
         sb.appendLine("<DL><p>")
 

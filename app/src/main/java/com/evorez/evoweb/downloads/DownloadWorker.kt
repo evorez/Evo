@@ -1,4 +1,4 @@
-package com.arenalauncher.app.downloads
+package com.evorez.evoweb.downloads
 
 import android.content.Context
 import androidx.work.CoroutineWorker
@@ -7,7 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.arenalauncher.app.FastDownloadEngine
+import com.evorez.evoweb.FastDownloadEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext

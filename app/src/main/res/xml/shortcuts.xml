@@ -3,48 +3,24 @@
     <shortcut
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutId="launch_arena"
-        android:shortcutLongLabel="@string/shortcut_launch_long"
-        android:shortcutShortLabel="@string/shortcut_launch_short">
-        <intent
-            android:action="com.arenalauncher.app.ACTION_LAUNCH_ARENA"
-            android:targetClass="com.arenalauncher.app.LauncherActivity"
-            android:targetPackage="com.arenalauncher.app" />
-    </shortcut>
-
-    <shortcut
-        android:enabled="true"
-        android:icon="@mipmap/ic_launcher"
-        android:shortcutId="launch_leaderboard"
-        android:shortcutLongLabel="@string/shortcut_leaderboard_long"
-        android:shortcutShortLabel="@string/shortcut_leaderboard_short">
-        <intent
-            android:action="com.arenalauncher.app.ACTION_LAUNCH_LEADERBOARD"
-            android:targetClass="com.arenalauncher.app.LauncherActivity"
-            android:targetPackage="com.arenalauncher.app" />
-    </shortcut>
-
-    <shortcut
-        android:enabled="true"
-        android:icon="@mipmap/ic_launcher"
         android:shortcutId="open_browser"
         android:shortcutLongLabel="@string/shortcut_browser_long"
         android:shortcutShortLabel="@string/shortcut_browser_short">
         <intent
-            android:action="com.arenalauncher.app.ACTION_OPEN_BROWSER"
-            android:targetClass="com.arenalauncher.app.LauncherActivity"
-            android:targetPackage="com.arenalauncher.app" />
+            android:action="com.evorez.evoweb.ACTION_OPEN_BROWSER"
+            android:targetClass="com.evorez.evoweb.LauncherActivity"
+            android:targetPackage="com.evorez.evoweb" />
     </shortcut>
 
     <shortcut
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutId="open_settings"
+        android:shortcutId="open_appearance"
         android:shortcutLongLabel="@string/shortcut_settings_long"
         android:shortcutShortLabel="@string/shortcut_settings_short">
         <intent
-            android:action="com.arenalauncher.app.ACTION_OPEN_SETTINGS"
-            android:targetClass="com.arenalauncher.app.LauncherActivity"
-            android:targetPackage="com.arenalauncher.app" />
+            android:action="com.evorez.evoweb.ACTION_OPEN_SETTINGS"
+            android:targetClass="com.evorez.evoweb.LauncherActivity"
+            android:targetPackage="com.evorez.evoweb" />
     </shortcut>
 </shortcuts>

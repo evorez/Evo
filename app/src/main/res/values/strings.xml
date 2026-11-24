@@ -1,36 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Arena</string>
-    <string name="setup_title">Arena Launcher</string>
-    <string name="setup_subtitle">Configure how Arena opens from your home screen and app drawer.</string>
+    <string name="app_name">EvoWeb</string>
+    <string name="setup_title">Appearance</string>
+    <string name="setup_subtitle">Customize EvoWeb themes, homepage wallpaper, privacy, and browsing behavior.</string>
 
-    <string name="btn_launch_now">Launch Arena.ai</string>
-    <string name="btn_pin_shortcut">Add Direct Home Screen Shortcut</string>
+    <string name="btn_back_to_browser">Back to EvoWeb</string>
+    <string name="btn_pin_shortcut">Add Home Screen Shortcut</string>
 
-    <string name="section_launch_mode">Launch Engine</string>
-    <string name="mode_webview_title">Standalone App (Built-in — Recommended)</string>
-    <string name="mode_webview_desc">Runs Arena.ai directly inside this app with zero browser bars and never redirects to Brave or Chrome.</string>
-    <string name="mode_custom_tab_title">External Browser Tab (Brave / Chrome)</string>
-    <string name="mode_custom_tab_desc">Opens Arena.ai using your phone\'s default browser tab (shares browser logins and passkeys).</string>
-
-    <string name="section_start_page">Start Page</string>
-    <string name="page_chat">Arena Chat</string>
-    <string name="page_leaderboard">Leaderboard</string>
-    <string name="page_custom">Custom URL</string>
-    <string name="custom_url_hint">https://arena.ai/...</string>
-
-    <string name="section_behavior">App Behavior</string>
-    <string name="pref_home_screen_title">Default Home Screen</string>
-    <string name="home_screen_browser">Browser Home</string>
-    <string name="home_screen_arena">Arena.ai Direct</string>
-    <string name="pref_auto_launch_title">Auto-launch Arena on open</string>
-    <string name="pref_auto_launch_desc">Skip this setup screen next time. Long-press the Arena icon -> Settings to return.</string>
+    <string name="section_behavior">Display &amp; Behavior</string>
     <string name="pref_immersive_title">Immersive fullscreen</string>
     <string name="pref_immersive_desc">Hide status &amp; navigation bars and cover punch-hole camera cutout.</string>
     <string name="pref_keep_screen_on_title">Keep screen awake</string>
-    <string name="pref_keep_screen_on_desc">Prevent screen timeout while reading long responses.</string>
+    <string name="pref_keep_screen_on_desc">Prevent screen timeout while reading long pages.</string>
 
-    <string name="section_appearance">Appearance</string>
     <string name="section_accent_theme">Theme Color &amp; Surface (Black / White)</string>
     <string name="accent_red">Red</string>
     <string name="accent_green">Green</string>
@@ -38,80 +20,55 @@
     <string name="accent_blue">Blue</string>
     <string name="accent_mono">Mono</string>
     <string name="pref_glossy_blur_title">Glossy Glass &amp; Colored Blur</string>
-    <string name="pref_glossy_blur_desc">Apply frosted glass blur, recent-chats gradient blur, and theme color glow across Black &amp; White themes.</string>
+    <string name="pref_glossy_blur_desc">Apply frosted glass blur and theme color glow across Black &amp; White themes.</string>
     <string name="theme_system">System</string>
     <string name="theme_dark">Black</string>
     <string name="theme_light">White</string>
 
-    <string name="shortcut_launch_short">Open Arena</string>
-    <string name="shortcut_launch_long">Launch Arena.ai</string>
-    <string name="shortcut_leaderboard_short">Leaderboard</string>
-    <string name="shortcut_leaderboard_long">Open Arena Leaderboard</string>
-    <string name="shortcut_browser_short">Browser</string>
-    <string name="shortcut_browser_long">Open AdBlock Browser</string>
-    <string name="shortcut_settings_short">Settings</string>
-    <string name="shortcut_settings_long">Open Launcher Settings</string>
+    <string name="shortcut_browser_short">EvoWeb</string>
+    <string name="shortcut_browser_long">Open EvoWeb Browser</string>
+    <string name="shortcut_settings_short">Appearance</string>
+    <string name="shortcut_settings_long">Open Appearance</string>
 
-    <string name="pin_not_supported">Your launcher does not support pinning shortcuts automatically. Add Arena from your app drawer!</string>
+    <string name="pin_not_supported">Your launcher does not support pinning shortcuts automatically. Add EvoWeb from your app drawer!</string>
     <string name="pin_requested">Shortcut prompt sent to your home screen launcher.</string>
-    <string name="invalid_url">Please enter a valid https:// URL</string>
-    <string name="no_browser_fallback">No external browser tab found; opening in Standalone App.</string>
 
-    <string name="menu_browser">Google Web Browser (AdBlock)</string>
     <string name="menu_themes">Themes (Black &amp; White)</string>
-    <string name="menu_home">Arena Home</string>
-    <string name="menu_settings">Launcher Settings</string>
+    <string name="menu_settings">Appearance</string>
     <string name="menu_refresh">Reload Page</string>
-    <string name="menu_toggle_blur_on">Enable Glossy Blur</string>
-    <string name="menu_toggle_blur_off">Disable Glossy Blur</string>
-    <string name="menu_open_custom_tab">Open Current Page in Browser</string>
 
-    <string name="browser_open_btn">Open AdBlock Browser</string>
-    <string name="browser_home_title">Arena Browser</string>
-    <string name="browser_home_tech_title">ARENA // WEB</string>
-    <string name="browser_shields_on">SHIELD: ON</string>
-    <string name="browser_shields_off">SHIELD: OFF</string>
-    <string name="browser_hud_blocked">BLOCKED</string>
-    <string name="browser_hud_saved">SAVED</string>
-    <string name="browser_hud_layers">FILTER</string>
-    <string name="browser_hud_layers_val">NET·JS·DOM</string>
-    <string name="browser_hud_layers_off">BYPASSED</string>
-    <string name="browser_shortcuts_title">Shortcuts</string>
-    <string name="browser_shortcuts_tech_title">// QUICK ACCESS</string>
-    <string name="browser_shortcuts_hint">HOLD CUSTOM TO REMOVE</string>
+    <string name="browser_home_title">EvoWeb</string>
     <string name="browser_add_shortcut">Add</string>
-    <string name="browser_add_shortcut_title">Add Homepage Shortcut</string>
+    <string name="browser_add_shortcut_title">Add Shortcut</string>
+    <string name="browser_edit_shortcut_title">Edit Shortcut</string>
     <string name="browser_shortcut_name_hint">Name (e.g. Wikipedia)</string>
     <string name="browser_shortcut_url_hint">URL (e.g. wikipedia.org)</string>
-    <string name="browser_add">Add</string>
-    <string name="browser_remove_shortcut_msg">Remove this shortcut from your homepage?</string>
-    <string name="browser_remove">Remove</string>
+    <string name="browser_add">Save</string>
+    <string name="browser_remove">Delete</string>
     <string name="browser_adblock_shields">AdBlock Shields</string>
-    <string name="browser_search_hint">Search Google or type URL…</string>
+    <string name="browser_search_hint">Search or enter website</string>
+    <string name="browser_youtube_search_hint">Search YouTube or enter URL</string>
+    <string name="browser_youtube_mode_on">YouTube search active</string>
     <string name="browser_back">Back</string>
     <string name="browser_forward">Forward</string>
     <string name="browser_home">Home</string>
-    <string name="browser_home_google">Google Home</string>
     <string name="browser_tabs">Tabs</string>
     <string name="browser_new_tab">New Tab</string>
     <string name="browser_desktop_site">Desktop Site</string>
-    <string name="browser_mobile_site">Mobile Site</string>
+    <string name="browser_fullscreen_web">Full-Screen Web Mode</string>
+    <string name="browser_exit_fullscreen">Exit Fullscreen</string>
     <string name="browser_share">Share Link</string>
     <string name="browser_clear_cache">Clear Cache &amp; Cookies</string>
-    <string name="browser_open_arena">Open Arena.ai</string>
-    <string name="browser_sidebar_open">Open Sidebar</string>
-    <string name="browser_sidebar_title">ARENA // MENU</string>
-    <string name="browser_sidebar_controls">// CONTROLS</string>
+    <string name="browser_sidebar_open">Open Menu</string>
     <string name="browser_sidebar_downloads">DOWNLOADS</string>
     <string name="browser_clear_list">CLEAR</string>
     <string name="browser_new_incognito">New Incognito Tab</string>
     <string name="browser_incognito_desc">Private session · clears cookies &amp; history on close</string>
-    <string name="browser_incognito_title">INCOGNITO // PRIVATE</string>
+    <string name="browser_incognito_title">Incognito</string>
     <string name="browser_downloads_empty">No downloads yet</string>
-    <string name="browser_tabs_header">TABS // ACTIVE</string>
-    <string name="browser_tabs_done">DONE</string>
-    <string name="browser_tabs_close_private">CLOSE PRIVATE</string>
-    <string name="browser_shields_header">ARENA // SHIELDS</string>
+    <string name="browser_tabs_header">Tabs</string>
+    <string name="browser_tabs_done">Done</string>
+    <string name="browser_tabs_close_private">Close Private</string>
     <string name="browser_shields_master">AdBlock Engine</string>
     <string name="browser_shields_master_desc">L1 network + L2 JS fetch/XHR + L3 service worker</string>
     <string name="browser_shields_cosmetic">Cosmetic &amp; YouTube Ad Hiding</string>
@@ -122,7 +79,7 @@
     <string name="browser_shields_tracking_desc">Removes utm_*, fbclid, gclid, and ref tags</string>
     <string name="browser_shields_cookies">Block 3rd-Party Cookies</string>
     <string name="browser_shields_cookies_desc">Strict mode (keep OFF for Google/GitHub login)</string>
-    <string name="browser_shields_custom_btn">EDIT CUSTOM FILTER DOMAINS</string>
+    <string name="browser_shields_custom_btn">Edit Custom Filter Domains</string>
     <string name="browser_shields_site_toggle">Shields for this site</string>
     <string name="browser_shields_site_toggle_desc">Disable ad blocking only on the current domain</string>
     <string name="browser_shields_update_now">Update EasyList &amp; EasyPrivacy Now</string>
@@ -140,6 +97,6 @@
     <string name="browser_qr_scan">Scan QR Code</string>
     <string name="browser_voice_search">Voice Search</string>
     <string name="browser_frequently_visited">Frequently Visited</string>
-    <string name="browser_sniffed_media">Sniffed Media</string>
-    <string name="browser_customize_ui">Browser Customization</string>
+    <string name="browser_customize_ui">Browser &amp; Wallpaper</string>
+    <string name="browser_set_wallpaper">Set Wallpaper</string>
 </resources>

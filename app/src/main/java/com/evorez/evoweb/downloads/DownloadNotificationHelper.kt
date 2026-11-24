@@ -1,4 +1,4 @@
-package com.arenalauncher.app.downloads
+package com.evorez.evoweb.downloads
 
 import android.Manifest
 import android.app.NotificationChannel
@@ -13,13 +13,13 @@ import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.arenalauncher.app.BrowserActivity
-import com.arenalauncher.app.FastDownloadEngine
+import com.evorez.evoweb.BrowserActivity
+import com.evorez.evoweb.FastDownloadEngine
 
 object DownloadNotificationHelper {
 
-    private const val CHANNEL_ID = "arena_downloads_channel"
-    private const val CHANNEL_NAME = "File Downloads"
+    private const val CHANNEL_ID = "evoweb_downloads_channel"
+    private const val CHANNEL_NAME = "EvoWeb Downloads"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

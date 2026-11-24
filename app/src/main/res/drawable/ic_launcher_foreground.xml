@@ -4,7 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Minimal small white geometric Arena 'A' emblem on AMOLED black -->
+    <!-- Minimal geometric EvoWeb 'E' emblem -->
     <group
         android:pivotX="54"
         android:pivotY="54"
@@ -12,6 +12,9 @@
         android:scaleY="0.72">
         <path
             android:fillColor="#FFFFFF"
-            android:pathData="M54,32L37,72H44.6L48.4,62.6H59.6L63.4,72H71L54,32ZM50.8,56L54,48L57.2,56H50.8Z" />
+            android:pathData="M37,33H71V41H45.5V50H66V58H45.5V67H71V75H37V33Z" />
+        <path
+            android:fillColor="#EF4444"
+            android:pathData="M65,50H72V58H65V50Z" />
     </group>
 </vector>

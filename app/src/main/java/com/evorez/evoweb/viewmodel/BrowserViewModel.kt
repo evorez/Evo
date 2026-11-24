@@ -1,14 +1,14 @@
-package com.arenalauncher.app.viewmodel
+package com.evorez.evoweb.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.arenalauncher.app.PrefsManager
-import com.arenalauncher.app.browser.BrowserExtrasHelper
-import com.arenalauncher.app.data.BookmarkHtmlHelper
-import com.arenalauncher.app.data.db.BookmarkEntity
-import com.arenalauncher.app.data.db.BrowserDatabase
-import com.arenalauncher.app.data.db.HistoryEntity
+import com.evorez.evoweb.PrefsManager
+import com.evorez.evoweb.browser.BrowserExtrasHelper
+import com.evorez.evoweb.data.BookmarkHtmlHelper
+import com.evorez.evoweb.data.db.BookmarkEntity
+import com.evorez.evoweb.data.db.BrowserDatabase
+import com.evorez.evoweb.data.db.HistoryEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

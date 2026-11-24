@@ -1,4 +1,4 @@
-package com.arenalauncher.app.adblock
+package com.evorez.evoweb.adblock
 
 import android.content.Context
 import androidx.work.Constraints
@@ -10,8 +10,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.arenalauncher.app.AdBlockEngine
-import com.arenalauncher.app.PrefsManager
+import com.evorez.evoweb.AdBlockEngine
+import com.evorez.evoweb.PrefsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -86,8 +86,8 @@ class AdBlockUpdateWorker(
     }
 
     companion object {
-        private const val UNIQUE_WEEKLY_WORK = "arena_adblock_weekly_update"
-        private const val UNIQUE_NOW_WORK = "arena_adblock_manual_update"
+        private const val UNIQUE_WEEKLY_WORK = "evoweb_adblock_weekly_update"
+        private const val UNIQUE_NOW_WORK = "evoweb_adblock_manual_update"
 
         fun scheduleWeekly(context: Context) {
             val constraints = Constraints.Builder()

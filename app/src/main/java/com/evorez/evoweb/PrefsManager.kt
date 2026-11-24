@@ -1,26 +1,12 @@
-package com.arenalauncher.app
+package com.evorez.evoweb
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
 import androidx.appcompat.app.AppCompatDelegate
+import java.io.File
 
 class PrefsManager(context: Context) {
-
-    enum class LaunchMode {
-        CUSTOM_TAB,
-        WEBVIEW
-    }
-
-    enum class HomeScreenMode {
-        BROWSER,
-        ARENA
-    }
-
-    enum class StartPage(val defaultUrl: String) {
-        CHAT("https://arena.ai"),
-        LEADERBOARD("https://arena.ai/leaderboard"),
-        CUSTOM("https://arena.ai")
-    }
 
     enum class ThemeMode {
         SYSTEM,
@@ -67,40 +53,7 @@ class PrefsManager(context: Context) {
     }
 
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("arena_launcher_prefs", Context.MODE_PRIVATE)
-
-    var setupCompleted: Boolean
-        get() = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
-        set(value) = prefs.edit().putBoolean(KEY_SETUP_COMPLETED, value).apply()
-
-    var launchMode: LaunchMode
-        get() {
-            val raw = prefs.getString(KEY_LAUNCH_MODE, LaunchMode.WEBVIEW.name)
-            return LaunchMode.entries.firstOrNull { it.name == raw } ?: LaunchMode.WEBVIEW
-        }
-        set(value) = prefs.edit().putString(KEY_LAUNCH_MODE, value.name).apply()
-
-    var homeScreenMode: HomeScreenMode
-        get() {
-            val raw = prefs.getString(KEY_HOME_SCREEN_MODE, HomeScreenMode.BROWSER.name)
-            return HomeScreenMode.entries.firstOrNull { it.name == raw } ?: HomeScreenMode.BROWSER
-        }
-        set(value) = prefs.edit().putString(KEY_HOME_SCREEN_MODE, value.name).apply()
-
-    var startPage: StartPage
-        get() {
-            val raw = prefs.getString(KEY_START_PAGE, StartPage.CHAT.name)
-            return StartPage.entries.firstOrNull { it.name == raw } ?: StartPage.CHAT
-        }
-        set(value) = prefs.edit().putString(KEY_START_PAGE, value.name).apply()
-
-    var customUrl: String
-        get() = prefs.getString(KEY_CUSTOM_URL, "https://arena.ai") ?: "https://arena.ai"
-        set(value) = prefs.edit().putString(KEY_CUSTOM_URL, value).apply()
-
-    var autoLaunch: Boolean
-        get() = prefs.getBoolean(KEY_AUTO_LAUNCH, false)
-        set(value) = prefs.edit().putBoolean(KEY_AUTO_LAUNCH, value).apply()
+        context.getSharedPreferences("evoweb_prefs", Context.MODE_PRIVATE)
 
     var immersiveMode: Boolean
         get() = prefs.getBoolean(KEY_IMMERSIVE_MODE, true)
@@ -128,7 +81,6 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value.name).apply()
 
-    // AdBlock & Via-style Browser Preferences
     var adBlockEnabled: Boolean
         get() = prefs.getBoolean(KEY_ADBLOCK_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_ENABLED, value).apply()
@@ -219,9 +171,36 @@ class PrefsManager(context: Context) {
         get() = prefs.getString(KEY_HOMEPAGE_BG_URI, "") ?: ""
         set(value) = prefs.edit().putString(KEY_HOMEPAGE_BG_URI, value).apply()
 
+    var youtubeSearchMode: Boolean
+        get() = prefs.getBoolean(KEY_YOUTUBE_SEARCH_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_YOUTUBE_SEARCH_MODE, value).apply()
+
     var lastFilterUpdateAt: Long
         get() = prefs.getLong(KEY_LAST_FILTER_UPDATE, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_FILTER_UPDATE, value).apply()
+
+    fun saveWallpaperFromUri(context: Context, uri: Uri): Boolean {
+        return try {
+            val outFile = File(context.filesDir, WALLPAPER_FILENAME)
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                outFile.outputStream().use { output ->
+                    input.copyTo(output, 64 * 1024)
+                }
+            } ?: return false
+            homepageBgUri = outFile.absolutePath
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun clearWallpaper(context: Context) {
+        try {
+            File(context.filesDir, WALLPAPER_FILENAME).delete()
+        } catch (_: Exception) {
+        }
+        homepageBgUri = ""
+    }
 
     fun isSiteShieldsEnabled(host: String?): Boolean {
         if (host.isNullOrBlank()) return adBlockEnabled
@@ -240,14 +219,6 @@ class PrefsManager(context: Context) {
         prefs.edit().putStringSet(KEY_DISABLED_SHIELD_HOSTS, current).apply()
     }
 
-    fun resolveStartUrl(): String {
-        return when (startPage) {
-            StartPage.CHAT -> StartPage.CHAT.defaultUrl
-            StartPage.LEADERBOARD -> StartPage.LEADERBOARD.defaultUrl
-            StartPage.CUSTOM -> customUrl.ifBlank { StartPage.CHAT.defaultUrl }
-        }
-    }
-
     fun applyTheme() {
         val mode = when (themeMode) {
             ThemeMode.SYSTEM -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
@@ -258,12 +229,7 @@ class PrefsManager(context: Context) {
     }
 
     companion object {
-        private const val KEY_SETUP_COMPLETED = "setup_completed"
-        private const val KEY_LAUNCH_MODE = "launch_mode_v2"
-        private const val KEY_HOME_SCREEN_MODE = "home_screen_mode"
-        private const val KEY_START_PAGE = "start_page"
-        private const val KEY_CUSTOM_URL = "custom_url"
-        private const val KEY_AUTO_LAUNCH = "auto_launch"
+        private const val WALLPAPER_FILENAME = "homepage_wallpaper.img"
         private const val KEY_IMMERSIVE_MODE = "immersive_mode"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_GLOSSY_BLUR = "glossy_blur_enabled"
@@ -287,6 +253,7 @@ class PrefsManager(context: Context) {
         private const val KEY_SWIPE_NAV = "swipe_nav_enabled"
         private const val KEY_FONT_SIZE_PERCENT = "font_size_percent"
         private const val KEY_HOMEPAGE_BG_URI = "homepage_bg_uri"
+        private const val KEY_YOUTUBE_SEARCH_MODE = "youtube_search_mode"
         private const val KEY_LAST_FILTER_UPDATE = "last_filter_update_at"
         private const val KEY_DISABLED_SHIELD_HOSTS = "disabled_shield_hosts"
     }
