@@ -929,7 +929,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(secondary)
             binding.tvYoutubeToggleLabel.setTextColor(secondary)
             binding.tvYoutubeToggleLabel.text = "YouTube"
-            binding.etHomeUrl.hint = "Search ${prefs.searchEngine.label} or enter website"
+            binding.etHomeUrl.hint = getString(R.string.browser_search_hint)
         }
     }
 

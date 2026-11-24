@@ -52,7 +52,7 @@
     <string name="browser_add">Save</string>
     <string name="browser_remove">Delete</string>
     <string name="browser_adblock_shields">Privacy &amp; Shields</string>
-    <string name="browser_search_hint">Search or enter website</string>
+    <string name="browser_search_hint">Search or enter URL</string>
     <string name="browser_youtube_search_hint">Search YouTube or enter URL</string>
     <string name="browser_youtube_mode_on">YouTube search active</string>
     <string name="browser_back">Back</string>
