@@ -2112,9 +2112,6 @@ class BrowserActivity : AppCompatActivity() {
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                     view?.evaluateJavascript(documentStartScript, null)
                 }
-                if (prefs.isSiteShieldsEnabled(tabRef.currentHost)) {
-                    AdBlockEngine.injectCosmeticRules(view, url, prefs)
-                }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     setBarHiddenByScroll(hidden = false, animate = false)
                     binding.browserProgress.visibility = View.VISIBLE
@@ -2160,7 +2157,9 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
-                if (prefs.isSiteShieldsEnabled(tabRef.currentHost)) {
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+                    prefs.isSiteShieldsEnabled(tabRef.currentHost)
+                ) {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
                 }
             }

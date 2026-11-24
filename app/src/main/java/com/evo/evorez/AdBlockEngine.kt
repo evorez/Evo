@@ -847,7 +847,15 @@ object AdBlockEngine {
 
                 function isBlocked(url) {
                     try {
-                        return Boolean(url && window.__evoAdBlock && window.__evoAdBlock.shouldBlock(url));
+                        if (!url || url.indexOf('http') !== 0) return false;
+                        if (url.indexOf('googlevideo.com/') !== -1 ||
+                            url.indexOf('cdninstagram.com/') !== -1 ||
+                            url.indexOf('fbcdn.net/') !== -1 ||
+                            url.indexOf('ytimg.com/') !== -1 ||
+                            url.indexOf('tiktokcdn.com/') !== -1) {
+                            return false;
+                        }
+                        return Boolean(window.__evoAdBlock && window.__evoAdBlock.shouldBlock(url));
                     } catch (e) {
                         return false;
                     }
@@ -905,10 +913,13 @@ object AdBlockEngine {
                 }
 
                 var cssText = $quotedCss;
+                var cosmeticAllowed = true;
+                try {
+                    if (window.__evoAdBlock) cosmeticAllowed = Boolean(window.__evoAdBlock.cosmeticEnabled());
+                } catch (e) {}
+
                 function applyCosmetic() {
-                    try {
-                        if (window.__evoAdBlock && !window.__evoAdBlock.cosmeticEnabled()) return;
-                    } catch (e) {}
+                    if (!cosmeticAllowed) return false;
                     var target = document.head || document.documentElement;
                     if (!target) return false;
                     var el = document.getElementById('evo-adblock-cosmetic');
@@ -917,25 +928,12 @@ object AdBlockEngine {
                         el.id = 'evo-adblock-cosmetic';
                         el.textContent = cssText;
                         target.appendChild(el);
-                    } else if (el.textContent !== cssText) {
-                        el.textContent = cssText;
                     }
                     return true;
                 }
 
-                if (!applyCosmetic()) {
+                if (!applyCosmetic() && cosmeticAllowed) {
                     document.addEventListener('DOMContentLoaded', applyCosmetic, { once: true });
-                }
-                if (typeof MutationObserver !== 'undefined') {
-                    var root = document.documentElement || document;
-                    if (root) {
-                        var obs = new MutationObserver(function() {
-                            if (!document.getElementById('evo-adblock-cosmetic')) {
-                                applyCosmetic();
-                            }
-                        });
-                        obs.observe(root, { childList: true, subtree: true });
-                    }
                 }
 
                 document.addEventListener('error', function(e) {
@@ -955,22 +953,25 @@ object AdBlockEngine {
 
     fun injectCosmeticRules(webView: WebView?, url: String?, prefs: PrefsManager) {
         if (webView == null || !prefs.adBlockEnabled || !prefs.adBlockCosmeticEnabled) return
-        val isYouTube = url?.lowercase(Locale.US)?.contains("youtube.com") == true
+        val lowerUrl = url?.lowercase(Locale.US).orEmpty()
+        val isYouTubeWatch = lowerUrl.contains("youtube.com") && !lowerUrl.contains("/shorts")
         val quotedCss = JSONObject.quote(cosmeticCss)
 
-        val ytSkipScript = if (isYouTube) {
+        val ytSkipScript = if (isYouTubeWatch) {
             """
-            if (!window.__evoYtAdSkipper) {
+            if (!window.__evoYtAdSkipper && location.pathname.indexOf('/shorts') !== 0) {
                 window.__evoYtAdSkipper = true;
+                var adClass = document.getElementsByClassName('ad-showing');
                 setInterval(function() {
+                    if (document.visibilityState !== 'visible' || location.pathname.indexOf('/shorts') === 0) return;
+                    if (adClass.length === 0) return;
                     var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern');
                     if (skipBtn) skipBtn.click();
                     var video = document.querySelector('video');
-                    var adShowing = document.querySelector('.ad-showing');
-                    if (video && adShowing && isFinite(video.duration) && video.duration > 0) {
+                    if (video && isFinite(video.duration) && video.duration > 0) {
                         video.currentTime = video.duration;
                     }
-                }, 600);
+                }, 1200);
             }
             """.trimIndent()
         } else {
@@ -979,23 +980,15 @@ object AdBlockEngine {
 
         val script = """
             (function() {
-                var cssText = $quotedCss;
-                function applyStyle() {
+                if (!document.getElementById('evo-adblock-cosmetic')) {
+                    var cssText = $quotedCss;
                     var target = document.head || document.documentElement;
-                    if (!target) return false;
-                    var el = document.getElementById('evo-adblock-cosmetic');
-                    if (!el) {
-                        el = document.createElement('style');
+                    if (target) {
+                        var el = document.createElement('style');
                         el.id = 'evo-adblock-cosmetic';
                         el.textContent = cssText;
                         target.appendChild(el);
-                    } else if (el.textContent !== cssText) {
-                        el.textContent = cssText;
                     }
-                    return true;
-                }
-                if (!applyStyle()) {
-                    document.addEventListener('DOMContentLoaded', applyStyle, { once: true });
                 }
                 $ytSkipScript
             })();
