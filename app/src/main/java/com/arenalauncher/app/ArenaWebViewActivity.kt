@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
@@ -43,6 +44,8 @@ class ArenaWebViewActivity : AppCompatActivity() {
     private var popupDialog: Dialog? = null
     private var popupWebView: WebView? = null
     private var lastAppliedSignature: String? = null
+    private var customVideoView: View? = null
+    private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -329,6 +332,54 @@ class ArenaWebViewActivity : AppCompatActivity() {
             override fun onCloseWindow(window: WebView?) {
                 dismissInAppPopup()
             }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null || customVideoView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customVideoView = view
+                customVideoCallback = callback
+                binding.fullscreenVideoContainer.removeAllViews()
+                binding.fullscreenVideoContainer.addView(
+                    view,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+                binding.fullscreenVideoContainer.visibility = View.VISIBLE
+                binding.fullscreenVideoContainer.bringToFront()
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                hideSystemBars()
+            }
+
+            override fun onHideCustomView() {
+                exitFullscreenVideo()
+            }
+        }
+    }
+
+    private fun exitFullscreenVideo() {
+        val view = customVideoView ?: return
+        binding.fullscreenVideoContainer.removeView(view)
+        binding.fullscreenVideoContainer.visibility = View.GONE
+        customVideoView = null
+        val cb = customVideoCallback
+        customVideoCallback = null
+        try {
+            cb?.onCustomViewHidden()
+        } catch (_: Exception) {
+            // Safe ignore if callback already released.
+        }
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (!prefs.keepScreenOn) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        if (!prefs.immersiveMode) {
+            WindowCompat.getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -509,7 +560,9 @@ class ArenaWebViewActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (popupDialog?.isShowing == true) {
+                    if (customVideoView != null) {
+                        exitFullscreenVideo()
+                    } else if (popupDialog?.isShowing == true) {
                         if (popupWebView?.canGoBack() == true) {
                             popupWebView?.goBack()
                         } else {
@@ -526,6 +579,7 @@ class ArenaWebViewActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        exitFullscreenVideo()
         dismissInAppPopup()
         fileUploadCallback?.onReceiveValue(null)
         fileUploadCallback = null

@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/browserOuterRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?android:attr/colorBackground">
+
+<androidx.drawerlayout.widget.DrawerLayout
     android:id="@+id/browserDrawerLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -366,47 +372,42 @@
                                 </LinearLayout>
                             </LinearLayout>
 
-                            <!-- Precision Tech Search Bar -->
+                            <!-- Shortcuts Section Header -->
                             <LinearLayout
-                                android:id="@+id/homeSearchBar"
                                 android:layout_width="match_parent"
-                                android:layout_height="48dp"
-                                android:layout_marginTop="16dp"
-                                android:clickable="true"
-                                android:focusable="true"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="20dp"
+                                android:layout_marginBottom="10dp"
                                 android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingStart="14dp"
-                                android:paddingEnd="14dp">
-
-                                <TextView
-                                    android:id="@+id/tvSearchPromptPrefix"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:fontFamily="monospace"
-                                    android:text="&gt;_"
-                                    android:textColor="#EF4444"
-                                    android:textSize="14sp" />
+                                android:orientation="horizontal">
 
                                 <TextView
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="10dp"
                                     android:layout_weight="1"
                                     android:fontFamily="monospace"
-                                    android:text="@string/browser_search_hint"
+                                    android:letterSpacing="0.08"
+                                    android:text="@string/browser_shortcuts_tech_title"
+                                    android:textAllCaps="true"
                                     android:textColor="?android:attr/textColorSecondary"
-                                    android:textSize="12.5sp" />
+                                    android:textSize="10.5sp" />
 
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:alpha="0.7"
+                                    android:alpha="0.65"
                                     android:fontFamily="monospace"
-                                    android:text="HTTPS"
+                                    android:text="@string/browser_shortcuts_hint"
                                     android:textColor="?android:attr/textColorSecondary"
                                     android:textSize="10sp" />
                             </LinearLayout>
+
+                            <!-- 4-column Techie Shortcuts Grid Container -->
+                            <LinearLayout
+                                android:id="@+id/homeShortcutsContainer"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
 
                         </LinearLayout>
                     </ScrollView>
@@ -1189,3 +1190,16 @@
     </LinearLayout>
 
 </androidx.drawerlayout.widget.DrawerLayout>
+
+<!-- True Edge-to-Edge Fullscreen HTML5 Video Container -->
+<FrameLayout
+    android:id="@+id/fullscreenVideoContainer"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:clickable="true"
+    android:elevation="24dp"
+    android:focusable="true"
+    android:visibility="gone" />
+
+</FrameLayout>

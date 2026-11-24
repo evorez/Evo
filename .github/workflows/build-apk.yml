@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.6.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.7.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.9.6.apk
+          path: dist/ArenaLauncher-v1.9.7.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.9.6"
+          TAG="v1.9.7"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.9.6.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.9.7.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.9.6.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.9.7.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.9.6" \
-              --notes "Removes the top grey header strip inside Arena.ai chat, locks the browser sidebar to open only from the 3-dots menu, introduces a 2-column Card Tab Switcher with live previews and long-press + left/right swipe tab switching, adds a modern techie AdBlocker Shields panel, implements 1DM-style multi-connection parallel downloads, keeps background tabs alive without refreshing, and removes homepage shortcuts & bottom Arena shortcut icon."
+              --title "Arena Launcher v1.9.7" \
+              --notes "Brings back the 4-column homepage shortcuts grid (with Arena.ai and custom shortcuts), removes the homepage search bar (keeping the top omnibox), and adds true large-screen landscape HTML5 fullscreen video playback (onShowCustomView/onHideCustomView) across both BrowserActivity and ArenaWebViewActivity."
           fi

@@ -6,6 +6,7 @@ import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -66,6 +67,8 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.arenalauncher.app.databinding.ActivityBrowserBinding
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -79,6 +82,15 @@ class BrowserActivity : AppCompatActivity() {
         var thumbnail: Bitmap? = null
     )
 
+    private data class HomeShortcut(
+        val id: String,
+        val title: String,
+        val url: String,
+        val isArenaApp: Boolean = false,
+        val isCustom: Boolean = false,
+        val isAddButton: Boolean = false
+    )
+
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var prefs: PrefsManager
     private val tabs = mutableListOf<BrowserTab>()
@@ -88,6 +100,8 @@ class BrowserActivity : AppCompatActivity() {
     private var defaultMobileUa: String = ""
     private var shieldsDirtyReload = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var customVideoView: View? = null
+    private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
 
     private val downloadsListener: () -> Unit = {
         runOnUiThread {
@@ -155,6 +169,7 @@ class BrowserActivity : AppCompatActivity() {
         super.onResume()
         applyVisualTheme()
         refreshHomeStats()
+        renderHomeShortcuts()
         renderSidebarDownloads()
     }
 
@@ -323,7 +338,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.homeTechGrid.configure(accentColor, dark, prefs.glossyBlurEnabled)
 
         binding.cardHomeStats.background = makeTechPanelDrawable(dark, accentColor, 16f, 92)
-        binding.homeSearchBar.background = makeTechPanelDrawable(dark, accentColor, 14f, 84)
         binding.omniboxPill.background = makeTechPanelDrawable(dark, accentColor, 14f, 68)
         binding.browserBottomBar.background = makeTechPanelDrawable(dark, accentColor, 16f, 68)
         binding.btnHomeShieldStatus.background = makeTechPanelDrawable(dark, accentColor, 10f, 70)
@@ -369,7 +383,6 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.tvHomeBlockedCount.setTextColor(accentColor)
-        binding.tvSearchPromptPrefix.setTextColor(accentColor)
         binding.browserProgress.setIndicatorColor(accentColor)
 
         binding.tvHomeTechTitle.text = getString(
@@ -673,9 +686,65 @@ class BrowserActivity : AppCompatActivity() {
                     false
                 }
             }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                if (customVideoView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                enterFullscreenVideo(view, callback)
+            }
+
+            override fun onHideCustomView() {
+                exitFullscreenVideo()
+            }
         }
 
         return wv
+    }
+
+    private fun enterFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback?) {
+        customVideoView = view
+        customVideoCallback = callback
+        binding.fullscreenVideoContainer.removeAllViews()
+        binding.fullscreenVideoContainer.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        binding.fullscreenVideoContainer.visibility = View.VISIBLE
+        binding.fullscreenVideoContainer.bringToFront()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        hideSystemBars()
+    }
+
+    private fun exitFullscreenVideo() {
+        val view = customVideoView ?: return
+        binding.fullscreenVideoContainer.removeView(view)
+        binding.fullscreenVideoContainer.visibility = View.GONE
+        customVideoView = null
+        val cb = customVideoCallback
+        customVideoCallback = null
+        try {
+            cb?.onCustomViewHidden()
+        } catch (_: Exception) {
+            // Safe ignore if callback already released.
+        }
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (!prefs.keepScreenOn) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        if (!prefs.immersiveMode) {
+            WindowCompat.getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     private fun captureTabThumbnail(tab: BrowserTab) {
@@ -760,6 +829,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         applyVisualTheme()
+        renderHomeShortcuts()
         updateTabCount()
         updateNavButtons()
     }
@@ -931,11 +1001,284 @@ class BrowserActivity : AppCompatActivity() {
         ArenaLauncherHelper.launch(this, prefs, urlOverride = url)
     }
 
-    private fun focusOmniboxWithKeyboard() {
-        binding.etBrowserUrl.requestFocus()
-        binding.etBrowserUrl.selectAll()
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.showSoftInput(binding.etBrowserUrl, InputMethodManager.SHOW_IMPLICIT)
+    private fun loadCustomShortcuts(): MutableList<HomeShortcut> {
+        val result = mutableListOf<HomeShortcut>()
+        val raw = prefs.customShortcutsJson
+        if (raw.isBlank()) return result
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id")
+                val title = obj.optString("title")
+                val url = obj.optString("url")
+                if (id.isNotBlank() && title.isNotBlank() && url.isNotBlank()) {
+                    result.add(HomeShortcut(id = id, title = title, url = url, isCustom = true))
+                }
+            }
+        } catch (_: Exception) {
+            // Ignore malformed custom shortcut entry.
+        }
+        return result
+    }
+
+    private fun saveCustomShortcuts(list: List<HomeShortcut>) {
+        val arr = JSONArray()
+        list.filter { it.isCustom }.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("url", item.url)
+                }
+            )
+        }
+        prefs.customShortcutsJson = arr.toString()
+    }
+
+    private fun renderHomeShortcuts() {
+        val container = binding.homeShortcutsContainer
+        container.removeAllViews()
+
+        val shortcuts = mutableListOf(
+            HomeShortcut("arena", "Arena.ai", "https://arena.ai", isArenaApp = true),
+            HomeShortcut("leaderboard", "Leaderboard", "https://arena.ai/leaderboard", isArenaApp = true),
+            HomeShortcut("google", "Google", "https://www.google.com"),
+            HomeShortcut("youtube", "YouTube", "https://m.youtube.com"),
+            HomeShortcut("github", "GitHub", "https://github.com"),
+            HomeShortcut("adblock", "AdBlock Test", "https://adblock.turtlecute.org/")
+        )
+        shortcuts.addAll(loadCustomShortcuts())
+        shortcuts.add(HomeShortcut("add", getString(R.string.browser_add_shortcut), "", isAddButton = true))
+
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val accentColor = activeAccentColor()
+        val density = resources.displayMetrics.density
+        val tileGap = (8 * density).toInt()
+        val rowGap = (12 * density).toInt()
+        val columns = 4
+
+        val rows = shortcuts.chunked(columns)
+        rows.forEachIndexed { rowIdx, rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (rowIdx > 0) topMargin = rowGap
+                }
+            }
+
+            for (col in 0 until columns) {
+                val item = rowItems.getOrNull(col)
+                if (item == null) {
+                    val spacer = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                            if (col > 0) marginStart = tileGap
+                        }
+                    }
+                    row.addView(spacer)
+                    continue
+                }
+
+                val tile = buildShortcutTile(item, dark, accentColor, density)
+                tile.layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply {
+                    if (col > 0) marginStart = tileGap
+                }
+                row.addView(tile)
+            }
+            container.addView(row)
+        }
+    }
+
+    private fun buildShortcutTile(
+        item: HomeShortcut,
+        dark: Boolean,
+        accentColor: Int,
+        density: Float
+    ): View {
+        val tileWrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
+            isFocusable = true
+            setPadding((2 * density).toInt(), (4 * density).toInt(), (2 * density).toInt(), (4 * density).toInt())
+        }
+
+        val iconBoxSize = (54 * density).toInt()
+        val cornerRadius = 13 * density
+        val r = Color.red(accentColor)
+        val g = Color.green(accentColor)
+        val b = Color.blue(accentColor)
+        val tileBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            this.cornerRadius = cornerRadius
+            if (item.isArenaApp && item.id == "arena") {
+                setColor(
+                    if (dark) Color.argb(42, r, g, b)
+                    else Color.argb(28, r, g, b)
+                )
+                setStroke((1.3f * density).toInt().coerceAtLeast(1), accentColor)
+            } else if (item.isAddButton) {
+                setColor(if (dark) Color.parseColor("#CC080A0E") else Color.parseColor("#CCE2E8F0"))
+                setStroke((1 * density).toInt().coerceAtLeast(1), Color.argb(56, r, g, b))
+            } else {
+                setColor(if (dark) Color.parseColor("#D9090B10") else Color.parseColor("#EEFFFFFF"))
+                setStroke((1 * density).toInt().coerceAtLeast(1), Color.argb(72, r, g, b))
+            }
+        }
+
+        val iconFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize)
+            background = tileBg
+        }
+
+        val primaryText = if (dark) Color.WHITE else Color.parseColor("#0F172A")
+        val secondaryText = if (dark) Color.parseColor("#A1A1AA") else Color.parseColor("#475569")
+
+        when {
+            item.isArenaApp -> {
+                val logo = ImageView(this).apply {
+                    val pad = (15 * density).toInt()
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setPadding(pad, pad, pad, pad)
+                    setImageResource(R.drawable.ic_brand_mark)
+                    imageTintList = ColorStateList.valueOf(
+                        if (item.id == "arena") accentColor else primaryText
+                    )
+                }
+                iconFrame.addView(logo)
+            }
+            item.isAddButton -> {
+                val plus = ImageView(this).apply {
+                    val pad = (16 * density).toInt()
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setPadding(pad, pad, pad, pad)
+                    setImageResource(R.drawable.ic_plus)
+                    imageTintList = ColorStateList.valueOf(secondaryText)
+                }
+                iconFrame.addView(plus)
+            }
+            else -> {
+                val letter = item.title.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
+                val badge = TextView(this).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    gravity = Gravity.CENTER
+                    text = letter
+                    textSize = 18f
+                    setTextColor(primaryText)
+                    typeface = android.graphics.Typeface.create(
+                        android.graphics.Typeface.MONOSPACE,
+                        android.graphics.Typeface.BOLD
+                    )
+                }
+                iconFrame.addView(badge)
+            }
+        }
+
+        val label = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (6 * density).toInt()
+            }
+            gravity = Gravity.CENTER
+            text = item.title
+            textSize = 11.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(if (item.isArenaApp && item.id == "arena") primaryText else secondaryText)
+        }
+
+        tileWrapper.addView(iconFrame)
+        tileWrapper.addView(label)
+
+        tileWrapper.setOnClickListener {
+            when {
+                item.isAddButton -> showAddShortcutDialog()
+                item.isArenaApp -> openArenaDirect(item.url)
+                else -> loadInputOrUrl(item.url)
+            }
+        }
+
+        if (item.isCustom) {
+            tileWrapper.setOnLongClickListener {
+                AlertDialog.Builder(this)
+                    .setTitle(item.title)
+                    .setMessage(getString(R.string.browser_remove_shortcut_msg))
+                    .setPositiveButton(R.string.browser_remove) { _, _ ->
+                        val updated = loadCustomShortcuts().filterNot { it.id == item.id }
+                        saveCustomShortcuts(updated)
+                        renderHomeShortcuts()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+                true
+            }
+        }
+
+        return tileWrapper
+    }
+
+    private fun showAddShortcutDialog() {
+        val pad = (18 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val etName = EditText(this).apply {
+            hint = getString(R.string.browser_shortcut_name_hint)
+            setSingleLine()
+        }
+        val etUrl = EditText(this).apply {
+            hint = getString(R.string.browser_shortcut_url_hint)
+            setSingleLine()
+        }
+        container.addView(etName)
+        container.addView(etUrl)
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.browser_add_shortcut_title)
+            .setView(container)
+            .setPositiveButton(R.string.browser_add) { _, _ ->
+                val rawTitle = etName.text?.toString()?.trim().orEmpty()
+                val rawUrl = etUrl.text?.toString()?.trim().orEmpty()
+                if (rawUrl.isBlank()) return@setPositiveButton
+                val normalizedUrl = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
+                    rawUrl
+                } else {
+                    "https://$rawUrl"
+                }
+                val title = rawTitle.ifBlank { Uri.parse(normalizedUrl).host ?: normalizedUrl }
+                val list = loadCustomShortcuts()
+                list.add(
+                    HomeShortcut(
+                        id = "custom_${System.currentTimeMillis()}",
+                        title = title,
+                        url = normalizedUrl,
+                        isCustom = true
+                    )
+                )
+                saveCustomShortcuts(list)
+                renderHomeShortcuts()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun hideKeyboard() {
@@ -1621,6 +1964,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun setupControls() {
         updateShieldUi()
         refreshHomeStats()
+        renderHomeShortcuts()
         setupTabGestureOnFolderButton()
 
         binding.etBrowserUrl.setOnEditorActionListener { _, actionId, event ->
@@ -1636,10 +1980,6 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        binding.homeSearchBar.setOnClickListener {
-            focusOmniboxWithKeyboard()
-        }
-
         binding.cardHomeStats.setOnClickListener {
             openShieldsPanel()
         }
@@ -1652,6 +1992,7 @@ class BrowserActivity : AppCompatActivity() {
             val tab = activeTab() ?: return@setOnClickListener
             if (tab.isHome) {
                 refreshHomeStats()
+                renderHomeShortcuts()
             } else {
                 tab.webView.reload()
             }
@@ -1690,6 +2031,10 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun handleBackStep(): Boolean {
+        if (customVideoView != null) {
+            exitFullscreenVideo()
+            return true
+        }
         if (binding.shieldsOverlay.visibility == View.VISIBLE) {
             closeShieldsPanel()
             return true
@@ -1762,6 +2107,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        exitFullscreenVideo()
         FastDownloadEngine.removeListener(downloadsListener)
         mainHandler.removeCallbacksAndMessages(null)
         fileUploadCallback?.onReceiveValue(null)

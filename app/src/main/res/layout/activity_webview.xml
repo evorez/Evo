@@ -45,4 +45,14 @@
             android:src="@drawable/ic_settings" />
     </FrameLayout>
 
+    <FrameLayout
+        android:id="@+id/fullscreenVideoContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#000000"
+        android:clickable="true"
+        android:elevation="24dp"
+        android:focusable="true"
+        android:visibility="gone" />
+
 </FrameLayout>
