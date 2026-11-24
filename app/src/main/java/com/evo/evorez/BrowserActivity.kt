@@ -1433,6 +1433,7 @@ class BrowserActivity : AppCompatActivity() {
         EvoGlassHelper.applySoftShadow(binding.tabSortPopupCard, 4f)
 
         binding.btnShieldsCustomRules.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnShieldsClearSiteData.background = makeGlassCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 110)
         binding.btnShieldsUpdateLists.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 20f, 110)
         binding.btnTabsAddNormal.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnTabsAddIncognito.background = makeGlassCardDrawable(dark, Color.parseColor("#AF52DE"), 20f, 110)
@@ -5348,6 +5349,18 @@ class BrowserActivity : AppCompatActivity() {
         binding.shieldsCard.setOnClickListener { }
         binding.btnShieldsClose.setOnClickListener { closeShieldsPanel() }
         binding.btnShieldsCustomRules.setOnClickListener { showCustomRulesDialog() }
+        binding.btnShieldsClearSiteData.setOnClickListener {
+            val tab = activeTab() ?: return@setOnClickListener
+            val host = tab.currentHost ?: return@setOnClickListener
+            ClearBrowsingDataHelper.clearSiteData(prefs, host, tab.webView.url)
+            shieldsDirtyReload = true
+            closeShieldsPanel()
+            Toast.makeText(
+                this,
+                "Cleared cookies, storage & permissions for $host (cache is global & kept)",
+                Toast.LENGTH_LONG
+            ).show()
+        }
         binding.btnShieldsUpdateLists.setOnClickListener {
             AdBlockUpdateWorker.runNow(this)
             Toast.makeText(this, "Updating EasyList & EasyPrivacy…", Toast.LENGTH_SHORT).show()
@@ -5362,8 +5375,10 @@ class BrowserActivity : AppCompatActivity() {
 
         val host = activeTab()?.currentHost
         binding.rowSiteShields.visibility = if (host.isNullOrBlank()) View.GONE else View.VISIBLE
+        binding.btnShieldsClearSiteData.visibility = if (host.isNullOrBlank()) View.GONE else View.VISIBLE
         if (!host.isNullOrBlank()) {
             binding.tvSiteShieldTitle.text = "Shields for $host"
+            binding.btnShieldsClearSiteData.text = "Clear data for $host"
         }
 
         binding.swShieldsSite.setOnCheckedChangeListener(null)

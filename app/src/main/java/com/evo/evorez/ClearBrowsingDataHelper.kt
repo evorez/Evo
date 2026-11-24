@@ -195,4 +195,95 @@ object ClearBrowsingDataHelper {
             }
         }
     }
+
+    /**
+     * Best-effort per-site data clear:
+     * - WebStorage.deleteOrigin(origin) for https/http + page origin
+     * - GeolocationPermissions.clear(origin) + PrefsManager per-site shield/app-mode resets
+     * - CookieManager expiration for candidate host/subdomain URLs + flush()
+     * Note: WebView HTTP cache has no per-origin API (clearCache(true) is global), so cache is preserved.
+     */
+    fun clearSiteData(
+        prefs: PrefsManager,
+        host: String,
+        pageUrl: String? = null
+    ) {
+        val cleanHost = host.trim().lowercase().trimEnd('.')
+        if (cleanHost.isEmpty()) return
+
+        val origins = linkedSetOf(
+            "https://$cleanHost",
+            "http://$cleanHost"
+        )
+        if (!pageUrl.isNullOrBlank()) {
+            try {
+                val uri = android.net.Uri.parse(pageUrl)
+                val scheme = uri.scheme?.lowercase()
+                val h = uri.host?.lowercase()
+                if ((scheme == "https" || scheme == "http") && !h.isNullOrBlank()) {
+                    val portPart = if (uri.port != -1) ":${uri.port}" else ""
+                    origins.add("$scheme://$h$portPart")
+                }
+            } catch (_: Exception) {}
+        }
+
+        val storage = WebStorage.getInstance()
+        val geo = GeolocationPermissions.getInstance()
+        origins.forEach { origin ->
+            try { storage.deleteOrigin(origin) } catch (_: Exception) {}
+            try { geo.clear(origin) } catch (_: Exception) {}
+        }
+
+        prefs.setSiteShieldsEnabled(cleanHost, true)
+        prefs.setAutoFullscreenSiteExcluded(cleanHost, false)
+
+        val cm = CookieManager.getInstance()
+        val bare = cleanHost.removePrefix("www.").removePrefix("m.")
+        val urls = linkedSetOf<String>()
+        if (!pageUrl.isNullOrBlank() && (pageUrl.startsWith("https://") || pageUrl.startsWith("http://"))) {
+            urls.add(pageUrl)
+        }
+        urls.add("https://$cleanHost/")
+        urls.add("http://$cleanHost/")
+        if (bare != cleanHost && bare.contains('.')) {
+            urls.add("https://$bare/")
+            urls.add("http://$bare/")
+        }
+        urls.add("https://www.$bare/")
+        urls.add("http://www.$bare/")
+        val parts = bare.split('.')
+        val parentDomain = if (parts.size >= 3) parts.drop(1).joinToString(".") else null
+        if (parentDomain != null && parentDomain.contains('.')) {
+            urls.add("https://$parentDomain/")
+            urls.add("http://$parentDomain/")
+        }
+
+        val expirySuffix = "Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/"
+        for (url in urls) {
+            val raw = try { cm.getCookie(url) } catch (_: Exception) { null }
+            if (raw.isNullOrBlank()) continue
+            val isHttps = url.startsWith("https://")
+            for (rawPair in raw.split(';')) {
+                val pair = rawPair.trim()
+                val eq = pair.indexOf('=')
+                if (eq <= 0) continue
+                val name = pair.substring(0, eq).trim()
+                if (name.isEmpty()) continue
+                val sec = if (isHttps || name.startsWith("__Host-") || name.startsWith("__Secure-")) "; Secure" else ""
+                try { cm.setCookie(url, "$name=; $expirySuffix$sec") } catch (_: Exception) {}
+                if (!name.startsWith("__Host-")) {
+                    try { cm.setCookie(url, "$name=; $expirySuffix; Domain=$cleanHost$sec") } catch (_: Exception) {}
+                    try { cm.setCookie(url, "$name=; $expirySuffix; Domain=.$cleanHost$sec") } catch (_: Exception) {}
+                    if (bare != cleanHost) {
+                        try { cm.setCookie(url, "$name=; $expirySuffix; Domain=$bare$sec") } catch (_: Exception) {}
+                        try { cm.setCookie(url, "$name=; $expirySuffix; Domain=.$bare$sec") } catch (_: Exception) {}
+                    }
+                    if (parentDomain != null) {
+                        try { cm.setCookie(url, "$name=; $expirySuffix; Domain=.$parentDomain$sec") } catch (_: Exception) {}
+                    }
+                }
+            }
+        }
+        try { cm.flush() } catch (_: Exception) {}
+    }
 }

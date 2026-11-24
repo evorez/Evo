@@ -1477,6 +1477,20 @@
                         android:textColor="?android:attr/textColorPrimary"
                         android:textSize="12.5sp" />
 
+                    <TextView
+                        android:id="@+id/btnShieldsClearSiteData"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="8dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:tag="keep"
+                        android:text="Clear data for this site"
+                        android:textColor="#FF3B30"
+                        android:textSize="12.5sp"
+                        android:visibility="gone" />
+
                 </LinearLayout>
             </ScrollView>
         </FrameLayout>
