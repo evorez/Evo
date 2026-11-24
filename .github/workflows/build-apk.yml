@@ -47,25 +47,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.2.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Evo-apk
-          path: dist/Evo-v2.4.1.apk
+          path: dist/Evo-v2.4.2.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.4.1"
+          TAG="v2.4.2"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Evo-v2.4.1.apk --clobber
+            gh release upload "$TAG" dist/Evo-v2.4.2.apk --clobber
           else
-            gh release create "$TAG" dist/Evo-v2.4.1.apk \
+            gh release create "$TAG" dist/Evo-v2.4.2.apk \
               --target "${{ github.ref_name }}" \
-              --title "Evo v2.4.1" \
-              --notes "Evo v2.4.1: Official metallic EVO logo across launcher, splash, Start Page, Appearance, and tab switcher; enabled Compact, Bottom, and Top toolbar layouts."
+              --title "Evo v2.4.2" \
+              --notes "Evo v2.4.2: Frequently Visited deduping, unified Shield ON/PARTIAL/OFF states, shortened omnibox hint, single-page 5x4 menu with accurate icons/labels, Start Page YouTube dedupe, DuckDuckGo/Brave/Startpage search options, and HTTPS-Only mode."
           fi
