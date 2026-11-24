@@ -114,6 +114,7 @@ class BrowserActivity : AppCompatActivity() {
         val parentTab: BrowserTab? = null,
         var thumbnail: Bitmap? = null,
         @Volatile var currentHost: String? = null,
+        @Volatile var hasVideoContent: Boolean = false,
         val blockedOnPage: AtomicInteger = AtomicInteger(0)
     )
 
@@ -686,43 +687,8 @@ class BrowserActivity : AppCompatActivity() {
         val toolbarTint = ColorStateList.valueOf(primaryText)
         val accentTint = ColorStateList.valueOf(accentColor)
 
-        // Stage 1 liquid glass floating bar: [ < ]  [ URL capsule ]  [ ... ] (no real blur)
-        EvoGlassHelper.applyLiquidGlassBarSurface(
-            blurView = binding.blurBackPill,
-            isDark = dark,
-            cornerDp = 24f,
-            isIncognito = isIncognito,
-            accentColor = accentColor,
-            isAccentSideButton = true,
-            shadowDp = 5f
-        )
-        EvoGlassHelper.applyLiquidGlassBarSurface(
-            blurView = binding.blurOmniboxPill,
-            isDark = dark,
-            cornerDp = 24f,
-            isIncognito = isIncognito,
-            accentColor = accentColor,
-            isAccentSideButton = false,
-            shadowDp = 5f
-        )
-        EvoGlassHelper.applyLiquidGlassBarSurface(
-            blurView = binding.blurMenuPill,
-            isDark = dark,
-            cornerDp = 24f,
-            isIncognito = isIncognito,
-            accentColor = accentColor,
-            isAccentSideButton = true,
-            shadowDp = 5f
-        )
-        EvoGlassHelper.applyLiquidGlassBarSurface(
-            blurView = binding.blurExpandedNavRow,
-            isDark = dark,
-            cornerDp = 24f,
-            isIncognito = isIncognito,
-            accentColor = accentColor,
-            isAccentSideButton = false,
-            shadowDp = 5f
-        )
+        // Stage 2 floating bar: Off / Frosted / Blur (API 31+ RenderEffect, auto-fallback on video)
+        applyGlassBarSurfaceForActiveTab()
         EvoGlassHelper.applyBlurSurface(
             blurView = binding.blurFindInPageBar,
             target = binding.browserBlurTarget,
@@ -931,6 +897,105 @@ class BrowserActivity : AppCompatActivity() {
         }
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
+    }
+
+    private fun isLikelyVideoPage(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return try {
+            val uri = Uri.parse(url)
+            val host = uri.host?.lowercase(Locale.US)
+                ?.removePrefix("www.")
+                ?.removePrefix("m.")
+                .orEmpty()
+            val path = uri.path?.lowercase(Locale.US).orEmpty()
+            host == "youtube.com" ||
+                host == "youtu.be" ||
+                host == "youtube-nocookie.com" ||
+                host == "vimeo.com" ||
+                host == "twitch.tv" ||
+                host == "tiktok.com" ||
+                host == "dailymotion.com" ||
+                host == "rumble.com" ||
+                host == "kick.com" ||
+                host == "bilibili.com" ||
+                host == "netflix.com" ||
+                path.contains("/shorts/") ||
+                path.endsWith(".mp4") ||
+                path.endsWith(".webm") ||
+                path.endsWith(".m3u8") ||
+                path.endsWith(".mpd")
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun shouldAllowLiveBarBlur(): Boolean {
+        if (customVideoView != null || isFullscreenWebMode) return false
+        val tab = activeTab() ?: return true
+        if (tab.isHome) return true
+        return !tab.hasVideoContent && !isLikelyVideoPage(tab.webView.url)
+    }
+
+    private fun applyGlassBarSurfaceForActiveTab() {
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        val accentColor = activeAccentColor()
+        val winBg = window.decorView.background
+        val mode = prefs.glassBarMode
+        val allowLiveBlur = shouldAllowLiveBarBlur()
+
+        EvoGlassHelper.applyLiquidGlassBarSurface(
+            blurView = binding.blurBackPill,
+            target = binding.browserBlurTarget,
+            windowBackground = winBg,
+            mode = mode,
+            allowLiveBlur = allowLiveBlur,
+            isDark = dark,
+            cornerDp = 24f,
+            isIncognito = isIncognito,
+            accentColor = accentColor,
+            isAccentSideButton = true,
+            shadowDp = 5f
+        )
+        EvoGlassHelper.applyLiquidGlassBarSurface(
+            blurView = binding.blurOmniboxPill,
+            target = binding.browserBlurTarget,
+            windowBackground = winBg,
+            mode = mode,
+            allowLiveBlur = allowLiveBlur,
+            isDark = dark,
+            cornerDp = 24f,
+            isIncognito = isIncognito,
+            accentColor = accentColor,
+            isAccentSideButton = false,
+            shadowDp = 5f
+        )
+        EvoGlassHelper.applyLiquidGlassBarSurface(
+            blurView = binding.blurMenuPill,
+            target = binding.browserBlurTarget,
+            windowBackground = winBg,
+            mode = mode,
+            allowLiveBlur = allowLiveBlur,
+            isDark = dark,
+            cornerDp = 24f,
+            isIncognito = isIncognito,
+            accentColor = accentColor,
+            isAccentSideButton = true,
+            shadowDp = 5f
+        )
+        EvoGlassHelper.applyLiquidGlassBarSurface(
+            blurView = binding.blurExpandedNavRow,
+            target = binding.browserBlurTarget,
+            windowBackground = winBg,
+            mode = mode,
+            allowLiveBlur = allowLiveBlur,
+            isDark = dark,
+            cornerDp = 24f,
+            isIncognito = isIncognito,
+            accentColor = accentColor,
+            isAccentSideButton = false,
+            shadowDp = 5f
+        )
     }
 
     private fun updatePrivacyReportCard() {
@@ -1288,6 +1353,7 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
                 tabRef.blockedOnPage.set(0)
+                tabRef.hasVideoContent = isLikelyVideoPage(url)
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                     view?.evaluateJavascript(documentStartScript, null)
                 }
@@ -1303,6 +1369,18 @@ class BrowserActivity : AppCompatActivity() {
                     updateOmniboxSecurityIcon()
                     updateNavButtons()
                     updateShieldUi()
+                    applyGlassBarSurfaceForActiveTab()
+                }
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                val videoByUrl = isLikelyVideoPage(url)
+                if (tabRef.hasVideoContent != videoByUrl) {
+                    tabRef.hasVideoContent = videoByUrl
+                    if (view == activeWebView()) {
+                        applyGlassBarSurfaceForActiveTab()
+                    }
                 }
             }
 
@@ -1336,6 +1414,20 @@ class BrowserActivity : AppCompatActivity() {
                         }
                     }
                     viewModel.recordVisit(view?.title.orEmpty(), url, tabRef.isIncognito)
+                }
+                if (prefs.glassBarMode == PrefsManager.GlassBarMode.BLUR &&
+                    EvoGlassHelper.canUseBarBackdropBlur(this@BrowserActivity) &&
+                    !tabRef.hasVideoContent
+                ) {
+                    view?.evaluateJavascript("(function(){return Boolean(document.querySelector('video'));})()") { res ->
+                        val hasVideo = res == "true"
+                        if (tabRef.hasVideoContent != hasVideo) {
+                            tabRef.hasVideoContent = hasVideo
+                            if (view == activeWebView()) {
+                                applyGlassBarSurfaceForActiveTab()
+                            }
+                        }
+                    }
                 }
                 captureTabThumbnail(tabRef)
                 CookieManager.getInstance().flush()
@@ -1533,6 +1625,7 @@ class BrowserActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         hideSystemBars()
+        applyGlassBarSurfaceForActiveTab()
     }
 
     private fun exitFullscreenVideo() {
@@ -1554,6 +1647,7 @@ class BrowserActivity : AppCompatActivity() {
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
         }
+        applyGlassBarSurfaceForActiveTab()
     }
 
     private fun captureTabThumbnail(tab: BrowserTab) {
@@ -1655,6 +1749,7 @@ class BrowserActivity : AppCompatActivity() {
         hideKeyboard()
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
+        applyGlassBarSurfaceForActiveTab()
         updateNavButtons()
         updateShieldUi()
         renderFrequentlyVisited()
@@ -1672,6 +1767,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
+        applyGlassBarSurfaceForActiveTab()
         updateNavButtons()
     }
 

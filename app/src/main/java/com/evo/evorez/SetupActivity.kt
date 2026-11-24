@@ -150,6 +150,7 @@ class SetupActivity : AppCompatActivity() {
         listOf<MaterialButtonToggleGroup>(
             binding.toggleAccentTheme,
             binding.toggleTheme,
+            binding.toggleGlassBarMode,
             binding.toggleBarLayout,
             binding.toggleHomeLayout,
             binding.toggleCookiePolicy
@@ -167,6 +168,17 @@ class SetupActivity : AppCompatActivity() {
         binding.btnBackToBrowser.setTextColor(btnFg)
         binding.btnBackToBrowser.iconTint = null
         binding.btnPinShortcut.iconTint = ColorStateList.valueOf(primaryText)
+    }
+
+    private fun updateGlassBarDesc() {
+        val supported = EvoGlassHelper.canUseBarBackdropBlur(this)
+        binding.tvGlassBarDesc.setText(
+            if (prefs.glassBarMode == PrefsManager.GlassBarMode.BLUR && !supported) {
+                R.string.pref_glass_bar_fallback_desc
+            } else {
+                R.string.pref_glass_bar_desc
+            }
+        )
     }
 
     private fun updateWallpaperRowState() {
@@ -207,6 +219,13 @@ class SetupActivity : AppCompatActivity() {
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
         binding.switchGlossyBlur.isChecked = prefs.glossyBlurEnabled
+
+        when (prefs.glassBarMode) {
+            PrefsManager.GlassBarMode.OFF -> binding.toggleGlassBarMode.check(R.id.btnGlassOff)
+            PrefsManager.GlassBarMode.FROSTED -> binding.toggleGlassBarMode.check(R.id.btnGlassFrosted)
+            PrefsManager.GlassBarMode.BLUR -> binding.toggleGlassBarMode.check(R.id.btnGlassBlur)
+        }
+        updateGlassBarDesc()
 
         when (prefs.themeMode) {
             PrefsManager.ThemeMode.SYSTEM -> binding.toggleTheme.check(R.id.btnThemeSystem)
@@ -273,6 +292,16 @@ class SetupActivity : AppCompatActivity() {
                 prefs.glossyBlurEnabled = isChecked
                 applyVisualTheme()
             }
+        }
+
+        binding.toggleGlassBarMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.glassBarMode = when (checkedId) {
+                R.id.btnGlassOff -> PrefsManager.GlassBarMode.OFF
+                R.id.btnGlassBlur -> PrefsManager.GlassBarMode.BLUR
+                else -> PrefsManager.GlassBarMode.FROSTED
+            }
+            updateGlassBarDesc()
         }
 
         binding.toggleTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->

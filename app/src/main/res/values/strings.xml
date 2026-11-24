@@ -20,7 +20,13 @@
     <string name="accent_purple">Purple</string>
     <string name="accent_mono">Mono</string>
     <string name="pref_glossy_blur_title">Frosted Glass Blur</string>
-    <string name="pref_glossy_blur_desc">Apply live backdrop blur to bars, menus, and popups on Android 12+.</string>
+    <string name="pref_glossy_blur_desc">Apply live backdrop blur to menus and popups on Android 12+.</string>
+    <string name="pref_glass_bar_title">Glass bar</string>
+    <string name="glass_bar_off">Off</string>
+    <string name="glass_bar_frosted">Frosted</string>
+    <string name="glass_bar_blur">Blur</string>
+    <string name="pref_glass_bar_desc">Frosted works on all Android versions. Blur (Experimental) uses Android 12+ live backdrop blur and auto-switches to Frosted on video pages.</string>
+    <string name="pref_glass_bar_fallback_desc">Blur requires Android 12+ (non-low-RAM) — automatically using Frosted on this device.</string>
     <string name="pref_toolbar_layout_title">Toolbar Layout</string>
     <string name="layout_compact">Compact</string>
     <string name="layout_bottom">Bottom</string>

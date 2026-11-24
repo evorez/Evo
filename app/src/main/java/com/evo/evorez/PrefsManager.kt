@@ -70,6 +70,12 @@ class PrefsManager(context: Context) {
         CLEAR_ON_EXIT
     }
 
+    enum class GlassBarMode {
+        OFF,
+        FROSTED,
+        BLUR
+    }
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences("evo_prefs", Context.MODE_PRIVATE)
 
@@ -84,6 +90,13 @@ class PrefsManager(context: Context) {
     var glossyBlurEnabled: Boolean
         get() = prefs.getBoolean(KEY_GLOSSY_BLUR, true)
         set(value) = prefs.edit().putBoolean(KEY_GLOSSY_BLUR, value).apply()
+
+    var glassBarMode: GlassBarMode
+        get() {
+            val raw = prefs.getString(KEY_GLASS_BAR_MODE, GlassBarMode.FROSTED.name)
+            return GlassBarMode.entries.firstOrNull { it.name == raw } ?: GlassBarMode.FROSTED
+        }
+        set(value) = prefs.edit().putString(KEY_GLASS_BAR_MODE, value.name).apply()
 
     var themeMode: ThemeMode
         get() {
@@ -321,6 +334,7 @@ class PrefsManager(context: Context) {
         private const val KEY_IMMERSIVE_MODE = "immersive_mode"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_GLOSSY_BLUR = "glossy_blur_enabled"
+        private const val KEY_GLASS_BAR_MODE = "glass_bar_mode"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT_THEME = "accent_theme"
         private const val KEY_ADBLOCK_ENABLED = "adblock_enabled"

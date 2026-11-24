@@ -297,6 +297,10 @@ object EvoGlassHelper {
         applySoftShadow(blurView, shadowDp)
     }
 
+    fun canUseBarBackdropBlur(context: Context): Boolean {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isLowRamDevice(context)
+    }
+
     /**
      * Liquid glass secondary text/icon tint inside the floating address pill so placeholders
      * and icons maintain high contrast over both bright and dark pages.
@@ -321,11 +325,9 @@ object EvoGlassHelper {
     }
 
     /**
-     * Stage 1 frosted liquid glass surface (no real backdrop blur, all API levels).
-     * Combines a translucent gradient fill, vertical liquid sheen overlay, subtle inner rim glow,
-     * 1dp top-lit gradient border, and soft elevation shadow.
+     * Solid bar fallback drawable for GlassBarMode.OFF (zero blur, zero translucency).
      */
-    fun makeLiquidGlassDrawable(
+    fun makeSolidBarDrawable(
         context: Context,
         isDark: Boolean,
         cornerDp: Float = 24f,
@@ -334,17 +336,62 @@ object EvoGlassHelper {
         isAccentSideButton: Boolean = false
     ): Drawable {
         val density = context.resources.displayMetrics.density
+        val strokePx = (1f * density).toInt().coerceAtLeast(1)
+        val cornerPx = cornerDp * density
+
+        val (fill, stroke) = if (isAccentSideButton && accentColor != null) {
+            val lum = ColorUtils.calculateLuminance(accentColor)
+            val solidFill = when {
+                !isIncognito && lum > 0.80 -> Color.parseColor("#E5E5EA")
+                !isIncognito && lum < 0.05 -> Color.parseColor("#1C1C1E")
+                else -> ColorUtils.blendARGB(Color.parseColor("#101016"), accentColor, 0.82f)
+            }
+            val solidStroke = Color.argb(46, 255, 255, 255)
+            solidFill to solidStroke
+        } else {
+            val solidFill = when {
+                isIncognito -> Color.parseColor("#241B35")
+                isDark -> Color.parseColor("#1C1C1E")
+                else -> Color.parseColor("#FFFFFF")
+            }
+            val solidStroke = if (isDark) Color.argb(38, 255, 255, 255) else Color.argb(32, 0, 0, 0)
+            solidFill to solidStroke
+        }
+
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerPx
+            setColor(fill)
+            setStroke(strokePx, stroke)
+        }
+    }
+
+    /**
+     * Frosted liquid glass surface (used directly for Frosted mode on all API levels, and as the
+     * translucent tint + gradient border layer over BlurView when live Blur is active on API 31+).
+     */
+    fun makeLiquidGlassDrawable(
+        context: Context,
+        isDark: Boolean,
+        cornerDp: Float = 24f,
+        isIncognito: Boolean = false,
+        accentColor: Int? = null,
+        isAccentSideButton: Boolean = false,
+        isLiveBlur: Boolean = false
+    ): Drawable {
+        val density = context.resources.displayMetrics.density
 
         if (isAccentSideButton && accentColor != null) {
             val lum = ColorUtils.calculateLuminance(accentColor)
+            val aBoost = if (isLiveBlur) -24 else 0
             // Mono (white) in Dark mode -> frosted silver-white glass
             if (!isIncognito && lum > 0.80) {
                 return LiquidGlassDrawable(
                     density = density,
                     cornerDp = cornerDp,
-                    fillTopColor = Color.argb(198, 245, 245, 250),
-                    fillMidColor = Color.argb(182, 224, 226, 234),
-                    fillBottomColor = Color.argb(192, 204, 206, 216),
+                    fillTopColor = Color.argb(198 + aBoost, 245, 245, 250),
+                    fillMidColor = Color.argb(182 + aBoost, 224, 226, 234),
+                    fillBottomColor = Color.argb(192 + aBoost, 204, 206, 216),
                     innerGlowTopColor = Color.argb(72, 255, 255, 255),
                     innerGlowBottomColor = Color.argb(24, 255, 255, 255),
                     borderTopColor = Color.argb(175, 255, 255, 255),
@@ -358,9 +405,9 @@ object EvoGlassHelper {
                 return LiquidGlassDrawable(
                     density = density,
                     cornerDp = cornerDp,
-                    fillTopColor = Color.argb(184, 48, 48, 54),
-                    fillMidColor = Color.argb(176, 28, 28, 34),
-                    fillBottomColor = Color.argb(192, 18, 18, 22),
+                    fillTopColor = Color.argb(184 + aBoost, 48, 48, 54),
+                    fillMidColor = Color.argb(176 + aBoost, 28, 28, 34),
+                    fillBottomColor = Color.argb(192 + aBoost, 18, 18, 22),
                     innerGlowTopColor = Color.argb(44, 255, 255, 255),
                     innerGlowBottomColor = Color.argb(16, 255, 255, 255),
                     borderTopColor = Color.argb(128, 255, 255, 255),
@@ -377,9 +424,9 @@ object EvoGlassHelper {
             return LiquidGlassDrawable(
                 density = density,
                 cornerDp = cornerDp,
-                fillTopColor = ColorUtils.setAlphaComponent(topRgb, 186),
-                fillMidColor = ColorUtils.setAlphaComponent(midRgb, 172),
-                fillBottomColor = ColorUtils.setAlphaComponent(bottomRgb, 188),
+                fillTopColor = ColorUtils.setAlphaComponent(topRgb, 186 + aBoost),
+                fillMidColor = ColorUtils.setAlphaComponent(midRgb, 172 + aBoost),
+                fillBottomColor = ColorUtils.setAlphaComponent(bottomRgb, 188 + aBoost),
                 innerGlowTopColor = Color.argb(54, 255, 255, 255),
                 innerGlowBottomColor = Color.argb(22, 255, 255, 255),
                 borderTopColor = Color.argb(135, 255, 255, 255),
@@ -389,6 +436,7 @@ object EvoGlassHelper {
             )
         }
 
+        val pillBoost = if (isLiveBlur) -22 else 0
         return if (isDark) {
             val baseR = if (isIncognito) 28 else 22
             val baseG = if (isIncognito) 20 else 22
@@ -396,9 +444,9 @@ object EvoGlassHelper {
             LiquidGlassDrawable(
                 density = density,
                 cornerDp = cornerDp,
-                fillTopColor = Color.argb(172, baseR + 14, baseG + 14, baseB + 18),
-                fillMidColor = Color.argb(162, baseR, baseG, baseB),
-                fillBottomColor = Color.argb(176, (baseR - 6).coerceAtLeast(0), (baseG - 6).coerceAtLeast(0), (baseB - 4).coerceAtLeast(0)),
+                fillTopColor = Color.argb(172 + pillBoost, baseR + 14, baseG + 14, baseB + 18),
+                fillMidColor = Color.argb(162 + pillBoost, baseR, baseG, baseB),
+                fillBottomColor = Color.argb(176 + pillBoost, (baseR - 6).coerceAtLeast(0), (baseG - 6).coerceAtLeast(0), (baseB - 4).coerceAtLeast(0)),
                 innerGlowTopColor = Color.argb(36, 255, 255, 255),
                 innerGlowBottomColor = Color.argb(16, 255, 255, 255),
                 borderTopColor = Color.argb(118, 255, 255, 255),
@@ -410,9 +458,9 @@ object EvoGlassHelper {
             LiquidGlassDrawable(
                 density = density,
                 cornerDp = cornerDp,
-                fillTopColor = Color.argb(198, 250, 251, 255),
-                fillMidColor = Color.argb(178, 234, 238, 245),
-                fillBottomColor = Color.argb(190, 218, 223, 232),
+                fillTopColor = Color.argb(198 + pillBoost, 250, 251, 255),
+                fillMidColor = Color.argb(178 + pillBoost, 234, 238, 245),
+                fillBottomColor = Color.argb(190 + pillBoost, 218, 223, 232),
                 innerGlowTopColor = Color.argb(80, 255, 255, 255),
                 innerGlowBottomColor = Color.argb(28, 255, 255, 255),
                 borderTopColor = Color.argb(220, 255, 255, 255),
@@ -424,11 +472,15 @@ object EvoGlassHelper {
     }
 
     /**
-     * Applies Stage 1 frosted liquid glass styling onto a floating bar BlurView container
-     * with real backdrop blur disabled (Stage 2 will add optional blur behind a setting).
+     * Applies Off / Frosted / Blur (API 31+ RenderEffect via Dimezis BlurView) styling onto a
+     * floating bar BlurView container, detaching BlurView's PreDrawListener when Blur is inactive.
      */
     fun applyLiquidGlassBarSurface(
         blurView: BlurView,
+        target: BlurTarget,
+        windowBackground: Drawable?,
+        mode: PrefsManager.GlassBarMode,
+        allowLiveBlur: Boolean,
         isDark: Boolean,
         cornerDp: Float = 24f,
         isIncognito: Boolean = false,
@@ -436,19 +488,76 @@ object EvoGlassHelper {
         isAccentSideButton: Boolean = false,
         shadowDp: Float = 5f
     ) {
-        blurView.setBlurEnabled(false)
-        blurView.background = makeLiquidGlassDrawable(
-            context = blurView.context,
-            isDark = isDark,
-            cornerDp = cornerDp,
-            isIncognito = isIncognito,
-            accentColor = accentColor,
-            isAccentSideButton = isAccentSideButton
-        )
+        val context = blurView.context
+        val effectiveMode = when {
+            mode == PrefsManager.GlassBarMode.OFF -> PrefsManager.GlassBarMode.OFF
+            mode == PrefsManager.GlassBarMode.BLUR && allowLiveBlur && canUseBarBackdropBlur(context) ->
+                PrefsManager.GlassBarMode.BLUR
+            else -> PrefsManager.GlassBarMode.FROSTED
+        }
+
+        when (effectiveMode) {
+            PrefsManager.GlassBarMode.BLUR -> {
+                val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
+                if (!alreadySetup) {
+                    val facade = blurView.setupWith(target, 2f, false)
+                        .setBlurRadius(12f)
+                        .setBlurAutoUpdate(true)
+                    if (windowBackground != null) {
+                        facade.setFrameClearDrawable(windowBackground)
+                    }
+                    blurView.setTag(R.id.tag_blur_initialized, true)
+                }
+                blurView.setBlurAutoUpdate(true)
+                blurView.setBlurEnabled(true)
+                blurView.setBlurRadius(12f)
+                blurView.setOverlayColor(Color.TRANSPARENT)
+                blurView.background = makeLiquidGlassDrawable(
+                    context = context,
+                    isDark = isDark,
+                    cornerDp = cornerDp,
+                    isIncognito = isIncognito,
+                    accentColor = accentColor,
+                    isAccentSideButton = isAccentSideButton,
+                    isLiveBlur = true
+                )
+            }
+            PrefsManager.GlassBarMode.FROSTED -> {
+                if (blurView.getTag(R.id.tag_blur_initialized) == true) {
+                    blurView.setBlurAutoUpdate(false)
+                }
+                blurView.setBlurEnabled(false)
+                blurView.background = makeLiquidGlassDrawable(
+                    context = context,
+                    isDark = isDark,
+                    cornerDp = cornerDp,
+                    isIncognito = isIncognito,
+                    accentColor = accentColor,
+                    isAccentSideButton = isAccentSideButton,
+                    isLiveBlur = false
+                )
+            }
+            PrefsManager.GlassBarMode.OFF -> {
+                if (blurView.getTag(R.id.tag_blur_initialized) == true) {
+                    blurView.setBlurAutoUpdate(false)
+                }
+                blurView.setBlurEnabled(false)
+                blurView.background = makeSolidBarDrawable(
+                    context = context,
+                    isDark = isDark,
+                    cornerDp = cornerDp,
+                    isIncognito = isIncognito,
+                    accentColor = accentColor,
+                    isAccentSideButton = isAccentSideButton
+                )
+            }
+        }
+
         blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
         blurView.clipToOutline = true
         val density = blurView.resources.displayMetrics.density
-        blurView.elevation = shadowDp * density
+        val effectiveShadow = if (effectiveMode == PrefsManager.GlassBarMode.OFF) 3f else shadowDp
+        blurView.elevation = effectiveShadow * density
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             blurView.outlineAmbientShadowColor = Color.argb(if (isDark) 60 else 38, 0, 0, 0)
             blurView.outlineSpotShadowColor = Color.argb(if (isDark) 96 else 56, 0, 0, 0)
