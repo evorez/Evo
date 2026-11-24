@@ -6,10 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.text.InputType
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -153,10 +150,6 @@ class SetupActivity : AppCompatActivity() {
         listOf<MaterialButtonToggleGroup>(
             binding.toggleAccentTheme,
             binding.toggleTheme,
-            binding.toggleGlassBarMode,
-            binding.toggleBarLayout,
-            binding.toggleBarPlacement,
-            binding.toggleBarEdgeGap,
             binding.toggleHomeLayout,
             binding.toggleCookiePolicy
         ).forEach { group ->
@@ -188,15 +181,28 @@ class SetupActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateGlassBarDesc() {
-        val supported = EvoGlassHelper.canUseBarBackdropBlur(this)
-        binding.tvGlassBarDesc.setText(
-            if (prefs.glassBarMode == PrefsManager.GlassBarMode.BLUR && !supported) {
-                R.string.pref_glass_bar_fallback_desc
-            } else {
-                R.string.pref_glass_bar_desc
-            }
-        )
+    override fun onResume() {
+        super.onResume()
+        updateToolbarSummary()
+    }
+
+    private fun updateToolbarSummary() {
+        val layoutLabel = when (prefs.browserBarLayout) {
+            PrefsManager.BrowserBarLayout.COMPACT -> getString(R.string.layout_compact)
+            PrefsManager.BrowserBarLayout.BOTTOM -> getString(R.string.layout_bottom)
+            PrefsManager.BrowserBarLayout.TOP -> getString(R.string.layout_top)
+        }
+        val gapLabel = when (prefs.barEdgeGap) {
+            PrefsManager.BarEdgeGap.FLUSH -> getString(R.string.bar_edge_gap_flush)
+            PrefsManager.BarEdgeGap.SMALL -> getString(R.string.bar_edge_gap_small)
+            PrefsManager.BarEdgeGap.DEFAULT -> getString(R.string.bar_edge_gap_default)
+        }
+        val scrollLabel = when (prefs.scrollToolbarMode) {
+            PrefsManager.ScrollToolbarMode.MINIMIZE -> getString(R.string.scroll_toolbar_minimize)
+            PrefsManager.ScrollToolbarMode.HIDE -> getString(R.string.scroll_toolbar_hide)
+            PrefsManager.ScrollToolbarMode.OFF -> getString(R.string.scroll_toolbar_off)
+        }
+        binding.tvToolbarSummary.text = "$layoutLabel · $gapLabel · $scrollLabel"
     }
 
     private fun updateWallpaperRowState() {
@@ -236,39 +242,13 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
-        binding.switchAutoFullscreenSites.isChecked = prefs.autoFullscreenAppModeEnabled
-        updateAutoFullscreenSummary()
         binding.switchGlossyBlur.isChecked = prefs.glossyBlurEnabled
-
-        when (prefs.glassBarMode) {
-            PrefsManager.GlassBarMode.OFF -> binding.toggleGlassBarMode.check(R.id.btnGlassOff)
-            PrefsManager.GlassBarMode.FROSTED -> binding.toggleGlassBarMode.check(R.id.btnGlassFrosted)
-            PrefsManager.GlassBarMode.BLUR -> binding.toggleGlassBarMode.check(R.id.btnGlassBlur)
-        }
-        updateGlassBarDesc()
+        updateToolbarSummary()
 
         when (prefs.themeMode) {
             PrefsManager.ThemeMode.SYSTEM -> binding.toggleTheme.check(R.id.btnThemeSystem)
             PrefsManager.ThemeMode.DARK -> binding.toggleTheme.check(R.id.btnThemeDark)
             PrefsManager.ThemeMode.LIGHT -> binding.toggleTheme.check(R.id.btnThemeLight)
-        }
-
-        when (prefs.browserBarLayout) {
-            PrefsManager.BrowserBarLayout.COMPACT -> binding.toggleBarLayout.check(R.id.btnBarCompact)
-            PrefsManager.BrowserBarLayout.BOTTOM -> binding.toggleBarLayout.check(R.id.btnBarBottom)
-            PrefsManager.BrowserBarLayout.TOP -> binding.toggleBarLayout.check(R.id.btnBarTop)
-        }
-
-        when (prefs.barPlacementMode) {
-            PrefsManager.BarPlacementMode.DOCKED -> binding.toggleBarPlacement.check(R.id.btnPlacementDocked)
-            PrefsManager.BarPlacementMode.FLOATING_OVERLAY -> binding.toggleBarPlacement.check(R.id.btnPlacementOverlay)
-            PrefsManager.BarPlacementMode.AUTO -> binding.toggleBarPlacement.check(R.id.btnPlacementAuto)
-        }
-
-        when (prefs.barEdgeGap) {
-            PrefsManager.BarEdgeGap.FLUSH -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapFlush)
-            PrefsManager.BarEdgeGap.SMALL -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapSmall)
-            PrefsManager.BarEdgeGap.DEFAULT -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapDefault)
         }
 
         binding.tvSearchEngineState.text = prefs.searchEngine.label
@@ -327,15 +307,8 @@ class SetupActivity : AppCompatActivity() {
             if (!isBindingState) prefs.keepScreenOn = isChecked
         }
 
-        binding.switchAutoFullscreenSites.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) {
-                prefs.autoFullscreenAppModeEnabled = isChecked
-                updateAutoFullscreenSummary()
-            }
-        }
-
-        binding.rowAutoFullscreenSites.setOnClickListener {
-            showManageAutoFullscreenSitesDialog()
+        binding.rowToolbarSettings.setOnClickListener {
+            startActivity(Intent(this, ToolbarSettingsActivity::class.java))
         }
 
         binding.switchGlossyBlur.setOnCheckedChangeListener { _, isChecked ->
@@ -343,16 +316,6 @@ class SetupActivity : AppCompatActivity() {
                 prefs.glossyBlurEnabled = isChecked
                 applyVisualTheme()
             }
-        }
-
-        binding.toggleGlassBarMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.glassBarMode = when (checkedId) {
-                R.id.btnGlassOff -> PrefsManager.GlassBarMode.OFF
-                R.id.btnGlassBlur -> PrefsManager.GlassBarMode.BLUR
-                else -> PrefsManager.GlassBarMode.FROSTED
-            }
-            updateGlassBarDesc()
         }
 
         binding.toggleTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -365,33 +328,6 @@ class SetupActivity : AppCompatActivity() {
             if (prefs.themeMode != newTheme) {
                 prefs.themeMode = newTheme
                 prefs.applyTheme()
-            }
-        }
-
-        binding.toggleBarLayout.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.browserBarLayout = when (checkedId) {
-                R.id.btnBarBottom -> PrefsManager.BrowserBarLayout.BOTTOM
-                R.id.btnBarTop -> PrefsManager.BrowserBarLayout.TOP
-                else -> PrefsManager.BrowserBarLayout.COMPACT
-            }
-        }
-
-        binding.toggleBarPlacement.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.barPlacementMode = when (checkedId) {
-                R.id.btnPlacementDocked -> PrefsManager.BarPlacementMode.DOCKED
-                R.id.btnPlacementOverlay -> PrefsManager.BarPlacementMode.FLOATING_OVERLAY
-                else -> PrefsManager.BarPlacementMode.AUTO
-            }
-        }
-
-        binding.toggleBarEdgeGap.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.barEdgeGap = when (checkedId) {
-                R.id.btnEdgeGapFlush -> PrefsManager.BarEdgeGap.FLUSH
-                R.id.btnEdgeGapSmall -> PrefsManager.BarEdgeGap.SMALL
-                else -> PrefsManager.BarEdgeGap.DEFAULT
             }
         }
 
@@ -521,88 +457,5 @@ class SetupActivity : AppCompatActivity() {
 
         ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
         Toast.makeText(this, R.string.pin_requested, Toast.LENGTH_SHORT).show()
-    }
-
-    private fun updateAutoFullscreenSummary() {
-        val count = prefs.autoFullscreenAllowlist.size
-        val excluded = prefs.autoFullscreenExcludedHosts.size
-        binding.tvAutoFullscreenSitesState.text = buildString {
-            append("$count ${if (count == 1) "site" else "sites"}")
-            if (excluded > 0) append(" · $excluded paused")
-            if (!prefs.autoFullscreenAppModeEnabled) append(" (Off)")
-        }
-    }
-
-    private fun showManageAutoFullscreenSitesDialog() {
-        val sites = prefs.autoFullscreenAllowlist.sorted().toTypedArray()
-        val excludedCount = prefs.autoFullscreenExcludedHosts.size
-        val title = if (excludedCount > 0) {
-            "Fullscreen Sites ($excludedCount paused)"
-        } else {
-            "Fullscreen Sites"
-        }
-        val builder = MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setPositiveButton("Add Site") { _, _ ->
-                showAddAutoFullscreenSiteDialog()
-            }
-            .setNegativeButton("Done", null)
-
-        if (sites.isEmpty()) {
-            builder.setMessage("No sites in the fullscreen allowlist. Tap Add Site or Reset Defaults.")
-        } else {
-            val labels = sites.map { "$it  (tap to remove)" }.toTypedArray()
-            builder.setItems(labels) { _, which ->
-                val target = sites[which]
-                prefs.removeAutoFullscreenHost(target)
-                updateAutoFullscreenSummary()
-                Toast.makeText(this, "Removed $target", Toast.LENGTH_SHORT).show()
-                showManageAutoFullscreenSitesDialog()
-            }
-        }
-
-        builder.setNeutralButton(if (excludedCount > 0) "Reset & Clear Paused" else "Reset Defaults") { _, _ ->
-            prefs.resetAutoFullscreenAllowlist()
-            prefs.autoFullscreenExcludedHosts = emptySet()
-            updateAutoFullscreenSummary()
-            Toast.makeText(this, "Fullscreen sites reset to defaults", Toast.LENGTH_SHORT).show()
-        }
-        builder.show()
-    }
-
-    private fun showAddAutoFullscreenSiteDialog() {
-        val density = resources.displayMetrics.density
-        val padH = (20 * density).toInt()
-        val padV = (8 * density).toInt()
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(padH, padV, padH, 0)
-        }
-        val input = EditText(this).apply {
-            hint = "example.com"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            isSingleLine = true
-        }
-        container.addView(input)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Add Fullscreen Site")
-            .setMessage("Exact host and subdomains will enter app-mode fullscreen over HTTPS.")
-            .setView(container)
-            .setPositiveButton("Add") { _, _ ->
-                val added = prefs.addAutoFullscreenHost(input.text?.toString().orEmpty())
-                if (added != null) {
-                    prefs.setAutoFullscreenSiteExcluded(added, false)
-                    updateAutoFullscreenSummary()
-                    Toast.makeText(this, "Added $added", Toast.LENGTH_SHORT).show()
-                    showManageAutoFullscreenSitesDialog()
-                } else {
-                    Toast.makeText(this, "Enter a valid domain (e.g. youtube.com)", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel) { _, _ ->
-                showManageAutoFullscreenSitesDialog()
-            }
-            .show()
     }
 }

@@ -3,7 +3,15 @@
     <string name="app_name">Evo</string>
     <string name="intent_search_with_evo">Search with Evo</string>
     <string name="setup_title">Appearance</string>
-    <string name="setup_subtitle">Customize Evo themes, toolbar layout, Start Page, and privacy.</string>
+    <string name="setup_subtitle">Customize Evo themes, wallpaper, Start Page, and privacy.</string>
+    <string name="toolbar_settings_title">Toolbar</string>
+    <string name="toolbar_settings_subtitle">Position, rows, glass style, edge gap, placement, and scroll behavior.</string>
+    <string name="pref_toolbar_row_title">Toolbar</string>
+    <string name="pref_scroll_toolbar_title">On scroll down</string>
+    <string name="scroll_toolbar_minimize">Minimize</string>
+    <string name="scroll_toolbar_hide">Hide</string>
+    <string name="scroll_toolbar_off">Off</string>
+    <string name="pref_scroll_toolbar_desc">Minimize collapses the bar into a small domain &amp; shield pill. Tap it or scroll up to restore.</string>
 
     <string name="btn_back_to_browser">Back to Evo</string>
     <string name="btn_pin_shortcut">Add Home Screen Shortcut</string>
@@ -33,9 +41,9 @@
     <string name="glass_bar_blur">Blur</string>
     <string name="pref_glass_bar_desc">Frosted works on all Android versions. Blur (Experimental) uses Android 12+ live backdrop blur and auto-switches to Frosted on video pages.</string>
     <string name="pref_glass_bar_fallback_desc">Blur requires Android 12+ (non-low-RAM) — automatically using Frosted on this device.</string>
-    <string name="pref_toolbar_layout_title">Toolbar Layout</string>
-    <string name="layout_compact">Compact</string>
-    <string name="layout_bottom">Bottom</string>
+    <string name="pref_toolbar_layout_title">Position &amp; Layout</string>
+    <string name="layout_compact">1-Row Bottom</string>
+    <string name="layout_bottom">2-Row Bottom</string>
     <string name="layout_top">Top</string>
     <string name="pref_bar_placement_title">Bar placement</string>
     <string name="placement_docked">Docked</string>
