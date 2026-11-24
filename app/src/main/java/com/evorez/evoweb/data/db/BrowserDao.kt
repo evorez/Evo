@@ -70,8 +70,8 @@ interface BrowserDao {
     suspend fun upsertDownload(download: DownloadEntity)
 
     @Query("DELETE FROM downloads WHERE id = :id")
-    suspend fun deleteDownloadById(id: Long)
+    suspend fun deleteDownloadById(id: String)
 
-    @Query("DELETE FROM downloads WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
+    @Query("DELETE FROM downloads WHERE status IN ('COMPLETED', 'FAILED', 'CANCELED', 'CANCELLED')")
     suspend fun clearFinishedDownloads()
 }
