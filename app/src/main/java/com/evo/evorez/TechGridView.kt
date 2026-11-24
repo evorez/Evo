@@ -1,4 +1,4 @@
-package com.evorez.evoweb
+package com.evo.evorez
 
 import android.content.Context
 import android.graphics.Canvas

@@ -1,4 +1,4 @@
-package com.evorez.evoweb
+package com.evo.evorez
 
 import android.content.Context
 import android.net.Uri
@@ -88,11 +88,11 @@ object AdBlockEngine {
 
     private class BlockedInputStream : InputStream() {
         override fun read(): Int {
-            throw IOException("Blocked by EvoWeb AdBlock")
+            throw IOException("Blocked by Evo AdBlock")
         }
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
-            throw IOException("Blocked by EvoWeb AdBlock")
+            throw IOException("Blocked by Evo AdBlock")
         }
     }
 
@@ -738,8 +738,8 @@ object AdBlockEngine {
         val quotedCss = JSONObject.quote(cosmeticCss)
         return """
             (function() {
-                if (window.__evoWebAdBlockInit) return;
-                window.__evoWebAdBlockInit = true;
+                if (window.__evoAdBlockInit) return;
+                window.__evoAdBlockInit = true;
 
                 function resolveUrl(raw) {
                     try {
@@ -752,7 +752,7 @@ object AdBlockEngine {
 
                 function isBlocked(url) {
                     try {
-                        return Boolean(url && window.__evoWebAdBlock && window.__evoWebAdBlock.shouldBlock(url));
+                        return Boolean(url && window.__evoAdBlock && window.__evoAdBlock.shouldBlock(url));
                     } catch (e) {
                         return false;
                     }
@@ -773,11 +773,11 @@ object AdBlockEngine {
                     var origOpen = XMLHttpRequest.prototype.open;
                     var origSend = XMLHttpRequest.prototype.send;
                     XMLHttpRequest.prototype.open = function(method, url) {
-                        this.__evoWebUrl = resolveUrl(url);
+                        this.__evoUrl = resolveUrl(url);
                         return origOpen.apply(this, arguments);
                     };
                     XMLHttpRequest.prototype.send = function() {
-                        if (isBlocked(this.__evoWebUrl)) {
+                        if (isBlocked(this.__evoUrl)) {
                             var self = this;
                             setTimeout(function() {
                                 try {
@@ -812,14 +812,14 @@ object AdBlockEngine {
                 var cssText = $quotedCss;
                 function applyCosmetic() {
                     try {
-                        if (window.__evoWebAdBlock && !window.__evoWebAdBlock.cosmeticEnabled()) return;
+                        if (window.__evoAdBlock && !window.__evoAdBlock.cosmeticEnabled()) return;
                     } catch (e) {}
                     var target = document.head || document.documentElement;
                     if (!target) return false;
-                    var el = document.getElementById('evoweb-adblock-cosmetic');
+                    var el = document.getElementById('evo-adblock-cosmetic');
                     if (!el) {
                         el = document.createElement('style');
-                        el.id = 'evoweb-adblock-cosmetic';
+                        el.id = 'evo-adblock-cosmetic';
                         el.textContent = cssText;
                         target.appendChild(el);
                     } else if (el.textContent !== cssText) {
@@ -835,7 +835,7 @@ object AdBlockEngine {
                     var root = document.documentElement || document;
                     if (root) {
                         var obs = new MutationObserver(function() {
-                            if (!document.getElementById('evoweb-adblock-cosmetic')) {
+                            if (!document.getElementById('evo-adblock-cosmetic')) {
                                 applyCosmetic();
                             }
                         });
@@ -865,8 +865,8 @@ object AdBlockEngine {
 
         val ytSkipScript = if (isYouTube) {
             """
-            if (!window.__evoWebYtAdSkipper) {
-                window.__evoWebYtAdSkipper = true;
+            if (!window.__evoYtAdSkipper) {
+                window.__evoYtAdSkipper = true;
                 setInterval(function() {
                     var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern');
                     if (skipBtn) skipBtn.click();
@@ -888,10 +888,10 @@ object AdBlockEngine {
                 function applyStyle() {
                     var target = document.head || document.documentElement;
                     if (!target) return false;
-                    var el = document.getElementById('evoweb-adblock-cosmetic');
+                    var el = document.getElementById('evo-adblock-cosmetic');
                     if (!el) {
                         el = document.createElement('style');
-                        el.id = 'evoweb-adblock-cosmetic';
+                        el.id = 'evo-adblock-cosmetic';
                         el.textContent = cssText;
                         target.appendChild(el);
                     } else if (el.textContent !== cssText) {

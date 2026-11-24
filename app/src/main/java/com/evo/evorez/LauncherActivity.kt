@@ -1,4 +1,4 @@
-package com.evorez.evoweb
+package com.evo.evorez
 
 import android.content.Intent
 import android.os.Bundle
@@ -29,7 +29,7 @@ class LauncherActivity : AppCompatActivity() {
     }
 
     companion object {
-        const val ACTION_OPEN_SETTINGS = "com.evorez.evoweb.ACTION_OPEN_SETTINGS"
-        const val ACTION_OPEN_BROWSER = "com.evorez.evoweb.ACTION_OPEN_BROWSER"
+        const val ACTION_OPEN_SETTINGS = "com.evo.evorez.ACTION_OPEN_SETTINGS"
+        const val ACTION_OPEN_BROWSER = "com.evo.evorez.ACTION_OPEN_BROWSER"
     }
 }

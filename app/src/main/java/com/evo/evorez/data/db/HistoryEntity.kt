@@ -1,4 +1,4 @@
-package com.evorez.evoweb.data.db
+package com.evo.evorez.data.db
 
 import androidx.room.Entity
 import androidx.room.Index

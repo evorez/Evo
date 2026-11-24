@@ -1,4 +1,4 @@
-package com.evorez.evoweb.data.db
+package com.evo.evorez.data.db
 
 import android.content.Context
 import androidx.room.Database
@@ -22,7 +22,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     BrowserDatabase::class.java,
-                    "evoweb_browser.db"
+                    "evo_browser.db"
                 )
                     .fallbackToDestructiveMigration()
                     .build()

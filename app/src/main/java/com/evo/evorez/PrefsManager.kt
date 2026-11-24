@@ -1,4 +1,4 @@
-package com.evorez.evoweb
+package com.evo.evorez
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -53,7 +53,7 @@ class PrefsManager(context: Context) {
     }
 
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("evoweb_prefs", Context.MODE_PRIVATE)
+        context.getSharedPreferences("evo_prefs", Context.MODE_PRIVATE)
 
     var immersiveMode: Boolean
         get() = prefs.getBoolean(KEY_IMMERSIVE_MODE, true)
@@ -76,8 +76,8 @@ class PrefsManager(context: Context) {
 
     var accentTheme: AccentTheme
         get() {
-            val raw = prefs.getString(KEY_ACCENT_THEME, AccentTheme.BLACK_RED.name)
-            return AccentTheme.entries.firstOrNull { it.name == raw } ?: AccentTheme.BLACK_RED
+            val raw = prefs.getString(KEY_ACCENT_THEME, AccentTheme.BLACK_BLUE.name)
+            return AccentTheme.entries.firstOrNull { it.name == raw } ?: AccentTheme.BLACK_BLUE
         }
         set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value.name).apply()
 

@@ -1,4 +1,4 @@
-package com.evorez.evoweb.downloads
+package com.evo.evorez.downloads
 
 import android.content.Context
 import androidx.work.CoroutineWorker
@@ -7,7 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.evorez.evoweb.FastDownloadEngine
+import com.evo.evorez.FastDownloadEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext

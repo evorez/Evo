@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "EvoWeb"
+rootProject.name = "Evo"
 include(":app")

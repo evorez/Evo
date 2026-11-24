@@ -1,4 +1,4 @@
-package com.evorez.evoweb.browser
+package com.evo.evorez.browser
 
 import android.content.ContentValues
 import android.content.Context
@@ -9,7 +9,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.WebView
-import com.evorez.evoweb.PrefsManager
+import com.evo.evorez.PrefsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -35,8 +35,8 @@ object BrowserExtrasHelper {
         val fontPx = (17 * fontSizePercent) / 100
         val js = """
             (function() {
-                if (window.__evoWebReaderActive) return;
-                window.__evoWebReaderActive = true;
+                if (window.__evoReaderActive) return;
+                window.__evoReaderActive = true;
                 var title = document.title || location.hostname;
                 var candidate = document.querySelector('article, main, [role="main"], .post-content, .article-body, .entry-content');
                 if (!candidate) {
@@ -59,9 +59,9 @@ object BrowserExtrasHelper {
                     'font-size:${fontPx}px;line-height:1.68;max-width:720px;margin:0 auto;padding:24px 20px 80px;}' +
                     'h1,h2,h3{line-height:1.28;margin-top:1.4em;}img{max-width:100%;height:auto;border-radius:12px;}' +
                     'a{color:#4F8EF7;}blockquote{border-left:3px solid $sub;padding-left:14px;color:$sub;margin-left:0;}' +
-                    '.evoweb-reader-meta{color:$sub;font-size:13px;margin-bottom:20px;}</style></head>' +
+                    '.evo-reader-meta{color:$sub;font-size:13px;margin-bottom:20px;}</style></head>' +
                     '<body><h1>' + title.replace(/</g,'&lt;') + '</h1>' +
-                    '<div class="evoweb-reader-meta">Reader View • ' + location.hostname + '</div>' +
+                    '<div class="evo-reader-meta">Reader View • ' + location.hostname + '</div>' +
                     contentHtml + '</body>';
             })();
         """.trimIndent()
@@ -155,12 +155,12 @@ object BrowserExtrasHelper {
 
         return withContext(Dispatchers.IO) {
             try {
-                val fileName = "EvoWebPage_${System.currentTimeMillis()}.png"
+                val fileName = "EvoPage_${System.currentTimeMillis()}.png"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                         put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/EvoWeb")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Evo")
                     }
                     val resolver = context.contentResolver
                     val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -172,7 +172,7 @@ object BrowserExtrasHelper {
                 } else {
                     val dir = File(
                         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                        "EvoWeb"
+                        "Evo"
                     )
                     if (!dir.exists()) dir.mkdirs()
                     val file = File(dir, fileName)
@@ -210,7 +210,7 @@ object BrowserExtrasHelper {
                             texts.push(val);
                         }
                     }
-                    window.__evoWebTransNodes = nodes;
+                    window.__evoTransNodes = nodes;
                     return JSON.stringify(texts);
                 })();
             """.trimIndent()
@@ -238,10 +238,10 @@ object BrowserExtrasHelper {
             var idx = 0
             while (idx < items.length()) {
                 val end = (idx + batchSize).coerceAtMost(items.length())
-                val joined = (idx until end).joinToString("\n|||EVOWEB|||\n") { items.optString(it) }
+                val joined = (idx until end).joinToString("\n|||EVO|||\n") { items.optString(it) }
                 val translated = translateChunk(joined, targetLangCode)
                 if (translated != null) {
-                    val parts = translated.split(Regex("\\s*\\|\\|\\|EVOWEB\\|\\|\\|\\s*"))
+                    val parts = translated.split(Regex("\\s*\\|\\|\\|EVO\\|\\|\\|\\s*"))
                     for (j in idx until end) {
                         val localIdx = j - idx
                         if (localIdx < parts.size && parts[localIdx].isNotBlank()) {
@@ -258,7 +258,7 @@ object BrowserExtrasHelper {
             val arrJson = JSONArray(translatedList).toString()
             val applyJs = """
                 (function() {
-                    var nodes = window.__evoWebTransNodes || [];
+                    var nodes = window.__evoTransNodes || [];
                     var vals = $arrJson;
                     for (var i = 0; i < nodes.length && i < vals.length; i++) {
                         nodes[i].nodeValue = vals[i];

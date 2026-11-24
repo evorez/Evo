@@ -1,4 +1,4 @@
-package com.evorez.evoweb
+package com.evo.evorez
 
 import android.content.ContentValues
 import android.content.Context
@@ -8,10 +8,10 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.CookieManager
 import androidx.core.content.FileProvider
-import com.evorez.evoweb.data.db.BrowserDatabase
-import com.evorez.evoweb.data.db.DownloadEntity
-import com.evorez.evoweb.downloads.DownloadNotificationHelper
-import com.evorez.evoweb.downloads.DownloadWorker
+import com.evo.evorez.data.db.BrowserDatabase
+import com.evo.evorez.data.db.DownloadEntity
+import com.evo.evorez.downloads.DownloadNotificationHelper
+import com.evo.evorez.downloads.DownloadWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

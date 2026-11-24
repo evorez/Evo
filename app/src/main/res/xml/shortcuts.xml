@@ -7,9 +7,9 @@
         android:shortcutLongLabel="@string/shortcut_browser_long"
         android:shortcutShortLabel="@string/shortcut_browser_short">
         <intent
-            android:action="com.evorez.evoweb.ACTION_OPEN_BROWSER"
-            android:targetClass="com.evorez.evoweb.LauncherActivity"
-            android:targetPackage="com.evorez.evoweb" />
+            android:action="com.evo.evorez.ACTION_OPEN_BROWSER"
+            android:targetClass="com.evo.evorez.LauncherActivity"
+            android:targetPackage="com.evo.evorez" />
     </shortcut>
 
     <shortcut
@@ -19,8 +19,8 @@
         android:shortcutLongLabel="@string/shortcut_settings_long"
         android:shortcutShortLabel="@string/shortcut_settings_short">
         <intent
-            android:action="com.evorez.evoweb.ACTION_OPEN_SETTINGS"
-            android:targetClass="com.evorez.evoweb.LauncherActivity"
-            android:targetPackage="com.evorez.evoweb" />
+            android:action="com.evo.evorez.ACTION_OPEN_SETTINGS"
+            android:targetClass="com.evo.evorez.LauncherActivity"
+            android:targetPackage="com.evo.evorez" />
     </shortcut>
 </shortcuts>

@@ -5,15 +5,15 @@ plugins {
 }
 
 android {
-    namespace = "com.evorez.evoweb"
+    namespace = "com.evo.evorez"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.evorez.evoweb"
+        applicationId = "com.evo.evorez"
         minSdk = 26
         targetSdk = 34
-        versionCode = 24
-        versionName = "2.1.0"
+        versionCode = 25
+        versionName = "2.2.0"
     }
 
     signingConfigs {

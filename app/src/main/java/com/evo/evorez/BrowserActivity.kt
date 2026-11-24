@@ -1,4 +1,4 @@
-package com.evorez.evoweb
+package com.evo.evorez
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -79,13 +79,13 @@ import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.evorez.evoweb.adblock.AdBlockUpdateWorker
-import com.evorez.evoweb.browser.BrowserExtrasHelper
-import com.evorez.evoweb.data.db.BookmarkEntity
-import com.evorez.evoweb.data.db.HistoryEntity
-import com.evorez.evoweb.databinding.ActivityBrowserBinding
-import com.evorez.evoweb.downloads.DownloadNotificationHelper
-import com.evorez.evoweb.viewmodel.BrowserViewModel
+import com.evo.evorez.adblock.AdBlockUpdateWorker
+import com.evo.evorez.browser.BrowserExtrasHelper
+import com.evo.evorez.data.db.BookmarkEntity
+import com.evo.evorez.data.db.HistoryEntity
+import com.evo.evorez.databinding.ActivityBrowserBinding
+import com.evo.evorez.downloads.DownloadNotificationHelper
+import com.evo.evorez.viewmodel.BrowserViewModel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
@@ -233,7 +233,7 @@ class BrowserActivity : AppCompatActivity() {
             val ok = prefs.saveWallpaperFromUri(this, uri)
             if (ok) {
                 applyHomepageCustomization()
-                Toast.makeText(this, "Homepage wallpaper saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Start Page background saved", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(this, "Failed to load selected image", Toast.LENGTH_SHORT).show()
             }
@@ -378,6 +378,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         runOnUiThread {
             updateShieldUi(count)
+            updatePrivacyReportCard()
             if (binding.shieldsOverlay.visibility == View.VISIBLE) {
                 updateShieldsTelemetryText()
             }
@@ -465,121 +466,148 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun activeAccentColor(): Int {
         if (activeTab()?.isIncognito == true) {
-            return Color.parseColor("#C084FC")
+            return Color.parseColor("#AF52DE")
         }
         val dark = isDarkUi()
         return when (prefs.accentTheme) {
-            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor(if (dark) "#FF5C5C" else "#DC2626")
-            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor(if (dark) "#34D399" else "#16A34A")
-            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor(if (dark) "#C084FC" else "#9333EA")
-            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor(if (dark) "#60A5FA" else "#2563EB")
-            PrefsManager.AccentTheme.BLACK_WHITE -> Color.parseColor(if (dark) "#FFFFFF" else "#0F172A")
+            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor(if (dark) "#0A84FF" else "#007AFF")
+            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor(if (dark) "#FF453A" else "#FF3B30")
+            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor(if (dark) "#30D158" else "#34C759")
+            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor(if (dark) "#BF5AF2" else "#AF52DE")
+            PrefsManager.AccentTheme.BLACK_WHITE -> Color.parseColor(if (dark) "#FFFFFF" else "#1C1C1E")
         }
     }
 
-    private fun makeTechPanelDrawable(
+    private fun makeSafariCardDrawable(
         dark: Boolean,
         accentColor: Int,
         cornerDp: Float,
-        accentBorderAlpha: Int = 78,
-        fillAlpha: Int = 228
+        borderAlpha: Int = 26,
+        fillColor: Int? = null
     ): GradientDrawable {
         val density = resources.displayMetrics.density
         val r = Color.red(accentColor)
         val g = Color.green(accentColor)
         val b = Color.blue(accentColor)
+        val bg = fillColor ?: if (dark) Color.parseColor("#1C1C1E") else Color.WHITE
+        val strokeColor = if (borderAlpha >= 100) {
+            Color.argb(borderAlpha, r, g, b)
+        } else if (dark) {
+            Color.argb(borderAlpha, 255, 255, 255)
+        } else {
+            Color.argb(borderAlpha, 0, 0, 0)
+        }
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerDp * density
-            setColor(
-                if (dark) Color.argb(fillAlpha, 10, 11, 16)
-                else Color.argb(244, 255, 255, 255)
-            )
-            setStroke(
-                (1.1f * density).toInt().coerceAtLeast(1),
-                Color.argb(accentBorderAlpha, r, g, b)
-            )
+            setColor(bg)
+            setStroke((0.8f * density).toInt().coerceAtLeast(1), strokeColor)
         }
     }
 
     private fun applyVisualTheme() {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi() || isIncognito
-        val bg = if (isIncognito) {
-            Color.parseColor("#06040B")
-        } else {
-            getColor(if (dark) R.color.surface_bg_dark else R.color.surface_bg_light)
+        val bg = when {
+            isIncognito -> Color.parseColor("#0A0812")
+            dark -> Color.parseColor("#000000")
+            else -> Color.parseColor("#F2F2F7")
+        }
+        val chromeBg = when {
+            isIncognito -> Color.parseColor("#EB130F1D")
+            dark -> Color.parseColor("#EB141416")
+            else -> Color.parseColor("#F5F5F7")
+        }
+        val pillColor = when {
+            isIncognito -> Color.parseColor("#241B35")
+            dark -> Color.parseColor("#2C2C2E")
+            else -> Color.WHITE
+        }
+        val startSearchColor = when {
+            isIncognito -> Color.parseColor("#1F182D")
+            dark -> Color.parseColor("#1C1C1E")
+            else -> Color.parseColor("#E5E5EA")
         }
 
         binding.browserDrawerLayout.setBackgroundColor(bg)
         binding.browserRoot.setBackgroundColor(bg)
         binding.browserHomeView.setBackgroundColor(bg)
-        binding.browserSidebar.setBackgroundColor(if (dark) Color.parseColor("#050508") else Color.parseColor("#F8FAFC"))
+        binding.browserSidebar.setBackgroundColor(if (dark) Color.parseColor("#111113") else Color.parseColor("#F2F2F7"))
         binding.tabSwitcherOverlay.setBackgroundColor(
-            if (dark) Color.parseColor("#F2050508") else Color.parseColor("#F2F8FAFC")
+            if (dark) Color.parseColor("#F2000000") else Color.parseColor("#F2F2F2F7")
         )
 
         val accentColor = activeAccentColor()
-        val hairline = if (dark) Color.argb(30, 255, 255, 255) else Color.argb(24, 15, 23, 42)
-        val pillBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 16f * resources.displayMetrics.density
-            setColor(
-                if (dark) Color.argb(235, 20, 21, 28)
-                else Color.argb(235, 241, 245, 249)
-            )
-            setStroke((1f * resources.displayMetrics.density).toInt().coerceAtLeast(1), hairline)
-        }
-        binding.omniboxPill.background = pillBg
-        binding.homeSearchPill.background = pillBg
-        binding.browserBottomBar.setBackgroundColor(bg)
-        binding.browserTopBar.setBackgroundColor(bg)
+        val density = resources.displayMetrics.density
+
+        binding.safariBottomChrome.setBackgroundColor(chromeBg)
+        binding.browserTopBar.setBackgroundColor(Color.TRANSPARENT)
+        binding.browserBottomBar.setBackgroundColor(Color.TRANSPARENT)
+        binding.safariChromeHairline.setBackgroundColor(
+            if (dark) Color.argb(38, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+        )
+
+        binding.omniboxPill.background = makeSafariCardDrawable(dark, accentColor, 16f, 24, pillColor)
+        binding.homeSearchPill.background = makeSafariCardDrawable(dark, accentColor, 20f, 22, startSearchColor)
+
         binding.ivHomeLogo.imageTintList = ColorStateList.valueOf(accentColor)
         binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
-        binding.tabSwipeHud.background = makeTechPanelDrawable(dark, accentColor, 16f, 165, 240)
-        binding.tabSwipeHud.setTextColor(if (dark) Color.WHITE else Color.parseColor("#0F172A"))
-        binding.btnExitWebFullscreen.background = makeTechPanelDrawable(dark, accentColor, 16f, 150, 235)
-        binding.btnExitWebFullscreen.setTextColor(if (dark) Color.WHITE else Color.parseColor("#0F172A"))
-        binding.urlSuggestionsCard.background = makeTechPanelDrawable(dark, accentColor, 16f, 90, 245)
 
-        val quickPillBg = makeTechPanelDrawable(dark, accentColor, 14f, 45, 210)
+        // Tint Safari bottom toolbar icons in Safari Blue / Active Accent
+        val toolbarTint = ColorStateList.valueOf(accentColor)
+        binding.btnBrowserBack.imageTintList = toolbarTint
+        binding.btnBrowserForward.imageTintList = toolbarTint
+        binding.btnBrowserHome.imageTintList = toolbarTint
+        binding.ivTabsIcon.imageTintList = toolbarTint
+        binding.tvTabCount.setTextColor(accentColor)
+        binding.btnBrowserMenu.imageTintList = toolbarTint
+        binding.btnTabsDone.setTextColor(accentColor)
+        binding.btnManagerAction1.setTextColor(accentColor)
+        binding.btnManagerAction2.setTextColor(accentColor)
+        binding.btnCopyPageSource.setTextColor(accentColor)
+        binding.btnShieldsUpdateLists.setTextColor(accentColor)
+        binding.tvSidebarModeBadge.setTextColor(accentColor)
+        binding.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(accentColor)
+
+        binding.tabSwipeHud.background = makeSafariCardDrawable(dark, accentColor, 16f, 150)
+        binding.tabSwipeHud.setTextColor(if (dark) Color.WHITE else Color.BLACK)
+        binding.btnExitWebFullscreen.background = makeSafariCardDrawable(dark, accentColor, 16f, 150)
+        binding.btnExitWebFullscreen.setTextColor(if (dark) Color.WHITE else Color.BLACK)
+        binding.urlSuggestionsCard.background = makeSafariCardDrawable(dark, accentColor, 16f, 40)
+
+        binding.homePrivacyReportCard.background = makeSafariCardDrawable(dark, accentColor, 16f, 24)
+        val quickPillBg = makeSafariCardDrawable(dark, accentColor, 12f, 22)
         binding.btnQuickBookmarks.background = quickPillBg
         binding.btnQuickHistory.background = quickPillBg
         binding.btnQuickDownloads.background = quickPillBg
 
-        binding.btnSidebarIncognito.background = makeTechPanelDrawable(
+        binding.btnSidebarIncognito.background = makeSafariCardDrawable(
             dark,
-            Color.parseColor("#C084FC"),
+            Color.parseColor("#AF52DE"),
             16f,
-            if (isIncognito) 160 else 72
+            if (isIncognito) 160 else 48
         )
-        binding.cardSidebarActions.background = makeTechPanelDrawable(dark, accentColor, 16f, 64)
-        binding.sidebarDownloadsContainer.background = makeTechPanelDrawable(dark, accentColor, 16f, 64)
+        binding.cardSidebarActions.background = makeSafariCardDrawable(dark, accentColor, 16f, 24)
+        binding.sidebarDownloadsContainer.background = makeSafariCardDrawable(dark, accentColor, 16f, 24)
 
-        binding.shieldsCard.background = makeTechPanelDrawable(dark, accentColor, 20f, 110, 248)
-        binding.managerCard.background = makeTechPanelDrawable(dark, accentColor, 20f, 90, 250)
-        binding.pageSourceCard.background = makeTechPanelDrawable(dark, accentColor, 20f, 90, 250)
-        binding.customModalCard.background = makeTechPanelDrawable(dark, accentColor, 20f, 110, 248)
-        binding.btnShieldsCustomRules.background = makeTechPanelDrawable(dark, accentColor, 12f, 85)
-        binding.btnShieldsUpdateLists.background = makeTechPanelDrawable(dark, Color.parseColor("#22C55E"), 12f, 95)
-        binding.btnTabsDone.background = makeTechPanelDrawable(dark, accentColor, 12f, 90)
-        binding.btnTabsClosePrivate.background = makeTechPanelDrawable(dark, Color.parseColor("#C084FC"), 12f, 100)
-        binding.btnTabsAddNormal.background = makeTechPanelDrawable(dark, accentColor, 16f, 82)
-        binding.btnTabsAddIncognito.background = makeTechPanelDrawable(dark, Color.parseColor("#C084FC"), 16f, 95)
-        binding.btnCopyPageSource.background = makeTechPanelDrawable(dark, accentColor, 10f, 80)
-        binding.btnManagerAction1.background = makeTechPanelDrawable(dark, accentColor, 10f, 80)
-        binding.btnManagerAction2.background = makeTechPanelDrawable(dark, accentColor, 10f, 80)
+        binding.shieldsCard.background = makeSafariCardDrawable(dark, accentColor, 20f, 36)
+        binding.managerCard.background = makeSafariCardDrawable(dark, accentColor, 20f, 36)
+        binding.pageSourceCard.background = makeSafariCardDrawable(dark, accentColor, 20f, 36)
+        binding.customModalCard.background = makeSafariCardDrawable(dark, accentColor, 20f, 36)
+        binding.btnShieldsCustomRules.background = makeSafariCardDrawable(dark, accentColor, 12f, 40)
+        binding.btnShieldsUpdateLists.background = makeSafariCardDrawable(dark, accentColor, 12f, 70)
+        binding.btnTabsAddIncognito.background = makeSafariCardDrawable(dark, Color.parseColor("#AF52DE"), 16f, 95)
+        binding.btnCopyPageSource.background = makeSafariCardDrawable(dark, accentColor, 10f, 40)
+        binding.btnManagerAction1.background = makeSafariCardDrawable(dark, accentColor, 10f, 40)
+        binding.btnManagerAction2.background = makeSafariCardDrawable(dark, accentColor, 10f, 40)
 
         val switchThumbTint = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(accentColor, Color.parseColor("#94A3B8"))
+            intArrayOf(Color.WHITE, Color.parseColor("#E5E5EA"))
         )
-        val r = Color.red(accentColor)
-        val g = Color.green(accentColor)
-        val b = Color.blue(accentColor)
         val switchTrackTint = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.argb(110, r, g, b), Color.argb(65, 148, 163, 184))
+            intArrayOf(accentColor, Color.argb(90, 142, 142, 147))
         )
         listOf(
             binding.swShieldsSite,
@@ -598,13 +626,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvHomeTechTitle.text = if (isIncognito) {
             getString(R.string.browser_incognito_title)
         } else {
-            getString(R.string.app_name)
+            getString(R.string.browser_home_title)
         }
         binding.etBrowserUrl.hint = "Search ${prefs.searchEngine.label} or enter website"
-        binding.tvSidebarModeBadge.text = if (isIncognito) "Incognito" else "Standard"
-        binding.tvSidebarModeBadge.setTextColor(
-            Color.parseColor(if (isIncognito) "#C084FC" else "#22C55E")
-        )
+        binding.tvSidebarModeBadge.text = if (isIncognito) "Private" else "Safari Mode"
         binding.btnSidebarDesktop.text = if (prefs.browserDesktopMode) {
             "${getString(R.string.browser_desktop_site)}: ON"
         } else {
@@ -621,6 +646,10 @@ class BrowserActivity : AppCompatActivity() {
             "${getString(R.string.browser_fullscreen_web)}: OFF"
         }
 
+        // Prevent subtle unused warning on density
+        if (density > 0f) {
+            updatePrivacyReportCard()
+        }
         updateYoutubeToggleUi()
         applyHomepageCustomization()
 
@@ -634,20 +663,29 @@ class BrowserActivity : AppCompatActivity() {
         updateBarVisibilityForActiveTab()
     }
 
+    private fun updatePrivacyReportCard() {
+        val count = prefs.totalBlockedLifetime + totalBlockedCount.get()
+        binding.tvPrivacyReportSummary.text = if (count == 1L) {
+            "Evo prevented 1 tracker from profiling you."
+        } else {
+            "Evo prevented $count trackers from profiling you."
+        }
+    }
+
     private fun updateYoutubeToggleUi() {
         val active = prefs.youtubeSearchMode
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val ytRed = Color.parseColor("#EF4444")
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val ytRed = Color.parseColor("#FF3B30")
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
 
         if (active) {
-            binding.btnYoutubeToggle.background = makeTechPanelDrawable(dark, ytRed, 14f, 180, 210)
+            binding.btnYoutubeToggle.background = makeSafariCardDrawable(dark, ytRed, 14f, 160)
             binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(ytRed)
             binding.tvYoutubeToggleLabel.setTextColor(ytRed)
             binding.tvYoutubeToggleLabel.text = getString(R.string.browser_youtube_mode_on)
             binding.etHomeUrl.hint = getString(R.string.browser_youtube_search_hint)
         } else {
-            binding.btnYoutubeToggle.background = makeTechPanelDrawable(dark, secondary, 14f, 45, 180)
+            binding.btnYoutubeToggle.background = makeSafariCardDrawable(dark, secondary, 14f, 28)
             binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(secondary)
             binding.tvYoutubeToggleLabel.setTextColor(secondary)
             binding.tvYoutubeToggleLabel.text = "YouTube"
@@ -658,14 +696,14 @@ class BrowserActivity : AppCompatActivity() {
     private fun updateBarVisibilityForActiveTab() {
         val isHome = activeTab()?.isHome != false
         if (isFullscreenWebMode && !isHome) {
-            binding.browserTopBar.visibility = View.GONE
-            binding.browserBottomBar.visibility = View.GONE
+            binding.safariBottomChrome.visibility = View.GONE
             binding.btnExitWebFullscreen.visibility = View.VISIBLE
             binding.btnExitWebFullscreen.bringToFront()
         } else {
+            binding.safariBottomChrome.visibility = View.VISIBLE
             binding.btnExitWebFullscreen.visibility = View.GONE
             binding.browserBottomBar.visibility = View.VISIBLE
-            // On Homepage, keep ONLY ONE combined search/URL bar (homeSearchPill)
+            // Start Page has ONLY ONE combined search/URL bar (homeSearchPill)
             binding.browserTopBar.visibility = if (isHome) View.GONE else View.VISIBLE
         }
     }
@@ -714,21 +752,27 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.HomepageLayout.STANDARD -> {
                 binding.ivHomeLogo.visibility = View.VISIBLE
                 binding.tvHomeTechTitle.visibility = View.VISIBLE
+                binding.homePrivacyReportCard.visibility = View.VISIBLE
+                binding.tvPrivacyHeading.visibility = View.VISIBLE
                 binding.homeQuickAccessRow.visibility = View.VISIBLE
-                binding.homeContentColumn.updatePadding(top = (40 * density).toInt())
+                binding.homeContentColumn.updatePadding(top = (32 * density).toInt())
             }
             PrefsManager.HomepageLayout.COMPACT -> {
                 binding.ivHomeLogo.visibility = View.GONE
                 binding.tvHomeTechTitle.visibility = View.VISIBLE
+                binding.homePrivacyReportCard.visibility = View.GONE
+                binding.tvPrivacyHeading.visibility = View.GONE
                 binding.homeQuickAccessRow.visibility = View.VISIBLE
-                binding.homeContentColumn.updatePadding(top = (18 * density).toInt())
+                binding.homeContentColumn.updatePadding(top = (16 * density).toInt())
             }
             PrefsManager.HomepageLayout.MINIMAL -> {
                 binding.ivHomeLogo.visibility = View.VISIBLE
                 binding.tvHomeTechTitle.visibility = View.VISIBLE
+                binding.homePrivacyReportCard.visibility = View.GONE
+                binding.tvPrivacyHeading.visibility = View.GONE
                 binding.homeQuickAccessRow.visibility = View.GONE
                 binding.homeFrequentSection.visibility = View.GONE
-                binding.homeContentColumn.updatePadding(top = (52 * density).toInt())
+                binding.homeContentColumn.updatePadding(top = (44 * density).toInt())
             }
         }
     }
@@ -747,24 +791,55 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatSafariAddressDisplay(url: String?, focused: Boolean): String {
+        val raw = url.orEmpty()
+        if (raw.isBlank()) return ""
+        if (focused) return raw
+        return try {
+            val host = Uri.parse(raw).host?.removePrefix("www.")
+            host?.takeIf { it.isNotBlank() } ?: raw
+        } catch (_: Exception) {
+            raw
+        }
+    }
+
+    private fun updateAddressBarTextForCurrentFocus() {
+        val tab = activeTab() ?: return
+        if (tab.isHome) {
+            binding.etBrowserUrl.setText("")
+            return
+        }
+        val focused = binding.etBrowserUrl.hasFocus()
+        binding.etBrowserUrl.gravity = if (focused) {
+            Gravity.START or Gravity.CENTER_VERTICAL
+        } else {
+            Gravity.CENTER
+        }
+        val shown = formatSafariAddressDisplay(tab.webView.url, focused)
+        binding.etBrowserUrl.setText(shown)
+        if (focused) {
+            binding.etBrowserUrl.selectAll()
+        }
+    }
+
     private fun updateOmniboxSecurityIcon() {
         val tab = activeTab()
         val isPage = tab?.isHome == false
         binding.btnOmniboxShare.visibility = if (isPage) View.VISIBLE else View.GONE
-        binding.btnVoiceSearch.visibility = if (isPage) View.GONE else View.VISIBLE
+        binding.btnVoiceSearch.visibility = View.GONE
 
         if (tab?.isIncognito == true) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_incognito)
-            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#C084FC"))
+            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#AF52DE"))
             return
         }
         val url = tab?.webView?.url.orEmpty()
         if (isPage && url.startsWith("https://", ignoreCase = true)) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
-            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#22C55E"))
+            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#8E8E93"))
         } else if (isPage && url.startsWith("http://", ignoreCase = true)) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
-            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#F59E0B"))
+            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#FF9500"))
         } else {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_search)
             binding.ivOmniboxIcon.clearColorFilter()
@@ -788,7 +863,6 @@ class BrowserActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
-        // Ensure IME / contenteditable elements (e.g. Telegram Web) properly gain touch focus
         wv.isFocusable = true
         wv.isFocusableInTouchMode = true
 
@@ -804,7 +878,7 @@ class BrowserActivity : AppCompatActivity() {
             prefs.adBlockBlockThirdPartyCookies
         cm.setAcceptThirdPartyCookies(wv, !block3p)
 
-        wv.addJavascriptInterface(AdBlockJsBridge(tabRef), "__evoWebAdBlock")
+        wv.addJavascriptInterface(AdBlockJsBridge(tabRef), "__evoAdBlock")
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(wv, documentStartScript, setOf("*"))
         }
@@ -844,12 +918,12 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val dark = isDarkUi() || isIncognito
-        wv.setBackgroundColor(getColor(if (dark) R.color.surface_bg_dark else R.color.surface_bg_light))
+        wv.setBackgroundColor(if (dark) Color.BLACK else Color.parseColor("#F2F2F7"))
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
         }
 
-        // Preserve native WebView text selection & contenteditable IME focus + edge-swipe back/forward
+        // Preserve WebView IME / contenteditable touch focus (e.g. Telegram Web) + edge-swipe nav
         var edgeStartX = 0f
         var edgeStartY = 0f
         var trackingEdge = 0
@@ -906,11 +980,7 @@ class BrowserActivity : AppCompatActivity() {
                     userAgent = userAgent
                 )
                 renderSidebarDownloads()
-                Toast.makeText(
-                    this,
-                    "Download started: ${item.fileName}",
-                    Toast.LENGTH_SHORT
-                ).show()
+                Toast.makeText(this, "Downloading ${item.fileName}", Toast.LENGTH_SHORT).show()
             } else {
                 try {
                     val request = DownloadManager.Request(Uri.parse(url))
@@ -946,7 +1016,8 @@ class BrowserActivity : AppCompatActivity() {
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     binding.browserProgress.visibility = View.VISIBLE
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
-                        binding.etBrowserUrl.setText(url)
+                        binding.etBrowserUrl.gravity = Gravity.CENTER
+                        binding.etBrowserUrl.setText(formatSafariAddressDisplay(url, false))
                     }
                     updateOmniboxSecurityIcon()
                     updateNavButtons()
@@ -965,7 +1036,8 @@ class BrowserActivity : AppCompatActivity() {
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     binding.browserProgress.visibility = View.GONE
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
-                        binding.etBrowserUrl.setText(url)
+                        binding.etBrowserUrl.gravity = Gravity.CENTER
+                        binding.etBrowserUrl.setText(formatSafariAddressDisplay(url, false))
                     }
                     updateOmniboxSecurityIcon()
                     updateNavButtons()
@@ -1247,7 +1319,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.etHomeUrl.setText("")
         } else {
             binding.browserHomeView.visibility = View.GONE
-            binding.etBrowserUrl.setText(active.webView.url ?: "")
+            binding.etBrowserUrl.gravity = Gravity.CENTER
+            binding.etBrowserUrl.setText(formatSafariAddressDisplay(active.webView.url, false))
         }
 
         applyVisualTheme()
@@ -1332,7 +1405,7 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             switchToTab(activeTabIndex.coerceAtMost(tabs.lastIndex))
         }
-        Toast.makeText(this, "Closed incognito session", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Closed Private session", Toast.LENGTH_SHORT).show()
     }
 
     private fun updateTabCount() {
@@ -1358,17 +1431,18 @@ class BrowserActivity : AppCompatActivity() {
         val displayCount = if (tab?.isHome == false) pageCount else count
 
         if (siteEnabled) {
-            val green = Color.parseColor("#22C55E")
-            binding.ivShield.setColorFilter(green)
-            binding.ivShieldsPanelIcon.setColorFilter(green)
+            val accent = activeAccentColor()
+            binding.ivShield.setColorFilter(accent)
+            binding.ivShieldsPanelIcon.setColorFilter(accent)
             if (displayCount > 0) {
                 binding.tvBlockedBadge.visibility = View.VISIBLE
+                binding.tvBlockedBadge.setTextColor(accent)
                 binding.tvBlockedBadge.text = if (displayCount > 99) "99+" else displayCount.toString()
             } else {
                 binding.tvBlockedBadge.visibility = View.GONE
             }
         } else {
-            val muted = Color.parseColor("#94A3B8")
+            val muted = Color.parseColor("#8E8E93")
             binding.ivShield.setColorFilter(muted)
             binding.ivShieldsPanelIcon.setColorFilter(muted)
             binding.tvBlockedBadge.visibility = View.GONE
@@ -1529,8 +1603,8 @@ class BrowserActivity : AppCompatActivity() {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
         val accentColor = activeAccentColor()
         val density = resources.displayMetrics.density
-        val tileGap = (8 * density).toInt()
-        val rowGap = (12 * density).toInt()
+        val tileGap = (10 * density).toInt()
+        val rowGap = (14 * density).toInt()
         val columns = 4
 
         val rows = shortcuts.chunked(columns)
@@ -1583,8 +1657,8 @@ class BrowserActivity : AppCompatActivity() {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
-        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
 
         latestFrequent.take(4).forEach { entry ->
             val host = try {
@@ -1595,10 +1669,10 @@ class BrowserActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = makeTechPanelDrawable(dark, accent, 14f, 40, 200)
+                background = makeSafariCardDrawable(dark, accent, 14f, 22)
                 isClickable = true
                 isFocusable = true
-                setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
+                setPadding((14 * density).toInt(), (11 * density).toInt(), (14 * density).toInt(), (11 * density).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1611,14 +1685,14 @@ class BrowserActivity : AppCompatActivity() {
             val tvTitle = TextView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = entry.title.ifBlank { host }
-                textSize = 12.5f
+                textSize = 13f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(primary)
             }
             val tvHost = TextView(this).apply {
                 text = host
-                textSize = 11f
+                textSize = 11.5f
                 maxLines = 1
                 setTextColor(secondary)
                 setPadding((10 * density).toInt(), 0, 0, 0)
@@ -1643,32 +1717,32 @@ class BrowserActivity : AppCompatActivity() {
             setPadding((2 * density).toInt(), (4 * density).toInt(), (2 * density).toInt(), (4 * density).toInt())
         }
 
-        val iconBoxSize = (50 * density).toInt()
-        val cornerRadius = 16 * density
+        val iconBoxSize = (56 * density).toInt()
+        val cornerRadius = 14 * density
         val tileBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             this.cornerRadius = cornerRadius
             if (item.isAddButton) {
-                setColor(if (dark) Color.parseColor("#111115") else Color.parseColor("#F1F5F9"))
-                setStroke((1f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(26, 255, 255, 255) else Color.argb(22, 15, 23, 42))
+                setColor(if (dark) Color.parseColor("#1C1C1E") else Color.parseColor("#E5E5EA"))
+                setStroke((0.8f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(26, 255, 255, 255) else Color.argb(20, 0, 0, 0))
             } else {
-                setColor(if (dark) Color.parseColor("#141418") else Color.parseColor("#F4F5F7"))
-                setStroke((1f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(36, 255, 255, 255) else Color.argb(24, 15, 23, 42))
+                setColor(if (dark) Color.parseColor("#1C1C1E") else Color.WHITE)
+                setStroke((0.8f * density).toInt().coerceAtLeast(1), if (dark) Color.argb(28, 255, 255, 255) else Color.argb(22, 0, 0, 0))
             }
         }
 
         val iconFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize)
             background = tileBg
+            elevation = if (item.isAddButton) 0f else 2f * density
             clipToOutline = true
         }
 
-        val primaryText = if (dark) Color.WHITE else Color.parseColor("#0F172A")
-        val secondaryText = if (dark) Color.parseColor("#A1A1AA") else Color.parseColor("#475569")
+        val secondaryText = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
 
         if (item.isAddButton) {
             val plus = ImageView(this).apply {
-                val pad = (16 * density).toInt()
+                val pad = (18 * density).toInt()
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
@@ -1682,7 +1756,7 @@ class BrowserActivity : AppCompatActivity() {
             val cachedFavicon = loadCachedFavicon(item.url)
             if (cachedFavicon != null) {
                 val iv = ImageView(this).apply {
-                    val pad = (11 * density).toInt()
+                    val pad = (12 * density).toInt()
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
@@ -1702,7 +1776,7 @@ class BrowserActivity : AppCompatActivity() {
                     )
                     gravity = Gravity.CENTER
                     text = letter
-                    textSize = 18f
+                    textSize = 20f
                     setTextColor(accentColor)
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                 }
@@ -1779,9 +1853,9 @@ class BrowserActivity : AppCompatActivity() {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
         return TextView(this).apply {
             text = label
-            textSize = 12.5f
+            textSize = 13f
             setTextColor(textColor)
-            background = makeTechPanelDrawable(dark, borderAccent, 12f, 110, 220)
+            background = makeSafariCardDrawable(dark, borderAccent, 12f, 65)
             gravity = Gravity.CENTER
             setPadding((14 * density).toInt(), (8 * density).toInt(), (14 * density).toInt(), (8 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
@@ -1797,15 +1871,16 @@ class BrowserActivity : AppCompatActivity() {
     private fun makeModalInput(hintText: String, initialValue: String = "", multiLine: Boolean = false): EditText {
         val density = resources.displayMetrics.density
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
-        val hintColor = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val hintColor = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val inputFill = if (dark) Color.parseColor("#2C2C2E") else Color.parseColor("#F2F2F7")
         return EditText(this).apply {
             hint = hintText
             setText(initialValue)
             setTextColor(primary)
             setHintTextColor(hintColor)
-            textSize = 13.5f
-            background = makeTechPanelDrawable(dark, activeAccentColor(), 12f, 55, 200)
+            textSize = 14f
+            background = makeSafariCardDrawable(dark, activeAccentColor(), 12f, 30, inputFill)
             setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
             if (!multiLine) {
                 setSingleLine()
@@ -1823,8 +1898,8 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showShortcutEditorModal(existing: HomeShortcut?) {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
 
@@ -1852,10 +1927,10 @@ class BrowserActivity : AppCompatActivity() {
                     val tvPos = TextView(this).apply {
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                         text = "Position"
-                        textSize = 12.5f
+                        textSize = 13f
                         setTextColor(secondary)
                     }
-                    val btnLeft = makeModalButton("◀ Move Left", primary, accent) {
+                    val btnLeft = makeModalButton("◀ Left", primary, accent) {
                         val list = loadCustomShortcuts()
                         val idx = list.indexOfFirst { it.id == existing.id }
                         if (idx > 0) {
@@ -1865,7 +1940,7 @@ class BrowserActivity : AppCompatActivity() {
                             renderHomeShortcuts()
                         }
                     }
-                    val btnRight = makeModalButton("Move Right ▶", primary, accent) {
+                    val btnRight = makeModalButton("Right ▶", primary, accent) {
                         val list = loadCustomShortcuts()
                         val idx = list.indexOfFirst { it.id == existing.id }
                         if (idx >= 0 && idx < list.lastIndex) {
@@ -1883,7 +1958,7 @@ class BrowserActivity : AppCompatActivity() {
             },
             buildFooter = { footer ->
                 if (existing != null) {
-                    footer.addView(makeModalButton(getString(R.string.browser_remove), Color.parseColor("#EF4444"), Color.parseColor("#EF4444")) {
+                    footer.addView(makeModalButton(getString(R.string.browser_remove), Color.parseColor("#FF3B30"), Color.parseColor("#FF3B30")) {
                         val updated = loadCustomShortcuts().filterNot { it.id == existing.id }
                         saveCustomShortcuts(updated)
                         closeCustomModal()
@@ -1941,15 +2016,15 @@ class BrowserActivity : AppCompatActivity() {
 
         val entries = FastDownloadEngine.getItems(this)
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#475569")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
 
         if (entries.isEmpty()) {
             val empty = TextView(this).apply {
                 text = getString(R.string.browser_downloads_empty)
-                textSize = 11.5f
+                textSize = 12f
                 setTextColor(secondary)
                 setPadding((8 * density).toInt(), (10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt())
             }
@@ -1983,32 +2058,32 @@ class BrowserActivity : AppCompatActivity() {
             val tvName = TextView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = entry.fileName
-                textSize = 11.5f
+                textSize = 12f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.MIDDLE
                 setTextColor(primary)
             }
 
             val tvAction = TextView(this).apply {
-                textSize = 10f
+                textSize = 10.5f
                 setPadding((6 * density).toInt(), (2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt())
                 when (entry.status) {
                     FastDownloadEngine.Status.DOWNLOADING,
                     FastDownloadEngine.Status.PROBING -> {
-                        text = "PAUSE"
+                        text = "Pause"
                         setTextColor(accent)
                     }
                     FastDownloadEngine.Status.PAUSED,
                     FastDownloadEngine.Status.FAILED -> {
-                        text = "RESUME"
-                        setTextColor(Color.parseColor("#22C55E"))
+                        text = "Resume"
+                        setTextColor(Color.parseColor("#34C759"))
                     }
                     FastDownloadEngine.Status.COMPLETED -> {
-                        text = "OPEN"
-                        setTextColor(Color.parseColor("#22C55E"))
+                        text = "Open"
+                        setTextColor(accent)
                     }
                     FastDownloadEngine.Status.CANCELED -> {
-                        text = "REMOVE"
+                        text = "Remove"
                         setTextColor(secondary)
                     }
                 }
@@ -2062,7 +2137,7 @@ class BrowserActivity : AppCompatActivity() {
 
             val tvMeta = TextView(this).apply {
                 text = metaLine
-                textSize = 10f
+                textSize = 10.5f
                 setTextColor(secondary)
                 setPadding(0, (3 * density).toInt(), 0, 0)
             }
@@ -2072,7 +2147,7 @@ class BrowserActivity : AppCompatActivity() {
             if (idx < entries.take(10).lastIndex) {
                 val divider = View(this).apply {
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
-                    setBackgroundColor(if (dark) Color.parseColor("#18FFFFFF") else Color.parseColor("#140F172A"))
+                    setBackgroundColor(if (dark) Color.parseColor("#18FFFFFF") else Color.parseColor("#14000000"))
                 }
                 container.addView(divider)
             }
@@ -2131,7 +2206,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnSidebarIncognito.setOnClickListener {
             binding.browserDrawerLayout.closeDrawer(GravityCompat.END)
             openNewTab(null, switchTo = true, isIncognito = true)
-            Toast.makeText(this, "Incognito tab opened", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Private tab opened", Toast.LENGTH_SHORT).show()
         }
 
         binding.btnSidebarNewTab.setOnClickListener {
@@ -2202,7 +2277,7 @@ class BrowserActivity : AppCompatActivity() {
             if (activeTab()?.isHome == true || wv == null) {
                 Toast.makeText(this, "Open an article first", Toast.LENGTH_SHORT).show()
             } else {
-                wv.evaluateJavascript("Boolean(window.__evoWebReaderActive)") { res ->
+                wv.evaluateJavascript("Boolean(window.__evoReaderActive)") { res ->
                     if (res == "true") {
                         wv.reload()
                     } else {
@@ -2232,7 +2307,7 @@ class BrowserActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     val saved = BrowserExtrasHelper.captureFullPageScreenshot(this@BrowserActivity, wv)
                     if (saved != null) {
-                        Toast.makeText(this@BrowserActivity, "Saved to Pictures/EvoWeb", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@BrowserActivity, "Saved to Pictures/Evo", Toast.LENGTH_LONG).show()
                     } else {
                         Toast.makeText(this@BrowserActivity, "Screenshot failed", Toast.LENGTH_SHORT).show()
                     }
@@ -2277,7 +2352,7 @@ class BrowserActivity : AppCompatActivity() {
             tabs.forEach { it.webView.clearCache(true) }
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
-            Toast.makeText(this, "Browser cache & cookies cleared", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "History & website data cleared", Toast.LENGTH_SHORT).show()
         }
 
         binding.btnSidebarSettings.setOnClickListener {
@@ -2295,26 +2370,26 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showWallpaperModal() {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         showStyledModal(
-            title = "Homepage Wallpaper",
+            title = "Start Page Background",
             buildBody = { body ->
                 val info = TextView(this).apply {
-                    text = "Select an image from device storage to use as your EvoWeb homepage wallpaper, or reset to solid theme background."
-                    textSize = 13f
+                    text = "Select a photo from device storage for your Safari Start Page background, or restore the default theme."
+                    textSize = 13.5f
                     setTextColor(secondary)
                 }
                 body.addView(info)
             },
             buildFooter = { footer ->
-                footer.addView(makeModalButton("Reset Solid", secondary, secondary) {
+                footer.addView(makeModalButton("Reset", secondary, secondary) {
                     prefs.clearWallpaper(this)
                     applyHomepageCustomization()
                     closeCustomModal()
-                    Toast.makeText(this, "Wallpaper cleared", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Background restored", Toast.LENGTH_SHORT).show()
                 })
-                footer.addView(makeModalButton("Choose Image", accent, accent) {
+                footer.addView(makeModalButton("Choose Photo", accent, accent) {
                     closeCustomModal()
                     pickWallpaperLauncher.launch(arrayOf("image/*"))
                 })
@@ -2341,7 +2416,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showSaveBookmarkDialog(title: String, url: String) {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         lateinit var etTitle: EditText
         lateinit var etFolder: EditText
@@ -2350,7 +2425,7 @@ class BrowserActivity : AppCompatActivity() {
             title = getString(R.string.browser_bookmark_this),
             buildBody = { body ->
                 etTitle = makeModalInput("Title", title)
-                etFolder = makeModalInput("Folder (e.g. General, Work, News)", "General")
+                etFolder = makeModalInput("Folder (e.g. Favorites, Work, Reading)", "Favorites")
                 body.addView(etTitle)
                 body.addView(etFolder)
             },
@@ -2360,10 +2435,10 @@ class BrowserActivity : AppCompatActivity() {
                     viewModel.saveBookmark(
                         etTitle.text?.toString().orEmpty(),
                         url,
-                        etFolder.text?.toString().orEmpty().ifBlank { "General" }
+                        etFolder.text?.toString().orEmpty().ifBlank { "Favorites" }
                     )
                     closeCustomModal()
-                    Toast.makeText(this, "Saved to bookmarks", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Bookmark saved", Toast.LENGTH_SHORT).show()
                 })
             }
         )
@@ -2383,8 +2458,8 @@ class BrowserActivity : AppCompatActivity() {
             "Korean" to "ko"
         )
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
 
@@ -2401,9 +2476,9 @@ class BrowserActivity : AppCompatActivity() {
                 languages.forEach { (label, code) ->
                     val item = TextView(this).apply {
                         text = label
-                        textSize = 13.5f
+                        textSize = 14f
                         setTextColor(primary)
-                        background = makeTechPanelDrawable(dark, accent, 12f, 45, 200)
+                        background = makeSafariCardDrawable(dark, accent, 12f, 28)
                         setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2509,7 +2584,7 @@ class BrowserActivity : AppCompatActivity() {
                     importBookmarksLauncher.launch(arrayOf("text/html", "*/*"))
                 }
                 binding.btnManagerAction2.setOnClickListener {
-                    exportBookmarksLauncher.launch("evoweb_bookmarks.html")
+                    exportBookmarksLauncher.launch("evo_bookmarks.html")
                 }
             }
             ManagerMode.HISTORY -> {
@@ -2588,14 +2663,14 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun confirmClearDownloadHistoryOnly() {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         showStyledModal(
             title = "Clear Download History Only",
             buildBody = { body ->
                 body.addView(TextView(this).apply {
-                    text = "This removes finished records from EvoWeb's download list. Your downloaded files will remain untouched on your device."
-                    textSize = 13f
+                    text = "This removes finished records from Evo's download list. Your downloaded files will remain untouched on your device."
+                    textSize = 13.5f
                     setTextColor(secondary)
                 })
             },
@@ -2613,14 +2688,14 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun confirmDeleteSingleFile(item: FastDownloadEngine.DownloadItem) {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
-        val red = Color.parseColor("#EF4444")
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val red = Color.parseColor("#FF3B30")
         showStyledModal(
             title = "Delete Downloaded File",
             buildBody = { body ->
                 body.addView(TextView(this).apply {
                     text = "Permanently delete \"${item.fileName}\" from device storage? This cannot be undone."
-                    textSize = 13f
+                    textSize = 13.5f
                     setTextColor(secondary)
                 })
             },
@@ -2642,14 +2717,14 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun confirmDeleteSelectedFiles(ids: List<String>) {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
-        val red = Color.parseColor("#EF4444")
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val red = Color.parseColor("#FF3B30")
         showStyledModal(
             title = "Delete ${ids.size} Downloaded File(s)",
             buildBody = { body ->
                 body.addView(TextView(this).apply {
                     text = "Permanently delete the ${ids.size} selected file(s) from device storage? This cannot be undone."
-                    textSize = 13f
+                    textSize = 13.5f
                     setTextColor(secondary)
                 })
             },
@@ -2682,12 +2757,10 @@ class BrowserActivity : AppCompatActivity() {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
-        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
+        val primary = if (dark) Color.WHITE else Color.BLACK
 
         val items: List<Pair<String, String>> = when (managerMode) {
-            ManagerMode.BOOKMARKS -> {
-                listOf("All" to "All") + latestFolders.map { it to it }
-            }
+            ManagerMode.BOOKMARKS -> listOf("All" to "All") + latestFolders.map { it to it }
             ManagerMode.DOWNLOADS -> listOf(
                 "ALL" to "All",
                 "VIDEO" to "Video",
@@ -2705,9 +2778,9 @@ class BrowserActivity : AppCompatActivity() {
             val selected = key == currentSel
             val chip = TextView(this).apply {
                 text = label
-                textSize = 11.5f
+                textSize = 12f
                 setTextColor(if (selected) accent else primary)
-                background = makeTechPanelDrawable(dark, accent, 14f, if (selected) 160 else 45, 220)
+                background = makeSafariCardDrawable(dark, accent, 14f, if (selected) 150 else 28)
                 setPadding((12 * density).toInt(), (6 * density).toInt(), (12 * density).toInt(), (6 * density).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -2734,8 +2807,8 @@ class BrowserActivity : AppCompatActivity() {
         container.removeAllViews()
         val dark = isDarkUi() || activeTab()?.isIncognito == true
         val accent = activeAccentColor()
-        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val density = resources.displayMetrics.density
         val query = binding.etManagerSearch.text?.toString()?.trim()?.lowercase(Locale.US).orEmpty()
 
@@ -2871,7 +2944,7 @@ class BrowserActivity : AppCompatActivity() {
     ): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeTechPanelDrawable(dark, accent, 14f, 48, 210)
+            background = makeSafariCardDrawable(dark, accent, 14f, 24)
             setPadding((14 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2923,14 +2996,14 @@ class BrowserActivity : AppCompatActivity() {
 
         infoCol.addView(TextView(this).apply {
             text = item.fileName
-            textSize = 13f
+            textSize = 13.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
             setTextColor(primary)
         })
         infoCol.addView(TextView(this).apply {
             text = meta
-            textSize = 11f
+            textSize = 11.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(secondary)
@@ -2954,7 +3027,6 @@ class BrowserActivity : AppCompatActivity() {
             })
         }
 
-        // Action strip (separate Open, Share, Remove From History, Delete File, Pause/Resume, Cancel)
         val actionsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
@@ -2964,9 +3036,9 @@ class BrowserActivity : AppCompatActivity() {
         fun makeActionChip(label: String, color: Int, onClick: () -> Unit): TextView {
             return TextView(this).apply {
                 text = label
-                textSize = 11f
+                textSize = 11.5f
                 setTextColor(color)
-                background = makeTechPanelDrawable(dark, color, 10f, 75, 190)
+                background = makeSafariCardDrawable(dark, color, 10f, 65)
                 setPadding((10 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -2976,12 +3048,12 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val green = Color.parseColor("#22C55E")
-        val red = Color.parseColor("#EF4444")
+        val green = Color.parseColor("#34C759")
+        val red = Color.parseColor("#FF3B30")
 
         when (item.status) {
             FastDownloadEngine.Status.COMPLETED -> {
-                actionsRow.addView(makeActionChip("Open", green) { openDownloadedItem(item) })
+                actionsRow.addView(makeActionChip("Open", accent) { openDownloadedItem(item) })
                 actionsRow.addView(makeActionChip("Share", primary) { shareDownloadedItem(item) })
                 actionsRow.addView(makeActionChip("Remove History", secondary) {
                     FastDownloadEngine.removeFromHistoryOnly(this, item.id)
@@ -3021,7 +3093,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun makeEmptyStateText(msg: String, color: Int, density: Float): TextView {
         return TextView(this).apply {
             text = msg
-            textSize = 13f
+            textSize = 13.5f
             setTextColor(color)
             gravity = Gravity.CENTER
             setPadding(0, (36 * density).toInt(), 0, (36 * density).toInt())
@@ -3043,7 +3115,7 @@ class BrowserActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = makeTechPanelDrawable(dark, accent, 14f, 45, 200)
+            background = makeSafariCardDrawable(dark, accent, 14f, 24)
             setPadding((14 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -3060,14 +3132,14 @@ class BrowserActivity : AppCompatActivity() {
         }
         val tvTitle = TextView(this).apply {
             text = title
-            textSize = 13f
+            textSize = 13.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(primary)
         }
         val tvSub = TextView(this).apply {
             text = subtitle
-            textSize = 11f
+            textSize = 11.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
             setTextColor(secondary)
@@ -3077,7 +3149,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val btn = TextView(this).apply {
             text = actionLabel
-            textSize = 11f
+            textSize = 12f
             setTextColor(accent)
             setPadding((10 * density).toInt(), (6 * density).toInt(), (8 * density).toInt(), (6 * density).toInt())
             setOnClickListener { onAction() }
@@ -3137,7 +3209,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val hasIncognito = tabs.any { it.isIncognito }
         binding.btnTabsClosePrivate.visibility = if (hasIncognito) View.VISIBLE else View.GONE
-        binding.tvTabSwitcherTitle.text = "${getString(R.string.browser_tabs_header)} (${tabs.size})"
+        binding.tvTabSwitcherTitle.text = "${tabs.size} ${if (tabs.size == 1) "Tab" else "Tabs"}"
 
         val dark = isDarkUi() || activeTab()?.isIncognito == true
         val accent = activeAccentColor()
@@ -3189,26 +3261,23 @@ class BrowserActivity : AppCompatActivity() {
         density: Float
     ): View {
         val isActive = index == activeTabIndex
-        val cardColor = if (tab.isIncognito) Color.parseColor("#C084FC") else accent
+        val cardColor = if (tab.isIncognito) Color.parseColor("#AF52DE") else accent
         val cardRadius = 16f * density
-        val borderWidth = if (isActive) (2.0f * density).toInt() else (1.0f * density).toInt()
-        val r = Color.red(cardColor)
-        val g = Color.green(cardColor)
-        val b = Color.blue(cardColor)
+        val borderWidth = if (isActive) (2.0f * density).toInt() else (0.8f * density).toInt()
 
         val cardBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = cardRadius
             setColor(
                 when {
-                    tab.isIncognito -> Color.parseColor("#110B1C")
-                    dark -> Color.parseColor("#0D0F16")
+                    tab.isIncognito -> Color.parseColor("#181224")
+                    dark -> Color.parseColor("#1C1C1E")
                     else -> Color.WHITE
                 }
             )
             setStroke(
                 borderWidth,
-                if (isActive) cardColor else Color.argb(72, r, g, b)
+                if (isActive) cardColor else if (dark) Color.argb(30, 255, 255, 255) else Color.argb(24, 0, 0, 0)
             )
         }
 
@@ -3224,8 +3293,8 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val primaryText = if (dark || tab.isIncognito) Color.WHITE else Color.parseColor("#0F172A")
-        val secondaryText = if (dark || tab.isIncognito) Color.parseColor("#94A3B8") else Color.parseColor("#475569")
+        val primaryText = if (dark || tab.isIncognito) Color.WHITE else Color.BLACK
+        val secondaryText = if (dark || tab.isIncognito) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3234,8 +3303,8 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val titleText = when {
-            tab.isHome && tab.isIncognito -> "Incognito Home"
-            tab.isHome -> "EvoWeb"
+            tab.isHome && tab.isIncognito -> "Private Start Page"
+            tab.isHome -> "Start Page"
             else -> tab.webView.title?.takeIf { it.isNotBlank() }
                 ?: Uri.parse(tab.webView.url ?: "").host
                 ?: "Tab ${index + 1}"
@@ -3244,7 +3313,7 @@ class BrowserActivity : AppCompatActivity() {
         val tvTitle = TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             text = titleText
-            textSize = 11.5f
+            textSize = 12f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(primaryText)
@@ -3270,13 +3339,13 @@ class BrowserActivity : AppCompatActivity() {
         val previewBox = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                (128 * density).toInt()
+                (132 * density).toInt()
             )
             setBackgroundColor(
                 when {
-                    tab.isIncognito -> Color.parseColor("#090612")
-                    dark -> Color.parseColor("#07080D")
-                    else -> Color.parseColor("#F1F5F9")
+                    tab.isIncognito -> Color.parseColor("#110C1B")
+                    dark -> Color.parseColor("#111113")
+                    else -> Color.parseColor("#F2F2F7")
                 }
             )
         }
@@ -3313,7 +3382,7 @@ class BrowserActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = (6 * density).toInt() }
-                text = if (tab.isIncognito) "PRIVATE" else if (tab.isHome) "HOME" else "LOADING"
+                text = if (tab.isIncognito) "PRIVATE" else if (tab.isHome) "START PAGE" else "LOADING"
                 textSize = 9.5f
                 setTextColor(cardColor)
             }
@@ -3325,12 +3394,12 @@ class BrowserActivity : AppCompatActivity() {
         card.addView(previewBox)
 
         val domainText = when {
-            tab.isHome -> "evoweb://home"
-            else -> Uri.parse(tab.webView.url ?: "").host ?: (tab.webView.url ?: "")
+            tab.isHome -> "evo://start"
+            else -> Uri.parse(tab.webView.url ?: "").host?.removePrefix("www.") ?: (tab.webView.url ?: "")
         }
         val tvDomain = TextView(this).apply {
             text = domainText
-            textSize = 10f
+            textSize = 10.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(if (isActive) cardColor else secondaryText)
@@ -3433,7 +3502,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvShieldsTelemetry.text =
             "$pageBlocked page · ${totalBlockedCount.get()} session · ${prefs.totalBlockedLifetime} total · $stateLabel"
         binding.tvShieldsTelemetry.setTextColor(
-            Color.parseColor(if (siteEnabled) "#22C55E" else "#94A3B8")
+            if (siteEnabled) activeAccentColor() else Color.parseColor("#8E8E93")
         )
         val ruleCount = AdBlockEngine.getTotalRuleCount()
         val lastUpdate = if (prefs.lastFilterUpdateAt > 0L) {
@@ -3487,7 +3556,7 @@ class BrowserActivity : AppCompatActivity() {
                             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             anchorX = event.rawX
                             val title = activeTab()?.let {
-                                if (it.isHome) "Home" else (it.webView.title ?: "Tab ${nextIdx + 1}")
+                                if (it.isHome) "Start Page" else (it.webView.title ?: "Tab ${nextIdx + 1}")
                             } ?: ""
                             binding.tabSwipeHud.text = "← [${nextIdx + 1}/${tabs.size}] ${title.take(18)}"
                         } else if (dx <= -swipeThresholdPx) {
@@ -3496,7 +3565,7 @@ class BrowserActivity : AppCompatActivity() {
                             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             anchorX = event.rawX
                             val title = activeTab()?.let {
-                                if (it.isHome) "Home" else (it.webView.title ?: "Tab ${nextIdx + 1}")
+                                if (it.isHome) "Start Page" else (it.webView.title ?: "Tab ${nextIdx + 1}")
                             } ?: ""
                             binding.tabSwipeHud.text = "[${nextIdx + 1}/${tabs.size}] ${title.take(18)} →"
                         }
@@ -3545,7 +3614,7 @@ class BrowserActivity : AppCompatActivity() {
         qrScanLauncher.launch(options)
     }
 
-    private fun setupSuggestionListeners(editText: EditText) {
+    private fun setupSuggestionListeners(editText: EditText, isAddressBar: Boolean) {
         editText.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -3570,6 +3639,9 @@ class BrowserActivity : AppCompatActivity() {
         })
 
         editText.setOnFocusChangeListener { _, hasFocus ->
+            if (isAddressBar) {
+                updateAddressBarTextForCurrentFocus()
+            }
             if (!hasFocus) {
                 mainHandler.postDelayed({
                     if (!binding.etBrowserUrl.hasFocus() && !binding.etHomeUrl.hasFocus()) {
@@ -3607,6 +3679,8 @@ class BrowserActivity : AppCompatActivity() {
             toggleFullscreenWebMode(false)
         }
 
+        binding.homePrivacyReportCard.setOnClickListener { openShieldsPanel() }
+
         binding.btnHomeVoice.setOnClickListener { startVoiceSearch() }
         binding.btnVoiceSearch.setOnClickListener { startVoiceSearch() }
         binding.btnHomeQr.setOnClickListener { startQrScan() }
@@ -3616,8 +3690,8 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnQuickHistory.setOnClickListener { openManager(ManagerMode.HISTORY) }
         binding.btnQuickDownloads.setOnClickListener { openManager(ManagerMode.DOWNLOADS) }
 
-        setupSuggestionListeners(binding.etHomeUrl)
-        setupSuggestionListeners(binding.etBrowserUrl)
+        setupSuggestionListeners(binding.etHomeUrl, isAddressBar = false)
+        setupSuggestionListeners(binding.etBrowserUrl, isAddressBar = true)
 
         binding.btnBrowserReload.setOnClickListener {
             val tab = activeTab() ?: return@setOnClickListener
@@ -3658,8 +3732,8 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val primary = if (dark) Color.WHITE else Color.parseColor("#0F172A")
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val density = resources.displayMetrics.density
 
         items.forEach { sug ->
@@ -3677,14 +3751,14 @@ class BrowserActivity : AppCompatActivity() {
             val tvMain = TextView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = sug.text
-                textSize = 13f
+                textSize = 13.5f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(primary)
             }
             val tvTag = TextView(this).apply {
                 text = sug.source
-                textSize = 10.5f
+                textSize = 11f
                 setTextColor(secondary)
                 setPadding((8 * density).toInt(), 0, 0, 0)
             }
@@ -3738,7 +3812,7 @@ class BrowserActivity : AppCompatActivity() {
         if (tab.isHome) {
             if (!tab.webView.url.isNullOrBlank()) {
                 leaveHomeOnTab(tab)
-                binding.etBrowserUrl.setText(tab.webView.url ?: "")
+                updateAddressBarTextForCurrentFocus()
                 return true
             }
             if (tabs.size > 1) {
@@ -3758,11 +3832,11 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showCustomRulesDialog() {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val secondary = if (dark) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         lateinit var input: EditText
         showStyledModal(
-            title = "Custom AdBlock Rules",
+            title = "Custom Content Blocker Domains",
             buildBody = { body ->
                 input = makeModalInput("One domain per line (e.g. ads.example.com)", prefs.customAdBlockRules, multiLine = true)
                 body.addView(input)

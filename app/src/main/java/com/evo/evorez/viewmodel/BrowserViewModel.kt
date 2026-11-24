@@ -1,14 +1,14 @@
-package com.evorez.evoweb.viewmodel
+package com.evo.evorez.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.evorez.evoweb.PrefsManager
-import com.evorez.evoweb.browser.BrowserExtrasHelper
-import com.evorez.evoweb.data.BookmarkHtmlHelper
-import com.evorez.evoweb.data.db.BookmarkEntity
-import com.evorez.evoweb.data.db.BrowserDatabase
-import com.evorez.evoweb.data.db.HistoryEntity
+import com.evo.evorez.PrefsManager
+import com.evo.evorez.browser.BrowserExtrasHelper
+import com.evo.evorez.data.BookmarkHtmlHelper
+import com.evo.evorez.data.db.BookmarkEntity
+import com.evo.evorez.data.db.BrowserDatabase
+import com.evo.evorez.data.db.HistoryEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

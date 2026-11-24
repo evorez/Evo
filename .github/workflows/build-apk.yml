@@ -47,25 +47,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/EvoWeb-v2.1.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.2.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EvoWeb-apk
-          path: dist/EvoWeb-v2.1.0.apk
+          name: Evo-apk
+          path: dist/Evo-v2.2.0.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.1.0"
+          TAG="v2.2.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/EvoWeb-v2.1.0.apk --clobber
+            gh release upload "$TAG" dist/Evo-v2.2.0.apk --clobber
           else
-            gh release create "$TAG" dist/EvoWeb-v2.1.0.apk \
+            gh release create "$TAG" dist/Evo-v2.2.0.apk \
               --target "${{ github.ref_name }}" \
-              --title "EvoWeb v2.1.0" \
-              --notes "EvoWeb v2.1.0 (com.evorez.evoweb): removed pull-to-refresh, fixed Telegram Web & contenteditable IME input, added Full-Screen Web Mode, unified homepage search/URL bar with YouTube search toggle, persistent device wallpaper, full custom shortcut CRUD/reordering + favicon fetching, and high-speed resumable multi-connection downloads with separate file vs history deletion controls."
+              --title "Evo v2.2.0" \
+              --notes "Evo v2.2.0 (com.evo.evorez): full iOS Safari-inspired UI redesign (Start Page with Favorites & Privacy Report, floating centered-domain Safari bottom address capsule, Safari toolbar, Safari Tab Switcher, iOS inset-grouped Appearance settings) while preserving YouTube search toggle, persistent wallpaper, custom shortcut CRUD/reordering, Full-Screen Web Mode, Telegram Web IME input fix, and high-speed Download Manager."
           fi
