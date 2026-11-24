@@ -47,25 +47,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.5.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.6.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Evo-apk
-          path: dist/Evo-v2.4.5.apk
+          path: dist/Evo-v2.4.6.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.4.5"
+          TAG="v2.4.6"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Evo-v2.4.5.apk --clobber
+            gh release upload "$TAG" dist/Evo-v2.4.6.apk --clobber
           else
-            gh release create "$TAG" dist/Evo-v2.4.5.apk \
+            gh release create "$TAG" dist/Evo-v2.4.6.apk \
               --target "${{ github.ref_name }}" \
-              --title "Evo v2.4.5" \
-              --notes "Evo v2.4.5: Translucent glass bar contrast & Start Page omnibox cleanup, privacy-safe Paste/Paste & Go chip, Share/Process-Text/View intent handling with strict scheme validation, and Docked/Auto-hide/IME/Shorts Bar Placement."
+              --title "Evo v2.4.6" \
+              --notes "Evo v2.4.6: Flush edge-to-edge bar gap (Flush/Small/Default) with rounded corner insets & neutral nav pills, HTTPS-only app-mode auto fullscreen for allowlisted sites (with WhatsApp Web desktop UA & per-site override), and step-by-step Back navigation with parent-tab return & tab history popup."
           fi
