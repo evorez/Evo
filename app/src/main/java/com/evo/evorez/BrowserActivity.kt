@@ -208,12 +208,16 @@ class BrowserActivity : AppCompatActivity() {
         @JavascriptInterface
         fun shouldBlock(url: String?): Boolean {
             if (url.isNullOrBlank()) return false
+            val t0 = if (DebugPerfMonitor.isEnabled) System.nanoTime() else 0L
             val blocked = AdBlockEngine.shouldBlockRequest(
                 requestUrl = url,
                 isMainFrame = false,
                 prefs = prefs,
                 documentHost = ownerTab.currentHost
             )
+            if (DebugPerfMonitor.isEnabled) {
+                DebugPerfMonitor.recordJsBridgeBlock(System.nanoTime() - t0, blocked)
+            }
             if (blocked) {
                 recordBlockedRequest(ownerTab)
             }
@@ -222,6 +226,9 @@ class BrowserActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun cosmeticEnabled(): Boolean {
+            if (DebugPerfMonitor.isEnabled) {
+                DebugPerfMonitor.recordJsBridgeCosmetic()
+            }
             return prefs.adBlockEnabled &&
                 prefs.adBlockCosmeticEnabled &&
                 prefs.isSiteShieldsEnabled(ownerTab.currentHost)
@@ -541,9 +548,14 @@ class BrowserActivity : AppCompatActivity() {
                         override fun shouldInterceptRequest(
                             request: WebResourceRequest
                         ): WebResourceResponse? {
+                            val t0 = if (DebugPerfMonitor.isEnabled) System.nanoTime() else 0L
                             val reqUrl = request.url?.toString()
                             val isMain = request.isForMainFrame
-                            if (AdBlockEngine.shouldBlockRequest(reqUrl, isMain, prefs)) {
+                            val blocked = AdBlockEngine.shouldBlockRequest(reqUrl, isMain, prefs)
+                            if (DebugPerfMonitor.isEnabled) {
+                                DebugPerfMonitor.recordSwIntercept(System.nanoTime() - t0, blocked)
+                            }
+                            if (blocked) {
                                 recordBlockedRequest(null)
                                 return AdBlockEngine.emptyBlockedResponse()
                             }
@@ -776,6 +788,9 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         isBarHiddenByScroll = hidden
+        if (DebugPerfMonitor.isEnabled) {
+            DebugPerfMonitor.barHiddenHint = hidden || (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
+        }
         scrollAccumulatedDy = 0
         val gen = ++barAnimGeneration
         val density = resources.displayMetrics.density
@@ -1499,6 +1514,11 @@ class BrowserActivity : AppCompatActivity() {
         val winBg = window.decorView.background
         val mode = prefs.glassBarMode
         val allowLiveBlur = shouldAllowLiveBarBlur()
+        if (DebugPerfMonitor.isEnabled) {
+            DebugPerfMonitor.activeHostHint = activeTab()?.currentHost ?: "-"
+            DebugPerfMonitor.blurActiveHint = allowLiveBlur && mode == PrefsManager.GlassBarMode.BLUR
+            DebugPerfMonitor.barHiddenHint = isBarHiddenByScroll || (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
+        }
         val isFlush = prefs.barEdgeGap == PrefsManager.BarEdgeGap.FLUSH
         val isTopLayout = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
 
@@ -2205,16 +2225,24 @@ class BrowserActivity : AppCompatActivity() {
                 view: WebView?,
                 request: WebResourceRequest?
             ): WebResourceResponse? {
+                val t0 = if (DebugPerfMonitor.isEnabled) System.nanoTime() else 0L
                 val reqUrl = request?.url?.toString()
                 val isMain = request?.isForMainFrame == true
                 if (prefs.httpsOnlyMode && !isMain && reqUrl?.startsWith("http://", ignoreCase = true) == true) {
                     val reqHost = request.url?.host?.lowercase(Locale.US).orEmpty()
                     val docHost = tabRef.currentHost?.lowercase(Locale.US).orEmpty()
                     if (reqHost !in sessionAllowedHttpHosts && docHost !in sessionAllowedHttpHosts) {
+                        if (DebugPerfMonitor.isEnabled) {
+                            DebugPerfMonitor.recordWebViewIntercept(System.nanoTime() - t0, true)
+                        }
                         return AdBlockEngine.emptyBlockedResponse()
                     }
                 }
-                if (AdBlockEngine.shouldBlockRequest(reqUrl, isMain, prefs, tabRef.currentHost)) {
+                val blocked = AdBlockEngine.shouldBlockRequest(reqUrl, isMain, prefs, tabRef.currentHost)
+                if (DebugPerfMonitor.isEnabled) {
+                    DebugPerfMonitor.recordWebViewIntercept(System.nanoTime() - t0, blocked)
+                }
+                if (blocked) {
                     recordBlockedRequest(tabRef)
                     return AdBlockEngine.emptyBlockedResponse()
                 }

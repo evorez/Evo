@@ -47,25 +47,26 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.6.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.6-perf1-debug.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Evo-apk
-          path: dist/Evo-v2.4.6.apk
+          path: dist/Evo-v2.4.6-perf1-debug.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.4.6"
+          TAG="v2.4.6-perf1"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Evo-v2.4.6.apk --clobber
+            gh release upload "$TAG" dist/Evo-v2.4.6-perf1-debug.apk --clobber
           else
-            gh release create "$TAG" dist/Evo-v2.4.6.apk \
+            gh release create "$TAG" dist/Evo-v2.4.6-perf1-debug.apk \
+              --prerelease \
               --target "${{ github.ref_name }}" \
-              --title "Evo v2.4.6" \
-              --notes "Evo v2.4.6: Flush edge-to-edge bar gap (Flush/Small/Default) with rounded corner insets & neutral nav pills, HTTPS-only app-mode auto fullscreen for allowlisted sites (with WhatsApp Web desktop UA & per-site override), and step-by-step Back navigation with parent-tab return & tab history popup."
+              --title "Evo v2.4.6 Perf Debug (STEP 1 Instrumentation)" \
+              --notes "Debug-only STEP 1 instrumentation build: enables WebView remote debugging in debuggable builds and logs shouldInterceptRequest / AdBlockJsBridge latency & counts under logcat tag EvoPerf."
           fi

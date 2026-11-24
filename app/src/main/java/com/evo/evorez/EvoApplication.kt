@@ -1,10 +1,16 @@
 package com.evo.evorez
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.webkit.WebView
 
 class EvoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
+        DebugPerfMonitor.init(this)
         val prefs = PrefsManager(this)
         prefs.runStartupMigrations(this)
         prefs.applyTheme()
