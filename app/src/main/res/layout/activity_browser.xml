@@ -1819,12 +1819,12 @@
                         </FrameLayout>
                     </LinearLayout>
 
-                    <!-- Horizontally Swipeable 5x2 Icon Grid Pages -->
+                    <!-- Single-Page 5x4 Icon Grid (or Swipeable Pages if > 20 items) -->
                     <androidx.viewpager2.widget.ViewPager2
                         android:id="@+id/sheetMenuPager"
                         android:layout_width="match_parent"
-                        android:layout_height="186dp"
-                        android:layout_marginTop="14dp"
+                        android:layout_height="304dp"
+                        android:layout_marginTop="12dp"
                         android:overScrollMode="never" />
 
                     <!-- Footer: Centered Page Indicator Dots + Bottom-Right Close Chevron -->

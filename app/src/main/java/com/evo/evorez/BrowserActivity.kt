@@ -2321,14 +2321,15 @@ class BrowserActivity : AppCompatActivity() {
                 val accent = activeAccentColor()
                 val density = resources.displayMetrics.density
 
-                for (rowIdx in 0 until 2) {
+                val rowCount = ((items.size + 4) / 5).coerceAtLeast(1)
+                for (rowIdx in 0 until rowCount) {
                     val row = LinearLayout(this@BrowserActivity).apply {
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             0,
                             1f
                         ).apply {
-                            if (rowIdx == 1) topMargin = (6 * density).toInt()
+                            if (rowIdx > 0) topMargin = (4 * density).toInt()
                         }
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.TOP
@@ -2385,14 +2386,14 @@ class BrowserActivity : AppCompatActivity() {
             setOnClickListener { item.onClick() }
         }
 
-        val iconBoxSize = (46 * density).toInt()
+        val iconBoxSize = (42 * density).toInt()
         val iconBox = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize)
             background = if (activeOn) {
                 EvoGlassHelper.makeGlassSurface(
                     context = this@BrowserActivity,
                     isDark = dark,
-                    cornerDp = 15f,
+                    cornerDp = 14f,
                     accentColor = accentColor,
                     borderAlpha = 180,
                     isIncognito = isIncognito,
@@ -2402,7 +2403,7 @@ class BrowserActivity : AppCompatActivity() {
                 EvoGlassHelper.makeMenuGroupCard(
                     context = this@BrowserActivity,
                     isDark = dark,
-                    cornerDp = 15f,
+                    cornerDp = 14f,
                     isIncognito = isIncognito
                 )
             }
@@ -2411,7 +2412,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val iv = ImageView(this).apply {
-            val iconSz = (21 * density).toInt()
+            val iconSz = (20 * density).toInt()
             layoutParams = FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER)
             setImageResource(item.iconRes)
             imageTintList = ColorStateList.valueOf(tileTint)
@@ -2423,10 +2424,10 @@ class BrowserActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = (5 * density).toInt()
+                topMargin = (4 * density).toInt()
             }
             text = item.title
-            textSize = 10.5f
+            textSize = 10f
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_HORIZONTAL
@@ -2440,6 +2441,11 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun updateSheetPageDots(selectedIndex: Int) {
+        if (sheetPages.size <= 1) {
+            binding.sheetPageDots.visibility = View.GONE
+            return
+        }
+        binding.sheetPageDots.visibility = View.VISIBLE
         val dark = isDarkUi() || activeTab()?.isIncognito == true
         val activeColor = if (dark) Color.WHITE else Color.BLACK
         val inactiveColor = if (dark) Color.argb(72, 255, 255, 255) else Color.argb(60, 0, 0, 0)
@@ -2455,7 +2461,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun renderBottomSheetMenu() {
-        val page1 = listOf(
+        val allItems = listOf(
             SheetMenuItem("New Tab", R.drawable.ic_plus) {
                 closeBottomSheetMenu()
                 openNewTab(null, switchTo = true, isIncognito = false)
@@ -2476,6 +2482,10 @@ class BrowserActivity : AppCompatActivity() {
             SheetMenuItem("Downloads", R.drawable.ic_download) {
                 closeBottomSheetMenu()
                 openManager(ManagerMode.DOWNLOADS)
+            },
+            SheetMenuItem("Privacy & Shields", R.drawable.ic_shield, fixedTint = shieldStateColor()) {
+                closeBottomSheetMenu()
+                openShieldsPanel()
             },
             SheetMenuItem("Add Bookmark", R.drawable.ic_bookmark_add) {
                 closeBottomSheetMenu()
@@ -2527,10 +2537,7 @@ class BrowserActivity : AppCompatActivity() {
             SheetMenuItem("Appearance", R.drawable.ic_settings) {
                 closeBottomSheetMenu()
                 startActivity(Intent(this, SetupActivity::class.java))
-            }
-        )
-
-        val page2 = listOf(
+            },
             SheetMenuItem("Translate", R.drawable.ic_translate) {
                 closeBottomSheetMenu()
                 val wv = activeWebView()
@@ -2583,10 +2590,6 @@ class BrowserActivity : AppCompatActivity() {
                     toggleFullscreenWebMode(!isFullscreenWebMode)
                 }
             },
-            SheetMenuItem("Privacy & Shields", R.drawable.ic_shield, fixedTint = shieldStateColor()) {
-                closeBottomSheetMenu()
-                openShieldsPanel()
-            },
             SheetMenuItem(
                 title = "Data Saver",
                 iconRes = R.drawable.ic_data_saver,
@@ -2609,7 +2612,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         )
 
-        sheetPages = listOf(page1, page2)
+        sheetPages = allItems.chunked(20)
         sheetPagerAdapter?.notifyDataSetChanged()
         updateSheetPageDots(binding.sheetMenuPager.currentItem)
     }
