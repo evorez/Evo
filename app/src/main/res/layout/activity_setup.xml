@@ -568,9 +568,19 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
-                    android:text="HTTPS-Only Mode (Block HTTP)"
+                    android:text="HTTPS-Only Mode"
                     android:textColor="?android:attr/textColorPrimary"
                     android:textSize="14sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:fontFamily="sans-serif"
+                    android:tag="secondary"
+                    android:text="Blocks cleartext subresources and upgrades main-frame loads"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchDataSaver"

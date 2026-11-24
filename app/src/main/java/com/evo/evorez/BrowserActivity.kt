@@ -889,7 +889,7 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             getString(R.string.browser_home_title)
         }
-        binding.etBrowserUrl.hint = "Search ${prefs.searchEngine.label} or enter website"
+        binding.etBrowserUrl.hint = getString(R.string.browser_search_hint)
 
         updatePrivacyReportCard()
         updateYoutubeToggleUi()

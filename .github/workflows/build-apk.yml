@@ -67,5 +67,5 @@ jobs:
             gh release create "$TAG" dist/Evo-v2.4.2.apk \
               --target "${{ github.ref_name }}" \
               --title "Evo v2.4.2" \
-              --notes "Evo v2.4.2: Frequently Visited deduping, unified Shield ON/PARTIAL/OFF states, shortened omnibox hint, single-page 5x4 menu with accurate icons/labels, Start Page YouTube dedupe, DuckDuckGo/Brave/Startpage search options, and HTTPS-Only mode."
+              --notes "Evo v2.4.2: Frequently Visited deduping, unified Shield ON/PARTIAL/OFF states, shortened omnibox hint, single-page 5x4 menu with accurate icons/labels, Start Page YouTube dedupe, DuckDuckGo/Brave/Startpage search options, and HTTPS-Only mode (blocks cleartext subresources and upgrades main-frame loads; WebView limitations: ws:// WebSockets and http:// POST bodies are not intercepted/rewritten)."
           fi
