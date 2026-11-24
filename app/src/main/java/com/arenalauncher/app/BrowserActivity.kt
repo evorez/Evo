@@ -895,11 +895,11 @@ class BrowserActivity : AppCompatActivity() {
         }
         val etName = EditText(this).apply {
             hint = getString(R.string.browser_shortcut_name_hint)
-            singleLine = true
+            setSingleLine()
         }
         val etUrl = EditText(this).apply {
             hint = getString(R.string.browser_shortcut_url_hint)
-            singleLine = true
+            setSingleLine()
         }
         container.addView(etName)
         container.addView(etUrl)
