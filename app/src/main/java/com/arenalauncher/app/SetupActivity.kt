@@ -122,6 +122,11 @@ class SetupActivity : AppCompatActivity() {
         binding.etCustomUrl.setText(prefs.customUrl)
         updateCustomUrlVisibility(prefs.startPage == PrefsManager.StartPage.CUSTOM)
 
+        when (prefs.homeScreenMode) {
+            PrefsManager.HomeScreenMode.BROWSER -> binding.toggleHomeScreen.check(R.id.btnHomeBrowser)
+            PrefsManager.HomeScreenMode.ARENA -> binding.toggleHomeScreen.check(R.id.btnHomeArena)
+        }
+
         binding.switchAutoLaunch.isChecked = prefs.autoLaunch
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
@@ -167,6 +172,15 @@ class SetupActivity : AppCompatActivity() {
             }
             prefs.startPage = page
             updateCustomUrlVisibility(page == PrefsManager.StartPage.CUSTOM)
+        }
+
+        binding.toggleHomeScreen.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.homeScreenMode = if (checkedId == R.id.btnHomeArena) {
+                PrefsManager.HomeScreenMode.ARENA
+            } else {
+                PrefsManager.HomeScreenMode.BROWSER
+            }
         }
 
         binding.switchAutoLaunch.setOnCheckedChangeListener { _, isChecked ->

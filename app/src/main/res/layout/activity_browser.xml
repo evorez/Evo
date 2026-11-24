@@ -7,80 +7,43 @@
     android:background="?android:attr/colorBackground"
     android:orientation="vertical">
 
-    <FrameLayout
-        android:id="@+id/webContainer"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/browserProgress"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top"
-            android:indeterminate="false"
-            android:max="100"
-            android:visibility="gone"
-            app:indicatorColor="@color/brand_primary"
-            app:trackThickness="2dp" />
-    </FrameLayout>
-
-    <!-- Via-style slim bottom frosted capsule bar -->
+    <!-- Brave-style minimal top omnibox bar -->
     <LinearLayout
-        android:id="@+id/browserBottomBar"
+        android:id="@+id/browserTopBar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:layout_marginTop="4dp"
-        android:layout_marginEnd="10dp"
-        android:layout_marginBottom="8dp"
-        android:background="@drawable/bg_floating_capsule"
-        android:orientation="vertical"
+        android:layout_height="52dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:paddingStart="10dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="6dp">
+        android:paddingTop="4dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="4dp">
 
-        <!-- Omnibox row: Shield + URL/Search + Reload -->
         <LinearLayout
-            android:layout_width="match_parent"
+            android:id="@+id/omniboxPill"
+            android:layout_width="0dp"
             android:layout_height="38dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_floating_capsule"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp">
 
-            <FrameLayout
-                android:id="@+id/btnShield"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:clickable="true"
-                android:contentDescription="@string/browser_adblock_shields"
-                android:focusable="true">
-
-                <ImageView
-                    android:id="@+id/ivShield"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_shield"
-                    app:tint="#22C55E" />
-
-                <TextView
-                    android:id="@+id/tvBlockedBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="top|end"
-                    android:fontFamily="sans-serif-medium"
-                    android:textColor="#22C55E"
-                    android:textSize="9sp"
-                    android:visibility="gone" />
-            </FrameLayout>
+            <ImageView
+                android:id="@+id/ivOmniboxIcon"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:alpha="0.65"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_search"
+                app:tint="?android:attr/textColorSecondary" />
 
             <EditText
                 android:id="@+id/etBrowserUrl"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="8dp"
                 android:layout_marginEnd="4dp"
                 android:layout_weight="1"
                 android:background="@android:color/transparent"
@@ -93,100 +56,420 @@
                 android:singleLine="true"
                 android:textColor="?android:attr/textColorPrimary"
                 android:textColorHint="?android:attr/textColorSecondary"
-                android:textSize="13sp" />
+                android:textSize="13.5sp" />
 
             <ImageButton
                 android:id="@+id/btnBrowserReload"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/menu_refresh"
-                android:padding="7dp"
+                android:padding="6dp"
                 android:src="@drawable/ic_refresh"
-                app:tint="?android:attr/textColorPrimary" />
+                app:tint="?android:attr/textColorSecondary" />
         </LinearLayout>
 
-        <!-- Via-style navigation strip: Back, Forward, Google Home, Tabs, Menu -->
-        <LinearLayout
+        <FrameLayout
+            android:id="@+id/btnShield"
+            android:layout_width="36dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/browser_adblock_shields"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/ivShield"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_shield"
+                app:tint="#22C55E" />
+
+            <TextView
+                android:id="@+id/tvBlockedBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="2dp"
+                android:layout_marginEnd="2dp"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="#22C55E"
+                android:textSize="8.5sp"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/btnBrowserTabs"
+            android:layout_width="34dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/browser_tabs"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/ivTabsIcon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_tabs"
+                app:tint="?android:attr/textColorPrimary" />
+
+            <TextView
+                android:id="@+id/tvTabCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:fontFamily="sans-serif-medium"
+                android:text="1"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="9.5sp" />
+        </FrameLayout>
+
+        <ImageButton
+            android:id="@+id/btnBrowserMenu"
+            android:layout_width="32dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/menu_settings"
+            android:padding="7dp"
+            android:src="@drawable/ic_more_vert"
+            app:tint="?android:attr/textColorPrimary" />
+    </LinearLayout>
+
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/browserProgress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:indeterminate="false"
+        android:max="100"
+        android:visibility="gone"
+        app:indicatorColor="@color/brand_primary"
+        app:trackThickness="2dp" />
+
+    <!-- Main Web / Homepage Container -->
+    <FrameLayout
+        android:id="@+id/webContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- Native Brave-style Minimal Liquid Glass Homepage -->
+        <FrameLayout
+            android:id="@+id/browserHomeView"
             android:layout_width="match_parent"
-            android:layout_height="34dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_height="match_parent"
+            android:visibility="visible">
 
-            <ImageButton
-                android:id="@+id/btnBrowserBack"
-                android:layout_width="0dp"
+            <View
+                android:id="@+id/homeAmbientGlow"
+                android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/browser_back"
-                android:padding="6dp"
-                android:src="@drawable/ic_back"
-                app:tint="?android:attr/textColorPrimary" />
+                android:background="@drawable/bg_glow_red" />
 
-            <ImageButton
-                android:id="@+id/btnBrowserForward"
-                android:layout_width="0dp"
+            <ScrollView
+                android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/browser_forward"
-                android:padding="6dp"
-                android:src="@drawable/ic_forward"
-                app:tint="?android:attr/textColorPrimary" />
+                android:fillViewport="true"
+                android:overScrollMode="never"
+                android:scrollbars="none">
 
-            <ImageButton
-                android:id="@+id/btnBrowserHome"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/browser_home_google"
-                android:padding="6dp"
-                android:src="@drawable/ic_home"
-                app:tint="?android:attr/textColorPrimary" />
-
-            <FrameLayout
-                android:id="@+id/btnBrowserTabs"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:contentDescription="@string/browser_tabs"
-                android:focusable="true">
-
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_tabs"
-                    app:tint="?android:attr/textColorPrimary" />
-
-                <TextView
-                    android:id="@+id/tvTabCount"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="1"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="9sp" />
-            </FrameLayout>
+                    android:orientation="vertical"
+                    android:paddingStart="18dp"
+                    android:paddingTop="18dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="24dp">
 
-            <ImageButton
-                android:id="@+id/btnBrowserMenu"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/menu_settings"
-                android:padding="8dp"
-                android:src="@drawable/ic_settings"
-                app:tint="?android:attr/textColorPrimary" />
-        </LinearLayout>
+                    <!-- Minimal Header -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
+                        <ImageView
+                            android:id="@+id/ivHomeLogo"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@string/app_name"
+                            android:src="@drawable/ic_brand_mark"
+                            app:tint="?android:attr/textColorPrimary" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:letterSpacing="-0.02"
+                            android:text="@string/browser_home_title"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:textSize="18sp" />
+
+                        <LinearLayout
+                            android:id="@+id/btnHomeShieldStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:background="@drawable/bg_floating_capsule"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp">
+
+                            <ImageView
+                                android:id="@+id/ivHomeShieldIcon"
+                                android:layout_width="13dp"
+                                android:layout_height="13dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_shield"
+                                app:tint="#22C55E" />
+
+                            <TextView
+                                android:id="@+id/tvHomeShieldLabel"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="5dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/browser_shields_on"
+                                android:textColor="#22C55E"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Brave-style Minimal Privacy Stats Card -->
+                    <LinearLayout
+                        android:id="@+id/cardHomeStats"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:background="@drawable/bg_glass_card_red"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="18dp"
+                        android:paddingTop="16dp"
+                        android:paddingEnd="18dp"
+                        android:paddingBottom="16dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvHomeBlockedCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="0"
+                                android:textColor="#EF4444"
+                                android:textSize="26sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/browser_stats_blocked"
+                                android:textColor="?android:attr/textColorSecondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="14dp"
+                            android:layout_marginEnd="14dp"
+                            android:alpha="0.2"
+                            android:background="?android:attr/textColorSecondary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvHomeDataSaved"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="0 KB"
+                                android:textColor="?android:attr/textColorPrimary"
+                                android:textSize="20sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/browser_stats_saved"
+                                android:textColor="?android:attr/textColorSecondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Sleek Glass Search Bar -->
+                    <LinearLayout
+                        android:id="@+id/homeSearchBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_floating_capsule"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="14dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:alpha="0.7"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_search"
+                            app:tint="?android:attr/textColorSecondary" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:text="@string/browser_search_hint"
+                            android:textColor="?android:attr/textColorSecondary"
+                            android:textSize="13.5sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:alpha="0.7"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="Google"
+                            android:textColor="?android:attr/textColorSecondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <!-- Shortcuts Section Header -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="22dp"
+                        android:layout_marginBottom="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:letterSpacing="0.06"
+                            android:text="@string/browser_shortcuts_title"
+                            android:textAllCaps="true"
+                            android:textColor="?android:attr/textColorSecondary"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:alpha="0.65"
+                            android:text="@string/browser_shortcuts_hint"
+                            android:textColor="?android:attr/textColorSecondary"
+                            android:textSize="10.5sp" />
+                    </LinearLayout>
+
+                    <!-- 4-column Shortcuts Grid Container -->
+                    <LinearLayout
+                        android:id="@+id/homeShortcutsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                </LinearLayout>
+            </ScrollView>
+        </FrameLayout>
+
+    </FrameLayout>
+
+    <!-- Minimal Brave-style Bottom Navigation Capsule -->
+    <LinearLayout
+        android:id="@+id/browserBottomBar"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_floating_capsule"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp">
+
+        <ImageButton
+            android:id="@+id/btnBrowserBack"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/browser_back"
+            android:padding="11dp"
+            android:src="@drawable/ic_back"
+            app:tint="?android:attr/textColorPrimary" />
+
+        <ImageButton
+            android:id="@+id/btnBrowserForward"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/browser_forward"
+            android:padding="11dp"
+            android:src="@drawable/ic_forward"
+            app:tint="?android:attr/textColorPrimary" />
+
+        <ImageButton
+            android:id="@+id/btnBrowserHome"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/browser_home"
+            android:padding="11dp"
+            android:src="@drawable/ic_home"
+            app:tint="?android:attr/textColorPrimary" />
+
+        <ImageButton
+            android:id="@+id/btnBrowserNewTab"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/browser_new_tab"
+            android:padding="11dp"
+            android:src="@drawable/ic_plus"
+            app:tint="?android:attr/textColorPrimary" />
+
+        <ImageButton
+            android:id="@+id/btnBrowserArena"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/shortcut_launch_short"
+            android:padding="12dp"
+            android:src="@drawable/ic_brand_mark"
+            app:tint="#EF4444" />
     </LinearLayout>
 
 </LinearLayout>

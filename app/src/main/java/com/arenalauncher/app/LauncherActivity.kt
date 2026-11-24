@@ -17,8 +17,7 @@ class LauncherActivity : AppCompatActivity() {
                 openSetup()
             }
             ACTION_OPEN_BROWSER -> {
-                startActivity(Intent(this, BrowserActivity::class.java))
-                finish()
+                openBrowser()
             }
             ACTION_LAUNCH_ARENA -> {
                 ArenaLauncherHelper.launch(this, prefs, urlOverride = "https://arena.ai")
@@ -37,14 +36,19 @@ class LauncherActivity : AppCompatActivity() {
                 finish()
             }
             else -> {
-                if (prefs.setupCompleted && prefs.autoLaunch) {
+                if (prefs.homeScreenMode == PrefsManager.HomeScreenMode.ARENA && prefs.setupCompleted && prefs.autoLaunch) {
                     ArenaLauncherHelper.launch(this, prefs)
                     finish()
                 } else {
-                    openSetup()
+                    openBrowser()
                 }
             }
         }
+    }
+
+    private fun openBrowser() {
+        startActivity(Intent(this, BrowserActivity::class.java))
+        finish()
     }
 
     private fun openSetup() {

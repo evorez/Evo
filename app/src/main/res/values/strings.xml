@@ -20,7 +20,10 @@
     <string name="custom_url_hint">https://arena.ai/...</string>
 
     <string name="section_behavior">App Behavior</string>
-    <string name="pref_auto_launch_title">Auto-launch on open</string>
+    <string name="pref_home_screen_title">Default Home Screen</string>
+    <string name="home_screen_browser">Browser Home</string>
+    <string name="home_screen_arena">Arena.ai Direct</string>
+    <string name="pref_auto_launch_title">Auto-launch Arena on open</string>
     <string name="pref_auto_launch_desc">Skip this setup screen next time. Long-press the Arena icon -> Settings to return.</string>
     <string name="pref_immersive_title">Immersive fullscreen</string>
     <string name="pref_immersive_desc">Hide status &amp; navigation bars and cover punch-hole camera cutout.</string>
@@ -64,10 +67,25 @@
     <string name="menu_open_custom_tab">Open Current Page in Browser</string>
 
     <string name="browser_open_btn">Open AdBlock Browser</string>
+    <string name="browser_home_title">Arena Browser</string>
+    <string name="browser_shields_on">Shields On</string>
+    <string name="browser_shields_off">Shields Off</string>
+    <string name="browser_stats_blocked">Trackers &amp; Ads Blocked</string>
+    <string name="browser_stats_saved">Estimated Data Saved</string>
+    <string name="browser_shortcuts_title">Shortcuts</string>
+    <string name="browser_shortcuts_hint">Hold custom to remove</string>
+    <string name="browser_add_shortcut">Add</string>
+    <string name="browser_add_shortcut_title">Add Homepage Shortcut</string>
+    <string name="browser_shortcut_name_hint">Name (e.g. Wikipedia)</string>
+    <string name="browser_shortcut_url_hint">URL (e.g. wikipedia.org)</string>
+    <string name="browser_add">Add</string>
+    <string name="browser_remove_shortcut_msg">Remove this shortcut from your homepage?</string>
+    <string name="browser_remove">Remove</string>
     <string name="browser_adblock_shields">AdBlock Shields</string>
-    <string name="browser_search_hint">Search Google or enter URL…</string>
+    <string name="browser_search_hint">Search Google or type URL…</string>
     <string name="browser_back">Back</string>
     <string name="browser_forward">Forward</string>
+    <string name="browser_home">Home</string>
     <string name="browser_home_google">Google Home</string>
     <string name="browser_tabs">Tabs</string>
     <string name="browser_new_tab">New Tab</string>
@@ -75,5 +93,5 @@
     <string name="browser_mobile_site">Mobile Site</string>
     <string name="browser_share">Share Link</string>
     <string name="browser_clear_cache">Clear Cache &amp; Cookies</string>
-    <string name="browser_open_arena">Back to Arena.ai</string>
+    <string name="browser_open_arena">Open Arena.ai</string>
 </resources>

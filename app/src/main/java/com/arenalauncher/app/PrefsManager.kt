@@ -11,6 +11,11 @@ class PrefsManager(context: Context) {
         WEBVIEW
     }
 
+    enum class HomeScreenMode {
+        BROWSER,
+        ARENA
+    }
+
     enum class StartPage(val defaultUrl: String) {
         CHAT("https://arena.ai"),
         LEADERBOARD("https://arena.ai/leaderboard"),
@@ -44,6 +49,13 @@ class PrefsManager(context: Context) {
             return LaunchMode.entries.firstOrNull { it.name == raw } ?: LaunchMode.WEBVIEW
         }
         set(value) = prefs.edit().putString(KEY_LAUNCH_MODE, value.name).apply()
+
+    var homeScreenMode: HomeScreenMode
+        get() {
+            val raw = prefs.getString(KEY_HOME_SCREEN_MODE, HomeScreenMode.BROWSER.name)
+            return HomeScreenMode.entries.firstOrNull { it.name == raw } ?: HomeScreenMode.BROWSER
+        }
+        set(value) = prefs.edit().putString(KEY_HOME_SCREEN_MODE, value.name).apply()
 
     var startPage: StartPage
         get() {
@@ -115,6 +127,20 @@ class PrefsManager(context: Context) {
         get() = prefs.getString(KEY_ADBLOCK_CUSTOM_RULES, "") ?: ""
         set(value) = prefs.edit().putString(KEY_ADBLOCK_CUSTOM_RULES, value).apply()
 
+    var totalBlockedLifetime: Long
+        get() = prefs.getLong(KEY_TOTAL_BLOCKED_LIFETIME, 0L)
+        set(value) = prefs.edit().putLong(KEY_TOTAL_BLOCKED_LIFETIME, value).apply()
+
+    fun incrementTotalBlockedLifetime(): Long {
+        val next = totalBlockedLifetime + 1L
+        totalBlockedLifetime = next
+        return next
+    }
+
+    var customShortcutsJson: String
+        get() = prefs.getString(KEY_CUSTOM_SHORTCUTS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CUSTOM_SHORTCUTS, value).apply()
+
     fun resolveStartUrl(): String {
         return when (startPage) {
             StartPage.CHAT -> StartPage.CHAT.defaultUrl
@@ -135,6 +161,7 @@ class PrefsManager(context: Context) {
     companion object {
         private const val KEY_SETUP_COMPLETED = "setup_completed"
         private const val KEY_LAUNCH_MODE = "launch_mode_v2"
+        private const val KEY_HOME_SCREEN_MODE = "home_screen_mode"
         private const val KEY_START_PAGE = "start_page"
         private const val KEY_CUSTOM_URL = "custom_url"
         private const val KEY_AUTO_LAUNCH = "auto_launch"
@@ -150,5 +177,7 @@ class PrefsManager(context: Context) {
         private const val KEY_ADBLOCK_3P_COOKIES = "adblock_3p_cookies"
         private const val KEY_BROWSER_DESKTOP = "browser_desktop"
         private const val KEY_ADBLOCK_CUSTOM_RULES = "adblock_custom_rules"
+        private const val KEY_TOTAL_BLOCKED_LIFETIME = "total_blocked_lifetime"
+        private const val KEY_CUSTOM_SHORTCUTS = "custom_shortcuts_json"
     }
 }

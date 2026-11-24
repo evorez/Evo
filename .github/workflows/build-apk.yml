@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.3.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.9.2.apk
+          path: dist/ArenaLauncher-v1.9.3.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.9.2"
+          TAG="v1.9.3"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.9.2.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.9.3.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.9.2.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.9.3.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.9.2" \
-              --notes "Completes 100% TurtleCute/d3ward AdBlock coverage by adding Amazon S3 ad/analytics buckets (adtago, analyticsengine, analytics, advice-ads), click.googleanalytics.com, and Yandex tracker endpoints (extmaps-api.yandex.net, offerwall.yandex.net)."
+              --title "Arena Launcher v1.9.3" \
+              --notes "Sets the minimal Brave-style Browser Homepage as the default app home screen with an Arena.ai featured shortcut, live AdBlock privacy stats card, customizable shortcut grid, and Liquid Glass Black/White theme integration."
           fi
