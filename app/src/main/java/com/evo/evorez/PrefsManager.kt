@@ -76,6 +76,12 @@ class PrefsManager(context: Context) {
         BLUR
     }
 
+    enum class BarPlacementMode {
+        DOCKED,
+        FLOATING_OVERLAY,
+        AUTO
+    }
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences("evo_prefs", Context.MODE_PRIVATE)
 
@@ -97,6 +103,13 @@ class PrefsManager(context: Context) {
             return GlassBarMode.entries.firstOrNull { it.name == raw } ?: GlassBarMode.FROSTED
         }
         set(value) = prefs.edit().putString(KEY_GLASS_BAR_MODE, value.name).apply()
+
+    var barPlacementMode: BarPlacementMode
+        get() {
+            val raw = prefs.getString(KEY_BAR_PLACEMENT_MODE, BarPlacementMode.AUTO.name)
+            return BarPlacementMode.entries.firstOrNull { it.name == raw } ?: BarPlacementMode.AUTO
+        }
+        set(value) = prefs.edit().putString(KEY_BAR_PLACEMENT_MODE, value.name).apply()
 
     var themeMode: ThemeMode
         get() {
@@ -170,30 +183,59 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.name).apply()
 
     fun runStartupMigrations(context: Context) {
-        if (prefs.getBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, false)) return
+        val needSearchMigration = !prefs.getBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, false)
+        val needBarPlacementMigration = !prefs.getBoolean(KEY_BAR_PLACEMENT_MIGRATION_DONE, false)
+        if (!needSearchMigration && !needBarPlacementMigration) return
 
-        val existingSearchEngine = prefs.getString(KEY_SEARCH_ENGINE, null)
-        if (existingSearchEngine == null) {
-            val migrated = if (hasExistingInstallData(context)) {
-                SearchEngine.GOOGLE
+        val isExistingInstall = hasExistingInstallData(context)
+
+        if (needSearchMigration) {
+            val existingSearchEngine = prefs.getString(KEY_SEARCH_ENGINE, null)
+            if (existingSearchEngine == null) {
+                val migrated = if (isExistingInstall) {
+                    SearchEngine.GOOGLE
+                } else {
+                    SearchEngine.DUCKDUCKGO
+                }
+                prefs.edit()
+                    .putString(KEY_SEARCH_ENGINE, migrated.name)
+                    .putBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, true)
+                    .apply()
             } else {
-                SearchEngine.DUCKDUCKGO
+                prefs.edit()
+                    .putBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, true)
+                    .apply()
             }
-            prefs.edit()
-                .putString(KEY_SEARCH_ENGINE, migrated.name)
-                .putBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, true)
-                .apply()
-        } else {
-            prefs.edit()
-                .putBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, true)
-                .apply()
+        }
+
+        if (needBarPlacementMigration) {
+            val existingPlacement = prefs.getString(KEY_BAR_PLACEMENT_MODE, null)
+            if (existingPlacement == null) {
+                val migrated = if (isExistingInstall) {
+                    BarPlacementMode.FLOATING_OVERLAY
+                } else {
+                    BarPlacementMode.AUTO
+                }
+                prefs.edit()
+                    .putString(KEY_BAR_PLACEMENT_MODE, migrated.name)
+                    .putBoolean(KEY_BAR_PLACEMENT_MIGRATION_DONE, true)
+                    .apply()
+            } else {
+                prefs.edit()
+                    .putBoolean(KEY_BAR_PLACEMENT_MIGRATION_DONE, true)
+                    .apply()
+            }
         }
     }
 
     private fun hasExistingInstallData(context: Context): Boolean {
-        val hasPriorPrefs = prefs.all.keys.any {
-            it != KEY_SEARCH_ENGINE && it != KEY_SEARCH_ENGINE_MIGRATION_DONE
-        }
+        val migrationKeys = setOf(
+            KEY_SEARCH_ENGINE,
+            KEY_SEARCH_ENGINE_MIGRATION_DONE,
+            KEY_BAR_PLACEMENT_MODE,
+            KEY_BAR_PLACEMENT_MIGRATION_DONE
+        )
+        val hasPriorPrefs = prefs.all.keys.any { it !in migrationKeys }
         if (hasPriorPrefs) return true
         if (context.getDatabasePath("evo_browser.db").exists()) return true
         if (File(context.filesDir, "adblock_dynamic_hosts.txt").exists()) return true
@@ -335,6 +377,8 @@ class PrefsManager(context: Context) {
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_GLOSSY_BLUR = "glossy_blur_enabled"
         private const val KEY_GLASS_BAR_MODE = "glass_bar_mode"
+        private const val KEY_BAR_PLACEMENT_MODE = "bar_placement_mode"
+        private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT_THEME = "accent_theme"
         private const val KEY_ADBLOCK_ENABLED = "adblock_enabled"

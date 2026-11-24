@@ -157,11 +157,24 @@
                                     android:imeOptions="actionGo"
                                     android:inputType="textUri"
                                     android:maxLines="1"
+                                    android:saveEnabled="false"
                                     android:selectAllOnFocus="true"
                                     android:singleLine="true"
                                     android:textColor="?android:attr/textColorPrimary"
                                     android:textColorHint="?android:attr/textColorSecondary"
                                     android:textSize="14sp" />
+
+                                <ImageButton
+                                    android:id="@+id/btnHomePaste"
+                                    android:layout_width="34dp"
+                                    android:layout_height="34dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="@string/browser_paste"
+                                    android:padding="7dp"
+                                    android:src="@drawable/ic_paste"
+                                    android:tag="secondary"
+                                    android:visibility="gone"
+                                    app:tint="?android:attr/textColorSecondary" />
 
                                 <ImageButton
                                     android:id="@+id/btnHomeVoice"
@@ -612,6 +625,7 @@
                         android:imeOptions="actionGo"
                         android:inputType="textUri"
                         android:maxLines="1"
+                        android:saveEnabled="false"
                         android:selectAllOnFocus="true"
                         android:singleLine="true"
                         android:textColor="?android:attr/textColorPrimary"
@@ -768,6 +782,26 @@
         </eightbitlab.com.blurview.BlurView>
 
         </LinearLayout>
+
+        <!-- Edge Handle to Restore Auto-Hidden Navigation Bar -->
+        <FrameLayout
+            android:id="@+id/btnBarEdgeHandle"
+            android:layout_width="112dp"
+            android:layout_height="48dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:clickable="true"
+            android:contentDescription="@string/browser_show_toolbar"
+            android:elevation="13dp"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <View
+                android:id="@+id/edgeHandlePill"
+                android:layout_width="42dp"
+                android:layout_height="4.5dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="6dp" />
+        </FrameLayout>
 
         <!-- Floating Exit Full-Screen Web Mode Pill -->
         <TextView

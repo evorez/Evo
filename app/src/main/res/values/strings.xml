@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Evo</string>
+    <string name="intent_search_with_evo">Search with Evo</string>
     <string name="setup_title">Appearance</string>
     <string name="setup_subtitle">Customize Evo themes, toolbar layout, Start Page, and privacy.</string>
 
@@ -31,6 +32,11 @@
     <string name="layout_compact">Compact</string>
     <string name="layout_bottom">Bottom</string>
     <string name="layout_top">Top</string>
+    <string name="pref_bar_placement_title">Bar placement</string>
+    <string name="placement_docked">Docked</string>
+    <string name="placement_floating_overlay">Floating overlay</string>
+    <string name="placement_auto">Auto</string>
+    <string name="pref_bar_placement_desc">Auto docks on normal pages so controls sit above the bar, and uses floating overlay on video and Shorts pages.</string>
     <string name="theme_system">System</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
@@ -72,6 +78,7 @@
     <string name="browser_share">Share</string>
     <string name="browser_clear_cache">Clear History &amp; Website Data</string>
     <string name="browser_menu_open">More Options</string>
+    <string name="browser_show_toolbar">Show navigation bar</string>
     <string name="browser_clear_list">Clear</string>
     <string name="browser_new_incognito">New Private Tab</string>
     <string name="browser_incognito_desc">Private Browsing · clears cookies &amp; history when closed</string>
@@ -109,6 +116,9 @@
     <string name="browser_bookmark_this">Add Bookmark</string>
     <string name="browser_qr_scan">Scan QR Code</string>
     <string name="browser_voice_search">Voice Search</string>
+    <string name="browser_paste">Paste</string>
+    <string name="browser_paste_and_go">Paste &amp; Go</string>
+    <string name="browser_clipboard_tag">Clipboard</string>
     <string name="browser_frequently_visited">Frequently Visited</string>
     <string name="browser_customize_ui">Appearance &amp; Start Page</string>
     <string name="browser_set_wallpaper">Background Image</string>

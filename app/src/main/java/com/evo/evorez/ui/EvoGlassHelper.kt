@@ -309,19 +309,46 @@ object EvoGlassHelper {
         return if (isDark) Color.parseColor("#D8D8DF") else Color.parseColor("#45454A")
     }
 
+    private fun sideButtonTintPalette(
+        isDark: Boolean,
+        accentColor: Int,
+        isIncognito: Boolean
+    ): Triple<Int, Int, Int> {
+        val neutral = if (isDark) Color.rgb(24, 24, 30) else Color.rgb(244, 246, 250)
+        val lum = ColorUtils.calculateLuminance(accentColor)
+        return when {
+            !isIncognito && lum > 0.80 -> Triple(
+                Color.rgb(244, 245, 250),
+                Color.rgb(232, 234, 242),
+                Color.rgb(218, 221, 230)
+            )
+            !isIncognito && lum < 0.05 -> Triple(
+                Color.rgb(44, 44, 52),
+                Color.rgb(32, 32, 38),
+                Color.rgb(22, 22, 28)
+            )
+            else -> Triple(
+                ColorUtils.blendARGB(neutral, accentColor, 0.66f),
+                ColorUtils.blendARGB(neutral, accentColor, 0.58f),
+                ColorUtils.blendARGB(neutral, accentColor, 0.48f)
+            )
+        }
+    }
+
     /**
-     * Contrasting icon tint for accent-tinted circular side buttons across all accent colors
-     * (including Mono in Dark/Light modes).
+     * Contrasting icon tint for accent-tinted circular side buttons across all accent colors.
+     * Computes light vs dark icon directly from the composited glass tint luminance/contrast.
      */
     fun accentSideButtonIconColor(
         isDark: Boolean,
         accentColor: Int,
         isIncognito: Boolean = false
     ): Int {
-        if (!isIncognito && ColorUtils.calculateLuminance(accentColor) > 0.80) {
-            return Color.parseColor("#111114")
-        }
-        return Color.WHITE
+        val (_, midTint, _) = sideButtonTintPalette(isDark, accentColor, isIncognito)
+        val darkIcon = Color.parseColor("#111114")
+        val whiteContrast = ColorUtils.calculateContrast(Color.WHITE, midTint)
+        val darkContrast = ColorUtils.calculateContrast(darkIcon, midTint)
+        return if (darkContrast > whiteContrast) darkIcon else Color.WHITE
     }
 
     /**
@@ -382,91 +409,54 @@ object EvoGlassHelper {
         val density = context.resources.displayMetrics.density
 
         if (isAccentSideButton && accentColor != null) {
-            val lum = ColorUtils.calculateLuminance(accentColor)
-            val aBoost = if (isLiveBlur) -24 else 0
-            // Mono (white) in Dark mode -> frosted silver-white glass
-            if (!isIncognito && lum > 0.80) {
-                return LiquidGlassDrawable(
-                    density = density,
-                    cornerDp = cornerDp,
-                    fillTopColor = Color.argb(198 + aBoost, 245, 245, 250),
-                    fillMidColor = Color.argb(182 + aBoost, 224, 226, 234),
-                    fillBottomColor = Color.argb(192 + aBoost, 204, 206, 216),
-                    innerGlowTopColor = Color.argb(72, 255, 255, 255),
-                    innerGlowBottomColor = Color.argb(24, 255, 255, 255),
-                    borderTopColor = Color.argb(175, 255, 255, 255),
-                    borderMidColor = Color.argb(95, 255, 255, 255),
-                    borderBottomColor = Color.argb(55, 160, 165, 178),
-                    innerRimColor = Color.argb(80, 255, 255, 255)
-                )
-            }
-            // Mono (charcoal) in Light mode -> smoked obsidian glass
-            if (!isIncognito && lum < 0.05) {
-                return LiquidGlassDrawable(
-                    density = density,
-                    cornerDp = cornerDp,
-                    fillTopColor = Color.argb(184 + aBoost, 48, 48, 54),
-                    fillMidColor = Color.argb(176 + aBoost, 28, 28, 34),
-                    fillBottomColor = Color.argb(192 + aBoost, 18, 18, 22),
-                    innerGlowTopColor = Color.argb(44, 255, 255, 255),
-                    innerGlowBottomColor = Color.argb(16, 255, 255, 255),
-                    borderTopColor = Color.argb(128, 255, 255, 255),
-                    borderMidColor = Color.argb(56, 255, 255, 255),
-                    borderBottomColor = Color.argb(32, 255, 255, 255),
-                    innerRimColor = Color.argb(50, 255, 255, 255)
-                )
-            }
-            // Colored accent glass (Blue, Red, Green, Purple, Private Purple)
-            val deepBase = ColorUtils.blendARGB(Color.parseColor("#101016"), accentColor, 0.25f)
-            val topRgb = ColorUtils.blendARGB(deepBase, accentColor, 0.72f)
-            val midRgb = ColorUtils.blendARGB(deepBase, accentColor, 0.58f)
-            val bottomRgb = ColorUtils.blendARGB(deepBase, accentColor, 0.44f)
+            val (topRgb, midRgb, bottomRgb) = sideButtonTintPalette(isDark, accentColor, isIncognito)
+            val aBoost = if (isLiveBlur) -10 else 0
             return LiquidGlassDrawable(
                 density = density,
                 cornerDp = cornerDp,
-                fillTopColor = ColorUtils.setAlphaComponent(topRgb, 186 + aBoost),
-                fillMidColor = ColorUtils.setAlphaComponent(midRgb, 172 + aBoost),
-                fillBottomColor = ColorUtils.setAlphaComponent(bottomRgb, 188 + aBoost),
-                innerGlowTopColor = Color.argb(54, 255, 255, 255),
-                innerGlowBottomColor = Color.argb(22, 255, 255, 255),
-                borderTopColor = Color.argb(135, 255, 255, 255),
-                borderMidColor = Color.argb(64, 255, 255, 255),
-                borderBottomColor = Color.argb(36, 255, 255, 255),
-                innerRimColor = Color.argb(56, 255, 255, 255)
+                fillTopColor = ColorUtils.setAlphaComponent(topRgb, (122 + aBoost).coerceIn(72, 138)),
+                fillMidColor = ColorUtils.setAlphaComponent(midRgb, (96 + aBoost).coerceIn(68, 120)),
+                fillBottomColor = ColorUtils.setAlphaComponent(bottomRgb, (114 + aBoost).coerceIn(72, 132)),
+                innerGlowTopColor = Color.argb(66, 255, 255, 255),
+                innerGlowBottomColor = Color.argb(18, 255, 255, 255),
+                borderTopColor = Color.argb(104, 255, 255, 255),
+                borderMidColor = Color.argb(44, 255, 255, 255),
+                borderBottomColor = Color.argb(14, 255, 255, 255),
+                innerRimColor = Color.argb(46, 255, 255, 255)
             )
         }
 
-        val pillBoost = if (isLiveBlur) -22 else 0
+        val pillBoost = if (isLiveBlur) -10 else 0
         return if (isDark) {
-            val baseR = if (isIncognito) 28 else 22
+            val baseR = if (isIncognito) 30 else 22
             val baseG = if (isIncognito) 20 else 22
-            val baseB = if (isIncognito) 44 else 28
+            val baseB = if (isIncognito) 46 else 28
             LiquidGlassDrawable(
                 density = density,
                 cornerDp = cornerDp,
-                fillTopColor = Color.argb(172 + pillBoost, baseR + 14, baseG + 14, baseB + 18),
-                fillMidColor = Color.argb(162 + pillBoost, baseR, baseG, baseB),
-                fillBottomColor = Color.argb(176 + pillBoost, (baseR - 6).coerceAtLeast(0), (baseG - 6).coerceAtLeast(0), (baseB - 4).coerceAtLeast(0)),
-                innerGlowTopColor = Color.argb(36, 255, 255, 255),
+                fillTopColor = Color.argb((124 + pillBoost).coerceIn(76, 138), baseR + 18, baseG + 18, baseB + 22),
+                fillMidColor = Color.argb((104 + pillBoost).coerceIn(70, 122), baseR, baseG, baseB),
+                fillBottomColor = Color.argb((118 + pillBoost).coerceIn(76, 132), (baseR - 6).coerceAtLeast(0), (baseG - 6).coerceAtLeast(0), (baseB - 4).coerceAtLeast(0)),
+                innerGlowTopColor = Color.argb(60, 255, 255, 255),
                 innerGlowBottomColor = Color.argb(16, 255, 255, 255),
-                borderTopColor = Color.argb(118, 255, 255, 255),
-                borderMidColor = Color.argb(46, 255, 255, 255),
-                borderBottomColor = Color.argb(26, 255, 255, 255),
+                borderTopColor = Color.argb(104, 255, 255, 255),
+                borderMidColor = Color.argb(42, 255, 255, 255),
+                borderBottomColor = Color.argb(14, 255, 255, 255),
                 innerRimColor = Color.argb(44, 255, 255, 255)
             )
         } else {
             LiquidGlassDrawable(
                 density = density,
                 cornerDp = cornerDp,
-                fillTopColor = Color.argb(198 + pillBoost, 250, 251, 255),
-                fillMidColor = Color.argb(178 + pillBoost, 234, 238, 245),
-                fillBottomColor = Color.argb(190 + pillBoost, 218, 223, 232),
-                innerGlowTopColor = Color.argb(80, 255, 255, 255),
-                innerGlowBottomColor = Color.argb(28, 255, 255, 255),
-                borderTopColor = Color.argb(220, 255, 255, 255),
-                borderMidColor = Color.argb(120, 180, 188, 200),
-                borderBottomColor = Color.argb(72, 60, 65, 75),
-                innerRimColor = Color.argb(96, 255, 255, 255)
+                fillTopColor = Color.argb((128 + pillBoost).coerceIn(82, 140), 255, 255, 255),
+                fillMidColor = Color.argb((108 + pillBoost).coerceIn(74, 126), 240, 244, 250),
+                fillBottomColor = Color.argb((120 + pillBoost).coerceIn(80, 134), 224, 230, 240),
+                innerGlowTopColor = Color.argb(72, 255, 255, 255),
+                innerGlowBottomColor = Color.argb(20, 255, 255, 255),
+                borderTopColor = Color.argb(115, 255, 255, 255),
+                borderMidColor = Color.argb(52, 255, 255, 255),
+                borderBottomColor = Color.argb(16, 255, 255, 255),
+                innerRimColor = Color.argb(54, 255, 255, 255)
             )
         }
     }

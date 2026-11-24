@@ -152,6 +152,7 @@ class SetupActivity : AppCompatActivity() {
             binding.toggleTheme,
             binding.toggleGlassBarMode,
             binding.toggleBarLayout,
+            binding.toggleBarPlacement,
             binding.toggleHomeLayout,
             binding.toggleCookiePolicy
         ).forEach { group ->
@@ -239,6 +240,12 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.TOP -> binding.toggleBarLayout.check(R.id.btnBarTop)
         }
 
+        when (prefs.barPlacementMode) {
+            PrefsManager.BarPlacementMode.DOCKED -> binding.toggleBarPlacement.check(R.id.btnPlacementDocked)
+            PrefsManager.BarPlacementMode.FLOATING_OVERLAY -> binding.toggleBarPlacement.check(R.id.btnPlacementOverlay)
+            PrefsManager.BarPlacementMode.AUTO -> binding.toggleBarPlacement.check(R.id.btnPlacementAuto)
+        }
+
         binding.tvSearchEngineState.text = prefs.searchEngine.label
 
         when (prefs.homepageLayout) {
@@ -323,6 +330,15 @@ class SetupActivity : AppCompatActivity() {
                 R.id.btnBarBottom -> PrefsManager.BrowserBarLayout.BOTTOM
                 R.id.btnBarTop -> PrefsManager.BrowserBarLayout.TOP
                 else -> PrefsManager.BrowserBarLayout.COMPACT
+            }
+        }
+
+        binding.toggleBarPlacement.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.barPlacementMode = when (checkedId) {
+                R.id.btnPlacementDocked -> PrefsManager.BarPlacementMode.DOCKED
+                R.id.btnPlacementOverlay -> PrefsManager.BarPlacementMode.FLOATING_OVERLAY
+                else -> PrefsManager.BarPlacementMode.AUTO
             }
         }
 

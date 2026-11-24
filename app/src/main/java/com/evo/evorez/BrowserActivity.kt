@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -26,6 +27,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.SystemClock
 import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextUtils
@@ -42,6 +44,7 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.view.textclassifier.TextClassifier
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
@@ -142,11 +145,17 @@ class BrowserActivity : AppCompatActivity() {
     private var defaultMobileUa: String = ""
     private var shieldsDirtyReload = false
     private var isFullscreenWebMode = false
+    private var isBarHiddenByScroll = false
+    private var barAnimGeneration = 0
+    private var scrollAccumulatedDy = 0
+    private var suppressScrollEventsUntilMs = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private var customVideoView: View? = null
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
     private var lastInsetTopPx: Int = 0
     private var lastInsetBottomPx: Int = 0
+    private var lastSystemBottomPx: Int = 0
+    private var lastImeBottomPx: Int = 0
     private var lastInsetLeftPx: Int = 0
     private var lastInsetRightPx: Int = 0
     private var sheetColumnCount: Int = 5
@@ -297,8 +306,111 @@ class BrowserActivity : AppCompatActivity() {
 
         FastDownloadEngine.addListener(downloadsListener)
 
-        val initialUrl = intent.getStringExtra(EXTRA_URL)
-        openNewTab(initialUrl, switchTo = true)
+        if (!handleIncomingIntent(intent)) {
+            val initialUrl = sanitizeExternalHttpUrl(intent.getStringExtra(EXTRA_URL))
+            openNewTab(initialUrl, switchTo = true)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun isDisallowedSchemeText(raw: String): Boolean {
+        return DISALLOWED_EXTERNAL_SCHEME_REGEX.containsMatchIn(raw.trim())
+    }
+
+    private fun sanitizeExternalHttpUrl(raw: String?): String? {
+        val candidate = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return try {
+            val uri = Uri.parse(candidate)
+            val scheme = uri.scheme?.lowercase(Locale.US)
+            val host = uri.host
+            if ((scheme == "http" || scheme == "https") && !host.isNullOrBlank()) {
+                candidate
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun extractFirstHttpUrl(text: String): String? {
+        val match = EXTERNAL_HTTP_URL_REGEX.find(text) ?: return null
+        val trimmed = match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']')
+        return sanitizeExternalHttpUrl(trimmed)
+    }
+
+    private fun handleIncomingIntent(incoming: Intent?): Boolean {
+        if (incoming == null) return false
+        val action = incoming.action ?: return false
+
+        fun openUrlInNewTabCleanly(url: String) {
+            if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) closeBottomSheetMenu(immediate = true)
+            if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) binding.tabSwitcherOverlay.visibility = View.GONE
+            if (binding.shieldsOverlay.visibility == View.VISIBLE) closeShieldsPanel()
+            if (binding.managerOverlay.visibility == View.VISIBLE) binding.managerOverlay.visibility = View.GONE
+            openNewTab(url, switchTo = true)
+        }
+
+        return when (action) {
+            Intent.ACTION_VIEW -> {
+                val dataUri = incoming.data ?: return false
+                val safeUrl = sanitizeExternalHttpUrl(dataUri.toString())
+                if (safeUrl == null) {
+                    Toast.makeText(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT).show()
+                    if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                    return true
+                }
+                openUrlInNewTabCleanly(safeUrl)
+                true
+            }
+            Intent.ACTION_SEND -> {
+                val mime = incoming.type?.lowercase(Locale.US).orEmpty()
+                if (mime.isNotEmpty() && mime != "text/plain" && !mime.startsWith("text/plain;")) {
+                    return false
+                }
+                val sharedText = incoming.getStringExtra(Intent.EXTRA_TEXT)
+                    ?.trim()
+                    ?.take(4096)
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: return false
+
+                val extractedUrl = extractFirstHttpUrl(sharedText)
+                if (extractedUrl != null) {
+                    openUrlInNewTabCleanly(extractedUrl)
+                    return true
+                }
+                if (isDisallowedSchemeText(sharedText)) {
+                    Toast.makeText(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT).show()
+                    if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                    return true
+                }
+                val searchUrl = prefs.searchEngine.searchUrl + URLEncoder.encode(sharedText, "UTF-8")
+                openUrlInNewTabCleanly(searchUrl)
+                true
+            }
+            Intent.ACTION_PROCESS_TEXT -> {
+                val selected = incoming.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
+                    ?.toString()
+                    ?.trim()
+                    ?.take(1024)
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: return false
+                if (isDisallowedSchemeText(selected)) {
+                    Toast.makeText(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT).show()
+                    if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                    return true
+                }
+                val searchUrl = prefs.searchEngine.searchUrl + URLEncoder.encode(selected, "UTF-8")
+                openUrlInNewTabCleanly(searchUrl)
+                true
+            }
+            else -> false
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -346,15 +458,21 @@ class BrowserActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applyVisualTheme()
+        applyToolbarLayout()
+        updateBarVisibilityForActiveTab()
         applyBrowserPreferencesToTabs()
         renderHomeShortcuts()
         renderFrequentlyVisited()
+        updateHomePasteButtonVisibility()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && (prefs.immersiveMode || isFullscreenWebMode)) {
-            hideSystemBars()
+        if (hasFocus) {
+            updateHomePasteButtonVisibility()
+            if (prefs.immersiveMode || isFullscreenWebMode) {
+                hideSystemBars()
+            }
         }
     }
 
@@ -440,14 +558,18 @@ class BrowserActivity : AppCompatActivity() {
             )
             val mandatoryGestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val bottomPad = maxOf(bars.bottom, mandatoryGestures.bottom, ime.bottom)
+            val systemBottomPad = maxOf(bars.bottom, mandatoryGestures.bottom)
+            val bottomPad = maxOf(systemBottomPad, ime.bottom)
             val density = resources.displayMetrics.density
             lastInsetTopPx = bars.top
+            lastSystemBottomPx = systemBottomPad
+            lastImeBottomPx = ime.bottom
             lastInsetBottomPx = bottomPad
             lastInsetLeftPx = bars.left
             lastInsetRightPx = bars.right
 
             applyToolbarLayout()
+            updateBarVisibilityForActiveTab()
 
             (binding.tabSwipeHud.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
                 lp.bottomMargin = bottomPad + (72 * density).toInt()
@@ -474,8 +596,186 @@ class BrowserActivity : AppCompatActivity() {
             insets
         }
 
+        binding.evoToolbarContainer.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if ((bottom - top) != (oldBottom - oldTop)) {
+                updateWebContainerBounds()
+            }
+        }
+
         if (prefs.immersiveMode) {
             hideSystemBars()
+        }
+    }
+
+    private fun measuredBarHeightPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
+        val measured = binding.evoToolbarContainer.height
+        if (measured > 0) return measured
+        val density = resources.displayMetrics.density
+        return when (layoutMode) {
+            PrefsManager.BrowserBarLayout.COMPACT -> (64 * density).toInt()
+            PrefsManager.BrowserBarLayout.BOTTOM -> (118 * density).toInt()
+            PrefsManager.BrowserBarLayout.TOP -> (60 * density).toInt()
+        }
+    }
+
+    private fun isVideoOverlayPageActive(): Boolean {
+        val tab = activeTab() ?: return false
+        if (tab.isHome) return false
+        return tab.hasVideoContent || isLikelyVideoPage(tab.webView.url)
+    }
+
+    private fun isDockedPlacementActive(): Boolean {
+        val tab = activeTab() ?: return false
+        if (tab.isHome || isFullscreenWebMode || customVideoView != null) return false
+        return when (prefs.barPlacementMode) {
+            PrefsManager.BarPlacementMode.DOCKED -> true
+            PrefsManager.BarPlacementMode.FLOATING_OVERLAY -> false
+            PrefsManager.BarPlacementMode.AUTO -> !isVideoOverlayPageActive()
+        }
+    }
+
+    private fun canAutoHideActiveTab(): Boolean {
+        val tab = activeTab() ?: return false
+        if (tab.isHome || isFullscreenWebMode || customVideoView != null) return false
+        if (lastImeBottomPx > 0) return false
+        if (binding.etBrowserUrl.hasFocus()) return false
+        if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) return false
+        if (binding.blurFindInPageBar.visibility == View.VISIBLE) return false
+        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) return false
+        return true
+    }
+
+    private fun updateEdgeHandleVisibility() {
+        val showHandle = isBarHiddenByScroll &&
+            activeTab()?.isHome == false &&
+            !isFullscreenWebMode &&
+            customVideoView == null &&
+            lastImeBottomPx == 0
+        binding.btnBarEdgeHandle.visibility = if (showHandle) View.VISIBLE else View.GONE
+        if (showHandle) {
+            binding.btnBarEdgeHandle.bringToFront()
+        }
+    }
+
+    private fun setBarHiddenByScroll(hidden: Boolean, animate: Boolean = true) {
+        if (hidden && !canAutoHideActiveTab()) return
+        if (isBarHiddenByScroll == hidden &&
+            ((hidden && binding.evoToolbarContainer.visibility != View.VISIBLE) ||
+                (!hidden && binding.evoToolbarContainer.visibility == View.VISIBLE &&
+                    binding.evoToolbarContainer.translationY == 0f))
+        ) {
+            updateEdgeHandleVisibility()
+            return
+        }
+        isBarHiddenByScroll = hidden
+        scrollAccumulatedDy = 0
+        val gen = ++barAnimGeneration
+        val density = resources.displayMetrics.density
+        val layoutMode = prefs.browserBarLayout
+        val offscreenY = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+            -(measuredBarHeightPx(layoutMode) + lastInsetTopPx + (24 * density))
+        } else {
+            measuredBarHeightPx(layoutMode) + lastSystemBottomPx + (24 * density)
+        }
+
+        binding.evoToolbarContainer.animate().cancel()
+
+        if (hidden) {
+            if (!animate) {
+                binding.evoToolbarContainer.translationY = offscreenY
+                binding.evoToolbarContainer.visibility = View.GONE
+                suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
+                updateWebContainerBounds()
+                updateEdgeHandleVisibility()
+            } else {
+                binding.evoToolbarContainer.visibility = View.VISIBLE
+                binding.evoToolbarContainer.animate()
+                    .translationY(offscreenY)
+                    .setDuration(200L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction {
+                        if (gen != barAnimGeneration) return@withEndAction
+                        binding.evoToolbarContainer.visibility = View.GONE
+                        suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
+                        updateWebContainerBounds()
+                        updateEdgeHandleVisibility()
+                    }
+                    .start()
+            }
+        } else {
+            binding.btnBarEdgeHandle.visibility = View.GONE
+            if (isFullscreenWebMode && activeTab()?.isHome == false) {
+                return
+            }
+            binding.evoToolbarContainer.visibility = View.VISIBLE
+            if (!animate) {
+                binding.evoToolbarContainer.translationY = 0f
+                suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
+                updateWebContainerBounds()
+            } else {
+                if (binding.evoToolbarContainer.translationY == 0f) {
+                    binding.evoToolbarContainer.translationY = offscreenY
+                }
+                binding.evoToolbarContainer.animate()
+                    .translationY(0f)
+                    .setDuration(200L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction {
+                        if (gen != barAnimGeneration) return@withEndAction
+                        suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
+                        updateWebContainerBounds()
+                    }
+                    .start()
+            }
+        }
+    }
+
+    private fun shouldHideBarForIme(): Boolean {
+        if (lastImeBottomPx <= 0) return false
+        if (binding.etBrowserUrl.hasFocus()) return false
+        return prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP || binding.etHomeUrl.hasFocus()
+    }
+
+    private fun updateWebContainerBounds() {
+        val density = resources.displayMetrics.density
+        val topInset = lastInsetTopPx
+        val systemBottom = lastSystemBottomPx
+        val imeBottom = lastImeBottomPx
+        val layoutMode = prefs.browserBarLayout
+        val barVisible = binding.evoToolbarContainer.visibility == View.VISIBLE
+
+        if (!isDockedPlacementActive() || !barVisible) {
+            val topPad = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible && activeTab()?.isHome == true) {
+                topInset + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
+            } else {
+                topInset
+            }
+            binding.browserRoot.updatePadding(top = topPad, bottom = imeBottom)
+            return
+        }
+
+        val barHeight = measuredBarHeightPx(layoutMode)
+        when (layoutMode) {
+            PrefsManager.BrowserBarLayout.COMPACT -> {
+                val verticalGap = (10 * density).toInt()
+                binding.browserRoot.updatePadding(
+                    top = topInset,
+                    bottom = maxOf(barHeight + verticalGap + systemBottom, imeBottom)
+                )
+            }
+            PrefsManager.BrowserBarLayout.BOTTOM -> {
+                binding.browserRoot.updatePadding(
+                    top = topInset,
+                    bottom = maxOf(barHeight + systemBottom, imeBottom)
+                )
+            }
+            PrefsManager.BrowserBarLayout.TOP -> {
+                val verticalGap = (6 * density).toInt()
+                binding.browserRoot.updatePadding(
+                    top = topInset + barHeight + verticalGap,
+                    bottom = imeBottom
+                )
+            }
         }
     }
 
@@ -492,6 +792,33 @@ class BrowserActivity : AppCompatActivity() {
         val omniLp = binding.blurOmniboxPill.layoutParams as? LinearLayout.LayoutParams
         val suggestionsLp = binding.blurSuggestionsCard.layoutParams as? FrameLayout.LayoutParams
         val findLp = binding.blurFindInPageBar.layoutParams as? FrameLayout.LayoutParams
+        val edgeHandleLp = binding.btnBarEdgeHandle.layoutParams as? FrameLayout.LayoutParams
+        val pillLp = binding.edgeHandlePill.layoutParams as? FrameLayout.LayoutParams
+
+        edgeHandleLp?.let { lp ->
+            if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = topInset
+                lp.bottomMargin = 0
+                pillLp?.let { p ->
+                    p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    p.topMargin = (6 * density).toInt()
+                    p.bottomMargin = 0
+                    binding.edgeHandlePill.layoutParams = p
+                }
+            } else {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = 0
+                lp.bottomMargin = lastSystemBottomPx
+                pillLp?.let { p ->
+                    p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    p.topMargin = 0
+                    p.bottomMargin = (6 * density).toInt()
+                    binding.edgeHandlePill.layoutParams = p
+                }
+            }
+            binding.btnBarEdgeHandle.layoutParams = lp
+        }
 
         when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> {
@@ -512,7 +839,6 @@ class BrowserActivity : AppCompatActivity() {
                     it.marginEnd = (8 * density).toInt()
                     binding.blurOmniboxPill.layoutParams = it
                 }
-                binding.browserRoot.updatePadding(top = topInset, bottom = 0)
                 binding.homeContentColumn.updatePadding(
                     left = sidePad,
                     top = (32 * density).toInt(),
@@ -522,7 +848,11 @@ class BrowserActivity : AppCompatActivity() {
                 suggestionsLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
-                    it.bottomMargin = bottomPad + (70 * density).toInt()
+                    it.bottomMargin = if (shouldHideBarForIme()) {
+                        bottomPad + (10 * density).toInt()
+                    } else {
+                        bottomPad + measuredBarHeightPx(layoutMode) + (16 * density).toInt()
+                    }
                     binding.blurSuggestionsCard.layoutParams = it
                 }
                 findLp?.let {
@@ -549,7 +879,6 @@ class BrowserActivity : AppCompatActivity() {
                     it.marginEnd = 0
                     binding.blurOmniboxPill.layoutParams = it
                 }
-                binding.browserRoot.updatePadding(top = topInset, bottom = 0)
                 binding.homeContentColumn.updatePadding(
                     left = sidePad,
                     top = (32 * density).toInt(),
@@ -559,7 +888,11 @@ class BrowserActivity : AppCompatActivity() {
                 suggestionsLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
-                    it.bottomMargin = bottomPad + (120 * density).toInt()
+                    it.bottomMargin = if (shouldHideBarForIme()) {
+                        bottomPad + (10 * density).toInt()
+                    } else {
+                        bottomPad + measuredBarHeightPx(layoutMode) + (10 * density).toInt()
+                    }
                     binding.blurSuggestionsCard.layoutParams = it
                 }
                 findLp?.let {
@@ -586,7 +919,6 @@ class BrowserActivity : AppCompatActivity() {
                     it.marginEnd = (8 * density).toInt()
                     binding.blurOmniboxPill.layoutParams = it
                 }
-                binding.browserRoot.updatePadding(top = topInset + (64 * density).toInt(), bottom = 0)
                 binding.homeContentColumn.updatePadding(
                     left = sidePad,
                     top = (16 * density).toInt(),
@@ -595,17 +927,18 @@ class BrowserActivity : AppCompatActivity() {
                 )
                 suggestionsLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = topInset + (66 * density).toInt()
+                    it.topMargin = topInset + measuredBarHeightPx(layoutMode) + (10 * density).toInt()
                     it.bottomMargin = 0
                     binding.blurSuggestionsCard.layoutParams = it
                 }
                 findLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = topInset + (66 * density).toInt()
+                    it.topMargin = topInset + measuredBarHeightPx(layoutMode) + (10 * density).toInt()
                     binding.blurFindInPageBar.layoutParams = it
                 }
             }
         }
+        updateWebContainerBounds()
     }
 
     private fun hideSystemBars() {
@@ -793,6 +1126,12 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnBrowserMenu.imageTintList = sideButtonIconTint
         binding.etBrowserUrl.setTextColor(if (dark) Color.WHITE else Color.parseColor("#111114"))
         binding.etBrowserUrl.setHintTextColor(glassBarSecondary)
+        val density = resources.displayMetrics.density
+        if (dark && prefs.glassBarMode != PrefsManager.GlassBarMode.OFF) {
+            binding.etBrowserUrl.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
+        } else {
+            binding.etBrowserUrl.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+        }
         binding.btnVoiceSearch.imageTintList = glassBarSecondaryTint
         binding.btnOmniboxShare.imageTintList = glassBarSecondaryTint
         binding.btnBrowserReload.imageTintList = glassBarSecondaryTint
@@ -829,6 +1168,11 @@ class BrowserActivity : AppCompatActivity() {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
             cornerRadius = 99f * resources.displayMetrics.density
             setColor(if (dark) Color.argb(95, 255, 255, 255) else Color.argb(65, 0, 0, 0))
+        }
+        binding.edgeHandlePill.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 99f * resources.displayMetrics.density
+            setColor(if (dark) Color.argb(145, 255, 255, 255) else Color.argb(115, 20, 20, 24))
         }
         binding.cardSheetQuickNav.background = EvoGlassHelper.makeMenuGroupCard(
             context = this, isDark = dark, cornerDp = 22f, isIncognito = isIncognito
@@ -885,6 +1229,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         binding.etBrowserUrl.hint = getString(R.string.browser_search_hint)
 
+        updateAddressBarTextForCurrentFocus()
         updatePrivacyReportCard()
         updateYoutubeToggleUi()
         applyHomepageCustomization()
@@ -897,6 +1242,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
+        updateNavButtons()
     }
 
     private fun isLikelyVideoPage(url: String?): Boolean {
@@ -1037,14 +1383,41 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateBarVisibilityForActiveTab() {
         val isHome = activeTab()?.isHome != false
-        if (isFullscreenWebMode && !isHome) {
+        if (customVideoView != null) {
+            binding.evoToolbarContainer.animate().cancel()
+            binding.evoToolbarContainer.translationY = 0f
             binding.evoToolbarContainer.visibility = View.GONE
+            binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnExitWebFullscreen.visibility = View.GONE
+        } else if (isFullscreenWebMode && !isHome) {
+            binding.evoToolbarContainer.animate().cancel()
+            binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.visibility = View.GONE
+            binding.btnBarEdgeHandle.visibility = View.GONE
             binding.btnExitWebFullscreen.visibility = View.VISIBLE
             binding.btnExitWebFullscreen.bringToFront()
+        } else if (shouldHideBarForIme()) {
+            binding.evoToolbarContainer.animate().cancel()
+            binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.visibility = View.GONE
+            binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnExitWebFullscreen.visibility = View.GONE
         } else {
-            binding.evoToolbarContainer.visibility = View.VISIBLE
+            if (isHome) {
+                isBarHiddenByScroll = false
+                binding.evoToolbarContainer.animate().cancel()
+                binding.evoToolbarContainer.translationY = 0f
+            }
+            if (!isBarHiddenByScroll) {
+                binding.evoToolbarContainer.visibility = View.VISIBLE
+                binding.evoToolbarContainer.translationY = 0f
+                binding.btnBarEdgeHandle.visibility = View.GONE
+            } else {
+                updateEdgeHandleVisibility()
+            }
             binding.btnExitWebFullscreen.visibility = View.GONE
         }
+        updateWebContainerBounds()
     }
 
     private fun toggleFullscreenWebMode(enable: Boolean) {
@@ -1146,11 +1519,18 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateAddressBarTextForCurrentFocus() {
         val tab = activeTab() ?: return
+        val focused = binding.etBrowserUrl.hasFocus()
         if (tab.isHome) {
-            binding.etBrowserUrl.setText("")
+            binding.etBrowserUrl.gravity = if (focused) {
+                Gravity.START or Gravity.CENTER_VERTICAL
+            } else {
+                Gravity.CENTER
+            }
+            if (!focused) {
+                binding.etBrowserUrl.setText("")
+            }
             return
         }
-        val focused = binding.etBrowserUrl.hasFocus()
         binding.etBrowserUrl.gravity = if (focused) {
             Gravity.START or Gravity.CENTER_VERTICAL
         } else {
@@ -1168,6 +1548,12 @@ class BrowserActivity : AppCompatActivity() {
         val isPage = tab?.isHome == false
         binding.btnOmniboxShare.visibility = if (isPage) View.VISIBLE else View.GONE
         binding.btnVoiceSearch.visibility = View.GONE
+        binding.btnShield.visibility = if (isPage) View.VISIBLE else View.GONE
+        binding.ivOmniboxIcon.visibility = if (isPage) View.VISIBLE else View.GONE
+
+        if (!isPage) {
+            return
+        }
 
         if (tab?.isIncognito == true) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_incognito)
@@ -1175,10 +1561,10 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         val url = tab?.webView?.url.orEmpty()
-        if (isPage && url.startsWith("https://", ignoreCase = true)) {
+        if (url.startsWith("https://", ignoreCase = true)) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
             binding.ivOmniboxIcon.setColorFilter(EvoGlassHelper.EMERALD_SECURITY)
-        } else if (isPage && url.startsWith("http://", ignoreCase = true)) {
+        } else if (url.startsWith("http://", ignoreCase = true)) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
             binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#FF9500"))
         } else {
@@ -1204,7 +1590,11 @@ class BrowserActivity : AppCompatActivity() {
     private fun activeWebView(): WebView? = activeTab()?.webView
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
-    private fun createTabWebView(isIncognito: Boolean): WebView {
+    private fun createTabWebView(
+        isIncognito: Boolean,
+        isHome: Boolean = true,
+        parentTab: BrowserTab? = null
+    ): WebView {
         val wv = WebView(this)
         wv.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1215,8 +1605,9 @@ class BrowserActivity : AppCompatActivity() {
 
         val tabRef = BrowserTab(
             webView = wv,
-            isHome = true,
-            isIncognito = isIncognito
+            isHome = isHome,
+            isIncognito = isIncognito,
+            parentTab = parentTab
         )
 
         val cm = CookieManager.getInstance()
@@ -1274,6 +1665,37 @@ class BrowserActivity : AppCompatActivity() {
         var edgeStartX = 0f
         var edgeStartY = 0f
         var trackingEdge = 0
+        wv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            if (wv != activeWebView()) return@setOnScrollChangeListener
+            if (!canAutoHideActiveTab()) return@setOnScrollChangeListener
+            val now = SystemClock.uptimeMillis()
+            if (now < suppressScrollEventsUntilMs) return@setOnScrollChangeListener
+
+            val density = resources.displayMetrics.density
+            val topSnapPx = (8 * density).toInt()
+            val triggerPx = (14 * density).toInt()
+            val minHideScrollY = (48 * density).toInt()
+
+            if (scrollY <= topSnapPx) {
+                scrollAccumulatedDy = 0
+                if (isBarHiddenByScroll) {
+                    setBarHiddenByScroll(hidden = false, animate = true)
+                }
+                return@setOnScrollChangeListener
+            }
+
+            val dy = scrollY - oldScrollY
+            if ((dy > 0 && scrollAccumulatedDy < 0) || (dy < 0 && scrollAccumulatedDy > 0)) {
+                scrollAccumulatedDy = 0
+            }
+            scrollAccumulatedDy += dy
+
+            if (scrollAccumulatedDy >= triggerPx && scrollY > minHideScrollY && !isBarHiddenByScroll) {
+                setBarHiddenByScroll(hidden = true, animate = true)
+            } else if (scrollAccumulatedDy <= -triggerPx && isBarHiddenByScroll) {
+                setBarHiddenByScroll(hidden = false, animate = true)
+            }
+        }
         wv.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 if (binding.etBrowserUrl.hasFocus()) binding.etBrowserUrl.clearFocus()
@@ -1361,6 +1783,7 @@ class BrowserActivity : AppCompatActivity() {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
                 }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
+                    setBarHiddenByScroll(hidden = false, animate = false)
                     binding.browserProgress.visibility = View.VISIBLE
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
                         binding.etBrowserUrl.gravity = Gravity.CENTER
@@ -1370,6 +1793,7 @@ class BrowserActivity : AppCompatActivity() {
                     updateNavButtons()
                     updateShieldUi()
                     applyGlassBarSurfaceForActiveTab()
+                    updateWebContainerBounds()
                 }
             }
 
@@ -1380,6 +1804,7 @@ class BrowserActivity : AppCompatActivity() {
                     tabRef.hasVideoContent = videoByUrl
                     if (view == activeWebView()) {
                         applyGlassBarSurfaceForActiveTab()
+                        updateBarVisibilityForActiveTab()
                     }
                 }
             }
@@ -1415,16 +1840,14 @@ class BrowserActivity : AppCompatActivity() {
                     }
                     viewModel.recordVisit(view?.title.orEmpty(), url, tabRef.isIncognito)
                 }
-                if (prefs.glassBarMode == PrefsManager.GlassBarMode.BLUR &&
-                    EvoGlassHelper.canUseBarBackdropBlur(this@BrowserActivity) &&
-                    !tabRef.hasVideoContent
-                ) {
+                if (!tabRef.hasVideoContent && !tabRef.isHome) {
                     view?.evaluateJavascript("(function(){return Boolean(document.querySelector('video'));})()") { res ->
                         val hasVideo = res == "true"
                         if (tabRef.hasVideoContent != hasVideo) {
                             tabRef.hasVideoContent = hasVideo
                             if (view == activeWebView()) {
                                 applyGlassBarSurfaceForActiveTab()
+                                updateBarVisibilityForActiveTab()
                             }
                         }
                     }
@@ -1625,6 +2048,7 @@ class BrowserActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         hideSystemBars()
+        updateBarVisibilityForActiveTab()
         applyGlassBarSurfaceForActiveTab()
     }
 
@@ -1647,6 +2071,7 @@ class BrowserActivity : AppCompatActivity() {
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
         }
+        updateBarVisibilityForActiveTab()
         applyGlassBarSurfaceForActiveTab()
     }
 
@@ -1676,10 +2101,11 @@ class BrowserActivity : AppCompatActivity() {
         isIncognito: Boolean = activeTab()?.isIncognito == true && url == null && !openAsWebPage,
         parentTab: BrowserTab? = null
     ): WebView {
-        val wv = createTabWebView(isIncognito)
-        val tab = tabs.last()
-        val fixedTab = tab.copy(isHome = !openAsWebPage, parentTab = parentTab)
-        tabs[tabs.lastIndex] = fixedTab
+        val wv = createTabWebView(
+            isIncognito = isIncognito,
+            isHome = !openAsWebPage,
+            parentTab = parentTab
+        )
         binding.webContainer.addView(wv, 0)
         if (switchTo) {
             switchToTab(tabs.lastIndex)
@@ -1701,6 +2127,7 @@ class BrowserActivity : AppCompatActivity() {
             if (!prev.isHome) captureTabThumbnail(prev)
         }
         activeTabIndex = index
+        setBarHiddenByScroll(hidden = false, animate = false)
         val active = activeTab() ?: return
 
         tabs.forEachIndexed { i, tab ->
@@ -1827,8 +2254,8 @@ class BrowserActivity : AppCompatActivity() {
             tab?.webView?.canGoBack() == true || tab != null
         }
         val canFwd = tab?.isHome == false && tab.webView.canGoForward()
-        val backAlpha = if (canBack) 1f else 0.35f
-        val fwdAlpha = if (canFwd) 1f else 0.35f
+        val backAlpha = if (canBack) 1f else 0.58f
+        val fwdAlpha = if (canFwd) 1f else 0.45f
         binding.btnBrowserBack.alpha = backAlpha
         binding.btnBrowserForward.alpha = fwdAlpha
         binding.btnNavBarBack.alpha = backAlpha
@@ -4301,6 +4728,47 @@ class BrowserActivity : AppCompatActivity() {
         qrScanLauncher.launch(options)
     }
 
+    private enum class ClipboardPromptKind {
+        PASTE,
+        PASTE_AND_GO
+    }
+
+    private fun clipboardPromptKind(): ClipboardPromptKind? {
+        return try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+            if (!cm.hasPrimaryClip()) return null
+            val desc = cm.primaryClipDescription ?: return null
+            val hasText = desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||
+                desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+            if (!hasText) return null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                desc.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE &&
+                desc.getConfidenceScore(TextClassifier.TYPE_URL) >= 0.5f
+            ) {
+                ClipboardPromptKind.PASTE_AND_GO
+            } else {
+                ClipboardPromptKind.PASTE
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readClipboardTextOnUserTap(): String? {
+        return try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+            val clip = cm.primaryClip ?: return null
+            if (clip.itemCount <= 0) return null
+            clip.getItemAt(0)?.coerceToText(this)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun updateHomePasteButtonVisibility() {
+        binding.btnHomePaste.visibility = if (clipboardPromptKind() != null) View.VISIBLE else View.GONE
+    }
+
     private fun setupSuggestionListeners(editText: EditText, isAddressBar: Boolean) {
         editText.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -4312,7 +4780,7 @@ class BrowserActivity : AppCompatActivity() {
                 val q = s?.toString()?.trim().orEmpty()
                 suggestionJob?.cancel()
                 if (q.length < 2) {
-                    binding.blurSuggestionsCard.visibility = View.GONE
+                    renderUrlSuggestions(emptyList(), editText)
                     return
                 }
                 suggestionJob = lifecycleScope.launch {
@@ -4327,9 +4795,18 @@ class BrowserActivity : AppCompatActivity() {
 
         editText.setOnFocusChangeListener { _, hasFocus ->
             if (isAddressBar) {
+                if (hasFocus) {
+                    setBarHiddenByScroll(hidden = false, animate = false)
+                }
                 updateAddressBarTextForCurrentFocus()
+            } else if (hasFocus) {
+                updateHomePasteButtonVisibility()
             }
-            if (!hasFocus) {
+            applyToolbarLayout()
+            updateBarVisibilityForActiveTab()
+            if (hasFocus) {
+                renderUrlSuggestions(emptyList(), editText)
+            } else {
                 mainHandler.postDelayed({
                     if (!binding.etBrowserUrl.hasFocus() && !binding.etHomeUrl.hasFocus()) {
                         binding.blurSuggestionsCard.visibility = View.GONE
@@ -4356,6 +4833,7 @@ class BrowserActivity : AppCompatActivity() {
         updateShieldUi()
         renderHomeShortcuts()
         setupTabGestureOnFolderButton()
+        updateHomePasteButtonVisibility()
 
         binding.btnYoutubeToggle.setOnClickListener {
             prefs.youtubeSearchMode = !prefs.youtubeSearchMode
@@ -4366,7 +4844,23 @@ class BrowserActivity : AppCompatActivity() {
             toggleFullscreenWebMode(false)
         }
 
+        binding.btnBarEdgeHandle.setOnClickListener {
+            setBarHiddenByScroll(hidden = false, animate = true)
+        }
+
         binding.homePrivacyReportCard.setOnClickListener { openShieldsPanel() }
+
+        binding.btnHomePaste.setOnClickListener {
+            val pasted = readClipboardTextOnUserTap()
+            if (pasted.isNullOrBlank()) {
+                Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                updateHomePasteButtonVisibility()
+                return@setOnClickListener
+            }
+            binding.etHomeUrl.requestFocus()
+            binding.etHomeUrl.setText(pasted)
+            binding.etHomeUrl.setSelection(pasted.length)
+        }
 
         binding.btnHomeVoice.setOnClickListener { startVoiceSearch() }
         binding.btnVoiceSearch.setOnClickListener { startVoiceSearch() }
@@ -4442,14 +4936,68 @@ class BrowserActivity : AppCompatActivity() {
     private fun renderUrlSuggestions(items: List<BrowserViewModel.UrlSuggestion>, activeInput: EditText) {
         val card = binding.urlSuggestionsCard
         card.removeAllViews()
-        if (items.isEmpty() || !activeInput.hasFocus()) {
+        val clipKind = if (activeInput.hasFocus()) clipboardPromptKind() else null
+        if ((items.isEmpty() && clipKind == null) || !activeInput.hasFocus()) {
             binding.blurSuggestionsCard.visibility = View.GONE
             return
         }
         val dark = isDarkUi() || activeTab()?.isIncognito == true
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
         val density = resources.displayMetrics.density
+
+        if (clipKind != null) {
+            val isPasteAndGo = clipKind == ClipboardPromptKind.PASTE_AND_GO
+            val pasteRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+                setOnClickListener {
+                    val pasted = readClipboardTextOnUserTap()
+                    if (pasted.isNullOrBlank()) {
+                        Toast.makeText(this@BrowserActivity, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                        binding.blurSuggestionsCard.visibility = View.GONE
+                        updateHomePasteButtonVisibility()
+                        return@setOnClickListener
+                    }
+                    if (isPasteAndGo) {
+                        loadInputOrUrl(pasted)
+                        hideKeyboard()
+                    } else {
+                        activeInput.requestFocus()
+                        activeInput.setText(pasted)
+                        activeInput.setSelection(pasted.length)
+                    }
+                }
+            }
+            val icon = ImageView(this).apply {
+                val size = (16 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                    marginEnd = (10 * density).toInt()
+                }
+                setImageResource(R.drawable.ic_paste)
+                imageTintList = ColorStateList.valueOf(accent)
+            }
+            val tvMain = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = getString(if (isPasteAndGo) R.string.browser_paste_and_go else R.string.browser_paste)
+                textSize = 13.5f
+                setTextColor(accent)
+            }
+            val tvTag = TextView(this).apply {
+                text = getString(R.string.browser_clipboard_tag)
+                textSize = 11f
+                setTextColor(secondary)
+                setPadding((8 * density).toInt(), 0, 0, 0)
+            }
+            pasteRow.addView(icon)
+            pasteRow.addView(tvMain)
+            pasteRow.addView(tvTag)
+            card.addView(pasteRow)
+        }
 
         items.forEach { sug ->
             val row = LinearLayout(this).apply {
@@ -4607,5 +5155,9 @@ class BrowserActivity : AppCompatActivity() {
         const val EXTRA_URL = "extra_url"
         private const val DESKTOP_UA =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0"
+        private val EXTERNAL_HTTP_URL_REGEX =
+            Regex("""https?://[^\s<>"'\]]+""", RegexOption.IGNORE_CASE)
+        private val DISALLOWED_EXTERNAL_SCHEME_REGEX =
+            Regex("""^(javascript|file|content|intent|data|vbscript|about)\s*:""", RegexOption.IGNORE_CASE)
     }
 }
