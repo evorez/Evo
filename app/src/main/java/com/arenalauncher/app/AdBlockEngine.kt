@@ -3,82 +3,94 @@ package com.arenalauncher.app
 import android.net.Uri
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import java.io.ByteArrayInputStream
+import org.json.JSONObject
+import java.io.IOException
+import java.io.InputStream
 import java.util.Locale
 
 object AdBlockEngine {
 
+    private class BlockedInputStream : InputStream() {
+        override fun read(): Int {
+            throw IOException("Blocked by Arena AdBlock")
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            throw IOException("Blocked by Arena AdBlock")
+        }
+    }
+
     private val adAndTrackerHosts: Set<String> = hashSetOf(
         // Major Google & programmatic ad networks
         "doubleclick.net",
-        "g.doubleclick.net",
-        "googleads.g.doubleclick.net",
-        "pubads.g.doubleclick.net",
-        "securepubads.g.doubleclick.net",
-        "pagead2.googlesyndication.com",
-        "tpc.googlesyndication.com",
+        "doubleclick.com",
         "googlesyndication.com",
         "googleadservices.com",
-        "www.googleadservices.com",
         "adservice.google.com",
         "adservice.google.co.in",
+        "ads.google.com",
+        "adwords.google.com",
         "fundingchoicesmessages.google.com",
+        "imasdk.googleapis.com",
         // Amazon / Microsoft / Meta / Yahoo / Twitter
         "amazon-adsystem.com",
-        "aax.amazon-adsystem.com",
+        "adsystem.amazon.com",
+        "advertising.amazon.com",
+        "assoc-amazon.com",
         "ads.linkedin.com",
+        "px.ads.linkedin.com",
+        "snap.licdn.com",
+        "analytics.pointdrive.linkedin.com",
         "ads-api.twitter.com",
         "ads.twitter.com",
         "analytics.twitter.com",
+        "static.ads-twitter.com",
+        "ads-twitter.com",
         "bat.bing.com",
         "ads.yahoo.com",
         "analytics.yahoo.com",
         "gemini.yahoo.com",
+        "adtech.yahooinc.com",
+        "udc.yahoo.com",
+        "udcm.yahoo.com",
+        "log.fc.yahoo.com",
+        "geo.yahoo.com",
+        "analytics.query.yahoo.com",
+        "partnerads.ysm.yahoo.com",
+        "beap.gemini.yahoo.com",
+        "ups.analytics.yahoo.com",
         // Native / Retargeting / DSP / SSP networks
         "taboola.com",
-        "cdn.taboola.com",
-        "trc.taboola.com",
         "outbrain.com",
-        "widgets.outbrain.com",
         "criteo.com",
-        "static.criteo.net",
-        "bidder.criteo.com",
+        "criteo.net",
         "pubmatic.com",
-        "ads.pubmatic.com",
         "rubiconproject.com",
-        "fastlane.rubiconproject.com",
         "openx.net",
         "adnxs.com",
-        "ib.adnxs.com",
         "casalemedia.com",
         "indexww.com",
         "smartadserver.com",
         "revcontent.com",
         "mgid.com",
-        "jsc.mgid.com",
         "sharethrough.com",
         "triplelift.com",
         "33across.com",
         "sovrn.com",
         "lijit.com",
         "media.net",
-        "contextual.media.net",
         "bidswitch.net",
         "yieldmo.com",
         "teads.tv",
-        "a.teads.tv",
         "spotxchange.com",
         "lkqd.net",
-        "imasdk.googleapis.com",
         // Popunder / Aggressive / Malware ad networks
         "popads.net",
-        "c1.popads.net",
         "popcash.net",
         "propellerads.com",
         "adsterra.com",
         "highperformanceformat.com",
         "exoclick.com",
-        "syndication.exoclick.com",
         "juicyads.com",
         "trafficjunky.net",
         "admaven.com",
@@ -91,44 +103,76 @@ object AdBlockEngine {
         "cryptoloot.pro",
         // Analytics, session replay & attribution trackers
         "google-analytics.com",
-        "www.google-analytics.com",
-        "ssl.google-analytics.com",
+        "analytics.google.com",
         "googletagmanager.com",
-        "www.googletagmanager.com",
         "scorecardresearch.com",
-        "sb.scorecardresearch.com",
         "quantserve.com",
-        "pixel.quantserve.com",
         "hotjar.com",
-        "static.hotjar.com",
-        "script.hotjar.com",
+        "hotjar.io",
+        "mouseflow.com",
+        "luckyorange.com",
+        "luckyorange.net",
+        "freshworks.com",
+        "freshmarketer.com",
+        "fw-cdn.com",
+        "freshchat.com",
+        "stats.wp.com",
+        "pixel.wp.com",
         "mixpanel.com",
-        "api.mixpanel.com",
         "amplitude.com",
-        "api.amplitude.com",
         "segment.io",
-        "api.segment.io",
         "cdn.segment.com",
         "branch.io",
         "app.link",
         "appsflyer.com",
         "adjust.com",
-        "app.adjust.com",
         "fullstory.com",
-        "mouseflow.com",
         "crazyegg.com",
         "clarity.ms",
+        // Error & crash reporting trackers
+        "bugsnag.com",
+        "sentry.io",
+        "sentry-cdn.com",
+        "getsentry.com",
+        // Social trackers
+        "connect.facebook.net",
+        "pixel.facebook.com",
+        "an.facebook.com",
+        "ads.facebook.com",
+        "analytics.facebook.com",
+        "events.reddit.com",
+        "events.redditmedia.com",
+        "alb.reddit.com",
+        "pixel.redditmedia.com",
+        "analytics.tiktok.com",
+        "analytics-sg.tiktok.com",
+        "business-api.tiktok.com",
+        "ads.tiktok.com",
+        "ads-api.tiktok.com",
+        "ads-sg.tiktok.com",
+        "log.byteoversea.com",
+        "ads.pinterest.com",
+        "ct.pinterest.com",
+        "log.pinterest.com",
+        "analytics.pinterest.com",
+        "trk.pinterest.com",
+        "ads.youtube.com",
+        "sc-static.net",
+        "tr.snapchat.com",
+        // Yandex & Unity
         "mc.yandex.ru",
         "metrika.yandex.ru",
         "an.yandex.ru",
-        "connect.facebook.net",
-        "pixel.facebook.com",
-        "analytics.tiktok.com",
-        "business-api.tiktok.com",
-        "ads.pinterest.com",
-        "ct.pinterest.com",
-        "sc-static.net",
-        "tr.snapchat.com",
+        "adfox.yandex.ru",
+        "ads.yandex.ru",
+        "adfstat.yandex.ru",
+        "appmetrica.yandex.ru",
+        "mc.yandex.com",
+        "yandexadexchange.net",
+        "unityads.unity3d.com",
+        "cdp.cloud.unity3d.com",
+        "uca.cloud.unity3d.com",
+        // Data brokers / verification / APM
         "omtrdc.net",
         "demdex.net",
         "krxd.net",
@@ -141,10 +185,7 @@ object AdBlockEngine {
         "chartbeat.com",
         "newrelic.com",
         "bam.nr-data.net",
-        "sentry.io",
-        "bugsnag.com",
         // In-app / mobile ad SDK endpoints
-        "unityads.unity3d.com",
         "applovin.com",
         "vungle.com",
         "inmobi.com",
@@ -152,12 +193,95 @@ object AdBlockEngine {
         "mopub.com",
         "adcolony.com",
         "ironsrc.com",
-        "startappservice.com"
+        "startappservice.com",
+        // Device maker telemetry (Realme, Oppo, OnePlus, Apple, Xiaomi, Huawei, Samsung)
+        "iot-eu-logser.realme.com",
+        "iot-logser.realme.com",
+        "bdapi-ads.realmemobile.com",
+        "bdapi-in-ads.realmemobile.com",
+        "adsfs.oppomobile.com",
+        "adx.ads.oppomobile.com",
+        "ck.ads.oppomobile.com",
+        "data.ads.oppomobile.com",
+        "httpdns.push.oppomobile.com",
+        "log.umsns.com",
+        "analytics.oneplus.cn",
+        "click.oneplus.cn",
+        "click.oneplus.com",
+        "open.oneplus.net",
+        "iadsdk.apple.com",
+        "metrics.icloud.com",
+        "metrics.mzstatic.com",
+        "api-adservices.apple.com",
+        "books-analytics-events.apple.com",
+        "notes-analytics-events.apple.com",
+        "stocks-analytics-events.apple.com",
+        "weather-analytics-events.apple.com",
+        "iadcontent.apple.com",
+        "iadctest.qwapi.com",
+        "advertising.apple.com",
+        "api.ad.xiaomi.com",
+        "data.mistat.xiaomi.com",
+        "data.mistat.india.xiaomi.com",
+        "data.mistat.rus.xiaomi.com",
+        "sdkconfig.ad.xiaomi.com",
+        "sdkconfig.ad.intl.xiaomi.com",
+        "tracking.miui.com",
+        "tracking.intl.miui.com",
+        "tracking.india.miui.com",
+        "tracking.rus.miui.com",
+        "sa.api.intl.miui.com",
+        "adv.sec.miui.com",
+        "metrics.data.hicloud.com",
+        "metrics1.data.hicloud.com",
+        "metrics2.data.hicloud.com",
+        "metrics-dra.dt.hicloud.com",
+        "logservice.hicloud.com",
+        "logservice1.hicloud.com",
+        "logbak.hicloud.com",
+        "grs.hicloud.com",
+        "samsungads.com",
+        "smetrics.samsung.com",
+        "nmetrics.samsung.com",
+        "samsung-com.112.2o7.net",
+        "analytics-api.samsunghealthcn.com",
+        "iads.samsung.com",
+        "ads.samsung.com",
+        "gpm.samsungqbe.com",
+        "log-ingestion.samsungacr.com",
+        "acr0.samsungcloudsolution.com"
+    )
+
+    private val adScriptFilenames: Set<String> = hashSetOf(
+        "ads.js",
+        "pagead.js",
+        "ad.js",
+        "adv.js",
+        "show_ads.js",
+        "adsbygoogle.js",
+        "adframe.js",
+        "adscript.js",
+        "ad_banner.js",
+        "ad-banner.js",
+        "banners.js",
+        "popunder.js",
+        "popads.js",
+        "prebid.js",
+        "gpt.js",
+        "adsense.js",
+        "adserver.js",
+        "advert.js",
+        "advertisement.js",
+        "adview.js"
     )
 
     private val adPathMarkers: List<String> = listOf(
         "/pagead/",
         "/pagead2/",
+        "/pagead.js",
+        "/ads.js",
+        "/ad.js",
+        "/show_ads.js",
         "/ptracking",
         "/api/stats/ads",
         "/get_midroll_info",
@@ -204,6 +328,103 @@ object AdBlockEngine {
         "wickedid"
     )
 
+    private val cosmeticCss: String = """
+        .adsbox,
+        .ad-box,
+        .adbox,
+        .ad_box,
+        #ad-box,
+        #ad_box,
+        #adsbox,
+        .textad,
+        .textads,
+        .text-ad,
+        .text-ads,
+        .text_ad,
+        .text_ads,
+        .banner-ads,
+        .banner_ads,
+        .banner-ad,
+        .banner_ad,
+        .ad-banner,
+        .ad_banner,
+        .ad-unit,
+        .ad_unit,
+        .ad-zone,
+        .ad_zone,
+        .ad-space,
+        .ad_space,
+        .ad-slot,
+        .ad_slot,
+        .ad-block,
+        .ad_block,
+        .adblock,
+        .pub_300x250,
+        .pub_300x250m,
+        .pub_728x90,
+        .ad-300x250,
+        .ad_300x250,
+        .ad-728x90,
+        .ad-160x600,
+        .ad-placement,
+        .sponsor-box,
+        .static-ad,
+        .dynamic-ad,
+        #static-ad,
+        #dynamic-ad,
+        #ad_1,
+        #ad_2,
+        #AdHeader,
+        #AdContainer,
+        #AdContent,
+        #ad-test,
+        .ad-test,
+        [id^="ad-test"],
+        [class*="ad-test"],
+        ins.adsbygoogle,
+        .adsbygoogle,
+        [id*="google_ads"],
+        [id^="div-gpt-ad"],
+        [class*="google-auto-placed"],
+        [data-ad-slot],
+        [data-ad-client],
+        [data-testid="ad"],
+        [aria-label="Sponsored" i],
+        [aria-label="Advertisement" i],
+        .taboola-widget,
+        [id*="taboola"],
+        [class*="taboola"],
+        .OUTBRAIN,
+        [id*="outbrain"],
+        [class*="outbrain"],
+        [class*="ad-container"],
+        [class*="ad_container"],
+        [class*="ad-wrapper"],
+        [class*="sponsored-card"],
+        iframe[src*="doubleclick.net"],
+        iframe[src*="googlesyndication.com"],
+        iframe[src*="adnxs.com"],
+        ytd-ad-slot-renderer,
+        ytd-banner-promo-renderer,
+        ytd-promoted-sparkles-web-renderer,
+        ytm-promoted-sparkles-web-renderer,
+        .ytp-ad-module,
+        .ytp-ad-overlay-container,
+        #player-ads,
+        #masthead-ad {
+            display: none !important;
+            visibility: hidden !important;
+            width: 0 !important;
+            height: 0 !important;
+            min-height: 0 !important;
+            max-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: hidden !important;
+            pointer-events: none !important;
+        }
+    """.trimIndent().replace("\n", " ")
+
     fun isHostBlocked(host: String?, customRulesRaw: String = ""): Boolean {
         if (host.isNullOrBlank()) return false
         val lower = host.lowercase(Locale.US).trimEnd('.')
@@ -249,6 +470,10 @@ object AdBlockEngine {
         }
 
         if (!isMainFrame) {
+            val lastSeg = uri.lastPathSegment?.lowercase(Locale.US).orEmpty()
+            if (adScriptFilenames.contains(lastSeg)) {
+                return true
+            }
             val lowerUrl = requestUrl.lowercase(Locale.US)
             for (marker in adPathMarkers) {
                 if (lowerUrl.contains(marker)) return true
@@ -263,11 +488,18 @@ object AdBlockEngine {
         return false
     }
 
+    /**
+     * Returns HTTP 403 backed by a stream that throws IOException on read() so
+     * WebView aborts sub-resources (script/img/iframe/XHR) with net::ERR_FAILED.
+     */
     fun emptyBlockedResponse(): WebResourceResponse {
         return WebResourceResponse(
             "text/plain",
             "utf-8",
-            ByteArrayInputStream(ByteArray(0))
+            403,
+            "Blocked",
+            mapOf("Cache-Control" to "no-store"),
+            BlockedInputStream()
         )
     }
 
@@ -295,54 +527,127 @@ object AdBlockEngine {
         }
     }
 
+    /**
+     * Document-start script that hooks fetch / XHR / sendBeacon via the native
+     * AdBlockBridge (so even mode:'no-cors' fetch requests reject immediately like
+     * Brave's ERR_BLOCKED_BY_CLIENT) and installs cosmetic hiding before first paint.
+     */
+    fun buildDocumentStartScript(): String {
+        val quotedCss = JSONObject.quote(cosmeticCss)
+        return """
+            (function() {
+                if (window.__arenaAdBlockInit) return;
+                window.__arenaAdBlockInit = true;
+
+                function resolveUrl(raw) {
+                    try {
+                        var str = (typeof raw === 'string') ? raw : (raw && raw.url ? raw.url : String(raw));
+                        return new URL(str, location.href).href;
+                    } catch (e) {
+                        return '';
+                    }
+                }
+
+                function isBlocked(url) {
+                    try {
+                        return Boolean(url && window.__arenaAdBlock && window.__arenaAdBlock.shouldBlock(url));
+                    } catch (e) {
+                        return false;
+                    }
+                }
+
+                if (typeof window.fetch === 'function') {
+                    var origFetch = window.fetch;
+                    window.fetch = function(input, init) {
+                        var target = resolveUrl(input);
+                        if (isBlocked(target)) {
+                            return Promise.reject(new TypeError('Failed to fetch'));
+                        }
+                        return origFetch.apply(this, arguments);
+                    };
+                }
+
+                if (typeof XMLHttpRequest !== 'undefined') {
+                    var origOpen = XMLHttpRequest.prototype.open;
+                    var origSend = XMLHttpRequest.prototype.send;
+                    XMLHttpRequest.prototype.open = function(method, url) {
+                        this.__arenaUrl = resolveUrl(url);
+                        return origOpen.apply(this, arguments);
+                    };
+                    XMLHttpRequest.prototype.send = function() {
+                        if (isBlocked(this.__arenaUrl)) {
+                            var self = this;
+                            setTimeout(function() {
+                                try {
+                                    Object.defineProperty(self, 'readyState', { value: 4, configurable: true });
+                                    Object.defineProperty(self, 'status', { value: 0, configurable: true });
+                                } catch (e) {}
+                                if (typeof self.onerror === 'function') {
+                                    self.onerror(new ProgressEvent('error'));
+                                }
+                                self.dispatchEvent(new ProgressEvent('error'));
+                                if (typeof self.onloadend === 'function') {
+                                    self.onloadend(new ProgressEvent('loadend'));
+                                }
+                                self.dispatchEvent(new ProgressEvent('loadend'));
+                            }, 0);
+                            return;
+                        }
+                        return origSend.apply(this, arguments);
+                    };
+                }
+
+                if (navigator && typeof navigator.sendBeacon === 'function') {
+                    var origBeacon = navigator.sendBeacon.bind(navigator);
+                    navigator.sendBeacon = function(url, data) {
+                        if (isBlocked(resolveUrl(url))) {
+                            return false;
+                        }
+                        return origBeacon(url, data);
+                    };
+                }
+
+                var cssText = $quotedCss;
+                function applyCosmetic() {
+                    try {
+                        if (window.__arenaAdBlock && !window.__arenaAdBlock.cosmeticEnabled()) return;
+                    } catch (e) {}
+                    var target = document.head || document.documentElement;
+                    if (!target) return false;
+                    var el = document.getElementById('arena-adblock-cosmetic');
+                    if (!el) {
+                        el = document.createElement('style');
+                        el.id = 'arena-adblock-cosmetic';
+                        el.textContent = cssText;
+                        target.appendChild(el);
+                    } else if (el.textContent !== cssText) {
+                        el.textContent = cssText;
+                    }
+                    return true;
+                }
+
+                if (!applyCosmetic()) {
+                    document.addEventListener('DOMContentLoaded', applyCosmetic, { once: true });
+                }
+                if (typeof MutationObserver !== 'undefined') {
+                    var root = document.documentElement || document;
+                    if (root) {
+                        var obs = new MutationObserver(function() {
+                            if (!document.getElementById('arena-adblock-cosmetic')) {
+                                applyCosmetic();
+                            }
+                        });
+                        obs.observe(root, { childList: true, subtree: true });
+                    }
+                }
+            })();
+        """.trimIndent()
+    }
+
     fun injectCosmeticRules(webView: WebView?, url: String?, prefs: PrefsManager) {
         if (webView == null || !prefs.adBlockEnabled || !prefs.adBlockCosmeticEnabled) return
         val isYouTube = url?.lowercase(Locale.US)?.contains("youtube.com") == true
-
-        val cosmeticCss = """
-            ins.adsbygoogle,
-            .adsbygoogle,
-            [id*="google_ads"],
-            [id^="div-gpt-ad"],
-            [class*="google-auto-placed"],
-            [data-ad-slot],
-            [data-ad-client],
-            [data-testid="ad"],
-            [aria-label="Sponsored" i],
-            [aria-label="Advertisement" i],
-            .taboola-widget,
-            [id*="taboola"],
-            [class*="taboola"],
-            .OUTBRAIN,
-            [id*="outbrain"],
-            [class*="outbrain"],
-            [class*="ad-banner"],
-            [class*="ad-container"],
-            [class*="ad_container"],
-            [class*="ad-wrapper"],
-            [class*="sponsored-card"],
-            iframe[src*="doubleclick.net"],
-            iframe[src*="googlesyndication.com"],
-            iframe[src*="adnxs.com"],
-            ytd-ad-slot-renderer,
-            ytd-banner-promo-renderer,
-            ytd-promoted-sparkles-web-renderer,
-            ytm-promoted-sparkles-web-renderer,
-            .ytp-ad-module,
-            .ytp-ad-overlay-container,
-            #player-ads,
-            #masthead-ad {
-                display: none !important;
-                visibility: hidden !important;
-                height: 0 !important;
-                min-height: 0 !important;
-                max-height: 0 !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                overflow: hidden !important;
-                pointer-events: none !important;
-            }
-        """.trimIndent().replace("\n", " ")
+        val quotedCss = JSONObject.quote(cosmeticCss)
 
         val ytSkipScript = if (isYouTube) {
             """
@@ -365,13 +670,23 @@ object AdBlockEngine {
 
         val script = """
             (function() {
-                var id = 'arena-adblock-cosmetic';
-                var el = document.getElementById(id);
-                if (!el) {
-                    el = document.createElement('style');
-                    el.id = id;
-                    el.textContent = "$cosmeticCss";
-                    (document.head || document.documentElement).appendChild(el);
+                var cssText = $quotedCss;
+                function applyStyle() {
+                    var target = document.head || document.documentElement;
+                    if (!target) return false;
+                    var el = document.getElementById('arena-adblock-cosmetic');
+                    if (!el) {
+                        el = document.createElement('style');
+                        el.id = 'arena-adblock-cosmetic';
+                        el.textContent = cssText;
+                        target.appendChild(el);
+                    } else if (el.textContent !== cssText) {
+                        el.textContent = cssText;
+                    }
+                    return true;
+                }
+                if (!applyStyle()) {
+                    document.addEventListener('DOMContentLoaded', applyStyle, { once: true });
                 }
                 $ytSkipScript
             })();

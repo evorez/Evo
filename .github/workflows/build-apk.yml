@@ -41,25 +41,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArenaLauncher-v1.9.1.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ArenaLauncher-apk
-          path: dist/ArenaLauncher-v1.9.0.apk
+          path: dist/ArenaLauncher-v1.9.1.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.9.0"
+          TAG="v1.9.1"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/ArenaLauncher-v1.9.0.apk --clobber
+            gh release upload "$TAG" dist/ArenaLauncher-v1.9.1.apk --clobber
           else
-            gh release create "$TAG" dist/ArenaLauncher-v1.9.0.apk \
+            gh release create "$TAG" dist/ArenaLauncher-v1.9.1.apk \
               --target "${{ github.ref_name }}" \
-              --title "Arena Launcher v1.9.0" \
-              --notes "Adds theme-colored gradient text on incoming responses, 10 Black & White themes (Red, Green, Purple, Blue, Mono) with matching colored blur glows, gradient blur on recent chats, a built-in Via-lightweight Google Web Browser with Brave-grade AdBlock support, and shifts Settings 40px left & 10px up."
+              --title "Arena Launcher v1.9.1" \
+              --notes "Fixes Brave-grade AdBlock cosmetic CSS injection, adds document-start fetch/XHR/sendBeacon interception + ServiceWorker filtering, and expands ad/tracker/telemetry blocklists (Cosmetic Static/Dynamic Ads, ads.js, pagead.js, Ad networks, Analytics, Error reporting, Social trackers, Mixed networks, and Device maker telemetry)."
           fi

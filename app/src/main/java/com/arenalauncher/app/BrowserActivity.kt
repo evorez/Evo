@@ -22,6 +22,7 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -44,7 +45,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.arenalauncher.app.databinding.ActivityBrowserBinding
 import java.net.URLEncoder
@@ -59,6 +63,27 @@ class BrowserActivity : AppCompatActivity() {
     private val totalBlockedCount = AtomicInteger(0)
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var defaultMobileUa: String = ""
+
+    private inner class AdBlockJsBridge {
+        @JavascriptInterface
+        fun shouldBlock(url: String?): Boolean {
+            if (url.isNullOrBlank()) return false
+            val blocked = AdBlockEngine.shouldBlockRequest(url, isMainFrame = false, prefs = prefs)
+            if (blocked) {
+                val count = totalBlockedCount.incrementAndGet()
+                runOnUiThread { updateShieldUi(count) }
+            }
+            return blocked
+        }
+
+        @JavascriptInterface
+        fun cosmeticEnabled(): Boolean {
+            return prefs.adBlockEnabled && prefs.adBlockCosmeticEnabled
+        }
+    }
+
+    private val adBlockBridge by lazy { AdBlockJsBridge() }
+    private val documentStartScript by lazy { AdBlockEngine.buildDocumentStartScript() }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -79,12 +104,40 @@ class BrowserActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         prefs = PrefsManager(this)
+        configureServiceWorkerAdBlock()
         configureWindow()
         setupControls()
         setupBackNavigation()
 
         val initialUrl = intent.getStringExtra(EXTRA_URL) ?: GOOGLE_HOME
         openNewTab(initialUrl, switchTo = true)
+    }
+
+    private fun configureServiceWorkerAdBlock() {
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
+            ) {
+                ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(
+                    object : ServiceWorkerClientCompat() {
+                        override fun shouldInterceptRequest(
+                            request: WebResourceRequest
+                        ): WebResourceResponse? {
+                            val reqUrl = request.url?.toString()
+                            val isMain = request.isForMainFrame
+                            if (AdBlockEngine.shouldBlockRequest(reqUrl, isMain, prefs)) {
+                                val count = totalBlockedCount.incrementAndGet()
+                                runOnUiThread { updateShieldUi(count) }
+                                return AdBlockEngine.emptyBlockedResponse()
+                            }
+                            return null
+                        }
+                    }
+                )
+            }
+        } catch (_: Exception) {
+            // Safe fallback if ServiceWorkerController is unavailable on older WebView builds.
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -167,6 +220,11 @@ class BrowserActivity : AppCompatActivity() {
         cm.setAcceptCookie(true)
         cm.setAcceptThirdPartyCookies(wv, !prefs.adBlockBlockThirdPartyCookies)
 
+        wv.addJavascriptInterface(adBlockBridge, "__arenaAdBlock")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(wv, documentStartScript, setOf("*"))
+        }
+
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -216,6 +274,10 @@ class BrowserActivity : AppCompatActivity() {
 
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    view?.evaluateJavascript(documentStartScript, null)
+                }
+                AdBlockEngine.injectCosmeticRules(view, url, prefs)
                 if (view == activeWebView()) {
                     binding.browserProgress.visibility = View.VISIBLE
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
