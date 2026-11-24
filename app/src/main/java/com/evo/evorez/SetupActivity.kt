@@ -173,6 +173,19 @@ class SetupActivity : AppCompatActivity() {
         binding.btnBackToBrowser.setTextColor(btnFg)
         binding.btnBackToBrowser.iconTint = null
         binding.btnPinShortcut.iconTint = ColorStateList.valueOf(primaryText)
+        val exitCheckTint = ColorStateList.valueOf(btnBg)
+        listOf(
+            binding.cbExitHistory,
+            binding.cbExitCache,
+            binding.cbExitCookies,
+            binding.cbExitSiteStorage,
+            binding.cbExitPermissions,
+            binding.cbExitAutofill,
+            binding.cbExitHttpAuth,
+            binding.cbExitDownloads
+        ).forEach { cb ->
+            cb.buttonTintList = exitCheckTint
+        }
     }
 
     private fun updateGlassBarDesc() {
@@ -280,6 +293,14 @@ class SetupActivity : AppCompatActivity() {
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
+        binding.cbExitHistory.isChecked = prefs.clearOnExitHistory
+        binding.cbExitCache.isChecked = prefs.clearOnExitCache
+        binding.cbExitCookies.isChecked = prefs.clearOnExitCookies
+        binding.cbExitSiteStorage.isChecked = prefs.clearOnExitSiteStorage
+        binding.cbExitPermissions.isChecked = prefs.clearOnExitPermissions
+        binding.cbExitAutofill.isChecked = prefs.clearOnExitAutofill
+        binding.cbExitHttpAuth.isChecked = prefs.clearOnExitHttpAuth
+        binding.cbExitDownloads.isChecked = prefs.clearOnExitDownloadList
         updateWallpaperRowState()
 
         isBindingState = false
@@ -418,6 +439,37 @@ class SetupActivity : AppCompatActivity() {
                 R.id.btnCookieAutoClear -> PrefsManager.CookiePolicy.CLEAR_ON_EXIT
                 else -> PrefsManager.CookiePolicy.ALLOW_ALL
             }
+            if (prefs.cookiePolicy == PrefsManager.CookiePolicy.CLEAR_ON_EXIT && !prefs.clearOnExitCookies) {
+                prefs.clearOnExitCookies = true
+                isBindingState = true
+                binding.cbExitCookies.isChecked = true
+                isBindingState = false
+            }
+        }
+
+        binding.cbExitHistory.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitHistory = isChecked
+        }
+        binding.cbExitCache.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitCache = isChecked
+        }
+        binding.cbExitCookies.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitCookies = isChecked
+        }
+        binding.cbExitSiteStorage.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitSiteStorage = isChecked
+        }
+        binding.cbExitPermissions.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitPermissions = isChecked
+        }
+        binding.cbExitAutofill.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitAutofill = isChecked
+        }
+        binding.cbExitHttpAuth.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitHttpAuth = isChecked
+        }
+        binding.cbExitDownloads.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitDownloadList = isChecked
         }
 
         binding.seekFontSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {

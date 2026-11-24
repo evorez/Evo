@@ -729,6 +729,89 @@
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="Clear on exit"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="6dp"
+                    android:tag="secondary"
+                    android:text="All options are off by default. Private tabs always clear on close."
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp" />
+
+                <CheckBox
+                    android:id="@+id/cbExitHistory"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Browsing history"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="13.5sp" />
+
+                <CheckBox
+                    android:id="@+id/cbExitCache"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Cache"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="13.5sp" />
+
+                <CheckBox
+                    android:id="@+id/cbExitCookies"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Cookies and site logins (respects Keep signed in)"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="13.5sp" />
+
+                <CheckBox
+                    android:id="@+id/cbExitSiteStorage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Site storage (localStorage / IndexedDB)"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="13.5sp" />
+
+                <CheckBox
+                    android:id="@+id/cbExitPermissions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Site permissions (geolocation, shields, fullscreen)"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="13.5sp" />
+
+                <CheckBox
+                    android:id="@+id/cbExitAutofill"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Autofill / form data"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="13.5sp" />
+
+                <CheckBox
+                    android:id="@+id/cbExitHttpAuth"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Saved HTTP auth credentials"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="13.5sp" />
+
+                <CheckBox
+                    android:id="@+id/cbExitDownloads"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:text="Download list (keeps files on device)"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="13.5sp" />
+
+                <TextView
                     android:id="@+id/tvFontSizeLabel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

@@ -286,4 +286,51 @@ object ClearBrowsingDataHelper {
         }
         try { cm.flush() } catch (_: Exception) {}
     }
+
+    fun executeClearOnExit(
+        context: Context,
+        webViews: List<WebView>,
+        prefs: PrefsManager
+    ) {
+        if (!prefs.hasAnyClearOnExitEnabled()) return
+        val appCtx = context.applicationContext
+        val keepHosts = if (prefs.keepSignedInEnabled) prefs.keepSignedInHosts else emptySet()
+        val sel = ClearSelection(
+            history = prefs.clearOnExitHistory,
+            cache = prefs.clearOnExitCache,
+            cookies = prefs.clearOnExitCookies || prefs.cookiePolicy == PrefsManager.CookiePolicy.CLEAR_ON_EXIT,
+            siteStorage = prefs.clearOnExitSiteStorage,
+            sitePermissions = prefs.clearOnExitPermissions,
+            autofillFormData = prefs.clearOnExitAutofill,
+            httpAuth = prefs.clearOnExitHttpAuth,
+            downloadList = prefs.clearOnExitDownloadList,
+            historyTimeRange = HistoryTimeRange.ALL_TIME,
+            keepSignedInHosts = keepHosts
+        )
+
+        if (sel.history) {
+            webViews.forEach { wv ->
+                try { wv.clearHistory() } catch (_: Exception) {}
+            }
+            Thread {
+                try {
+                    kotlinx.coroutines.runBlocking {
+                        com.evo.evorez.data.db.BrowserDatabase
+                            .getInstance(appCtx)
+                            .browserDao()
+                            .clearAllHistory()
+                    }
+                } catch (_: Exception) {}
+            }.start()
+        }
+
+        executeClear(
+            context = appCtx,
+            webViews = webViews,
+            viewModel = null,
+            prefs = prefs,
+            selection = sel.copy(history = false),
+            onComplete = {}
+        )
+    }
 }

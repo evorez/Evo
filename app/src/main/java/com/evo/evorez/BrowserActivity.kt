@@ -6138,10 +6138,11 @@ class BrowserActivity : AppCompatActivity() {
         if (remainingBlocked > 0) {
             prefs.incrementTotalBlockedLifetimeBy(remainingBlocked)
         }
-        if (prefs.cookiePolicy == PrefsManager.CookiePolicy.CLEAR_ON_EXIT) {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-        }
+        ClearBrowsingDataHelper.executeClearOnExit(
+            context = this,
+            webViews = tabs.map { it.webView },
+            prefs = prefs
+        )
         FastDownloadEngine.removeListener(downloadsListener)
         mainHandler.removeCallbacksAndMessages(null)
         fileUploadCallback?.onReceiveValue(null)

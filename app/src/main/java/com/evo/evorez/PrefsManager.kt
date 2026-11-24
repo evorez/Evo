@@ -205,7 +205,8 @@ class PrefsManager(context: Context) {
         val needSearchMigration = !prefs.getBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, false)
         val needBarPlacementMigration = !prefs.getBoolean(KEY_BAR_PLACEMENT_MIGRATION_DONE, false)
         val needBarEdgeGapMigration = !prefs.getBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, false)
-        if (!needSearchMigration && !needBarPlacementMigration && !needBarEdgeGapMigration) return
+        val needClearOnExitMigration = !prefs.getBoolean(KEY_CLEAR_ON_EXIT_MIGRATION_DONE, false)
+        if (!needSearchMigration && !needBarPlacementMigration && !needBarEdgeGapMigration && !needClearOnExitMigration) return
 
         val isExistingInstall = hasExistingInstallData(context)
 
@@ -265,6 +266,17 @@ class PrefsManager(context: Context) {
                     .apply()
             }
         }
+
+        if (needClearOnExitMigration) {
+            val edit = prefs.edit().putBoolean(KEY_CLEAR_ON_EXIT_MIGRATION_DONE, true)
+            if (isExistingInstall &&
+                cookiePolicy == CookiePolicy.CLEAR_ON_EXIT &&
+                !prefs.contains(KEY_CLEAR_EXIT_COOKIES)
+            ) {
+                edit.putBoolean(KEY_CLEAR_EXIT_COOKIES, true)
+            }
+            edit.apply()
+        }
     }
 
     private fun hasExistingInstallData(context: Context): Boolean {
@@ -274,7 +286,8 @@ class PrefsManager(context: Context) {
             KEY_BAR_PLACEMENT_MODE,
             KEY_BAR_PLACEMENT_MIGRATION_DONE,
             KEY_BAR_EDGE_GAP,
-            KEY_BAR_EDGE_GAP_MIGRATION_DONE
+            KEY_BAR_EDGE_GAP_MIGRATION_DONE,
+            KEY_CLEAR_ON_EXIT_MIGRATION_DONE
         )
         val hasPriorPrefs = prefs.all.keys.any { it !in migrationKeys }
         if (hasPriorPrefs) return true
@@ -437,6 +450,50 @@ class PrefsManager(context: Context) {
         keepSignedInHosts = parsed
     }
 
+    var clearOnExitHistory: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_EXIT_HISTORY, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLEAR_EXIT_HISTORY, value).apply()
+
+    var clearOnExitCache: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_EXIT_CACHE, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLEAR_EXIT_CACHE, value).apply()
+
+    var clearOnExitCookies: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_EXIT_COOKIES, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLEAR_EXIT_COOKIES, value).apply()
+
+    var clearOnExitSiteStorage: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_EXIT_SITE_STORAGE, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLEAR_EXIT_SITE_STORAGE, value).apply()
+
+    var clearOnExitPermissions: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_EXIT_PERMISSIONS, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLEAR_EXIT_PERMISSIONS, value).apply()
+
+    var clearOnExitAutofill: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_EXIT_AUTOFILL, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLEAR_EXIT_AUTOFILL, value).apply()
+
+    var clearOnExitHttpAuth: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_EXIT_HTTP_AUTH, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLEAR_EXIT_HTTP_AUTH, value).apply()
+
+    var clearOnExitDownloadList: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_EXIT_DOWNLOAD_LIST, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLEAR_EXIT_DOWNLOAD_LIST, value).apply()
+
+    fun hasAnyClearOnExitEnabled(): Boolean {
+        return clearOnExitHistory ||
+            clearOnExitCache ||
+            clearOnExitCookies ||
+            cookiePolicy == CookiePolicy.CLEAR_ON_EXIT ||
+            clearOnExitSiteStorage ||
+            clearOnExitPermissions ||
+            clearOnExitAutofill ||
+            clearOnExitHttpAuth ||
+            clearOnExitDownloadList
+    }
+
     var autoFullscreenAppModeEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_FULLSCREEN_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_FULLSCREEN_ENABLED, value).apply()
@@ -580,6 +637,15 @@ class PrefsManager(context: Context) {
         private const val KEY_KEEP_SIGNED_IN_ENABLED = "keep_signed_in_enabled"
         private const val KEY_KEEP_SIGNED_IN_HOSTS = "keep_signed_in_hosts"
         private const val KEY_KEEP_SIGNED_IN_HOSTS_INIT = "keep_signed_in_hosts_init"
+        private const val KEY_CLEAR_ON_EXIT_MIGRATION_DONE = "clear_on_exit_migration_done"
+        private const val KEY_CLEAR_EXIT_HISTORY = "clear_exit_history"
+        private const val KEY_CLEAR_EXIT_CACHE = "clear_exit_cache"
+        private const val KEY_CLEAR_EXIT_COOKIES = "clear_exit_cookies"
+        private const val KEY_CLEAR_EXIT_SITE_STORAGE = "clear_exit_site_storage"
+        private const val KEY_CLEAR_EXIT_PERMISSIONS = "clear_exit_permissions"
+        private const val KEY_CLEAR_EXIT_AUTOFILL = "clear_exit_autofill"
+        private const val KEY_CLEAR_EXIT_HTTP_AUTH = "clear_exit_http_auth"
+        private const val KEY_CLEAR_EXIT_DOWNLOAD_LIST = "clear_exit_download_list"
 
         val DEFAULT_KEEP_SIGNED_IN_HOSTS: Set<String> = linkedSetOf(
             "google.com",
