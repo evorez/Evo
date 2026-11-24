@@ -5,11 +5,10 @@
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground">
 
-    <View
-        android:id="@+id/ambientGlowLayer"
+    <eightbitlab.com.blurview.BlurTarget
+        android:id="@+id/setupBlurTarget"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/bg_glow_blue" />
+        android:layout_height="match_parent">
 
     <ScrollView
         android:id="@+id/setupScroll"
@@ -27,7 +26,7 @@
             android:paddingEnd="16dp"
             android:paddingBottom="108dp">
 
-            <!-- iOS Safari Settings Large Header -->
+            <!-- Evo Settings Large Header -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -242,9 +241,66 @@
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginBottom="14dp"
+                    android:background="#268E8E93" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/pref_toolbar_layout_title"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/toggleBarLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnBarCompact"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/layout_compact"
+                        android:textAllCaps="false"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnBarBottom"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/layout_bottom"
+                        android:textAllCaps="false"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnBarTop"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/layout_top"
+                        android:textAllCaps="false"
+                        android:textSize="12sp" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
             </LinearLayout>
 
-            <!-- Safari & Start Page Customization -->
+            <!-- Evo & Start Page Customization -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -561,9 +617,10 @@
 
         </LinearLayout>
     </ScrollView>
+    </eightbitlab.com.blurview.BlurTarget>
 
-    <!-- Floating Safari-Style Bottom Dock -->
-    <LinearLayout
+    <!-- Floating Frosted Bottom Dock -->
+    <eightbitlab.com.blurview.BlurView
         android:id="@+id/floatingBottomDock"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -571,39 +628,43 @@
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="18dp"
-        android:background="@drawable/bg_floating_capsule"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
         android:padding="8dp">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnBackToBrowser"
-            android:layout_width="0dp"
-            android:layout_height="46dp"
-            android:layout_weight="1"
-            android:fontFamily="sans-serif-medium"
-            android:text="@string/btn_back_to_browser"
-            android:textAllCaps="false"
-            android:textSize="14sp"
-            app:cornerRadius="999dp"
-            app:icon="@drawable/ic_brand_mark"
-            app:iconGravity="textStart" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPinShortcut"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="46dp"
-            android:layout_marginStart="4dp"
-            android:contentDescription="@string/btn_pin_shortcut"
-            android:minWidth="46dp"
-            android:paddingStart="11dp"
-            android:paddingEnd="11dp"
-            app:cornerRadius="999dp"
-            app:icon="@drawable/ic_home_pin"
-            app:iconGravity="textStart"
-            app:iconPadding="0dp"
-            app:iconTint="?android:attr/textColorPrimary" />
-    </LinearLayout>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnBackToBrowser"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/btn_back_to_browser"
+                android:textAllCaps="false"
+                android:textSize="14sp"
+                app:cornerRadius="999dp"
+                app:icon="@drawable/ic_brand_mark"
+                app:iconGravity="textStart" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPinShortcut"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="46dp"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@string/btn_pin_shortcut"
+                android:minWidth="46dp"
+                android:paddingStart="11dp"
+                android:paddingEnd="11dp"
+                app:cornerRadius="999dp"
+                app:icon="@drawable/ic_home_pin"
+                app:iconGravity="textStart"
+                app:iconPadding="0dp"
+                app:iconTint="?android:attr/textColorPrimary" />
+        </LinearLayout>
+    </eightbitlab.com.blurview.BlurView>
 
 </FrameLayout>

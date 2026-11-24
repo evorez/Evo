@@ -5,14 +5,14 @@
     <color name="brand_accent">#0A84FF</color>
     <color name="splash_bg">#000000</color>
 
-    <!-- iOS Safari Light theme -->
+    <!-- Evo Light theme -->
     <color name="surface_bg_light">#F2F2F7</color>
     <color name="surface_card_light">#FFFFFF</color>
     <color name="surface_stroke_light">#D1D1D6</color>
     <color name="text_primary_light">#000000</color>
     <color name="text_secondary_light">#6E6E73</color>
 
-    <!-- iOS Safari Dark theme -->
+    <!-- Evo Dark theme -->
     <color name="surface_bg_dark">#000000</color>
     <color name="surface_card_dark">#1C1C1E</color>
     <color name="surface_stroke_dark">#2C2C2E</color>

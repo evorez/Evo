@@ -6,7 +6,6 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.view.View
 import android.widget.FrameLayout
 import android.widget.SeekBar
 import android.widget.Toast
@@ -20,7 +19,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivitySetupBinding
-import com.evo.evorez.ui.SafariGlassHelper
+import com.evo.evorez.ui.EvoGlassHelper
 
 class SetupActivity : AppCompatActivity() {
 
@@ -80,33 +79,27 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun applyVisualTheme() {
-        val blurEnabled = prefs.glossyBlurEnabled
+        val blurEnabled = EvoGlassHelper.canUseRealBlur(this, prefs)
         val accent = prefs.accentTheme
         val isNight = isNightUi()
 
-        val glowRes = when (accent) {
-            PrefsManager.AccentTheme.BLACK_RED -> R.drawable.bg_glow_red
-            PrefsManager.AccentTheme.BLACK_GREEN -> R.drawable.bg_glow_green
-            PrefsManager.AccentTheme.BLACK_PURPLE -> R.drawable.bg_glow_purple
-            PrefsManager.AccentTheme.BLACK_BLUE -> R.drawable.bg_glow_blue
-            PrefsManager.AccentTheme.BLACK_WHITE -> R.drawable.bg_glow_white
-        }
-
-        binding.ambientGlowLayer.setBackgroundResource(glowRes)
-        binding.ambientGlowLayer.visibility = if (blurEnabled) View.VISIBLE else View.GONE
-        SafariGlassHelper.applyBackdropBlur(binding.ambientGlowLayer, blurEnabled, 24f)
-
-        binding.cardAppearance.background = SafariGlassHelper.makeGlassSurface(
-            this, isNight, 18f, baseAlpha = if (isNight) 208 else 228
+        binding.cardAppearance.background = EvoGlassHelper.makeGlassSurface(
+            this, isNight, 22f
         )
-        binding.cardBehavior.background = SafariGlassHelper.makeGlassSurface(
-            this, isNight, 18f, baseAlpha = if (isNight) 208 else 228
+        binding.cardBehavior.background = EvoGlassHelper.makeGlassSurface(
+            this, isNight, 22f
         )
-        binding.cardBrowserCustom.background = SafariGlassHelper.makeGlassSurface(
-            this, isNight, 18f, baseAlpha = if (isNight) 208 else 228
+        binding.cardBrowserCustom.background = EvoGlassHelper.makeGlassSurface(
+            this, isNight, 22f
         )
-        binding.floatingBottomDock.background = SafariGlassHelper.makeGlassSurface(
-            this, isNight, 999f, baseAlpha = if (isNight) 216 else 232, borderAlpha = if (isNight) 44 else 30
+        EvoGlassHelper.applyBlurSurface(
+            blurView = binding.floatingBottomDock,
+            target = binding.setupBlurTarget,
+            windowBackground = window.decorView.background,
+            isDark = isNight,
+            cornerDp = 28f,
+            blurEnabled = blurEnabled,
+            shadowDp = 3f
         )
 
         val (btnBg, btnFg) = when (accent) {
@@ -145,6 +138,12 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.ThemeMode.SYSTEM -> binding.toggleTheme.check(R.id.btnThemeSystem)
             PrefsManager.ThemeMode.DARK -> binding.toggleTheme.check(R.id.btnThemeDark)
             PrefsManager.ThemeMode.LIGHT -> binding.toggleTheme.check(R.id.btnThemeLight)
+        }
+
+        when (prefs.browserBarLayout) {
+            PrefsManager.BrowserBarLayout.COMPACT -> binding.toggleBarLayout.check(R.id.btnBarCompact)
+            PrefsManager.BrowserBarLayout.BOTTOM -> binding.toggleBarLayout.check(R.id.btnBarBottom)
+            PrefsManager.BrowserBarLayout.TOP -> binding.toggleBarLayout.check(R.id.btnBarTop)
         }
 
         when (prefs.searchEngine) {
@@ -213,6 +212,23 @@ class SetupActivity : AppCompatActivity() {
             if (prefs.themeMode != newTheme) {
                 prefs.themeMode = newTheme
                 prefs.applyTheme()
+            }
+        }
+
+        binding.toggleBarLayout.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            if (checkedId != R.id.btnBarCompact) {
+                isBindingState = true
+                binding.toggleBarLayout.check(R.id.btnBarCompact)
+                isBindingState = false
+                prefs.browserBarLayout = PrefsManager.BrowserBarLayout.COMPACT
+                Toast.makeText(
+                    this,
+                    "Compact layout is active; Bottom and Top unlock after Compact review.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                prefs.browserBarLayout = PrefsManager.BrowserBarLayout.COMPACT
             }
         }
 

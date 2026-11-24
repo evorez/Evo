@@ -47,25 +47,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.2.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.3.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Evo-apk
-          path: dist/Evo-v2.2.1.apk
+          path: dist/Evo-v2.3.0.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.2.1"
+          TAG="v2.3.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Evo-v2.2.1.apk --clobber
+            gh release upload "$TAG" dist/Evo-v2.3.0.apk --clobber
           else
-            gh release create "$TAG" dist/Evo-v2.2.1.apk \
+            gh release create "$TAG" dist/Evo-v2.3.0.apk \
               --target "${{ github.ref_name }}" \
-              --title "Evo v2.2.1" \
-              --notes "Evo v2.2.1 (com.evo.evorez): Safari-inspired frosted glassmorphism UI enhancement with API 31+ RenderEffect backdrop blur, translucent multi-layer glass surfaces with subtle crimson reflection & soft white highlights, and emerald green (#10B981) security indicators."
+              --title "Evo v2.3.0" \
+              --notes "Evo v2.3.0 (com.evo.evorez): frosted glass UI overhaul with Dimezis BlurView backdrop blur, Compact floating bottom bar, 2-column tab switcher with title/website sorting, grouped icon menu, and system-theme material fallback."
           fi

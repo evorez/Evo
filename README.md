@@ -1,31 +1,16 @@
-# Arena Launcher (Android App)
+# Evo (Android Browser)
 
-Turn **Arena.ai** into a real installable Android app in your app drawer and home screen, complete with a clean Material 3 **Setup & Settings UI**, adaptive icon, splash screen, home-screen shortcut pinning, and dual launch engines.
+A fast, privacy-focused Android browser built with Kotlin, XML Views, Room, WorkManager, and frosted glass chrome powered by `BlurView`.
 
-## Features
+## Highlights
 
-- **Real Android App & Adaptive Icon**: Installs into your Android launcher and home screen with a custom adaptive icon and native splash screen (`androidx.core.splashscreen`).
-- **Clean Setup UI (`SetupActivity`)**:
-  - **Dual Launch Engine**:
-    - **Standalone App (Built-in — Recommended)**: Runs `arena.ai` directly inside this app with zero browser bars, draws edge-to-edge behind punch-hole camera cutouts, keeps all web redirects and OAuth popups inside the app (never redirects to Brave/Chrome), disables pull-to-refresh, and places a minimal Settings pill button in the top-right corner.
-    - **External Browser Tab (Brave / Chrome)**: Optional fallback that uses your phone's default browser tab if needed.
-  - **Start Page Presets**: Launch straight into **Arena Chat** (`https://arena.ai`), **Leaderboard** (`https://arena.ai/leaderboard`), or any **Custom URL**.
-  - **Auto-Launch Mode**: Skip the setup screen on future opens so tapping the app icon jumps straight into Arena.
-  - **Long-Press App Shortcuts**: Long-press the Arena app icon on your home screen/drawer to jump straight to **Open Arena**, **Leaderboard**, or **Settings**.
-  - **1-Tap Home Screen Pinning**: Pin a direct launch shortcut to your home screen right from the Setup UI.
-  - **AMOLED Black & Liquid Glass Gradient Themes**: Pure `#000000` AMOLED black dark mode with an atmospheric top radial gradient and 3 selectable palettes (**Black · Red**, **Black · Green**, **Black · White**), rounded dark glass cards, floating liquid-glass capsules for tabs and the chat composer, and a matching floating-dock Setup UI. Supports System/Dark/Light options, **Immersive Fullscreen** (behind punch-hole camera cutouts), and **Keep Screen Awake**.
-  - **Consistent In-Place Updates**: Uses a persistent `app/debug.keystore` signing key starting from `v1.7.0` so future releases update cleanly over existing installs.
+- **Edge-to-Edge Compact Layout**: Floating glass bottom controls with separate Back capsule, centered URL/search capsule, and Menu (`...`) button.
+- **Backdrop Blur & System Theme**: Follows system Light/Dark mode using `BlurView` (20–25dp blur on API 31+) with solid translucent fallback on API < 31 and low-RAM devices.
+- **Privacy & Content Blockers**: Multi-layer EasyList, EasyPrivacy, and filter blocking with per-site shields and Privacy Report.
+- **Tab Switcher**: 2-column grid of rounded preview cards with favicon + title below each card, Private mode toggle, and Title/Website sorting.
+- **Built-in Tools**: Reader Mode, Find on Page, Page Source, Full-Page Screenshot, Bookmarks, History, High-Speed Download Manager, and Custom Start Page.
 
-## How to Build & Install the `.apk`
+## Build
 
-### Option A: GitHub Actions (No Android Studio needed)
-1. Push this branch/repo to GitHub.
-2. Open the **Actions** tab -> **Build Android APK**.
-3. Download the **`ArenaLauncher-debug-apk`** artifact, extract `app-debug.apk`, transfer it to your Android phone, and install it.
-
-### Option B: Android Studio / Local Gradle
-1. Open this folder in **Android Studio** (Jellyfish or newer) with JDK 17 and Android SDK 34.
-2. Click **Run** or **Build -> Build Bundle(s) / APK(s) -> Build APK(s)**.
-
-## Note on Logging In
-If you choose **Fullscreen App Shell (WebView)** and Google Sign-In blocks embedded WebViews on your account, tap the small floating **Settings** button in the bottom-right corner and select **Open in Seamless Engine (for Login)**—or switch your default engine to **Seamless Engine** in Settings.
+1. Open in Android Studio or build with Gradle (`gradle assembleDebug`).
+2. Or download `Evo-v2.3.0.apk` from GitHub Releases.

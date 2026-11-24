@@ -46,6 +46,12 @@ class PrefsManager(context: Context) {
         MINIMAL
     }
 
+    enum class BrowserBarLayout {
+        COMPACT,
+        BOTTOM,
+        TOP
+    }
+
     enum class CookiePolicy {
         ALLOW_ALL,
         BLOCK_THIRD_PARTY,
@@ -69,8 +75,8 @@ class PrefsManager(context: Context) {
 
     var themeMode: ThemeMode
         get() {
-            val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name)
-            return ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.DARK
+            val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)
+            return ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
         }
         set(value) = prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
 
@@ -140,6 +146,13 @@ class PrefsManager(context: Context) {
             return HomepageLayout.entries.firstOrNull { it.name == raw } ?: HomepageLayout.STANDARD
         }
         set(value) = prefs.edit().putString(KEY_HOMEPAGE_LAYOUT, value.name).apply()
+
+    var browserBarLayout: BrowserBarLayout
+        get() {
+            val raw = prefs.getString(KEY_BROWSER_BAR_LAYOUT, BrowserBarLayout.COMPACT.name)
+            return BrowserBarLayout.entries.firstOrNull { it.name == raw } ?: BrowserBarLayout.COMPACT
+        }
+        set(value) = prefs.edit().putString(KEY_BROWSER_BAR_LAYOUT, value.name).apply()
 
     var cookiePolicy: CookiePolicy
         get() {
@@ -247,6 +260,7 @@ class PrefsManager(context: Context) {
         private const val KEY_BROWSER_DOWNLOADS = "browser_downloads_json"
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_HOMEPAGE_LAYOUT = "homepage_layout"
+        private const val KEY_BROWSER_BAR_LAYOUT = "browser_bar_layout"
         private const val KEY_COOKIE_POLICY = "cookie_policy"
         private const val KEY_HTTPS_UPGRADE = "https_upgrade"
         private const val KEY_DATA_SAVER = "data_saver"

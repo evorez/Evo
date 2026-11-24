@@ -4,14 +4,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Minimal Safari-inspired Evo Compass emblem -->
+    <!-- Evo geometric emblem -->
     <path
         android:fillColor="#0A84FF"
-        android:pathData="M54,24A30,30 0 1,0 54,84A30,30 0 1,0 54,24ZM54,30A24,24 0 1,1 54,78A24,24 0 1,1 54,30Z" />
-    <path
-        android:fillColor="#FF3B30"
-        android:pathData="M67,41L57.5,57.5L50.5,50.5L67,41Z" />
+        android:pathData="M54,24A30,30 0 1,0 54,84A30,30 0 1,0 54,24ZM54,31A23,23 0 1,1 54,77A23,23 0 1,1 54,31Z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M41,67L50.5,50.5L57.5,57.5L41,67Z" />
+        android:pathData="M42,40h24v6.5H49v4.5h14v6H49v4.5h17V68H42z" />
 </vector>

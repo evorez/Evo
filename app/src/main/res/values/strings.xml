@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Evo</string>
     <string name="setup_title">Appearance</string>
-    <string name="setup_subtitle">Customize Evo themes, Start Page wallpaper, privacy, and Safari-style browsing.</string>
+    <string name="setup_subtitle">Customize Evo themes, toolbar layout, Start Page, and privacy.</string>
 
     <string name="btn_back_to_browser">Back to Evo</string>
     <string name="btn_pin_shortcut">Add Home Screen Shortcut</string>
@@ -14,13 +14,17 @@
     <string name="pref_keep_screen_on_desc">Prevent screen timeout while reading long pages.</string>
 
     <string name="section_accent_theme">Theme Accent &amp; Surface</string>
-    <string name="accent_blue">Safari Blue</string>
+    <string name="accent_blue">Evo Blue</string>
     <string name="accent_red">Red</string>
     <string name="accent_green">Green</string>
     <string name="accent_purple">Purple</string>
     <string name="accent_mono">Mono</string>
-    <string name="pref_glossy_blur_title">Frosted Safari Glass</string>
-    <string name="pref_glossy_blur_desc">Apply translucent iOS glass tinting across Dark &amp; Light surfaces.</string>
+    <string name="pref_glossy_blur_title">Frosted Glass Blur</string>
+    <string name="pref_glossy_blur_desc">Apply live backdrop blur to bars, menus, and popups on Android 12+.</string>
+    <string name="pref_toolbar_layout_title">Toolbar Layout</string>
+    <string name="layout_compact">Compact</string>
+    <string name="layout_bottom">Bottom</string>
+    <string name="layout_top">Top</string>
     <string name="theme_system">System</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
@@ -71,6 +75,8 @@
     <string name="browser_tabs_header">Tabs</string>
     <string name="browser_tabs_done">Done</string>
     <string name="browser_tabs_close_private">Close Private</string>
+    <string name="browser_arrange_tabs_title">Arrange Tabs By Title</string>
+    <string name="browser_arrange_tabs_website">Arrange Tabs By Website</string>
     <string name="browser_shields_master">Content Blockers</string>
     <string name="browser_shields_master_desc">L1 network + L2 JS fetch/XHR + L3 service worker</string>
     <string name="browser_shields_cosmetic">Hide Page Ads &amp; Banners</string>
@@ -99,6 +105,6 @@
     <string name="browser_qr_scan">Scan QR Code</string>
     <string name="browser_voice_search">Voice Search</string>
     <string name="browser_frequently_visited">Frequently Visited</string>
-    <string name="browser_customize_ui">Safari &amp; Start Page</string>
+    <string name="browser_customize_ui">Appearance &amp; Start Page</string>
     <string name="browser_set_wallpaper">Background Image</string>
 </resources>

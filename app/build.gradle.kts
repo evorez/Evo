@@ -12,8 +12,8 @@ android {
         applicationId = "com.evo.evorez"
         minSdk = 26
         targetSdk = 34
-        versionCode = 26
-        versionName = "2.2.1"
+        versionCode = 27
+        versionName = "2.3.0"
     }
 
     signingConfigs {
@@ -72,4 +72,5 @@ dependencies {
     kapt("androidx.room:room-compiler:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.github.Dimezis:BlurView:version-4.0.0")
 }
