@@ -59,6 +59,9 @@ interface BrowserDao {
     @Query("DELETE FROM history WHERE id = :id")
     suspend fun deleteHistoryById(id: Long)
 
+    @Query("DELETE FROM history WHERE visitedAt >= :cutoffMs")
+    suspend fun deleteHistorySince(cutoffMs: Long)
+
     @Query("DELETE FROM history")
     suspend fun clearAllHistory()
 

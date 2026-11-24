@@ -403,6 +403,13 @@ class PrefsManager(context: Context) {
         prefs.edit().putStringSet(KEY_DISABLED_SHIELD_HOSTS, current).apply()
     }
 
+    fun clearAllSitePermissionOverrides() {
+        prefs.edit()
+            .remove(KEY_DISABLED_SHIELD_HOSTS)
+            .remove(KEY_AUTO_FS_EXCLUDED_HOSTS)
+            .apply()
+    }
+
     var autoFullscreenAppModeEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_FULLSCREEN_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_FULLSCREEN_ENABLED, value).apply()

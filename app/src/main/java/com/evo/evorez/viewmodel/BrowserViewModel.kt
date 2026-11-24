@@ -190,6 +190,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun clearHistorySince(cutoffMs: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deleteHistorySince(cutoffMs)
+        }
+    }
+
     suspend fun exportBookmarksHtml(): String = withContext(Dispatchers.IO) {
         BookmarkHtmlHelper.exportToNetscapeHtml(dao.getAllBookmarks())
     }

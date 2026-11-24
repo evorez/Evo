@@ -18,6 +18,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.net.http.SslError
@@ -60,12 +61,16 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -3262,6 +3267,219 @@ class BrowserActivity : AppCompatActivity() {
         updateBarVisibilityForActiveTab()
     }
 
+    private fun showClearBrowsingDataDialog() {
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val danger = Color.parseColor("#FF3B30")
+        val warnColor = if (dark) Color.parseColor("#FF9F0A") else Color.parseColor("#C93400")
+        val accent = activeAccentColor()
+
+        val ranges = ClearBrowsingDataHelper.HistoryTimeRange.entries
+        var selectedRange = ClearBrowsingDataHelper.HistoryTimeRange.ALL_TIME
+
+        lateinit var cbSelectAll: CheckBox
+        lateinit var cbHistory: CheckBox
+        lateinit var cbCache: CheckBox
+        lateinit var cbCookies: CheckBox
+        lateinit var cbSiteStorage: CheckBox
+        lateinit var cbPermissions: CheckBox
+        lateinit var cbAutofill: CheckBox
+        lateinit var cbHttpAuth: CheckBox
+        lateinit var cbDownloads: CheckBox
+        lateinit var btnConfirm: TextView
+        var syncingSelectAll = false
+
+        fun currentSelection(): ClearBrowsingDataHelper.ClearSelection {
+            return ClearBrowsingDataHelper.ClearSelection(
+                history = cbHistory.isChecked,
+                cache = cbCache.isChecked,
+                cookies = cbCookies.isChecked,
+                siteStorage = cbSiteStorage.isChecked,
+                sitePermissions = cbPermissions.isChecked,
+                autofillFormData = cbAutofill.isChecked,
+                httpAuth = cbHttpAuth.isChecked,
+                downloadList = cbDownloads.isChecked,
+                historyTimeRange = selectedRange
+            )
+        }
+
+        fun refreshState() {
+            val allBoxes = listOf(
+                cbHistory, cbCache, cbCookies, cbSiteStorage,
+                cbPermissions, cbAutofill, cbHttpAuth, cbDownloads
+            )
+            syncingSelectAll = true
+            cbSelectAll.isChecked = allBoxes.all { it.isChecked }
+            syncingSelectAll = false
+
+            val count = currentSelection().selectedCount()
+            btnConfirm.text = "Clear data ($count)"
+            btnConfirm.isEnabled = count > 0
+            btnConfirm.alpha = if (count > 0) 1f else 0.45f
+        }
+
+        fun makeCheck(label: String, checked: Boolean): CheckBox {
+            return CheckBox(this).apply {
+                text = label
+                isChecked = checked
+                textSize = 13.5f
+                setTextColor(primary)
+                buttonTintList = ColorStateList.valueOf(accent)
+                setPadding((4 * density).toInt(), (4 * density).toInt(), 0, (4 * density).toInt())
+                setOnCheckedChangeListener { _, _ ->
+                    if (!syncingSelectAll) {
+                        refreshState()
+                    }
+                }
+            }
+        }
+
+        showStyledModal(
+            title = "Clear browsing data",
+            buildBody = { body ->
+                val scroll = ScrollView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (resources.displayMetrics.heightPixels * 0.56f).toInt()
+                    )
+                }
+                val content = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
+
+                content.addView(TextView(this).apply {
+                    text = "Time range (browsing history only)"
+                    textSize = 12f
+                    setTextColor(secondary)
+                })
+                val spinner = Spinner(this).apply {
+                    val labels = ranges.map { it.label }
+                    adapter = object : ArrayAdapter<String>(
+                        this@BrowserActivity,
+                        android.R.layout.simple_spinner_dropdown_item,
+                        labels
+                    ) {
+                        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                            val v = super.getView(position, convertView, parent) as TextView
+                            v.setTextColor(primary)
+                            v.textSize = 13.5f
+                            return v
+                        }
+
+                        override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                            val v = super.getDropDownView(position, convertView, parent) as TextView
+                            v.setTextColor(if (dark) Color.WHITE else Color.BLACK)
+                            v.setBackgroundColor(if (dark) Color.parseColor("#1C1C1E") else Color.WHITE)
+                            return v
+                        }
+                    }
+                    setSelection(ranges.indexOf(ClearBrowsingDataHelper.HistoryTimeRange.ALL_TIME))
+                    onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                            selectedRange = ranges[position]
+                        }
+                        override fun onNothingSelected(parent: AdapterView<*>?) {}
+                    }
+                }
+                content.addView(spinner)
+
+                cbSelectAll = CheckBox(this).apply {
+                    text = "Select all"
+                    textSize = 13.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(primary)
+                    buttonTintList = ColorStateList.valueOf(accent)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topMargin = (6 * density).toInt()
+                    }
+                    setOnCheckedChangeListener { _, isChecked ->
+                        if (syncingSelectAll) return@setOnCheckedChangeListener
+                        syncingSelectAll = true
+                        listOf(
+                            cbHistory, cbCache, cbCookies, cbSiteStorage,
+                            cbPermissions, cbAutofill, cbHttpAuth, cbDownloads
+                        ).forEach { it.isChecked = isChecked }
+                        syncingSelectAll = false
+                        refreshState()
+                    }
+                }
+                content.addView(cbSelectAll)
+
+                content.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        1
+                    ).apply {
+                        topMargin = (4 * density).toInt()
+                        bottomMargin = (4 * density).toInt()
+                    }
+                    setBackgroundColor(if (dark) Color.argb(40, 255, 255, 255) else Color.argb(26, 0, 0, 0))
+                })
+
+                cbHistory = makeCheck("Browsing history", true)
+                cbCache = makeCheck("Cache", true)
+                cbCookies = makeCheck("Cookies and site logins", false)
+                val tvCookieWarning = TextView(this).apply {
+                    text = "You will be signed out of most sites."
+                    textSize = 11.5f
+                    setTextColor(warnColor)
+                    setPadding((32 * density).toInt(), 0, 0, (4 * density).toInt())
+                }
+                cbSiteStorage = makeCheck("Site storage (localStorage / IndexedDB)", false)
+                cbPermissions = makeCheck("Site permissions (geolocation, shields, fullscreen)", false)
+                cbAutofill = makeCheck("Autofill / form data", true)
+                cbHttpAuth = makeCheck("Saved HTTP auth credentials", false)
+                cbDownloads = makeCheck("Download list (keeps files on device)", false)
+
+                content.addView(cbHistory)
+                content.addView(cbCache)
+                content.addView(cbCookies)
+                content.addView(tvCookieWarning)
+                content.addView(cbSiteStorage)
+                content.addView(cbPermissions)
+                content.addView(cbAutofill)
+                content.addView(cbHttpAuth)
+                content.addView(cbDownloads)
+
+                scroll.addView(content)
+                body.addView(scroll)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) {
+                    closeCustomModal()
+                })
+                btnConfirm = makeModalButton("Clear data (3)", danger, danger) {
+                    val sel = currentSelection()
+                    if (sel.selectedCount() == 0) return@makeModalButton
+                    closeCustomModal()
+                    ClearBrowsingDataHelper.executeClear(
+                        context = this,
+                        webViews = tabs.map { it.webView },
+                        viewModel = viewModel,
+                        prefs = prefs,
+                        selection = sel
+                    ) { clearedLabels ->
+                        runOnUiThread {
+                            val msg = if (clearedLabels.isEmpty()) {
+                                "Nothing selected"
+                            } else {
+                                "Cleared: ${clearedLabels.joinToString(", ")}"
+                            }
+                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                footer.addView(btnConfirm)
+                refreshState()
+            }
+        )
+    }
+
     private fun makeModalButton(label: String, textColor: Int, borderAccent: Int, onClick: () -> Unit): TextView {
         val density = resources.displayMetrics.density
         val dark = isDarkUi() || activeTab()?.isIncognito == true
@@ -3794,12 +4012,9 @@ class BrowserActivity : AppCompatActivity() {
                     renderBottomSheetMenu()
                     closeBottomSheetMenu()
                 },
-                SheetMenuItem("Clear History & Website Data", R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30")) {
+                SheetMenuItem(getString(R.string.browser_clear_cache), R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30")) {
                     closeBottomSheetMenu()
-                    tabs.forEach { it.webView.clearCache(true) }
-                    CookieManager.getInstance().removeAllCookies(null)
-                    CookieManager.getInstance().flush()
-                    Toast.makeText(this, "History & website data cleared", Toast.LENGTH_SHORT).show()
+                    showClearBrowsingDataDialog()
                 }
             )
         )

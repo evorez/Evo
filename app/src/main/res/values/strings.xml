@@ -86,7 +86,7 @@
     <string name="browser_fullscreen_web">Full-Screen Web Mode</string>
     <string name="browser_exit_fullscreen">Exit Fullscreen</string>
     <string name="browser_share">Share</string>
-    <string name="browser_clear_cache">Clear History &amp; Website Data</string>
+    <string name="browser_clear_cache">Clear Browsing Data…</string>
     <string name="browser_menu_open">More Options</string>
     <string name="browser_show_toolbar">Show navigation bar</string>
     <string name="browser_clear_list">Clear</string>
