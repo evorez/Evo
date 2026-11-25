@@ -35,6 +35,7 @@ import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivitySavedPasswordsBinding
 import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.FontManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.DateFormat
 import java.util.Date
@@ -62,6 +63,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        FontManager.installFactory(this)
         prefs = PrefsManager(this)
         prefs.applyTheme()
         super.onCreate(savedInstanceState)
@@ -76,6 +78,11 @@ class SavedPasswordsActivity : AppCompatActivity() {
 
         binding.switchSaveAutofill.isChecked = prefs.autofillPasswordsEnabled
         requestBiometricUnlock()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        FontManager.applyToViewTree(window.decorView, this)
     }
 
     override fun onRestart() {

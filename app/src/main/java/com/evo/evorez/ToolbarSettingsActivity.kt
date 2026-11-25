@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivityToolbarSettingsBinding
 import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.FontManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -27,6 +28,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
     private var isBindingState = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        FontManager.installFactory(this)
         prefs = PrefsManager(this)
         prefs.applyTheme()
         super.onCreate(savedInstanceState)
@@ -38,6 +40,11 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         bindInitialState()
         applyVisualTheme()
         setupListeners()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        FontManager.applyToViewTree(window.decorView, this)
     }
 
     private fun applySystemBarInsets() {

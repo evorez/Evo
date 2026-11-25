@@ -44,6 +44,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.evo.evorez.databinding.ActivityStartPageSettingsBinding
 import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.FontManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -114,6 +115,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        FontManager.installFactory(this)
         prefs = PrefsManager(this)
         prefs.applyTheme()
         super.onCreate(savedInstanceState)
@@ -126,6 +128,11 @@ class StartPageSettingsActivity : AppCompatActivity() {
         bindInitialState()
         applyVisualTheme()
         setupListeners()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        FontManager.applyToViewTree(window.decorView, this)
     }
 
     private fun applySystemBarInsets() {
@@ -1053,6 +1060,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
             binding.previewContentColumn.removeAllViews()
             uniqueDesired.forEach { binding.previewContentColumn.addView(it) }
         }
+        FontManager.applyToViewTree(binding.startPageLivePreview, this)
     }
 
     private fun makeCircularPreviewAvatar(source: Bitmap?, name: String, accent: Int, sizePx: Int): Bitmap {

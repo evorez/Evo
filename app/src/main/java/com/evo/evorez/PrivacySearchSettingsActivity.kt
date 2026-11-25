@@ -14,6 +14,7 @@ import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivityPrivacySearchSettingsBinding
 import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.FontManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -25,6 +26,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
     private var isBindingState = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        FontManager.installFactory(this)
         prefs = PrefsManager(this)
         prefs.applyTheme()
         super.onCreate(savedInstanceState)
@@ -37,6 +39,11 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         bindState()
         applyVisualTheme()
         setupListeners()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        FontManager.applyToViewTree(window.decorView, this)
     }
 
     private fun applyInsets() {

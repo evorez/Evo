@@ -27,6 +27,14 @@ class PrefsManager(context: Context) {
         BLACK_WHITE
     }
 
+    enum class AppFont(val label: String, val subtitle: String) {
+        SYSTEM_DEFAULT("System Default", "Clean native system font"),
+        NEW_ROMAN("New Roman", "Classic Times-style serif"),
+        TYPEWRITER("Typewriter", "Monospace courier classic"),
+        MODERN_DISPLAY("Modern Display", "Stylized geometric display"),
+        CUSTOM("Custom Font", "Imported .ttf or .otf")
+    }
+
     enum class SearchEngine(val label: String, val searchUrl: String, val suggestUrl: String) {
         DUCKDUCKGO(
             "DuckDuckGo",
@@ -1169,6 +1177,43 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_CLEAR_EXIT_CACHE, false)
         set(value) = prefs.edit().putBoolean(KEY_CLEAR_EXIT_CACHE, value).apply()
 
+    var appFont: AppFont
+        get() {
+            val raw = prefs.getString(KEY_APP_FONT, AppFont.SYSTEM_DEFAULT.name)
+            return AppFont.entries.firstOrNull { it.name == raw } ?: AppFont.SYSTEM_DEFAULT
+        }
+        set(value) = prefs.edit().putString(KEY_APP_FONT, value.name).apply()
+
+    var customFontPath: String
+        get() = prefs.getString(KEY_CUSTOM_FONT_PATH, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_CUSTOM_FONT_PATH, value).apply()
+
+    var customFontName: String
+        get() = prefs.getString(KEY_CUSTOM_FONT_NAME, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_CUSTOM_FONT_NAME, value).apply()
+
+    fun resetAppFont(context: Context) {
+        val currentPath = customFontPath
+        if (currentPath.isNotBlank()) {
+            try {
+                File(currentPath).delete()
+            } catch (_: Exception) {
+            }
+        }
+        val defaultFile = File(File(context.filesDir, "fonts"), "custom_app_font.ttf")
+        if (defaultFile.exists()) {
+            try {
+                defaultFile.delete()
+            } catch (_: Exception) {
+            }
+        }
+        prefs.edit()
+            .putString(KEY_APP_FONT, AppFont.SYSTEM_DEFAULT.name)
+            .remove(KEY_CUSTOM_FONT_PATH)
+            .remove(KEY_CUSTOM_FONT_NAME)
+            .apply()
+    }
+
     var clearOnExitCookies: Boolean
         get() = prefs.getBoolean(KEY_CLEAR_EXIT_COOKIES, false)
         set(value) = prefs.edit().putBoolean(KEY_CLEAR_EXIT_COOKIES, value).apply()
@@ -1422,6 +1467,9 @@ class PrefsManager(context: Context) {
         private const val KEY_CLEAR_EXIT_AUTOFILL = "clear_exit_autofill"
         private const val KEY_CLEAR_EXIT_HTTP_AUTH = "clear_exit_http_auth"
         private const val KEY_CLEAR_EXIT_DOWNLOAD_LIST = "clear_exit_download_list"
+        const val KEY_APP_FONT = "app_font"
+        const val KEY_CUSTOM_FONT_PATH = "custom_font_path"
+        const val KEY_CUSTOM_FONT_NAME = "custom_font_name"
 
         val DEFAULT_KEEP_SIGNED_IN_HOSTS: Set<String> = linkedSetOf(
             "google.com",

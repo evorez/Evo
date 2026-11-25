@@ -65,6 +65,7 @@ import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.security.PasswordVault
+import com.evo.evorez.ui.FontManager
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
@@ -338,6 +339,16 @@ class BrowserActivity : AppCompatActivity() {
                         if (binding.dnsSheetOverlay.visibility == View.VISIBLE) {
                             renderDnsQuickSwitcherRows()
                         }
+                    }
+                }
+            }
+            PrefsManager.KEY_APP_FONT,
+            PrefsManager.KEY_CUSTOM_FONT_PATH,
+            PrefsManager.KEY_CUSTOM_FONT_NAME -> {
+                FontManager.invalidateCache()
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        FontManager.applyToViewTree(window.decorView, this@BrowserActivity)
                     }
                 }
             }
@@ -843,6 +854,7 @@ class BrowserActivity : AppCompatActivity() {
     ) { _ -> }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        FontManager.installFactory(this)
         prefs = PrefsManager(this)
         prefs.applyTheme()
         prefs.registerListener(surfacePrefListener)
@@ -1087,6 +1099,7 @@ class BrowserActivity : AppCompatActivity() {
         renderHomeShortcuts()
         renderFrequentlyVisited()
         updateHomePasteButtonVisibility()
+        FontManager.applyToViewTree(window.decorView, this)
     }
 
     private fun clearWindowBrightnessOverride() {
