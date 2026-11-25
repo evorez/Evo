@@ -2773,8 +2773,8 @@
             </com.evo.evorez.ui.FrostedBackdropView>
         </FrameLayout>
 
-        <!-- Single-Tab Close Undo Bar (3.5s deferred WebView disposal) -->
-        <LinearLayout
+        <!-- Single-Tab Close Undo Bar (Blurry Liquid Glass Capsule, 3.5s deferred WebView disposal) -->
+        <com.evo.evorez.ui.FrostedBackdropView
             android:id="@+id/undoCloseTabBanner"
             android:layout_width="wrap_content"
             android:layout_height="44dp"
@@ -2785,40 +2785,46 @@
             android:clickable="true"
             android:elevation="22dp"
             android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="8dp"
             android:visibility="gone">
 
-            <TextView
-                android:id="@+id/tvUndoCloseTabLabel"
+            <LinearLayout
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:maxWidth="210dp"
-                android:maxLines="1"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textSize="13sp" />
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="18dp"
+                android:paddingEnd="8dp">
 
-            <TextView
-                android:id="@+id/btnUndoCloseTab"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_marginStart="10dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:tag="keep"
-                android:text="Undo"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+                <TextView
+                    android:id="@+id/tvUndoCloseTabLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxWidth="200dp"
+                    android:maxLines="1"
+                    android:text="Tab closed"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btnUndoCloseTab"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="10dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:tag="keep"
+                    android:text="Undo"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </com.evo.evorez.ui.FrostedBackdropView>
 
     </FrameLayout>
 

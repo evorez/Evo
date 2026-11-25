@@ -58,6 +58,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.textclassifier.TextClassifier
@@ -2544,8 +2545,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnNavBarMenu.imageTintList = toolbarTint
         applyToolbarLayout()
         binding.btnTabsDone.setTextColor(accentColor)
-        binding.undoCloseTabBanner.background = makeGlassCardDrawable(dark, accentColor, 22f)
-        EvoGlassHelper.applySoftShadow(binding.undoCloseTabBanner, 4f)
+        configureUndoCloseBannerSurface(dark)
         binding.tvUndoCloseTabLabel.setTextColor(primaryText)
         binding.btnUndoCloseTab.setTextColor(accentColor)
         binding.btnManagerAction1.setTextColor(accentColor)
@@ -5837,12 +5837,64 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun configureUndoCloseBannerSurface(dark: Boolean) {
+        val tintColor = if (dark) Color.parseColor("#331E1E24") else Color.parseColor("#33F2F2F7")
+        val fallbackColor = if (dark) Color.parseColor("#DC1E1E24") else Color.parseColor("#DCF2F2F7")
+        val clearColor = if (dark) Color.parseColor("#0A0A0D") else Color.parseColor("#F5F5F8")
+        binding.undoCloseTabBanner.configureSurface(
+            source = binding.browserBackdropSource,
+            blurMode = EvoGlassHelper.canUseBarBackdropBlur(this),
+            blurRadiusDp = 22f,
+            saturationBoost = 1.4f,
+            tintOverlayColor = tintColor,
+            fallbackFillColor = fallbackColor,
+            windowClearColor = clearColor,
+            borderColor = Color.parseColor("#25FFFFFF"),
+            borderWidthDp = 0.5f,
+            borderMode = FrostedBackdropView.BorderMode.ALL,
+            topCornerDp = 22f,
+            bottomCornerDp = 22f
+        )
+    }
+
+    private fun hideUndoCloseTabBanner(animated: Boolean = true) {
+        binding.undoCloseTabBanner.animate().cancel()
+        if (!animated || binding.undoCloseTabBanner.visibility != View.VISIBLE) {
+            binding.undoCloseTabBanner.visibility = View.GONE
+            binding.undoCloseTabBanner.alpha = 1f
+            binding.undoCloseTabBanner.translationY = 0f
+            return
+        }
+        val slidePx = 14f * resources.displayMetrics.density
+        binding.undoCloseTabBanner.animate()
+            .alpha(0f)
+            .translationY(slidePx)
+            .setDuration(180L)
+            .setInterpolator(PathInterpolator(0.32f, 0.72f, 0f, 1f))
+            .withEndAction {
+                binding.undoCloseTabBanner.visibility = View.GONE
+                binding.undoCloseTabBanner.alpha = 1f
+                binding.undoCloseTabBanner.translationY = 0f
+            }
+            .start()
+    }
+
     private fun showUndoCloseTabBanner(tab: BrowserTab) {
-        val title = tabDisplayTitle(tab)
-        binding.tvUndoCloseTabLabel.text = "Closed \"$title\""
+        configureUndoCloseBannerSurface(isDarkUi())
+        binding.tvUndoCloseTabLabel.text = "Tab closed"
         updateUndoCloseBannerPosition()
+        val slidePx = 18f * resources.displayMetrics.density
+        binding.undoCloseTabBanner.animate().cancel()
+        binding.undoCloseTabBanner.alpha = 0f
+        binding.undoCloseTabBanner.translationY = slidePx
         binding.undoCloseTabBanner.visibility = View.VISIBLE
         binding.undoCloseTabBanner.bringToFront()
+        binding.undoCloseTabBanner.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(220L)
+            .setInterpolator(PathInterpolator(0.32f, 0.72f, 0f, 1f))
+            .start()
         mainHandler.removeCallbacks(undoCloseExpireRunnable)
         mainHandler.postDelayed(undoCloseExpireRunnable, 3500L)
     }
@@ -5851,7 +5903,7 @@ class BrowserActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(undoCloseExpireRunnable)
         val pending = pendingClosedTab ?: return
         pendingClosedTab = null
-        binding.undoCloseTabBanner.visibility = View.GONE
+        hideUndoCloseTabBanner(animated = true)
         disposeTabResources(pending.tab)
         schedulePersistTabs()
     }
@@ -5860,7 +5912,7 @@ class BrowserActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(undoCloseExpireRunnable)
         val pending = pendingClosedTab ?: return
         pendingClosedTab = null
-        binding.undoCloseTabBanner.visibility = View.GONE
+        hideUndoCloseTabBanner(animated = true)
 
         val replacementId = pending.createdReplacementHomeTabId
         if (replacementId != null && tabs.size == 1 && tabs[0].id == replacementId && tabs[0].isHome) {
