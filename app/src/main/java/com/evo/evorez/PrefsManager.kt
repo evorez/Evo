@@ -124,6 +124,11 @@ class PrefsManager(context: Context) {
         OPAQUE
     }
 
+    enum class TabBarPlacement {
+        CENTER_HORIZONTAL,
+        RIGHT_VERTICAL
+    }
+
     enum class TabSwitcherBgStyle {
         BLUR,
         OPAQUE,
@@ -436,6 +441,13 @@ class PrefsManager(context: Context) {
     var autoMinimizeToolbarIdle: Boolean
         get() = prefs.getBoolean(KEY_AUTO_MINIMIZE_TOOLBAR_IDLE, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_MINIMIZE_TOOLBAR_IDLE, value).apply()
+
+    var tabBarPlacement: TabBarPlacement
+        get() {
+            val raw = prefs.getString(KEY_TAB_BAR_PLACEMENT, TabBarPlacement.CENTER_HORIZONTAL.name)
+            return TabBarPlacement.entries.firstOrNull { it.name == raw } ?: TabBarPlacement.CENTER_HORIZONTAL
+        }
+        set(value) = prefs.edit().putString(KEY_TAB_BAR_PLACEMENT, value.name).apply()
 
     var popupVideoMode: PopupVideoMode
         get() {
@@ -1364,6 +1376,7 @@ class PrefsManager(context: Context) {
         private const val KEY_BOTTOM_SEARCH_BAR_STYLE = "bottom_search_bar_surface_style"
         private const val KEY_AUTOFILL_PASSWORDS = "autofill_passwords_enabled"
         const val KEY_AUTO_MINIMIZE_TOOLBAR_IDLE = "auto_minimize_toolbar_idle"
+        const val KEY_TAB_BAR_PLACEMENT = "tab_bar_placement"
 
         val DEFAULT_SHEET_MAIN_ORDER: List<SheetTileId> = listOf(
             SheetTileId.TOOLS,

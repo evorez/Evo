@@ -176,6 +176,10 @@
     <string name="pref_surface_style_desc">Blur renders frosted glass over the page behind it (higher-alpha tint on Android 11 and below). Opaque uses a solid theme surface with zero transparency.</string>
     <string name="pref_auto_minimize_idle_title">Auto-minimize toolbar</string>
     <string name="pref_auto_minimize_idle_desc">Collapse back to pill after 4 seconds of inactivity</string>
+    <string name="pref_tab_bar_position_title">Tab bar position</string>
+    <string name="tab_bar_pos_above">Above Address Bar</string>
+    <string name="tab_bar_pos_right_rail">Right Vertical Rail</string>
+    <string name="pref_tab_bar_position_desc">Show grouped tabs centered above the address bar or as a slim vertical rail along the right edge.</string>
     <string name="saved_passwords_title">Saved Passwords</string>
     <string name="saved_passwords_subtitle">Biometric-protected encrypted password vault</string>
     <string name="password_save_prompt_title">Save password for %1$s?</string>

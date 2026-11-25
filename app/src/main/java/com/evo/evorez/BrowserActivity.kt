@@ -357,6 +357,13 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             }
+            PrefsManager.KEY_TAB_BAR_PLACEMENT -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        renderGroupTabStrip()
+                    }
+                }
+            }
             "menu_sheet_surface_style",
             "bottom_search_bar_surface_style",
             "bar_style",
@@ -5921,24 +5928,78 @@ class BrowserActivity : AppCompatActivity() {
         tab.webView = null
     }
 
-    private fun updateGroupTabStripPosition() {
+    private fun updateGroupTabStripPosition(verticalMaxHeightPx: Int = 0) {
         val lp = binding.groupTabStripBar.layoutParams as? FrameLayout.LayoutParams ?: return
         val density = resources.displayMetrics.density
+        val placement = prefs.tabBarPlacement
         val layoutMode = prefs.browserBarLayout
         val barH = measuredBarHeightPx(layoutMode)
         val gap = (8 * density).toInt()
+
+        if (placement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL) {
+            val railW = (48 * density).toInt()
+            val sideEdgeMargin = maxOf(lastInsetRightPx, (8 * density).toInt()) + (4 * density).toInt()
+            val desiredHeight = when {
+                verticalMaxHeightPx > 0 -> verticalMaxHeightPx
+                lp.width == railW && lp.height > 0 -> lp.height
+                else -> ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+            if (lp.gravity != (Gravity.END or Gravity.CENTER_VERTICAL) ||
+                lp.width != railW ||
+                lp.height != desiredHeight ||
+                lp.marginEnd != sideEdgeMargin ||
+                lp.marginStart != 0 ||
+                lp.topMargin != 0 ||
+                lp.bottomMargin != 0
+            ) {
+                lp.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                lp.width = railW
+                lp.height = desiredHeight
+                lp.marginStart = 0
+                lp.marginEnd = sideEdgeMargin
+                lp.topMargin = 0
+                lp.bottomMargin = 0
+                binding.groupTabStripBar.layoutParams = lp
+            }
+            return
+        }
+
+        val horizontalH = (42 * density).toInt()
+        val sideMarginH = (16 * density).toInt()
         if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
             val desiredTop = lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + gap
-            if (lp.gravity != (Gravity.TOP or Gravity.CENTER_HORIZONTAL) || lp.topMargin != desiredTop || lp.bottomMargin != 0) {
+            if (lp.gravity != (Gravity.TOP or Gravity.CENTER_HORIZONTAL) ||
+                lp.width != ViewGroup.LayoutParams.WRAP_CONTENT ||
+                lp.height != horizontalH ||
+                lp.topMargin != desiredTop ||
+                lp.bottomMargin != 0 ||
+                lp.marginStart != sideMarginH ||
+                lp.marginEnd != sideMarginH
+            ) {
                 lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+                lp.height = horizontalH
+                lp.marginStart = sideMarginH
+                lp.marginEnd = sideMarginH
                 lp.topMargin = desiredTop
                 lp.bottomMargin = 0
                 binding.groupTabStripBar.layoutParams = lp
             }
         } else {
             val desiredBottom = bottomToolbarGapPx() + barH + gap
-            if (lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) || lp.bottomMargin != desiredBottom || lp.topMargin != 0) {
+            if (lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) ||
+                lp.width != ViewGroup.LayoutParams.WRAP_CONTENT ||
+                lp.height != horizontalH ||
+                lp.bottomMargin != desiredBottom ||
+                lp.topMargin != 0 ||
+                lp.marginStart != sideMarginH ||
+                lp.marginEnd != sideMarginH
+            ) {
                 lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+                lp.height = horizontalH
+                lp.marginStart = sideMarginH
+                lp.marginEnd = sideMarginH
                 lp.topMargin = 0
                 lp.bottomMargin = desiredBottom
                 binding.groupTabStripBar.layoutParams = lp
@@ -5950,13 +6011,13 @@ class BrowserActivity : AppCompatActivity() {
         val active = activeTab()
         val groupId = active?.groupId
         val group = groupId?.let { gid -> tabGroups.firstOrNull { it.id == gid } }
+        val isVertical = prefs.tabBarPlacement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
         val shouldHide = active == null ||
             group == null ||
             isFullscreenVideoActive() ||
             isInPictureInPictureMode ||
             shouldHideBarForIme() ||
-            isBarHiddenByScroll ||
-            binding.evoToolbarContainer.visibility != View.VISIBLE ||
+            (!isVertical && (isBarHiddenByScroll || binding.evoToolbarContainer.visibility != View.VISIBLE)) ||
             binding.tabSwitcherOverlay.visibility == View.VISIBLE ||
             binding.bottomSheetMenuOverlay.visibility == View.VISIBLE ||
             binding.shieldsOverlay.visibility == View.VISIBLE ||
@@ -5998,6 +6059,7 @@ class BrowserActivity : AppCompatActivity() {
         val accent = group.color
         val primaryText = if (dark) Color.WHITE else Color.parseColor("#111114")
         val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val cornerDp = if (isVertical) 24f else 21f
 
         val tintColor = if (dark) Color.parseColor("#331E1E24") else Color.parseColor("#33F2F2F7")
         val fallbackColor = if (dark) Color.parseColor("#DC1E1E24") else Color.parseColor("#DCF2F2F7")
@@ -6013,24 +6075,32 @@ class BrowserActivity : AppCompatActivity() {
             borderColor = Color.parseColor("#25FFFFFF"),
             borderWidthDp = 0.5f,
             borderMode = FrostedBackdropView.BorderMode.ALL,
-            topCornerDp = 21f,
-            bottomCornerDp = 21f
+            topCornerDp = cornerDp,
+            bottomCornerDp = cornerDp
         )
 
-        val row = binding.groupTabStripRow
-        row.removeAllViews()
+        binding.groupTabStripScroll.visibility = if (isVertical) View.GONE else View.VISIBLE
+        binding.groupTabStripVerticalScroll.visibility = if (isVertical) View.VISIBLE else View.GONE
+        val row = if (isVertical) binding.groupTabStripVerticalRow else binding.groupTabStripRow
+        binding.groupTabStripRow.removeAllViews()
+        binding.groupTabStripVerticalRow.removeAllViews()
 
-        val chipSize = (30 * density).toInt()
+        val chipSize = if (isVertical) (34 * density).toInt() else (30 * density).toInt()
         val faviconSize = (18 * density).toInt()
         val chipGap = (3 * density).toInt()
         var activeChipView: View? = null
 
-        orderedGroupTabs.forEach { (tabIdx, tab) ->
+        orderedGroupTabs.forEach { (_, tab) ->
             val isActiveChip = tab.id == active.id
             val chip = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(chipSize, chipSize).apply {
-                    marginStart = chipGap
-                    marginEnd = chipGap
+                    if (isVertical) {
+                        topMargin = chipGap
+                        bottomMargin = chipGap
+                    } else {
+                        marginStart = chipGap
+                        marginEnd = chipGap
+                    }
                 }
                 background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -6098,8 +6168,13 @@ class BrowserActivity : AppCompatActivity() {
         // Trailing "+" chip to open a new tab directly inside this group
         val addChip = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(chipSize, chipSize).apply {
-                marginStart = (4 * density).toInt()
-                marginEnd = chipGap
+                if (isVertical) {
+                    topMargin = (4 * density).toInt()
+                    bottomMargin = chipGap
+                } else {
+                    marginStart = (4 * density).toInt()
+                    marginEnd = chipGap
+                }
             }
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -6127,7 +6202,18 @@ class BrowserActivity : AppCompatActivity() {
         addChip.addView(plusIcon)
         row.addView(addChip)
 
-        updateGroupTabStripPosition()
+        var verticalRailHeightPx = 0
+        if (isVertical) {
+            val screenH = resources.displayMetrics.heightPixels
+            val topReserve = lastInsetTopPx + (72 * density).toInt()
+            val bottomReserve = lastSystemBottomPx + (92 * density).toInt()
+            val maxRailH = (screenH - topReserve - bottomReserve).coerceAtLeast((140 * density).toInt())
+            val chipCount = orderedGroupTabs.size + 1
+            val contentH = (12 * density).toInt() + chipCount * (chipSize + chipGap * 2) + (4 * density).toInt()
+            verticalRailHeightPx = contentH.coerceAtMost(maxRailH)
+        }
+
+        updateGroupTabStripPosition(verticalRailHeightPx)
         if (binding.groupTabStripBar.visibility != View.VISIBLE) {
             binding.groupTabStripBar.visibility = View.VISIBLE
         }
@@ -6137,11 +6223,21 @@ class BrowserActivity : AppCompatActivity() {
         lastGroupStripActiveTabId = active.id
         if (activeChanged) {
             activeChipView?.let { targetChip ->
-                binding.groupTabStripScroll.post {
-                    val scrollW = binding.groupTabStripScroll.width
-                    if (scrollW > 0) {
-                        val targetX = (targetChip.left + targetChip.width / 2 - scrollW / 2).coerceAtLeast(0)
-                        binding.groupTabStripScroll.smoothScrollTo(targetX, 0)
+                if (isVertical) {
+                    binding.groupTabStripVerticalScroll.post {
+                        val scrollH = binding.groupTabStripVerticalScroll.height
+                        if (scrollH > 0) {
+                            val targetY = (targetChip.top + targetChip.height / 2 - scrollH / 2).coerceAtLeast(0)
+                            binding.groupTabStripVerticalScroll.smoothScrollTo(0, targetY)
+                        }
+                    }
+                } else {
+                    binding.groupTabStripScroll.post {
+                        val scrollW = binding.groupTabStripScroll.width
+                        if (scrollW > 0) {
+                            val targetX = (targetChip.left + targetChip.width / 2 - scrollW / 2).coerceAtLeast(0)
+                            binding.groupTabStripScroll.smoothScrollTo(targetX, 0)
+                        }
                     }
                 }
             }
@@ -6157,6 +6253,7 @@ class BrowserActivity : AppCompatActivity() {
             val isBottomBarVisible = binding.evoToolbarContainer.visibility == View.VISIBLE &&
                 prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
             val groupStripExtra = if (binding.groupTabStripBar.visibility == View.VISIBLE &&
+                prefs.tabBarPlacement == PrefsManager.TabBarPlacement.CENTER_HORIZONTAL &&
                 prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
             ) {
                 (50 * density).toInt()

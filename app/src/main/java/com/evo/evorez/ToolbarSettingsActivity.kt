@@ -125,6 +125,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             binding.toggleGlassBarMode,
             binding.toggleBarStyle,
             binding.toggleScrollToolbarMode,
+            binding.toggleTabBarPlacement,
             binding.togglePopupVideoMode
         ).forEach { group ->
             for (i in 0 until group.childCount) {
@@ -194,6 +195,10 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
 
         binding.switchAutoMinimizeIdle.isChecked = prefs.autoMinimizeToolbarIdle
+        when (prefs.tabBarPlacement) {
+            PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarRightVertical)
+            PrefsManager.TabBarPlacement.CENTER_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarCenterHorizontal)
+        }
         binding.switchAutoFullscreenSites.isChecked = prefs.autoFullscreenAppModeEnabled
         updateAutoFullscreenSummary()
 
@@ -259,6 +264,14 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.switchAutoMinimizeIdle.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.autoMinimizeToolbarIdle = isChecked
+            }
+        }
+
+        binding.toggleTabBarPlacement.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.tabBarPlacement = when (checkedId) {
+                R.id.btnTabBarRightVertical -> PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+                else -> PrefsManager.TabBarPlacement.CENTER_HORIZONTAL
             }
         }
 

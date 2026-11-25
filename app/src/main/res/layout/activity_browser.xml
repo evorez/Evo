@@ -2773,7 +2773,7 @@
             </com.evo.evorez.ui.FrostedBackdropView>
         </FrameLayout>
 
-        <!-- Active Tab Group Floating Strip (GONE unless active tab belongs to a Tab Group) -->
+        <!-- Active Tab Group Floating Strip / Right Vertical Rail (GONE unless active tab belongs to a Tab Group) -->
         <com.evo.evorez.ui.FrostedBackdropView
             android:id="@+id/groupTabStripBar"
             android:layout_width="wrap_content"
@@ -2803,6 +2803,25 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal" />
             </HorizontalScrollView>
+
+            <ScrollView
+                android:id="@+id/groupTabStripVerticalScroll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/groupTabStripVerticalRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical" />
+            </ScrollView>
         </com.evo.evorez.ui.FrostedBackdropView>
 
         <!-- Single-Tab Close Undo Bar (Blurry Liquid Glass Capsule, 3.5s deferred WebView disposal) -->
