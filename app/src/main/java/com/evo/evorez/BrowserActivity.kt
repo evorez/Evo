@@ -6290,7 +6290,7 @@ class BrowserActivity : AppCompatActivity() {
                                     url = media.url,
                                     fileName = media.fileName,
                                     mimeType = media.mimeType,
-                                    userAgent = defaultMobileUa
+                                    userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa
                                 )
                                 Toast.makeText(this, "Downloading ${media.fileName}", Toast.LENGTH_SHORT).show()
                             },
@@ -6300,7 +6300,7 @@ class BrowserActivity : AppCompatActivity() {
                                     url = media.url,
                                     fileName = media.fileName,
                                     mimeType = media.mimeType,
-                                    userAgent = defaultMobileUa
+                                    userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa
                                 )
                                 Toast.makeText(this, "Downloading ${media.fileName}", Toast.LENGTH_SHORT).show()
                             }
