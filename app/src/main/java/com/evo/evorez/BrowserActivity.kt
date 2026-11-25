@@ -805,7 +805,7 @@ class BrowserActivity : AppCompatActivity() {
                 left = bars.left + (14 * density).toInt(),
                 top = (10 * density).toInt(),
                 right = bars.right + (14 * density).toInt(),
-                bottom = bottomPad + (12 * density).toInt()
+                bottom = systemBottomPad + (12 * density).toInt()
             )
             updateBottomSheetMetrics()
             insets
@@ -4644,6 +4644,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.sheetMenuPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 updateSheetPageDots(position)
+                updateBottomSheetMetrics()
             }
         })
         renderBottomSheetMenu()
@@ -4969,14 +4970,18 @@ class BrowserActivity : AppCompatActivity() {
             renderBottomSheetMenu()
         }
 
-        val itemCount = sheetPages.maxOfOrNull { it.size } ?: 17
+        val currentPage = binding.sheetMenuPager.currentItem
+            .coerceIn(0, (sheetPages.size - 1).coerceAtLeast(0))
+        val itemCount = sheetPages.getOrNull(currentPage)?.size
+            ?: sheetPages.maxOfOrNull { it.size }
+            ?: 17
         val rowCount = ((itemCount + sheetColumnCount - 1) / sheetColumnCount).coerceAtLeast(1)
         val rowHeightPx = computeSheetRowHeightPx()
         val rowMarginsPx = ((rowCount - 1).coerceAtLeast(0) * 4 * density).toInt()
         val desiredPagerHeightPx = rowCount * rowHeightPx + rowMarginsPx
 
         val topSafePx = maxOf(lastInsetTopPx, (12 * density).toInt())
-        val bottomSafePx = lastInsetBottomPx + (12 * density).toInt()
+        val bottomSafePx = lastSystemBottomPx + (12 * density).toInt()
         val chromeOverheadPx = (122 * density).toInt() + bottomSafePx
         val maxSheetHeightPx = (screenH - topSafePx - (12 * density).toInt())
             .coerceAtLeast((220 * density).toInt())
@@ -4994,6 +4999,12 @@ class BrowserActivity : AppCompatActivity() {
             if (lp.height != finalScrollHeightPx) {
                 lp.height = finalScrollHeightPx
                 binding.sheetMenuScroll.layoutParams = lp
+            }
+        }
+        binding.blurBottomSheetMenu.layoutParams?.let { lp ->
+            if (lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                binding.blurBottomSheetMenu.layoutParams = lp
             }
         }
     }
@@ -5150,6 +5161,13 @@ class BrowserActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(appModeHideRunnable)
         hideKeyboard()
         val token = ++sheetOpenToken
+        val density = resources.displayMetrics.density
+        binding.bottomSheetContent.updatePadding(
+            left = lastInsetLeftPx + (14 * density).toInt(),
+            top = (10 * density).toInt(),
+            right = lastInsetRightPx + (14 * density).toInt(),
+            bottom = lastSystemBottomPx + (12 * density).toInt()
+        )
         applyVisualTheme()
         renderBottomSheetMenu()
         updateBottomSheetMetrics()
@@ -5162,14 +5180,15 @@ class BrowserActivity : AppCompatActivity() {
         val rootW = binding.bottomSheetMenuOverlay.width.takeIf { it > 0 } ?: decor.width
         val rootH = binding.bottomSheetMenuOverlay.height.takeIf { it > 0 } ?: decor.height
 
-        var measuredSheetH = (360 * resources.displayMetrics.density).toInt()
+        var measuredSheetH = (360 * density).toInt()
         if (rootW > 0 && rootH > 0) {
-            binding.blurBottomSheetMenu.measure(
+            binding.bottomSheetContent.measure(
                 View.MeasureSpec.makeMeasureSpec(rootW, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(rootH, View.MeasureSpec.AT_MOST)
             )
-            if (binding.blurBottomSheetMenu.measuredHeight > 0) {
-                measuredSheetH = binding.blurBottomSheetMenu.measuredHeight
+            val contentH = binding.bottomSheetContent.measuredHeight
+            if (contentH > 0) {
+                measuredSheetH = contentH.coerceAtMost(rootH)
             }
         }
 

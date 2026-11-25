@@ -2060,16 +2060,15 @@
                     <ScrollView
                         android:id="@+id/sheetMenuScroll"
                         android:layout_width="match_parent"
-                        android:layout_height="304dp"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:fillViewport="true"
                         android:overScrollMode="never"
                         android:scrollbars="none">
 
                         <androidx.viewpager2.widget.ViewPager2
                             android:id="@+id/sheetMenuPager"
                             android:layout_width="match_parent"
-                            android:layout_height="304dp"
+                            android:layout_height="wrap_content"
                             android:overScrollMode="never" />
                     </ScrollView>
 
