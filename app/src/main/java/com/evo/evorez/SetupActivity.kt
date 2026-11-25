@@ -34,9 +34,7 @@ import com.evo.evorez.ui.EvoGlassHelper
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class SetupActivity : AppCompatActivity() {
 
@@ -66,24 +64,29 @@ class SetupActivity : AppCompatActivity() {
         ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                val saved = prefs.saveWallpaperFromUri(this@SetupActivity, uri)
-                withContext(Dispatchers.Main) {
-                    if (isDestroyed) return@withContext
-                    if (saved) {
+            lifecycleScope.launch {
+                val result = prefs.saveWallpaperFromUri(this@SetupActivity, uri)
+                if (isDestroyed) return@launch
+                when (result) {
+                    is ImageImporter.ImportResult.Success -> {
                         prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.WALLPAPER
+                        updateWallpaperRowState()
+                        updateStartPageSummary()
+                        Toast.makeText(
+                            this@SetupActivity,
+                            "Start Page wallpaper saved",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
-                    updateWallpaperRowState()
-                    updateStartPageSummary()
-                    Toast.makeText(
-                        this@SetupActivity,
-                        if (saved) {
-                            "Start Page wallpaper saved"
-                        } else {
-                            "Couldn't decode selected image. Please try another photo."
-                        },
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    is ImageImporter.ImportResult.Failure -> {
+                        updateWallpaperRowState()
+                        updateStartPageSummary()
+                        Toast.makeText(
+                            this@SetupActivity,
+                            result.message,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             }
         }

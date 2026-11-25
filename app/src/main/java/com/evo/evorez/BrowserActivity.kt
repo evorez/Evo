@@ -280,6 +280,8 @@ class BrowserActivity : AppCompatActivity() {
 
     private var cachedWallpaperKey: String? = null
     private var cachedWallpaperBitmap: Bitmap? = null
+    private var cachedAvatarKey: String? = null
+    private var cachedAvatarBitmap: Bitmap? = null
     private var lastFailedWallpaperPath: String? = null
     private var wallpaperLoadGeneration: Int = 0
 
@@ -2027,13 +2029,9 @@ class BrowserActivity : AppCompatActivity() {
         if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank() && !isIncognito) {
             val dimPercent = prefs.wallpaperDimPercent
             val blurRadiusDp = prefs.wallpaperBlurRadius
-            val mtime = try {
-                File(bgPath).let { if (it.exists()) it.lastModified() else 0L }
-            } catch (_: Exception) {
-                0L
-            }
+            val bgVersion = prefs.homepageBgVersion
             val softwareBlurKey = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) blurRadiusDp else 0
-            val cacheKey = "$bgPath|$mtime|$softwareBlurKey"
+            val cacheKey = "$bgPath|$bgVersion|$softwareBlurKey"
             val dm = resources.displayMetrics
             val maxEdge = maxOf(dm.widthPixels, dm.heightPixels)
 
@@ -2113,6 +2111,8 @@ class BrowserActivity : AppCompatActivity() {
             }
         } else {
             wallpaperLoadGeneration++
+            cachedWallpaperKey = null
+            cachedWallpaperBitmap = null
             binding.ivHomeCustomBg.setImageDrawable(null)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 binding.ivHomeCustomBg.setRenderEffect(null)
@@ -2131,13 +2131,26 @@ class BrowserActivity : AppCompatActivity() {
         var hasAvatar = false
         if (headerMode == PrefsManager.HomeHeaderMode.PROFILE) {
             val avatarPath = prefs.homeProfileAvatarPath
-            val avatarBmp = if (avatarPath.isNotBlank() && File(avatarPath).exists()) {
-                try {
-                    BitmapFactory.decodeFile(avatarPath)
-                } catch (_: Exception) {
-                    null
+            val avatarKey = "$avatarPath|${prefs.homeProfileAvatarVersion}"
+            val avatarBmp = if (avatarPath.isNotBlank() && avatarPath.startsWith("/") && File(avatarPath).exists()) {
+                val existing = cachedAvatarBitmap
+                if (cachedAvatarKey == avatarKey && existing != null && !existing.isRecycled) {
+                    existing
+                } else {
+                    try {
+                        BitmapFactory.decodeFile(avatarPath)?.also {
+                            cachedAvatarKey = avatarKey
+                            cachedAvatarBitmap = it
+                        }
+                    } catch (_: OutOfMemoryError) {
+                        null
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
             } else {
+                cachedAvatarKey = null
+                cachedAvatarBitmap = null
                 null
             }
             if (avatarBmp != null) {

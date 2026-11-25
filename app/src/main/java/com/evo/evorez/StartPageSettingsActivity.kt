@@ -40,9 +40,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Collections
 
@@ -59,17 +57,18 @@ class StartPageSettingsActivity : AppCompatActivity() {
         ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                val ok = prefs.saveProfileAvatarFromUri(this@StartPageSettingsActivity, uri)
-                withContext(Dispatchers.Main) {
-                    if (isDestroyed) return@withContext
-                    if (ok) {
+            lifecycleScope.launch {
+                val result = prefs.saveProfileAvatarFromUri(this@StartPageSettingsActivity, uri)
+                if (isDestroyed) return@launch
+                when (result) {
+                    is ImageImporter.ImportResult.Success -> {
                         prefs.homeHeaderMode = PrefsManager.HomeHeaderMode.PROFILE
                         prefs.markHomepageCustomized()
                         bindInitialState()
                         Toast.makeText(this@StartPageSettingsActivity, "Avatar saved", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(this@StartPageSettingsActivity, "Couldn't load selected photo", Toast.LENGTH_SHORT).show()
+                    }
+                    is ImageImporter.ImportResult.Failure -> {
+                        Toast.makeText(this@StartPageSettingsActivity, result.message, Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -80,19 +79,31 @@ class StartPageSettingsActivity : AppCompatActivity() {
         ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                val ok = prefs.saveWallpaperFromUri(this@StartPageSettingsActivity, uri)
-                withContext(Dispatchers.Main) {
-                    if (isDestroyed) return@withContext
-                    if (ok) {
+            lifecycleScope.launch {
+                val result = prefs.saveWallpaperFromUri(this@StartPageSettingsActivity, uri)
+                if (isDestroyed) return@launch
+                when (result) {
+                    is ImageImporter.ImportResult.Success -> {
                         prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.WALLPAPER
                         bindInitialState()
                         Toast.makeText(this@StartPageSettingsActivity, "Start Page wallpaper saved", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(this@StartPageSettingsActivity, "Couldn't decode selected image", Toast.LENGTH_SHORT).show()
+                    }
+                    is ImageImporter.ImportResult.Failure -> {
+                        if (prefs.homepageBgUri.isBlank() &&
+                            prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER
+                        ) {
+                            prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.SOLID
+                        }
+                        bindInitialState()
+                        Toast.makeText(this@StartPageSettingsActivity, result.message, Toast.LENGTH_LONG).show()
                     }
                 }
             }
+        } else if (prefs.homepageBgUri.isBlank() &&
+            prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER
+        ) {
+            prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.SOLID
+            bindInitialState()
         }
     }
 

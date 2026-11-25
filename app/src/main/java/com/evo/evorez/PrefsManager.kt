@@ -5,19 +5,11 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import java.io.File
 import java.util.Locale
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 class PrefsManager(context: Context) {
 
@@ -536,6 +528,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getString(KEY_HOMEPAGE_BG_URI, "") ?: ""
         set(value) = prefs.edit().putString(KEY_HOMEPAGE_BG_URI, value).apply()
 
+    var homepageBgVersion: Long
+        get() = prefs.getLong(KEY_HOMEPAGE_BG_VERSION, 0L)
+        set(value) = prefs.edit().putLong(KEY_HOMEPAGE_BG_VERSION, value).apply()
+
     var youtubeSearchMode: Boolean
         get() = prefs.getBoolean(KEY_YOUTUBE_SEARCH_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_YOUTUBE_SEARCH_MODE, value).apply()
@@ -559,153 +555,55 @@ class PrefsManager(context: Context) {
         get() = prefs.getInt(KEY_WALLPAPER_BLUR_RADIUS, 0).coerceIn(0, 24)
         set(value) = prefs.edit().putInt(KEY_WALLPAPER_BLUR_RADIUS, value.coerceIn(0, 24)).apply()
 
-    fun saveWallpaperFromUri(context: Context, uri: Uri): Boolean {
-        return try {
-            val dm = context.resources.displayMetrics
-            val targetMaxEdge = max(dm.widthPixels, dm.heightPixels).coerceIn(1080, 2560)
-
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, bounds)
-            } ?: return false
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
-
-            var sampleSize = 1
-            while ((bounds.outWidth / sampleSize) > targetMaxEdge * 2 ||
-                (bounds.outHeight / sampleSize) > targetMaxEdge * 2
-            ) {
-                sampleSize *= 2
-            }
-
-            val orientation = try {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    ExifInterface(input).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL
-                    )
-                } ?: ExifInterface.ORIENTATION_NORMAL
-            } catch (_: Exception) {
-                ExifInterface.ORIENTATION_NORMAL
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            var decoded = context.contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, decodeOpts)
-            } ?: return false
-
-            val maxDim = max(decoded.width, decoded.height)
-            if (maxDim > targetMaxEdge) {
-                val scale = targetMaxEdge.toFloat() / maxDim.toFloat()
-                val scaledW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
-                val scaledH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
-                val scaled = Bitmap.createScaledBitmap(decoded, scaledW, scaledH, true)
-                if (scaled !== decoded) {
-                    decoded.recycle()
-                    decoded = scaled
-                }
-            }
-
-            val matrix = Matrix()
-            when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
-                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
-                ExifInterface.ORIENTATION_TRANSPOSE -> {
-                    matrix.postRotate(90f)
-                    matrix.preScale(-1f, 1f)
-                }
-                ExifInterface.ORIENTATION_TRANSVERSE -> {
-                    matrix.postRotate(270f)
-                    matrix.preScale(-1f, 1f)
-                }
-            }
-            if (!matrix.isIdentity) {
-                val rotated = Bitmap.createBitmap(
-                    decoded, 0, 0, decoded.width, decoded.height, matrix, true
-                )
-                if (rotated !== decoded) {
-                    decoded.recycle()
-                    decoded = rotated
-                }
-            }
-
-            val outFile = File(context.filesDir, WALLPAPER_FILENAME)
-            val tmpFile = File(context.filesDir, "$WALLPAPER_FILENAME.tmp")
-            val format = if (decoded.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-            val compressed = tmpFile.outputStream().use { out ->
-                decoded.compress(format, 92, out)
-            }
-            decoded.recycle()
-            if (!compressed || tmpFile.length() <= 0L) {
-                tmpFile.delete()
-                return false
-            }
-            if (outFile.exists()) outFile.delete()
-            if (!tmpFile.renameTo(outFile)) {
-                tmpFile.copyTo(outFile, overwrite = true)
-                tmpFile.delete()
-            }
-            homepageBgUri = outFile.absolutePath
-            true
-        } catch (_: OutOfMemoryError) {
-            false
-        } catch (_: Exception) {
-            false
+    suspend fun saveWallpaperFromUri(context: Context, uri: Uri): ImageImporter.ImportResult {
+        val result = ImageImporter.importWallpaper(
+            context = context,
+            uri = uri,
+            previousPath = homepageBgUri
+        )
+        if (result is ImageImporter.ImportResult.Success) {
+            val nextVersion = maxOf(result.version, homepageBgVersion + 1L)
+            prefs.edit()
+                .putString(KEY_HOMEPAGE_BG_URI, result.filePath)
+                .putLong(KEY_HOMEPAGE_BG_VERSION, nextVersion)
+                .apply()
+            return ImageImporter.ImportResult.Success(result.filePath, nextVersion)
         }
+        return result
     }
 
     fun loadWallpaperBitmap(context: Context, maxEdgePx: Int): Bitmap? {
         val bgPath = homepageBgUri
-        if (bgPath.isBlank()) return null
-        val target = maxEdgePx.coerceIn(720, 2560)
+        if (bgPath.isBlank() || !bgPath.startsWith("/")) return null
+        val file = File(bgPath)
+        if (!file.exists() || file.length() <= 0L) return null
+        val target = maxEdgePx.coerceIn(720, 1440)
         return try {
-            val file = File(bgPath)
-            if (file.exists() && file.length() > 0L) {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(file.absolutePath, bounds)
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-                var sample = 1
-                while ((bounds.outWidth / sample) > target * 2 ||
-                    (bounds.outHeight / sample) > target * 2
-                ) {
-                    sample *= 2
-                }
-                BitmapFactory.decodeFile(
-                    file.absolutePath,
-                    BitmapFactory.Options().apply {
-                        inSampleSize = sample
-                        inPreferredConfig = Bitmap.Config.ARGB_8888
-                    }
-                )
-            } else {
-                val uri = Uri.parse(bgPath)
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it, null, bounds)
-                } ?: return null
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-                var sample = 1
-                while ((bounds.outWidth / sample) > target * 2 ||
-                    (bounds.outHeight / sample) > target * 2
-                ) {
-                    sample *= 2
-                }
-                context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(
-                        it,
-                        null,
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while ((bounds.outWidth / sample) > target * 2 ||
+                (bounds.outHeight / sample) > target * 2
+            ) {
+                sample *= 2
+            }
+            for (attempt in 0..2) {
+                try {
+                    val decoded = BitmapFactory.decodeFile(
+                        file.absolutePath,
                         BitmapFactory.Options().apply {
                             inSampleSize = sample
                             inPreferredConfig = Bitmap.Config.ARGB_8888
                         }
                     )
+                    if (decoded != null) return decoded
+                } catch (_: OutOfMemoryError) {
+                    sample *= 2
+                    System.gc()
                 }
             }
+            null
         } catch (_: OutOfMemoryError) {
             null
         } catch (_: Exception) {
@@ -714,11 +612,11 @@ class PrefsManager(context: Context) {
     }
 
     fun clearWallpaper(context: Context) {
-        try {
-            File(context.filesDir, WALLPAPER_FILENAME).delete()
-        } catch (_: Exception) {
-        }
-        homepageBgUri = ""
+        ImageImporter.deleteStoredWallpaperFiles(context, homepageBgUri)
+        prefs.edit()
+            .remove(KEY_HOMEPAGE_BG_URI)
+            .putLong(KEY_HOMEPAGE_BG_VERSION, homepageBgVersion + 1L)
+            .apply()
     }
 
     var homeHeaderMode: HomeHeaderMode
@@ -742,6 +640,10 @@ class PrefsManager(context: Context) {
     var homeProfileAvatarPath: String
         get() = prefs.getString(KEY_HOME_PROFILE_AVATAR, "") ?: ""
         set(value) = prefs.edit().putString(KEY_HOME_PROFILE_AVATAR, value).apply()
+
+    var homeProfileAvatarVersion: Long
+        get() = prefs.getLong(KEY_HOME_PROFILE_AVATAR_VERSION, 0L)
+        set(value) = prefs.edit().putLong(KEY_HOME_PROFILE_AVATAR_VERSION, value).apply()
 
     var homeProfileName: String
         get() = prefs.getString(KEY_HOME_PROFILE_NAME, "") ?: ""
@@ -768,120 +670,28 @@ class PrefsManager(context: Context) {
             (homeProfileAvatarPath.isNotBlank() && File(homeProfileAvatarPath).exists())
     }
 
-    fun saveProfileAvatarFromUri(context: Context, uri: Uri): Boolean {
-        return try {
-            val targetMax = 512
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, bounds)
-            } ?: return false
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
-
-            var sample = 1
-            while ((bounds.outWidth / sample) > targetMax * 2 ||
-                (bounds.outHeight / sample) > targetMax * 2
-            ) {
-                sample *= 2
-            }
-            val orientation = try {
-                context.contentResolver.openInputStream(uri)?.use {
-                    ExifInterface(it).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL
-                    )
-                } ?: ExifInterface.ORIENTATION_NORMAL
-            } catch (_: Exception) {
-                ExifInterface.ORIENTATION_NORMAL
-            }
-
-            var decoded = context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(
-                    it,
-                    null,
-                    BitmapFactory.Options().apply {
-                        inSampleSize = sample
-                        inPreferredConfig = Bitmap.Config.ARGB_8888
-                    }
-                )
-            } ?: return false
-
-            val matrix = Matrix()
-            when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
-                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
-                ExifInterface.ORIENTATION_TRANSPOSE -> {
-                    matrix.postRotate(90f)
-                    matrix.preScale(-1f, 1f)
-                }
-                ExifInterface.ORIENTATION_TRANSVERSE -> {
-                    matrix.postRotate(270f)
-                    matrix.preScale(-1f, 1f)
-                }
-            }
-            if (!matrix.isIdentity) {
-                val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-                if (rotated !== decoded) {
-                    decoded.recycle()
-                    decoded = rotated
-                }
-            }
-
-            val size = minOf(decoded.width, decoded.height).coerceAtLeast(1)
-            val cropX = ((decoded.width - size) / 2).coerceAtLeast(0)
-            val cropY = ((decoded.height - size) / 2).coerceAtLeast(0)
-            val square = Bitmap.createBitmap(decoded, cropX, cropY, size, size)
-            if (square !== decoded) decoded.recycle()
-
-            val outSize = minOf(size, targetMax).coerceAtLeast(96)
-            val scaled = if (size != outSize) {
-                Bitmap.createScaledBitmap(square, outSize, outSize, true).also {
-                    if (it !== square) square.recycle()
-                }
-            } else {
-                square
-            }
-
-            val circle = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(circle)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            val r = outSize / 2f
-            canvas.drawCircle(r, r, r, paint)
-            paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-            canvas.drawBitmap(scaled, 0f, 0f, paint)
-            scaled.recycle()
-
-            val outFile = File(context.filesDir, PROFILE_AVATAR_FILENAME)
-            val tmpFile = File(context.filesDir, "$PROFILE_AVATAR_FILENAME.tmp")
-            val ok = tmpFile.outputStream().use { circle.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            circle.recycle()
-            if (!ok || tmpFile.length() <= 0L) {
-                tmpFile.delete()
-                return false
-            }
-            if (outFile.exists()) outFile.delete()
-            if (!tmpFile.renameTo(outFile)) {
-                tmpFile.copyTo(outFile, overwrite = true)
-                tmpFile.delete()
-            }
-            homeProfileAvatarPath = outFile.absolutePath
-            true
-        } catch (_: OutOfMemoryError) {
-            false
-        } catch (_: Exception) {
-            false
+    suspend fun saveProfileAvatarFromUri(context: Context, uri: Uri): ImageImporter.ImportResult {
+        val result = ImageImporter.importAvatar(
+            context = context,
+            uri = uri,
+            previousPath = homeProfileAvatarPath
+        )
+        if (result is ImageImporter.ImportResult.Success) {
+            val nextVersion = maxOf(result.version, homeProfileAvatarVersion + 1L)
+            prefs.edit()
+                .putString(KEY_HOME_PROFILE_AVATAR, result.filePath)
+                .putLong(KEY_HOME_PROFILE_AVATAR_VERSION, nextVersion)
+                .apply()
+            return ImageImporter.ImportResult.Success(result.filePath, nextVersion)
         }
+        return result
     }
 
     fun clearProfile(context: Context) {
-        try {
-            File(context.filesDir, PROFILE_AVATAR_FILENAME).delete()
-        } catch (_: Exception) {
-        }
+        ImageImporter.deleteStoredAvatarFiles(context, homeProfileAvatarPath)
         prefs.edit()
             .remove(KEY_HOME_PROFILE_AVATAR)
+            .putLong(KEY_HOME_PROFILE_AVATAR_VERSION, homeProfileAvatarVersion + 1L)
             .remove(KEY_HOME_PROFILE_NAME)
             .remove(KEY_HOME_PROFILE_TAGLINE)
             .apply()
@@ -1237,8 +1047,6 @@ class PrefsManager(context: Context) {
     }
 
     companion object {
-        private const val WALLPAPER_FILENAME = "homepage_wallpaper.img"
-        private const val PROFILE_AVATAR_FILENAME = "home_profile_avatar.png"
         private const val KEY_IMMERSIVE_MODE = "immersive_mode"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_KEEP_SCREEN_ON_MIGRATION_DONE = "keep_screen_on_migration_done"
@@ -1274,6 +1082,7 @@ class PrefsManager(context: Context) {
         private const val KEY_HOME_TITLE_VISIBLE = "home_title_visible"
         private const val KEY_HOME_CUSTOM_TITLE = "home_custom_title"
         private const val KEY_HOME_PROFILE_AVATAR = "home_profile_avatar"
+        private const val KEY_HOME_PROFILE_AVATAR_VERSION = "home_profile_avatar_version"
         private const val KEY_HOME_PROFILE_NAME = "home_profile_name"
         private const val KEY_HOME_PROFILE_TAGLINE = "home_profile_tagline"
         private const val KEY_HOME_PROFILE_GREETING = "home_profile_greeting"
@@ -1294,6 +1103,7 @@ class PrefsManager(context: Context) {
         private const val KEY_SWIPE_NAV = "swipe_nav_enabled"
         private const val KEY_FONT_SIZE_PERCENT = "font_size_percent"
         private const val KEY_HOMEPAGE_BG_URI = "homepage_bg_uri"
+        private const val KEY_HOMEPAGE_BG_VERSION = "homepage_bg_version"
         private const val KEY_WALLPAPER_DIM_PERCENT = "wallpaper_dim_percent"
         private const val KEY_WALLPAPER_BLUR_RADIUS = "wallpaper_blur_radius"
         private const val KEY_YOUTUBE_SEARCH_MODE = "youtube_search_mode"
