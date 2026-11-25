@@ -140,6 +140,11 @@ class PrefsManager(context: Context) {
         OFF
     }
 
+    enum class PopupVideoMode {
+        IN_APP_MINIPLAYER,
+        SYSTEM_PIP_ON_EXIT
+    }
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences("evo_prefs", Context.MODE_PRIVATE)
 
@@ -214,6 +219,13 @@ class PrefsManager(context: Context) {
             return ScrollToolbarMode.entries.firstOrNull { it.name == raw } ?: ScrollToolbarMode.MINIMIZE
         }
         set(value) = prefs.edit().putString(KEY_SCROLL_TOOLBAR_MODE, value.name).apply()
+
+    var popupVideoMode: PopupVideoMode
+        get() {
+            val raw = prefs.getString(KEY_POPUP_VIDEO_MODE, PopupVideoMode.IN_APP_MINIPLAYER.name)
+            return PopupVideoMode.entries.firstOrNull { it.name == raw } ?: PopupVideoMode.IN_APP_MINIPLAYER
+        }
+        set(value) = prefs.edit().putString(KEY_POPUP_VIDEO_MODE, value.name).apply()
 
     var themeMode: ThemeMode
         get() {
@@ -1068,6 +1080,7 @@ class PrefsManager(context: Context) {
         private const val KEY_BAR_EDGE_GAP_MIGRATION_DONE = "bar_edge_gap_migration_done"
         private const val KEY_BAR_EDGE_GAP_NONE_MIGRATION_DONE = "bar_edge_gap_none_migration_done"
         private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
+        private const val KEY_POPUP_VIDEO_MODE = "popup_video_mode"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT_THEME = "accent_theme"
         private const val KEY_ADBLOCK_ENABLED = "adblock_enabled"

@@ -232,7 +232,9 @@ class BrowserActivity : AppCompatActivity() {
     }
     private var customVideoView: View? = null
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
-    private var pendingPipAfterFullscreen: Boolean = false
+    private var customVideoOwnerTab: BrowserTab? = null
+    private var isInAppMiniplayerActive: Boolean = false
+    private var pendingPopupModeAfterFullscreen: PrefsManager.PopupVideoMode? = null
     private var pipSessionActive: Boolean = false
     private var pendingPostVideoUiRefresh: Boolean = false
     private var currentVideoBrightness: Float = 0.5f
@@ -795,6 +797,10 @@ class BrowserActivity : AppCompatActivity() {
         CookieManager.getInstance().flush()
     }
 
+    private fun isFullscreenVideoActive(): Boolean {
+        return customVideoView != null && !isInAppMiniplayerActive
+    }
+
     override fun onStop() {
         super.onStop()
         clearWindowBrightnessOverride()
@@ -818,7 +824,10 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (customVideoView != null && !isInPictureInPictureMode) {
+        if (customVideoView != null &&
+            !isInPictureInPictureMode &&
+            prefs.popupVideoMode == PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT
+        ) {
             enterVideoPictureInPicture(showUnsupportedToast = false)
         }
     }
@@ -834,14 +843,29 @@ class BrowserActivity : AppCompatActivity() {
             binding.videoGestureHud.animate().cancel()
             binding.videoGestureHud.visibility = View.GONE
             binding.btnVideoPip.visibility = View.GONE
+            binding.inAppMiniPlayerCard.visibility = View.GONE
             binding.bottomSheetMenuOverlay.visibility = View.GONE
-            updateBarVisibilityForActiveTab()
+            binding.browserFrameWrapper.visibility = View.GONE
+            binding.fullscreenVideoContainer.visibility = View.VISIBLE
+            binding.fullscreenVideoContainer.bringToFront()
         } else {
+            binding.browserFrameWrapper.visibility = View.VISIBLE
             if (customVideoView != null) {
-                binding.btnVideoPip.visibility = if (isPipSupported()) View.VISIBLE else View.GONE
-                binding.btnVideoPip.bringToFront()
-                hideSystemBars()
-                updateBarVisibilityForActiveTab()
+                if (isInAppMiniplayerActive) {
+                    binding.fullscreenVideoContainer.visibility = View.GONE
+                    binding.inAppMiniPlayerCard.visibility = View.VISIBLE
+                    binding.inAppMiniPlayerCard.bringToFront()
+                    updateBarVisibilityForActiveTab()
+                } else {
+                    binding.btnVideoPip.visibility = if (isPipSupported() || prefs.popupVideoMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) {
+                        View.VISIBLE
+                    } else {
+                        View.GONE
+                    }
+                    binding.btnVideoPip.bringToFront()
+                    hideSystemBars()
+                    updateBarVisibilityForActiveTab()
+                }
             } else {
                 updateBarVisibilityForActiveTab()
                 flushPendingPostVideoUiRefresh()
@@ -851,7 +875,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (customVideoView != null || isInPictureInPictureMode) {
+        if (isFullscreenVideoActive() || isInPictureInPictureMode) {
             pendingPostVideoUiRefresh = true
             return
         }
@@ -867,7 +891,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun flushPendingPostVideoUiRefresh() {
-        if (!pendingPostVideoUiRefresh || customVideoView != null || isInPictureInPictureMode) return
+        if (!pendingPostVideoUiRefresh || isFullscreenVideoActive() || isInPictureInPictureMode) return
         pendingPostVideoUiRefresh = false
         applyVisualTheme()
         applyToolbarLayout()
@@ -965,7 +989,7 @@ class BrowserActivity : AppCompatActivity() {
                 lastCornerBottomRightPx = 0
             }
 
-            if (customVideoView != null || isInPictureInPictureMode) {
+            if (isFullscreenVideoActive() || isInPictureInPictureMode) {
                 pendingPostVideoUiRefresh = true
                 return@setOnApplyWindowInsetsListener insets
             }
@@ -1021,7 +1045,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.evoToolbarContainer.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (customVideoView == null && !isInPictureInPictureMode && (bottom - top) != (oldBottom - oldTop)) {
+            if (!isFullscreenVideoActive() && !isInPictureInPictureMode && (bottom - top) != (oldBottom - oldTop)) {
                 updateWebContainerBounds()
             }
         }
@@ -1050,14 +1074,14 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun isDockedPlacementActive(): Boolean {
         val tab = activeTab() ?: return false
-        if (tab.isHome || isAppModeFullscreenActive || customVideoView != null) return false
+        if (tab.isHome || isAppModeFullscreenActive || isFullscreenVideoActive()) return false
         return !isVideoOverlayPageActive()
     }
 
     private fun canAutoHideActiveTab(): Boolean {
         if (prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.OFF) return false
         val tab = activeTab() ?: return false
-        if (tab.isHome || isAppModeFullscreenActive || customVideoView != null) return false
+        if (tab.isHome || isAppModeFullscreenActive || isFullscreenVideoActive()) return false
         if (tab.isLoading || binding.browserProgress.visibility == View.VISIBLE) return false
         if (activePermissionPromptCount > 0) return false
         if (lastImeBottomPx > 0) return false
@@ -1075,7 +1099,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun canAutoHideAppModeBar(): Boolean {
         if (prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.OFF) return false
         val tab = activeTab() ?: return false
-        if (tab.isHome || tab.hasSecurityError || customVideoView != null) return false
+        if (tab.isHome || tab.hasSecurityError || isFullscreenVideoActive()) return false
         if (activePermissionPromptCount > 0) return false
         if (lastImeBottomPx > 0 || binding.etBrowserUrl.hasFocus()) return false
         if (binding.customModalOverlay.visibility == View.VISIBLE) return false
@@ -2092,7 +2116,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun shouldAllowLiveBarBlur(): Boolean {
-        if (customVideoView != null) return false
+        if (isFullscreenVideoActive()) return false
         val tab = activeTab() ?: return true
         if (tab.isHome) return true
         return !tab.hasVideoContent && !isLikelyVideoPage(tab.webView?.url ?: tab.savedUrl)
@@ -2294,7 +2318,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateBarVisibilityForActiveTab() {
         val isHome = activeTab()?.isHome != false
-        if (customVideoView != null || isInPictureInPictureMode) {
+        if (isFullscreenVideoActive() || isInPictureInPictureMode) {
             binding.evoToolbarContainer.animate().cancel()
             binding.evoToolbarContainer.translationY = 0f
             binding.evoToolbarContainer.alpha = 1f
@@ -3779,7 +3803,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun setupFullscreenVideoGestures() {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         binding.fullscreenVideoContainer.gesturesEnabled = {
-            customVideoView != null
+            isFullscreenVideoActive()
         }
         binding.fullscreenVideoContainer.onGestureBegin = { isLeftSide ->
             if (isLeftSide) {
@@ -4057,9 +4081,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun computePipAspectRatio(): Rational {
-        val v = customVideoView ?: activeWebView()
-        val w = v?.width ?: 0
-        val h = v?.height ?: 0
+        val v = customVideoView ?: binding.fullscreenVideoContainer
+        val w = v.width
+        val h = v.height
         if (w > 0 && h > 0) {
             val ratio = w.toFloat() / h.toFloat()
             val clamped = ratio.coerceIn(0.45f, 2.39f)
@@ -4068,7 +4092,160 @@ class BrowserActivity : AppCompatActivity() {
         return Rational(16, 9)
     }
 
+    private fun setupInAppMiniPlayerUi() {
+        val card = binding.inAppMiniPlayerCard
+        val density = resources.displayMetrics.density
+        if (card.getTag(R.id.tag_blur_initialized) != true) {
+            card.setTag(R.id.tag_blur_initialized, true)
+            val radiusPx = 16f * density
+            card.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    if (view.width > 0 && view.height > 0) {
+                        outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                    }
+                }
+            }
+            card.clipToOutline = true
+            binding.inAppMiniPlayerControls.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = 14f * density
+                setColor(Color.argb(150, 14, 14, 18))
+            }
+
+            val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+            var downRawX = 0f
+            var downRawY = 0f
+            var startTx = 0f
+            var startTy = 0f
+            var dragging = false
+            card.setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = ev.rawX
+                        downRawY = ev.rawY
+                        startTx = v.translationX
+                        startTy = v.translationY
+                        dragging = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = ev.rawX - downRawX
+                        val dy = ev.rawY - downRawY
+                        if (!dragging && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
+                            dragging = true
+                        }
+                        if (dragging) {
+                            val parentW = binding.browserOuterRoot.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+                            val parentH = binding.browserOuterRoot.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+                            val minTx = -(parentW - v.width - (14f * density)).coerceAtLeast(0f)
+                            val maxTx = (14f * density)
+                            val minTy = -(parentH - v.height - (110f * density)).coerceAtLeast(0f)
+                            val maxTy = (76f * density)
+                            v.translationX = (startTx + dx).coerceIn(minTx, maxTx)
+                            v.translationY = (startTy + dy).coerceIn(minTy, maxTy)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                    else -> false
+                }
+            }
+
+            binding.btnMiniPlayerExpand.setOnClickListener {
+                expandInAppMiniplayerToFullscreen()
+            }
+            binding.btnMiniPlayerPip.visibility = if (isPipSupported()) View.VISIBLE else View.GONE
+            binding.btnMiniPlayerPip.setOnClickListener {
+                enterVideoPictureInPicture(showUnsupportedToast = true)
+            }
+            binding.btnMiniPlayerClose.setOnClickListener {
+                customVideoOwnerTab?.webView?.evaluateJavascript(
+                    "try{document.querySelectorAll('video').forEach(function(v){v.pause();});}catch(e){}",
+                    null
+                )
+                exitFullscreenVideo()
+            }
+        }
+    }
+
+    private fun dockVideoIntoInAppMiniplayer(): Boolean {
+        val view = customVideoView ?: return false
+        setupInAppMiniPlayerUi()
+        mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
+        binding.videoGestureHud.animate().cancel()
+        binding.videoGestureHud.visibility = View.GONE
+        binding.videoGestureHud.alpha = 0f
+        binding.btnVideoPip.visibility = View.GONE
+
+        isInAppMiniplayerActive = true
+        (view.parent as? ViewGroup)?.removeView(view)
+        binding.fullscreenVideoContainer.visibility = View.GONE
+        binding.inAppMiniPlayerHost.removeAllViews()
+        binding.inAppMiniPlayerHost.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        binding.inAppMiniPlayerCard.translationX = 0f
+        binding.inAppMiniPlayerCard.translationY = 0f
+        binding.inAppMiniPlayerCard.visibility = View.VISIBLE
+        binding.inAppMiniPlayerCard.bringToFront()
+        binding.inAppMiniPlayerControls.bringToFront()
+
+        clearWindowBrightnessOverride()
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
+            WindowCompat.getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
+        binding.browserFrameWrapper.visibility = View.VISIBLE
+        updateBarVisibilityForActiveTab()
+        binding.browserFrameWrapper.post {
+            flushPendingPostVideoUiRefresh()
+        }
+        return true
+    }
+
+    private fun expandInAppMiniplayerToFullscreen() {
+        val view = customVideoView ?: return
+        isInAppMiniplayerActive = false
+        (view.parent as? ViewGroup)?.removeView(view)
+        binding.inAppMiniPlayerHost.removeAllViews()
+        binding.inAppMiniPlayerCard.visibility = View.GONE
+
+        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        binding.fullscreenVideoContainer.addView(
+            view,
+            0,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        binding.btnVideoPip.visibility = if (isPipSupported() || prefs.popupVideoMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        binding.fullscreenVideoContainer.visibility = View.VISIBLE
+        binding.fullscreenVideoContainer.bringToFront()
+        binding.btnVideoPip.bringToFront()
+        updateBarVisibilityForActiveTab()
+        hideSystemBars()
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
     private fun enterVideoPictureInPicture(showUnsupportedToast: Boolean = true): Boolean {
+        val videoView = customVideoView
+        if (videoView == null) {
+            if (showUnsupportedToast) {
+                Toast.makeText(this, "Tap the video fullscreen button first for PiP", Toast.LENGTH_SHORT).show()
+            }
+            return false
+        }
         if (!isPipSupported()) {
             if (showUnsupportedToast) {
                 Toast.makeText(this, "Picture-in-Picture is not supported on this device", Toast.LENGTH_SHORT).show()
@@ -4076,11 +4253,42 @@ class BrowserActivity : AppCompatActivity() {
             return false
         }
         return try {
+            // Isolate ONLY the active video view inside fullscreenVideoContainer before entering PiP
+            if (isInAppMiniplayerActive) {
+                isInAppMiniplayerActive = false
+                (videoView.parent as? ViewGroup)?.removeView(videoView)
+                binding.inAppMiniPlayerHost.removeAllViews()
+                binding.inAppMiniPlayerCard.visibility = View.GONE
+                binding.fullscreenVideoContainer.addView(
+                    videoView,
+                    0,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+            binding.videoGestureHud.visibility = View.GONE
+            binding.btnVideoPip.visibility = View.GONE
+            binding.bottomSheetMenuOverlay.visibility = View.GONE
+            binding.browserFrameWrapper.visibility = View.GONE
+            binding.fullscreenVideoContainer.visibility = View.VISIBLE
+            binding.fullscreenVideoContainer.bringToFront()
+
+            val sourceRect = Rect()
+            if (!binding.fullscreenVideoContainer.getGlobalVisibleRect(sourceRect) || sourceRect.isEmpty) {
+                val dm = resources.displayMetrics
+                val w = dm.widthPixels.coerceAtLeast(1)
+                val h = (w * 9f / 16f).toInt().coerceAtLeast(1)
+                sourceRect.set(0, 0, w, h)
+            }
             val params = PictureInPictureParams.Builder()
                 .setAspectRatio(computePipAspectRatio())
+                .setSourceRectHint(sourceRect)
                 .build()
             enterPictureInPictureMode(params)
         } catch (_: Exception) {
+            binding.browserFrameWrapper.visibility = View.VISIBLE
             if (showUnsupportedToast) {
                 Toast.makeText(this, "Could not start Picture-in-Picture", Toast.LENGTH_SHORT).show()
             }
@@ -4089,12 +4297,17 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun triggerPopupVideoPipFromMenu() {
-        if (!isPipSupported()) {
+        val targetMode = prefs.popupVideoMode
+        if (targetMode == PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT && !isPipSupported()) {
             Toast.makeText(this, "Picture-in-Picture is not supported on this device", Toast.LENGTH_SHORT).show()
             return
         }
         if (customVideoView != null) {
-            enterVideoPictureInPicture(showUnsupportedToast = true)
+            if (targetMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER && !isInAppMiniplayerActive) {
+                dockVideoIntoInAppMiniplayer()
+            } else {
+                enterVideoPictureInPicture(showUnsupportedToast = true)
+            }
             return
         }
         val wv = activeWebView()
@@ -4102,7 +4315,7 @@ class BrowserActivity : AppCompatActivity() {
             Toast.makeText(this, "Open a video page first", Toast.LENGTH_SHORT).show()
             return
         }
-        pendingPipAfterFullscreen = true
+        pendingPopupModeAfterFullscreen = targetMode
         val js = """
             (function() {
                 var ytBtn = document.querySelector('.ytp-fullscreen-button, button[aria-label*="Full screen" i], button[aria-label*="Fullscreen" i]');
@@ -4115,21 +4328,21 @@ class BrowserActivity : AppCompatActivity() {
                     if (target.webkitRequestFullscreen) { target.webkitRequestFullscreen(); return 'fs'; }
                     if (target.webkitEnterFullscreen) { target.webkitEnterFullscreen(); return 'fs'; }
                 } catch(e) {}
-                return target ? 'inline' : 'none';
+                return 'none';
             })();
         """.trimIndent()
         wv.evaluateJavascript(js) { res ->
             val clean = res?.trim('"') ?: "none"
             if (clean == "none") {
-                pendingPipAfterFullscreen = false
-                Toast.makeText(this, "No playable video found on this page", Toast.LENGTH_SHORT).show()
+                pendingPopupModeAfterFullscreen = null
+                Toast.makeText(this, "Tap the video fullscreen button first for Pop-up Video", Toast.LENGTH_SHORT).show()
             } else {
                 mainHandler.postDelayed({
-                    if (pendingPipAfterFullscreen && !isFinishing && !isDestroyed) {
-                        pendingPipAfterFullscreen = false
-                        enterVideoPictureInPicture(showUnsupportedToast = true)
+                    if (pendingPopupModeAfterFullscreen != null && customVideoView == null) {
+                        pendingPopupModeAfterFullscreen = null
+                        Toast.makeText(this, "Tap the video fullscreen button first for Pop-up Video", Toast.LENGTH_SHORT).show()
                     }
-                }, 420L)
+                }, 700L)
             }
         }
     }
@@ -4137,10 +4350,14 @@ class BrowserActivity : AppCompatActivity() {
     private fun enterFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback?) {
         customVideoView?.let { prev ->
             prev.setLayerType(View.LAYER_TYPE_NONE, null)
-            binding.fullscreenVideoContainer.removeView(prev)
+            (prev.parent as? ViewGroup)?.removeView(prev)
         }
+        isInAppMiniplayerActive = false
+        binding.inAppMiniPlayerHost.removeAllViews()
+        binding.inAppMiniPlayerCard.visibility = View.GONE
         customVideoView = view
         customVideoCallback = callback
+        customVideoOwnerTab = activeTab()
 
         // 1. Hardware-accelerate container & custom view and swap immediately before orientation flip
         binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -4156,9 +4373,17 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
         binding.btnVideoPip.setOnClickListener {
-            enterVideoPictureInPicture(showUnsupportedToast = true)
+            if (prefs.popupVideoMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) {
+                dockVideoIntoInAppMiniplayer()
+            } else {
+                enterVideoPictureInPicture(showUnsupportedToast = true)
+            }
         }
-        binding.btnVideoPip.visibility = if (isPipSupported() && !isInPictureInPictureMode) View.VISIBLE else View.GONE
+        binding.btnVideoPip.visibility = if ((isPipSupported() || prefs.popupVideoMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) && !isInPictureInPictureMode) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
 
         binding.fullscreenVideoContainer.addView(
             view,
@@ -4180,11 +4405,16 @@ class BrowserActivity : AppCompatActivity() {
 
         // 3. Trigger orientation switch after video container is already on-screen
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        if (pendingPipAfterFullscreen) {
-            pendingPipAfterFullscreen = false
+        val requestedPopup = pendingPopupModeAfterFullscreen
+        if (requestedPopup != null) {
+            pendingPopupModeAfterFullscreen = null
             mainHandler.postDelayed({
                 if (customVideoView != null && !isInPictureInPictureMode && !isFinishing && !isDestroyed) {
-                    enterVideoPictureInPicture(showUnsupportedToast = false)
+                    if (requestedPopup == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) {
+                        dockVideoIntoInAppMiniplayer()
+                    } else {
+                        enterVideoPictureInPicture(showUnsupportedToast = false)
+                    }
                 }
             }, 120L)
         }
@@ -4192,19 +4422,25 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun exitFullscreenVideo() {
         val view = customVideoView ?: return
-        pendingPipAfterFullscreen = false
+        pendingPopupModeAfterFullscreen = null
+        val wasMiniplayer = isInAppMiniplayerActive
+        isInAppMiniplayerActive = false
+        customVideoOwnerTab = null
         mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
         binding.videoGestureHud.animate().cancel()
         binding.videoGestureHud.visibility = View.GONE
         binding.videoGestureHud.alpha = 0f
         binding.btnVideoPip.visibility = View.GONE
 
-        // 1. Restore normal browser UI & hide fullscreen container immediately
+        // 1. Restore normal browser UI & hide fullscreen/miniplayer container immediately
+        binding.inAppMiniPlayerHost.removeAllViews()
+        binding.inAppMiniPlayerCard.visibility = View.GONE
         binding.fullscreenVideoContainer.visibility = View.GONE
-        binding.fullscreenVideoContainer.removeView(view)
+        (view.parent as? ViewGroup)?.removeView(view)
         view.setLayerType(View.LAYER_TYPE_NONE, null)
         binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_NONE, null)
         customVideoView = null
+        binding.browserFrameWrapper.visibility = View.VISIBLE
         updateBarVisibilityForActiveTab()
 
         // 2. Clear brightness override, restore keep-screen-on, and system bars directly
@@ -4224,9 +4460,11 @@ class BrowserActivity : AppCompatActivity() {
             cb?.onCustomViewHidden()
         } catch (_: Exception) {
         }
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (!wasMiniplayer) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
         binding.browserFrameWrapper.post {
-            if (!isFinishing && !isDestroyed && customVideoView == null) {
+            if (!isFinishing && !isDestroyed && !isFullscreenVideoActive()) {
                 flushPendingPostVideoUiRefresh()
             }
         }
@@ -4377,6 +4615,9 @@ class BrowserActivity : AppCompatActivity() {
         val wasActive = (index == activeTabIndex)
         val currentActive = activeTab()
         val removed = tabs.removeAt(index)
+        if (removed == customVideoOwnerTab && customVideoView != null) {
+            exitFullscreenVideo()
+        }
         removed.thumbnail?.recycle()
         removed.thumbnail = null
         removed.webView?.let { wv ->
@@ -8210,7 +8451,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.evoToolbarContainer.visibility == View.VISIBLE &&
                     !isBarHiddenByScroll &&
                     !(isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()) &&
-                    customVideoView == null &&
+                    !isFullscreenVideoActive() &&
                     !binding.etBrowserUrl.hasFocus() &&
                     binding.bottomSheetMenuOverlay.visibility != View.VISIBLE &&
                     binding.tabSwitcherOverlay.visibility != View.VISIBLE &&
@@ -8340,7 +8581,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun handleBackStep(): Boolean {
         // 1. Exit fullscreen video, close open overlays/menus/sheets, find-in-page, or web fullscreen
-        if (customVideoView != null) {
+        if (isFullscreenVideoActive()) {
             exitFullscreenVideo()
             return true
         }

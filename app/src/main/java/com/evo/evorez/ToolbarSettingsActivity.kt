@@ -117,7 +117,8 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             binding.toggleBarLayout,
             binding.toggleGlassBarMode,
             binding.toggleBarEdgeGap,
-            binding.toggleScrollToolbarMode
+            binding.toggleScrollToolbarMode,
+            binding.togglePopupVideoMode
         ).forEach { group ->
             for (i in 0 until group.childCount) {
                 val btn = group.getChildAt(i) as? MaterialButton ?: continue
@@ -177,6 +178,11 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             PrefsManager.ScrollToolbarMode.OFF -> binding.toggleScrollToolbarMode.check(R.id.btnScrollOff)
         }
 
+        when (prefs.popupVideoMode) {
+            PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER -> binding.togglePopupVideoMode.check(R.id.btnPopupInApp)
+            PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT -> binding.togglePopupVideoMode.check(R.id.btnPopupSystemPip)
+        }
+
         binding.switchAutoFullscreenSites.isChecked = prefs.autoFullscreenAppModeEnabled
         updateAutoFullscreenSummary()
 
@@ -220,6 +226,14 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 R.id.btnScrollHide -> PrefsManager.ScrollToolbarMode.HIDE
                 R.id.btnScrollOff -> PrefsManager.ScrollToolbarMode.OFF
                 else -> PrefsManager.ScrollToolbarMode.MINIMIZE
+            }
+        }
+
+        binding.togglePopupVideoMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.popupVideoMode = when (checkedId) {
+                R.id.btnPopupSystemPip -> PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT
+                else -> PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER
             }
         }
 
