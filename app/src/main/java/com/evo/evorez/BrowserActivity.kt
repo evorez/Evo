@@ -326,6 +326,7 @@ class BrowserActivity : AppCompatActivity() {
     }
     private var addressBarPosPopup: android.widget.PopupWindow? = null
     private var menuQuickPopup: android.widget.PopupWindow? = null
+    private var tabCardContextPopup: android.widget.PopupWindow? = null
     private var pendingSaveUrl: String = ""
     private var pendingSaveDomain: String = ""
     private var pendingSaveUsername: String = ""
@@ -5692,6 +5693,83 @@ class BrowserActivity : AppCompatActivity() {
         return wv
     }
 
+    private fun duplicateTab(index: Int) {
+        if (index !in tabs.indices) return
+        val sourceTab = tabs[index]
+        val sourceWv = sourceTab.webView
+        val sourceUrl = if (!sourceTab.isHome) {
+            sourceWv?.url?.takeIf { it.isNotBlank() } ?: sourceTab.savedUrl
+        } else {
+            ""
+        }
+        val sourceTitle = if (!sourceTab.isHome) {
+            sourceWv?.title?.takeIf { it.isNotBlank() } ?: sourceTab.savedTitle
+        } else {
+            ""
+        }
+        val validGroup = sourceTab.groupId?.let { gid -> tabGroups.firstOrNull { it.id == gid } }
+        val clonedThumb = sourceTab.thumbnail
+            ?.takeIf { !it.isRecycled }
+            ?.let { bmp ->
+                try {
+                    bmp.copy(bmp.config ?: Bitmap.Config.ARGB_8888, false)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+
+        val dupTab = BrowserTab(
+            webView = null,
+            isHome = sourceTab.isHome,
+            isIncognito = sourceTab.isIncognito,
+            parentTab = sourceTab,
+            groupId = validGroup?.id,
+            thumbnail = clonedThumb,
+            currentHost = sourceTab.currentHost,
+            savedUrl = sourceUrl,
+            savedTitle = sourceTitle
+        )
+
+        val insertIndex = (index + 1).coerceIn(0, tabs.size)
+        tabs.add(insertIndex, dupTab)
+        if (insertIndex <= activeTabIndex) {
+            activeTabIndex += 1
+        }
+        validGroup?.let { group ->
+            if (dupTab.id !in group.tabIds) {
+                val srcGroupPos = group.tabIds.indexOf(sourceTab.id)
+                if (srcGroupPos >= 0) {
+                    group.tabIds.add(srcGroupPos + 1, dupTab.id)
+                } else {
+                    group.tabIds.add(dupTab.id)
+                }
+            }
+        }
+
+        val dupWv = attachWebViewToTab(dupTab)
+        dupWv.visibility = View.INVISIBLE
+        dupWv.isClickable = false
+        dupWv.isFocusable = false
+        dupWv.isFocusableInTouchMode = false
+        binding.webContainer.addView(dupWv, 0)
+
+        if (!sourceTab.isHome) {
+            val stateBundle = Bundle()
+            val saved = sourceWv?.saveState(stateBundle)
+            if (saved != null && !stateBundle.isEmpty) {
+                dupWv.restoreState(stateBundle)
+            } else if (sourceUrl.isNotBlank()) {
+                dupWv.loadUrl(sourceUrl)
+            }
+        }
+
+        updateTabCount()
+        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+            renderTabCards()
+        }
+        schedulePersistTabs()
+    }
+
     private fun switchToTab(index: Int) {
         if (index !in tabs.indices) return
         activeTab()?.let { prev ->
@@ -9997,8 +10075,8 @@ class BrowserActivity : AppCompatActivity() {
             }
             setOnLongClickListener { view ->
                 if (!isTabSelectionMode) {
-                    view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    enterTabSelectionMode(initialTabId = tab.id)
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    showTabCardContextMenu(view, tab)
                 } else {
                     if (!selectedTabIds.add(tab.id)) {
                         selectedTabIds.remove(tab.id)
@@ -10677,6 +10755,144 @@ class BrowserActivity : AppCompatActivity() {
             (loc[1] - popupH - gap).coerceAtLeast(lastInsetTopPx + (8 * density).toInt())
         }
         popup.showAtLocation(binding.browserFrameWrapper, Gravity.NO_GRAVITY, x, y)
+    }
+
+    private fun showTabCardContextMenu(anchor: View, tab: BrowserTab) {
+        if (!anchor.isAttachedToWindow || isFinishing || isDestroyed) return
+        try {
+            tabCardContextPopup?.dismiss()
+            tabCardContextPopup = null
+
+            val density = resources.displayMetrics.density
+            val dark = isDarkUi()
+            val accent = if (tab.isIncognito) privateAccentColor(dark) else activeAccentColor()
+            val textColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+            val dangerColor = Color.parseColor("#FF453A")
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(
+                    (8 * density).toInt(),
+                    (6 * density).toInt(),
+                    (8 * density).toInt(),
+                    (6 * density).toInt()
+                )
+                background = EvoGlassHelper.makeGlassSurface(
+                    context = this@BrowserActivity,
+                    isDark = dark,
+                    cornerDp = 18f,
+                    accentColor = accent,
+                    borderAlpha = 110,
+                    isIncognito = tab.isIncognito,
+                    fillOverride = if (dark) Color.argb(244, 30, 30, 36) else Color.argb(246, 248, 248, 252)
+                )
+                elevation = 14f * density
+            }
+
+            lateinit var popup: android.widget.PopupWindow
+
+            fun addAction(title: String, iconRes: Int, tint: Int, textOverride: Int = textColor, action: () -> Unit) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(
+                        (12 * density).toInt(),
+                        (10 * density).toInt(),
+                        (16 * density).toInt(),
+                        (10 * density).toInt()
+                    )
+                    setOnClickListener {
+                        if (anchor.isAttachedToWindow) {
+                            anchor.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        popup.dismiss()
+                        action()
+                    }
+                }
+                val iv = ImageView(this).apply {
+                    val sz = (17 * density).toInt()
+                    layoutParams = LinearLayout.LayoutParams(sz, sz)
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(tint)
+                }
+                val tv = TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = (10 * density).toInt() }
+                    text = title
+                    textSize = 13.5f
+                    setTextColor(textOverride)
+                    setTypeface(
+                        FontManager.getActiveTypeface(this@BrowserActivity, Typeface.BOLD),
+                        Typeface.BOLD
+                    )
+                }
+                row.addView(iv)
+                row.addView(tv)
+                card.addView(row)
+            }
+
+            addAction("Duplicate Tab", R.drawable.ic_copy, accent) {
+                val idx = tabs.indexOfFirst { it.id == tab.id }
+                if (idx >= 0) {
+                    duplicateTab(idx)
+                }
+            }
+            addAction("Select Tabs", R.drawable.ic_check, textColor) {
+                enterTabSelectionMode(initialTabId = tab.id)
+            }
+            addAction("Close Tab", R.drawable.ic_close, dangerColor, textOverride = dangerColor) {
+                val idx = tabs.indexOfFirst { it.id == tab.id }
+                if (idx >= 0) {
+                    closeTab(idx)
+                    if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+                        renderTabCards()
+                    }
+                }
+            }
+
+            card.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val popupW = card.measuredWidth.coerceAtLeast((182 * density).toInt())
+            val popupH = card.measuredHeight.coerceAtLeast((116 * density).toInt())
+
+            popup = android.widget.PopupWindow(card, popupW, popupH, true).apply {
+                isOutsideTouchable = true
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                elevation = 16f * density
+                setOnDismissListener {
+                    if (tabCardContextPopup === this) {
+                        tabCardContextPopup = null
+                    }
+                }
+            }
+            tabCardContextPopup = popup
+
+            val loc = IntArray(2)
+            anchor.getLocationInWindow(loc)
+            val screenW = resources.displayMetrics.widthPixels
+            val screenH = resources.displayMetrics.heightPixels
+            val margin = (12 * density).toInt()
+            val x = (loc[0] + (anchor.width - popupW) / 2).coerceIn(
+                margin,
+                (screenW - popupW - margin).coerceAtLeast(margin)
+            )
+            val preferredAbove = loc[1] - popupH - (6 * density).toInt()
+            val minTop = lastInsetTopPx + (12 * density).toInt()
+            val maxBottom = screenH - lastSystemBottomPx - popupH - (12 * density).toInt()
+            val y = if (preferredAbove >= minTop) {
+                preferredAbove
+            } else {
+                (loc[1] + (anchor.height - popupH) / 2).coerceIn(minTop, maxBottom.coerceAtLeast(minTop))
+            }
+            popup.showAtLocation(binding.browserFrameWrapper, Gravity.NO_GRAVITY, x, y)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun showMenuQuickActionsPopup(anchor: View) {
@@ -11555,6 +11771,8 @@ class BrowserActivity : AppCompatActivity() {
         addressBarPosPopup = null
         menuQuickPopup?.dismiss()
         menuQuickPopup = null
+        tabCardContextPopup?.dismiss()
+        tabCardContextPopup = null
         activeFileUploadDialog?.dismiss()
         activeFileUploadDialog = null
         deliverFileUploadResult(null)
