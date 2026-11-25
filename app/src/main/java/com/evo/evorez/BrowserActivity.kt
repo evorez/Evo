@@ -124,7 +124,6 @@ import com.evo.evorez.downloads.ApkInstallHelper
 import com.evo.evorez.downloads.DownloadNotificationHelper
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.ui.FrostedBackdropView
-import com.evo.evorez.ui.SheetTileDragController
 import com.evo.evorez.ui.SheetTileGridAdapter
 import com.evo.evorez.ui.SheetTileSpec
 import com.evo.evorez.viewmodel.BrowserViewModel
@@ -279,13 +278,11 @@ class BrowserActivity : AppCompatActivity() {
     private var isTabSelectionMode: Boolean = false
     private var tabSwitcherFilterIncognito: Boolean = false
     private val selectedTabIds = linkedSetOf<String>()
-    private var isSheetEditMode: Boolean = false
     private var isToolsFolderOpen: Boolean = false
     private val sheetMainTiles = mutableListOf<PrefsManager.SheetTileId>()
     private val sheetToolsTiles = mutableListOf<PrefsManager.SheetTileId>()
     private var sheetMainAdapter: SheetTileGridAdapter? = null
     private var sheetToolsAdapter: SheetTileGridAdapter? = null
-    private var sheetDragController: SheetTileDragController? = null
     private val surfacePrefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
         when (key) {
@@ -2036,9 +2033,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.cardSheetQuickNav.clipToOutline = true
         binding.cardSheetQuickNav.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         binding.toolsFolderCard.background = makeGlassCardDrawable(dark, accentColor, 26f)
-        binding.btnSheetEditToggle.setTextColor(accentColor)
-        binding.btnSheetResetDefault.setTextColor(Color.parseColor("#FF453A"))
-        binding.btnToolsFolderEdit.setTextColor(accentColor)
         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
             renderBottomSheetMenu()
         }
@@ -3184,6 +3178,8 @@ class BrowserActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = !isIncognito
+            @Suppress("DEPRECATION")
+            saveFormData = prefs.autofillPasswordsEnabled && !isIncognito
             allowContentAccess = true
             allowFileAccess = true
             useWideViewPort = true
@@ -5779,29 +5775,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.toolsFolderCard.setOnClickListener { }
         binding.btnToolsFolderClose.setOnClickListener { closeToolsFolderOverlay() }
 
-        binding.btnSheetEditToggle.setOnClickListener { setSheetEditMode(!isSheetEditMode) }
-        binding.btnToolsFolderEdit.setOnClickListener { setSheetEditMode(!isSheetEditMode) }
-        binding.btnSheetResetDefault.setOnClickListener {
-            sheetDragController?.cancelIfDragging()
-            val (defaultMain, defaultTools) = prefs.resetSheetLayoutToDefault()
-            sheetMainTiles.clear()
-            sheetMainTiles.addAll(defaultMain)
-            sheetToolsTiles.clear()
-            sheetToolsTiles.addAll(defaultTools)
-            if (isToolsFolderOpen) {
-                closeToolsFolderOverlay(immediate = true)
-            }
-            renderBottomSheetMenu()
-            updateBottomSheetMetrics()
-            Toast.makeText(this, getString(R.string.sheet_reset_done), Toast.LENGTH_SHORT).show()
-        }
-
         binding.bottomSheetContent.sheetSurface = binding.blurBottomSheetMenu
         binding.bottomSheetContent.scrimView = binding.bottomSheetDimScrim
         binding.bottomSheetContent.scrollableChild = binding.sheetMenuRecycler
-        binding.bottomSheetContent.canStartSheetDrag = {
-            !isSheetEditMode && !isToolsFolderOpen && sheetDragController?.isDragging != true
-        }
+        binding.bottomSheetContent.canStartSheetDrag = { !isToolsFolderOpen }
         binding.bottomSheetContent.onDismissRequested = { closeBottomSheetMenu() }
 
         val themeProvider: () -> SheetTileGridAdapter.ThemeSnapshot = {
@@ -5818,56 +5795,26 @@ class BrowserActivity : AppCompatActivity() {
 
         val mainAdapter = SheetTileGridAdapter(
             context = this,
-            isToolsFolderAdapter = false,
             tileSpecProvider = { id -> buildSheetTileSpec(id) },
             toolsPreviewProvider = { sheetToolsTiles.toList() },
             themeProvider = themeProvider,
             onTileClick = { id ->
                 if (id == PrefsManager.SheetTileId.TOOLS) {
                     openToolsFolderOverlay()
-                } else if (!isSheetEditMode) {
+                } else {
                     triggerSheetTileAction(id)
-                }
-            },
-            onRequestStartDrag = { id, tileView, rawX, rawY, enterEditFirst ->
-                // TODO: Long-press entry into drag/edit mode on bottom-sheet menu tiles is disabled in SheetTileGridAdapter to prevent crash; drag only runs from explicit Edit mode on attached tiles.
-                if (tileView.isAttachedToWindow) {
-                    try {
-                        if (enterEditFirst && !isSheetEditMode) {
-                            setSheetEditMode(true)
-                        }
-                        sheetDragController?.startDrag(id, tileView, rawX, rawY, fromToolsFolder = false)
-                    } catch (e: Exception) {
-                        LocalDebugLog.record(this, "ToolLongPress", e)
-                    }
                 }
             }
         )
 
         val toolsAdapter = SheetTileGridAdapter(
             context = this,
-            isToolsFolderAdapter = true,
             tileSpecProvider = { id -> buildSheetTileSpec(id) },
             toolsPreviewProvider = { emptyList() },
             themeProvider = themeProvider,
             onTileClick = { id ->
-                if (!isSheetEditMode) {
-                    closeToolsFolderOverlay(immediate = true)
-                    triggerSheetTileAction(id)
-                }
-            },
-            onRequestStartDrag = { id, tileView, rawX, rawY, enterEditFirst ->
-                // TODO: Long-press entry into drag/edit mode on Tools folder tiles is disabled in SheetTileGridAdapter to prevent crash; drag only runs from explicit Edit mode on attached tiles.
-                if (tileView.isAttachedToWindow) {
-                    try {
-                        if (enterEditFirst && !isSheetEditMode) {
-                            setSheetEditMode(true)
-                        }
-                        sheetDragController?.startDrag(id, tileView, rawX, rawY, fromToolsFolder = true)
-                    } catch (e: Exception) {
-                        LocalDebugLog.record(this, "ToolLongPress", e)
-                    }
-                }
+                closeToolsFolderOverlay(immediate = true)
+                triggerSheetTileAction(id)
             }
         )
 
@@ -5881,46 +5828,11 @@ class BrowserActivity : AppCompatActivity() {
             setHasFixedSize(false)
         }
         binding.toolsFolderRecycler.apply {
-            layoutManager = GridLayoutManager(this@BrowserActivity, 4)
+            layoutManager = GridLayoutManager(this@BrowserActivity, 3)
             adapter = toolsAdapter
             itemAnimator = null
             setHasFixedSize(false)
         }
-
-        sheetDragController = SheetTileDragController(
-            context = this,
-            dragHost = binding.bottomSheetMenuOverlay,
-            dragLayer = binding.sheetDragLayer,
-            mainRecycler = binding.sheetMenuRecycler,
-            toolsRecycler = binding.toolsFolderRecycler,
-            toolsCard = binding.toolsFolderCard,
-            mainAdapter = mainAdapter,
-            toolsAdapter = toolsAdapter,
-            isToolsFolderOpen = { isToolsFolderOpen },
-            onCloseToolsFolderMidDrag = {
-                closeToolsFolderOverlay(immediate = true)
-            },
-            onMoveIntoTools = { tileId ->
-                if (tileId != PrefsManager.SheetTileId.TOOLS) {
-                    sheetMainTiles.remove(tileId)
-                    if (tileId !in sheetToolsTiles) {
-                        sheetToolsTiles.add(tileId)
-                    }
-                    syncAdaptersFromBackingLists()
-                }
-            },
-            onDragOutFromToolsToMain = { tileId, targetIdx ->
-                sheetToolsTiles.remove(tileId)
-                sheetMainTiles.remove(tileId)
-                val insertAt = targetIdx.coerceIn(0, sheetMainTiles.size)
-                sheetMainTiles.add(insertAt, tileId)
-                syncAdaptersFromBackingLists()
-            },
-            onLayoutChangedPersist = {
-                syncBackingListsFromAdapters()
-                prefs.saveSheetLayout(sheetMainTiles, sheetToolsTiles)
-            }
-        )
 
         reloadSheetLayoutFromPrefs()
         renderBottomSheetMenu()
@@ -5943,14 +5855,14 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun visibleMainTiles(): List<PrefsManager.SheetTileId> {
-        if (isSheetEditMode || isAutoFullscreenTileApplicable()) {
+        if (isAutoFullscreenTileApplicable()) {
             return sheetMainTiles.toList()
         }
         return sheetMainTiles.filter { it != PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE }
     }
 
     private fun visibleToolsTiles(): List<PrefsManager.SheetTileId> {
-        if (isSheetEditMode || isAutoFullscreenTileApplicable()) {
+        if (isAutoFullscreenTileApplicable()) {
             return sheetToolsTiles.toList()
         }
         return sheetToolsTiles.filter { it != PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE }
@@ -5967,46 +5879,6 @@ class BrowserActivity : AppCompatActivity() {
             adapter.items.addAll(visibleToolsTiles())
             adapter.notifyDataSetChanged()
         }
-    }
-
-    private fun syncBackingListsFromAdapters() {
-        sheetMainAdapter?.let { adapter ->
-            val hiddenAutoFsIdx = sheetMainTiles.indexOf(PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
-            val hiddenAutoFs = PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE !in adapter.items &&
-                hiddenAutoFsIdx >= 0
-            sheetMainTiles.clear()
-            sheetMainTiles.addAll(adapter.items)
-            if (hiddenAutoFs) {
-                sheetMainTiles.add(hiddenAutoFsIdx.coerceIn(0, sheetMainTiles.size), PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
-            }
-        }
-        sheetToolsAdapter?.let { adapter ->
-            val hiddenAutoFsIdx = sheetToolsTiles.indexOf(PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
-            val hiddenAutoFs = PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE !in adapter.items &&
-                hiddenAutoFsIdx >= 0
-            sheetToolsTiles.clear()
-            sheetToolsTiles.addAll(adapter.items)
-            if (hiddenAutoFs) {
-                sheetToolsTiles.add(hiddenAutoFsIdx.coerceIn(0, sheetToolsTiles.size), PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
-            }
-        }
-    }
-
-    private fun setSheetEditMode(editing: Boolean) {
-        if (!editing) {
-            sheetDragController?.cancelIfDragging()
-            syncBackingListsFromAdapters()
-            prefs.saveSheetLayout(sheetMainTiles, sheetToolsTiles)
-        }
-        isSheetEditMode = editing
-        sheetMainAdapter?.isEditMode = editing
-        sheetToolsAdapter?.isEditMode = editing
-        binding.btnSheetEditToggle.text = getString(if (editing) R.string.sheet_done else R.string.sheet_edit)
-        binding.btnToolsFolderEdit.text = getString(if (editing) R.string.sheet_done else R.string.sheet_edit)
-        binding.btnSheetResetDefault.visibility = if (editing) View.VISIBLE else View.GONE
-        binding.tvToolsFolderHint.visibility = if (editing && isToolsFolderOpen) View.VISIBLE else View.GONE
-        renderBottomSheetMenu()
-        updateBottomSheetMetrics()
     }
 
     private fun buildSheetTileSpec(id: PrefsManager.SheetTileId): SheetTileSpec {
@@ -6043,6 +5915,8 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.SheetTileId.BOOKMARKS -> SheetTileSpec(id, "Bookmarks", R.drawable.ic_bookmark)
             PrefsManager.SheetTileId.HISTORY -> SheetTileSpec(id, "History", R.drawable.ic_history)
             PrefsManager.SheetTileId.DOWNLOADS -> SheetTileSpec(id, "Downloads", R.drawable.ic_download)
+            PrefsManager.SheetTileId.SAVED_PASSWORDS -> SheetTileSpec(id, "Passwords & Autofill", R.drawable.ic_key)
+            PrefsManager.SheetTileId.SITE_SETTINGS -> SheetTileSpec(id, "Page Info & Site Settings", R.drawable.ic_info)
         }
     }
 
@@ -6197,16 +6071,29 @@ class BrowserActivity : AppCompatActivity() {
                 showClearBrowsingDataDialog()
             }
             PrefsManager.SheetTileId.BOOKMARKS -> {
-                closeBottomSheetMenu()
+                closeToolsFolderOverlay(immediate = true)
+                closeBottomSheetMenu(immediate = true)
                 openManager(ManagerMode.BOOKMARKS)
             }
             PrefsManager.SheetTileId.HISTORY -> {
-                closeBottomSheetMenu()
+                closeToolsFolderOverlay(immediate = true)
+                closeBottomSheetMenu(immediate = true)
                 openManager(ManagerMode.HISTORY)
             }
             PrefsManager.SheetTileId.DOWNLOADS -> {
-                closeBottomSheetMenu()
+                closeToolsFolderOverlay(immediate = true)
+                closeBottomSheetMenu(immediate = true)
                 openManager(ManagerMode.DOWNLOADS)
+            }
+            PrefsManager.SheetTileId.SAVED_PASSWORDS -> {
+                closeToolsFolderOverlay(immediate = true)
+                closeBottomSheetMenu(immediate = true)
+                showSavedPasswordsAutofillModal()
+            }
+            PrefsManager.SheetTileId.SITE_SETTINGS -> {
+                closeToolsFolderOverlay(immediate = true)
+                closeBottomSheetMenu(immediate = true)
+                showPageInfoSiteSettingsModal()
             }
         }
     }
@@ -6214,8 +6101,6 @@ class BrowserActivity : AppCompatActivity() {
     private fun openToolsFolderOverlay() {
         isToolsFolderOpen = true
         syncAdaptersFromBackingLists()
-        binding.tvToolsFolderHint.visibility = if (isSheetEditMode) View.VISIBLE else View.GONE
-        binding.btnToolsFolderEdit.text = getString(if (isSheetEditMode) R.string.sheet_done else R.string.sheet_edit)
         val density = resources.displayMetrics.density
         binding.toolsFolderOverlay.updatePadding(
             left = lastInsetLeftPx + (16 * density).toInt(),
@@ -6388,12 +6273,6 @@ class BrowserActivity : AppCompatActivity() {
             right = lastInsetRightPx + (14 * density).toInt(),
             bottom = sheetBottomInsetPx + (12 * density).toInt()
         )
-        isSheetEditMode = false
-        sheetMainAdapter?.isEditMode = false
-        sheetToolsAdapter?.isEditMode = false
-        binding.btnSheetEditToggle.text = getString(R.string.sheet_edit)
-        binding.btnToolsFolderEdit.text = getString(R.string.sheet_edit)
-        binding.btnSheetResetDefault.visibility = View.GONE
         closeToolsFolderOverlay(immediate = true)
         reloadSheetLayoutFromPrefs()
 
@@ -6454,13 +6333,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun closeBottomSheetMenu(immediate: Boolean = false) {
-        sheetDragController?.cancelIfDragging()
-        if (isSheetEditMode) {
-            setSheetEditMode(false)
-        }
         closeToolsFolderOverlay(immediate = true)
-        sheetMainAdapter?.clearAllAnimations()
-        sheetToolsAdapter?.clearAllAnimations()
 
         if (binding.bottomSheetMenuOverlay.visibility != View.VISIBLE) {
             return
@@ -6518,6 +6391,222 @@ class BrowserActivity : AppCompatActivity() {
         } catch (_: Exception) {
             Toast.makeText(this, "No app found to open ${entry.fileName}", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun showSavedPasswordsAutofillModal() {
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val danger = Color.parseColor("#FF3B30")
+        val accent = activeAccentColor()
+
+        val webDb = try {
+            android.webkit.WebViewDatabase.getInstance(this)
+        } catch (_: Exception) {
+            null
+        }
+        val hasSavedHttpAuth = try {
+            webDb?.hasHttpAuthUsernamePassword() == true
+        } catch (_: Exception) {
+            false
+        }
+
+        showCustomModal(
+            title = "Passwords & Autofill",
+            buildBody = { body ->
+                val infoTv = TextView(this).apply {
+                    text = "Evo delegates password autofill to your Android system Autofill service and keeps Private tab forms unstored."
+                    textSize = 13f
+                    setTextColor(secondary)
+                }
+                body.addView(infoTv)
+
+                val swAutofill = androidx.appcompat.widget.SwitchCompat(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (14 * density).toInt() }
+                    text = "Allow form & password autofill"
+                    textSize = 14f
+                    setTextColor(primary)
+                    isChecked = prefs.autofillPasswordsEnabled
+                    setOnCheckedChangeListener { _, checked ->
+                        prefs.autofillPasswordsEnabled = checked
+                        activeWebView()?.settings?.saveFormData = checked && activeTab()?.isIncognito != true
+                    }
+                }
+                body.addView(swAutofill)
+
+                val authRow = TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (10 * density).toInt() }
+                    text = if (hasSavedHttpAuth) {
+                        "Saved HTTP auth credentials: Present"
+                    } else {
+                        "Saved HTTP auth credentials: None"
+                    }
+                    textSize = 12.5f
+                    setTextColor(secondary)
+                }
+                body.addView(authRow)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Clear Stored", danger, danger) {
+                    try {
+                        webDb?.clearHttpAuthUsernamePassword()
+                        @Suppress("DEPRECATION")
+                        webDb?.clearFormData()
+                    } catch (_: Exception) {
+                    }
+                    Toast.makeText(this, "Cleared saved credentials & form data", Toast.LENGTH_SHORT).show()
+                    closeCustomModal()
+                })
+                footer.addView(makeModalButton("Autofill Service", accent, accent) {
+                    closeCustomModal()
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startActivity(
+                                Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
+                                    data = Uri.parse("package:$packageName")
+                                }
+                            )
+                        } else {
+                            startActivity(Intent(this, PrivacySearchSettingsActivity::class.java))
+                        }
+                    } catch (_: Exception) {
+                        startActivity(Intent(this, PrivacySearchSettingsActivity::class.java))
+                    }
+                })
+                footer.addView(makeModalButton("Done", secondary, secondary) {
+                    closeCustomModal()
+                })
+            }
+        )
+    }
+
+    private fun showPageInfoSiteSettingsModal() {
+        val density = resources.displayMetrics.density
+        val tab = activeTab()
+        val isHome = tab == null || tab.isHome
+        val currentUrl = tab?.webView?.url ?: tab?.savedUrl.orEmpty()
+        val host = tab?.currentHost?.lowercase(Locale.US)?.trimEnd('.')
+            ?: try { Uri.parse(currentUrl).host?.lowercase(Locale.US)?.trimEnd('.') } catch (_: Exception) { null }
+        val dark = isDarkUi() || tab?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val danger = Color.parseColor("#FF3B30")
+
+        showCustomModal(
+            title = "Page Info & Site Settings",
+            buildBody = { body ->
+                val titleText = if (isHome) getString(R.string.browser_home_title) else tabDisplayTitle(tab!!)
+                body.addView(TextView(this).apply {
+                    text = titleText
+                    textSize = 15f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(primary)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+
+                val urlLabel = if (isHome) "evo://start-page" else currentUrl.ifBlank { "New Tab" }
+                body.addView(TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (4 * density).toInt() }
+                    text = urlLabel
+                    textSize = 12f
+                    setTextColor(secondary)
+                    maxLines = 3
+                    ellipsize = TextUtils.TruncateAt.MIDDLE
+                })
+
+                val securityStatus = when {
+                    isHome -> "Internal Start Page"
+                    tab?.hasSecurityError == true -> "Certificate warning on this page"
+                    currentUrl.startsWith("https://", ignoreCase = true) -> "Connection is secure (HTTPS)"
+                    currentUrl.startsWith("http://", ignoreCase = true) -> "Connection is not secure (HTTP)"
+                    else -> "Local / App content"
+                }
+                val securityColor = when {
+                    tab?.hasSecurityError == true || currentUrl.startsWith("http://", ignoreCase = true) -> danger
+                    currentUrl.startsWith("https://", ignoreCase = true) -> EvoGlassHelper.EMERALD_SECURITY
+                    else -> secondary
+                }
+                body.addView(TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (10 * density).toInt() }
+                    text = securityStatus
+                    textSize = 13f
+                    setTextColor(securityColor)
+                })
+
+                if (!host.isNullOrBlank() && !isHome) {
+                    val swSiteShields = androidx.appcompat.widget.SwitchCompat(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = (12 * density).toInt() }
+                        text = "Shields for $host"
+                        textSize = 14f
+                        setTextColor(primary)
+                        isChecked = prefs.isSiteShieldsEnabled(host)
+                        setOnCheckedChangeListener { _, checked ->
+                            prefs.setSiteShieldsEnabled(host, checked)
+                            updateShieldUi()
+                            activeWebView()?.reload()
+                        }
+                    }
+                    body.addView(swSiteShields)
+                }
+
+                val summaryText = buildString {
+                    append("Desktop Site: ").append(if (prefs.browserDesktopMode) "On" else "Off")
+                    append(" · Block Images: ").append(if (prefs.dataSaverEnabled) "On" else "Off")
+                    append("\nCookies: ").append(
+                        when (prefs.cookiePolicy) {
+                            PrefsManager.CookiePolicy.ALLOW_ALL -> "Allow All"
+                            PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY -> "Block 3rd-Party"
+                            PrefsManager.CookiePolicy.CLEAR_ON_EXIT -> "Clear on Exit"
+                        }
+                    )
+                }
+                body.addView(TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (10 * density).toInt() }
+                    text = summaryText
+                    textSize = 12f
+                    setTextColor(secondary)
+                })
+            },
+            buildFooter = { footer ->
+                if (!host.isNullOrBlank() && !isHome) {
+                    footer.addView(makeModalButton("Clear Site Data", danger, danger) {
+                        closeCustomModal()
+                        lifecycleScope.launch {
+                            ClearBrowsingDataHelper.clearDataForHost(this@BrowserActivity, host)
+                            Toast.makeText(this@BrowserActivity, "Cleared site data for $host", Toast.LENGTH_SHORT).show()
+                        }
+                    })
+                }
+                footer.addView(makeModalButton("Shields", accent, accent) {
+                    closeCustomModal()
+                    openShieldsPanel()
+                })
+                footer.addView(makeModalButton("Done", secondary, secondary) {
+                    closeCustomModal()
+                })
+            }
+        )
     }
 
     private fun shareDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
@@ -8867,8 +8956,6 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
             if (isToolsFolderOpen) {
                 closeToolsFolderOverlay()
-            } else if (isSheetEditMode) {
-                setSheetEditMode(false)
             } else {
                 closeBottomSheetMenu()
             }
