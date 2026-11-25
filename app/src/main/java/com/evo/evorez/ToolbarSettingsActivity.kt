@@ -117,7 +117,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             binding.toggleBarLayout,
             binding.toggleGlassBarMode,
             binding.toggleBarEdgeGap,
-            binding.toggleBarPlacement,
             binding.toggleScrollToolbarMode
         ).forEach { group ->
             for (i in 0 until group.childCount) {
@@ -172,12 +171,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             PrefsManager.BarEdgeGap.DEFAULT -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapDefault)
         }
 
-        when (prefs.barPlacementMode) {
-            PrefsManager.BarPlacementMode.DOCKED -> binding.toggleBarPlacement.check(R.id.btnPlacementDocked)
-            PrefsManager.BarPlacementMode.FLOATING_OVERLAY -> binding.toggleBarPlacement.check(R.id.btnPlacementOverlay)
-            PrefsManager.BarPlacementMode.AUTO -> binding.toggleBarPlacement.check(R.id.btnPlacementAuto)
-        }
-
         when (prefs.scrollToolbarMode) {
             PrefsManager.ScrollToolbarMode.MINIMIZE -> binding.toggleScrollToolbarMode.check(R.id.btnScrollMinimize)
             PrefsManager.ScrollToolbarMode.HIDE -> binding.toggleScrollToolbarMode.check(R.id.btnScrollHide)
@@ -218,15 +211,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 R.id.btnEdgeGapFlush -> PrefsManager.BarEdgeGap.FLUSH
                 R.id.btnEdgeGapNone -> PrefsManager.BarEdgeGap.NONE
                 else -> PrefsManager.BarEdgeGap.DEFAULT
-            }
-        }
-
-        binding.toggleBarPlacement.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.barPlacementMode = when (checkedId) {
-                R.id.btnPlacementDocked -> PrefsManager.BarPlacementMode.DOCKED
-                R.id.btnPlacementOverlay -> PrefsManager.BarPlacementMode.FLOATING_OVERLAY
-                else -> PrefsManager.BarPlacementMode.AUTO
             }
         }
 

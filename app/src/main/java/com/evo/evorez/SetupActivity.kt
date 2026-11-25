@@ -181,8 +181,7 @@ class SetupActivity : AppCompatActivity() {
             binding.toggleAccentTheme,
             binding.toggleTheme,
             binding.toggleGlassMode,
-            binding.toggleGlassTint,
-            binding.toggleHomeLayout
+            binding.toggleGlassTint
         ).forEach { group ->
             for (i in 0 until group.childCount) {
                 val btn = group.getChildAt(i) as? MaterialButton ?: continue
@@ -208,14 +207,8 @@ class SetupActivity : AppCompatActivity() {
         updateToolbarSummary()
         updateStartPageSummary()
         updatePrivacySearchSummary()
-        updateWallpaperRowState()
         updateAboutDebugLogUi()
         isBindingState = true
-        when (prefs.homepageLayout) {
-            PrefsManager.HomepageLayout.COMPACT -> binding.toggleHomeLayout.check(R.id.btnLayoutCompact)
-            PrefsManager.HomepageLayout.MINIMAL -> binding.toggleHomeLayout.check(R.id.btnLayoutMinimal)
-            PrefsManager.HomepageLayout.CUSTOM -> binding.toggleHomeLayout.check(R.id.btnLayoutCustom)
-        }
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
         isBindingState = false
     }
@@ -230,6 +223,11 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun updateStartPageSummary() {
+        val preset = when (prefs.homepageLayout) {
+            PrefsManager.HomepageLayout.COMPACT -> "Compact"
+            PrefsManager.HomepageLayout.MINIMAL -> "Minimal"
+            PrefsManager.HomepageLayout.CUSTOM -> "Custom"
+        }
         val bg = when (prefs.homeBackgroundMode) {
             PrefsManager.HomeBackgroundMode.AMBIENT -> "Ambient"
             PrefsManager.HomeBackgroundMode.WALLPAPER -> "Wallpaper"
@@ -240,7 +238,7 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.HomeSearchPosition.BOTTOM -> "Bottom search"
             PrefsManager.HomeSearchPosition.TOP -> "Top search"
         }
-        binding.tvStartPageSummary.text = "$bg · $search · ${prefs.homeFavoritesColumns} cols"
+        binding.tvStartPageSummary.text = "$preset · $bg · $search · ${prefs.homeFavoritesColumns} cols"
     }
 
     private fun updateToolbarSummary() {
@@ -260,18 +258,6 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.ScrollToolbarMode.OFF -> getString(R.string.scroll_toolbar_off)
         }
         binding.tvToolbarSummary.text = "$layoutLabel · $gapLabel · $scrollLabel"
-    }
-
-    private fun updateWallpaperRowState() {
-        binding.tvAppearanceWallpaperState.text = when (prefs.homeBackgroundMode) {
-            PrefsManager.HomeBackgroundMode.WALLPAPER -> if (prefs.homepageBgUri.isNotBlank()) {
-                "Wallpaper active · Dim ${prefs.wallpaperDimPercent}% · Blur ${prefs.wallpaperBlurRadius}"
-            } else {
-                "Open Start Page settings"
-            }
-            PrefsManager.HomeBackgroundMode.AMBIENT -> "Ambient · Open Start Page settings"
-            PrefsManager.HomeBackgroundMode.SOLID -> "Solid · Open Start Page settings"
-        }
     }
 
     private fun bindInitialState() {
@@ -305,12 +291,6 @@ class SetupActivity : AppCompatActivity() {
         }
 
         updatePrivacySearchSummary()
-
-        when (prefs.homepageLayout) {
-            PrefsManager.HomepageLayout.COMPACT -> binding.toggleHomeLayout.check(R.id.btnLayoutCompact)
-            PrefsManager.HomepageLayout.MINIMAL -> binding.toggleHomeLayout.check(R.id.btnLayoutMinimal)
-            PrefsManager.HomepageLayout.CUSTOM -> binding.toggleHomeLayout.check(R.id.btnLayoutCustom)
-        }
         updateStartPageSummary()
 
         updatePageZoomSummary()
@@ -320,7 +300,6 @@ class SetupActivity : AppCompatActivity() {
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
-        updateWallpaperRowState()
 
         isBindingState = false
     }
@@ -382,10 +361,6 @@ class SetupActivity : AppCompatActivity() {
             }
         }
 
-        binding.rowAppearanceWallpaper.setOnClickListener {
-            startActivity(Intent(this, StartPageSettingsActivity::class.java))
-        }
-
         binding.btnBackToBrowser.setOnClickListener {
             finish()
         }
@@ -396,20 +371,6 @@ class SetupActivity : AppCompatActivity() {
 
         binding.rowPrivacySearchSettings.setOnClickListener {
             startActivity(Intent(this, PrivacySearchSettingsActivity::class.java))
-        }
-
-        binding.toggleHomeLayout.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            val preset = when (checkedId) {
-                R.id.btnLayoutMinimal -> PrefsManager.HomepageLayout.MINIMAL
-                R.id.btnLayoutCustom -> PrefsManager.HomepageLayout.CUSTOM
-                else -> PrefsManager.HomepageLayout.COMPACT
-            }
-            prefs.applyHomepagePreset(preset)
-            updateStartPageSummary()
-            isBindingState = true
-            binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
-            isBindingState = false
         }
 
         binding.rowStartPageCustomize.setOnClickListener {
@@ -449,9 +410,7 @@ class SetupActivity : AppCompatActivity() {
             if (!isBindingState) {
                 prefs.showYoutubeSearchChip = isChecked
                 prefs.markHomepageCustomized()
-                isBindingState = true
-                binding.toggleHomeLayout.check(R.id.btnLayoutCustom)
-                isBindingState = false
+                updateStartPageSummary()
             }
         }
     }

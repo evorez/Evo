@@ -929,11 +929,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun isDockedPlacementActive(): Boolean {
         val tab = activeTab() ?: return false
         if (tab.isHome || isAppModeFullscreenActive || customVideoView != null) return false
-        return when (prefs.barPlacementMode) {
-            PrefsManager.BarPlacementMode.DOCKED -> true
-            PrefsManager.BarPlacementMode.FLOATING_OVERLAY -> false
-            PrefsManager.BarPlacementMode.AUTO -> !isVideoOverlayPageActive()
-        }
+        return !isVideoOverlayPageActive()
     }
 
     private fun canAutoHideActiveTab(): Boolean {

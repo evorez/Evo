@@ -148,7 +148,7 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_IMMERSIVE_MODE, value).apply()
 
     var keepScreenOn: Boolean
-        get() = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)
+        get() = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true)
         set(value) = prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, value).apply()
 
     var apkInstallWarningAcked: Boolean
@@ -169,9 +169,9 @@ class PrefsManager(context: Context) {
         get() {
             val raw = prefs.getString(KEY_GLASS_MODE, null)
             if (raw != null) {
-                return GlassMode.entries.firstOrNull { it.name == raw } ?: GlassMode.SUBTLE
+                return GlassMode.entries.firstOrNull { it.name == raw } ?: GlassMode.OFF
             }
-            return if (prefs.getBoolean(KEY_GLOSSY_BLUR, true)) GlassMode.SUBTLE else GlassMode.OFF
+            return if (prefs.getBoolean(KEY_GLOSSY_BLUR, false)) GlassMode.SUBTLE else GlassMode.OFF
         }
         set(value) {
             prefs.edit()
@@ -182,8 +182,8 @@ class PrefsManager(context: Context) {
 
     var glassTintMode: GlassTintMode
         get() {
-            val raw = prefs.getString(KEY_GLASS_TINT_MODE, GlassTintMode.ACCENT.name)
-            return GlassTintMode.entries.firstOrNull { it.name == raw } ?: GlassTintMode.ACCENT
+            val raw = prefs.getString(KEY_GLASS_TINT_MODE, GlassTintMode.NEUTRAL.name)
+            return GlassTintMode.entries.firstOrNull { it.name == raw } ?: GlassTintMode.NEUTRAL
         }
         set(value) = prefs.edit().putString(KEY_GLASS_TINT_MODE, value.name).apply()
 
@@ -203,8 +203,8 @@ class PrefsManager(context: Context) {
 
     var barEdgeGap: BarEdgeGap
         get() {
-            val raw = prefs.getString(KEY_BAR_EDGE_GAP, BarEdgeGap.DEFAULT.name)
-            return BarEdgeGap.entries.firstOrNull { it.name == raw } ?: BarEdgeGap.DEFAULT
+            val raw = prefs.getString(KEY_BAR_EDGE_GAP, BarEdgeGap.FLUSH.name)
+            return BarEdgeGap.entries.firstOrNull { it.name == raw } ?: BarEdgeGap.FLUSH
         }
         set(value) = prefs.edit().putString(KEY_BAR_EDGE_GAP, value.name).apply()
 
@@ -284,9 +284,9 @@ class PrefsManager(context: Context) {
         get() {
             val raw = prefs.getString(KEY_SEARCH_ENGINE, null)
             return if (raw != null) {
-                SearchEngine.entries.firstOrNull { it.name == raw } ?: SearchEngine.DUCKDUCKGO
+                SearchEngine.entries.firstOrNull { it.name == raw } ?: SearchEngine.GOOGLE
             } else {
-                SearchEngine.DUCKDUCKGO
+                SearchEngine.GOOGLE
             }
         }
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.name).apply()
@@ -311,13 +311,8 @@ class PrefsManager(context: Context) {
         if (needSearchMigration) {
             val existingSearchEngine = prefs.getString(KEY_SEARCH_ENGINE, null)
             if (existingSearchEngine == null) {
-                val migrated = if (isExistingInstall) {
-                    SearchEngine.GOOGLE
-                } else {
-                    SearchEngine.DUCKDUCKGO
-                }
                 prefs.edit()
-                    .putString(KEY_SEARCH_ENGINE, migrated.name)
+                    .putString(KEY_SEARCH_ENGINE, SearchEngine.GOOGLE.name)
                     .putBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, true)
                     .apply()
             } else {
@@ -423,7 +418,7 @@ class PrefsManager(context: Context) {
         if (needGlassModeMigration) {
             val edit = prefs.edit().putBoolean(KEY_GLASS_MODE_MIGRATION_DONE, true)
             if (!prefs.contains(KEY_GLASS_MODE)) {
-                val migrated = if (prefs.getBoolean(KEY_GLOSSY_BLUR, true)) {
+                val migrated = if (isExistingInstall && prefs.getBoolean(KEY_GLOSSY_BLUR, true)) {
                     GlassMode.SUBTLE
                 } else {
                     GlassMode.OFF
@@ -436,7 +431,7 @@ class PrefsManager(context: Context) {
         if (needKeepScreenOnMigration) {
             val edit = prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, true)
             if (!isExistingInstall && !prefs.contains(KEY_KEEP_SCREEN_ON)) {
-                edit.putBoolean(KEY_KEEP_SCREEN_ON, false)
+                edit.putBoolean(KEY_KEEP_SCREEN_ON, true)
             }
             edit.apply()
         }
@@ -547,7 +542,7 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_YOUTUBE_SEARCH_MODE, value).apply()
 
     var showYoutubeSearchChip: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_YOUTUBE_CHIP, false)
+        get() = prefs.getBoolean(KEY_SHOW_YOUTUBE_CHIP, true)
         set(value) {
             prefs.edit().putBoolean(KEY_SHOW_YOUTUBE_CHIP, value).apply()
             if (!value) youtubeSearchMode = false
@@ -732,7 +727,6 @@ class PrefsManager(context: Context) {
         val hidden = prefs.getStringSet(KEY_HOME_HIDDEN_SECTIONS, null)
         if (hidden != null) return id.name !in hidden
         return when (homepageLayout) {
-            HomepageLayout.COMPACT -> id != HomeSectionId.PRIVACY_REPORT
             HomepageLayout.MINIMAL -> id == HomeSectionId.SEARCH ||
                 id == HomeSectionId.YOUTUBE_CHIP ||
                 id == HomeSectionId.FAVORITES
@@ -759,7 +753,6 @@ class PrefsManager(context: Context) {
 
     private fun defaultHiddenSectionsFor(layout: HomepageLayout): Set<String> {
         return when (layout) {
-            HomepageLayout.COMPACT -> setOf(HomeSectionId.PRIVACY_REPORT.name)
             HomepageLayout.MINIMAL -> setOf(
                 HomeSectionId.PRIVACY_REPORT.name,
                 HomeSectionId.QUICK_BUTTONS.name,
@@ -771,8 +764,8 @@ class PrefsManager(context: Context) {
 
     var homeSearchPosition: HomeSearchPosition
         get() {
-            val raw = prefs.getString(KEY_HOME_SEARCH_POSITION, HomeSearchPosition.TOP.name)
-            return HomeSearchPosition.entries.firstOrNull { it.name == raw } ?: HomeSearchPosition.TOP
+            val raw = prefs.getString(KEY_HOME_SEARCH_POSITION, HomeSearchPosition.CENTER.name)
+            return HomeSearchPosition.entries.firstOrNull { it.name == raw } ?: HomeSearchPosition.CENTER
         }
         set(value) = prefs.edit().putString(KEY_HOME_SEARCH_POSITION, value.name).apply()
 
@@ -817,9 +810,9 @@ class PrefsManager(context: Context) {
         get() {
             val raw = prefs.getString(KEY_HOME_BG_MODE, null)
             if (raw != null) {
-                return HomeBackgroundMode.entries.firstOrNull { it.name == raw } ?: HomeBackgroundMode.SOLID
+                return HomeBackgroundMode.entries.firstOrNull { it.name == raw } ?: HomeBackgroundMode.AMBIENT
             }
-            return if (homepageBgUri.isNotBlank()) HomeBackgroundMode.WALLPAPER else HomeBackgroundMode.SOLID
+            return if (homepageBgUri.isNotBlank()) HomeBackgroundMode.WALLPAPER else HomeBackgroundMode.AMBIENT
         }
         set(value) = prefs.edit().putString(KEY_HOME_BG_MODE, value.name).apply()
 
@@ -834,7 +827,7 @@ class PrefsManager(context: Context) {
             .putString(KEY_HOMEPAGE_LAYOUT, preset.name)
             .putString(KEY_HOME_HEADER_MODE, header.name)
             .putBoolean(KEY_HOME_TITLE_VISIBLE, true)
-            .putString(KEY_HOME_SEARCH_POSITION, HomeSearchPosition.TOP.name)
+            .putString(KEY_HOME_SEARCH_POSITION, HomeSearchPosition.CENTER.name)
             .putString(KEY_HOME_SECTION_ORDER, HomeSectionId.entries.joinToString(",") { it.name })
             .putStringSet(KEY_HOME_HIDDEN_SECTIONS, hidden)
             .putInt(KEY_HOME_FAV_COLS, 4)
@@ -859,7 +852,7 @@ class PrefsManager(context: Context) {
             .remove(KEY_HOME_PROFILE_GREETING)
             .putString(KEY_HOME_PROFILE_POSITION, ProfilePosition.LEFT.name)
             .remove(KEY_HOME_DISMISSED_FREQUENT)
-            .putString(KEY_HOME_BG_MODE, HomeBackgroundMode.SOLID.name)
+            .putString(KEY_HOME_BG_MODE, HomeBackgroundMode.AMBIENT.name)
             .putInt(KEY_WALLPAPER_DIM_PERCENT, 40)
             .putInt(KEY_WALLPAPER_BLUR_RADIUS, 0)
             .apply()
