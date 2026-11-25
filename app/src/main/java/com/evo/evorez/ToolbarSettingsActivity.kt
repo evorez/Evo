@@ -193,6 +193,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT -> binding.togglePopupVideoMode.check(R.id.btnPopupSystemPip)
         }
 
+        binding.switchAutoMinimizeIdle.isChecked = prefs.autoMinimizeToolbarIdle
         binding.switchAutoFullscreenSites.isChecked = prefs.autoFullscreenAppModeEnabled
         updateAutoFullscreenSummary()
 
@@ -252,6 +253,12 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             prefs.popupVideoMode = when (checkedId) {
                 R.id.btnPopupSystemPip -> PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT
                 else -> PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER
+            }
+        }
+
+        binding.switchAutoMinimizeIdle.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.autoMinimizeToolbarIdle = isChecked
             }
         }
 

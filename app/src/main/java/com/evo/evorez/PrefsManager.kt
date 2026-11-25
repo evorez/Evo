@@ -433,6 +433,10 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_SCROLL_TOOLBAR_MODE, value.name).apply()
 
+    var autoMinimizeToolbarIdle: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_MINIMIZE_TOOLBAR_IDLE, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_MINIMIZE_TOOLBAR_IDLE, value).apply()
+
     var popupVideoMode: PopupVideoMode
         get() {
             val raw = prefs.getString(KEY_POPUP_VIDEO_MODE, PopupVideoMode.IN_APP_MINIPLAYER.name)
@@ -1359,6 +1363,7 @@ class PrefsManager(context: Context) {
         private const val KEY_MENU_SHEET_STYLE = "menu_sheet_surface_style"
         private const val KEY_BOTTOM_SEARCH_BAR_STYLE = "bottom_search_bar_surface_style"
         private const val KEY_AUTOFILL_PASSWORDS = "autofill_passwords_enabled"
+        const val KEY_AUTO_MINIMIZE_TOOLBAR_IDLE = "auto_minimize_toolbar_idle"
 
         val DEFAULT_SHEET_MAIN_ORDER: List<SheetTileId> = listOf(
             SheetTileId.TOOLS,

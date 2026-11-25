@@ -317,6 +317,12 @@ class BrowserActivity : AppCompatActivity() {
     private var isToolsFolderOpen: Boolean = false
     private var lastBottomBarLayout: PrefsManager.BrowserBarLayout = PrefsManager.BrowserBarLayout.COMPACT
     private var isOmniboxEditing: Boolean = false
+    private var isToolbarOrSheetTouchActive: Boolean = false
+    private val idleAutoMinimizeRunnable = Runnable {
+        if (!isFinishing && !isDestroyed && !isBarHiddenByScroll && canAutoHideIdleToolbar()) {
+            setBarHiddenByScroll(hidden = true, animate = true)
+        }
+    }
     private var addressBarPosPopup: android.widget.PopupWindow? = null
     private var menuQuickPopup: android.widget.PopupWindow? = null
     private var pendingSaveUrl: String = ""
@@ -337,6 +343,17 @@ class BrowserActivity : AppCompatActivity() {
     private val surfacePrefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
         when (key) {
+            PrefsManager.KEY_AUTO_MINIMIZE_TOOLBAR_IDLE -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        if (prefs.autoMinimizeToolbarIdle) {
+                            scheduleIdleAutoMinimize()
+                        } else {
+                            cancelIdleAutoMinimize()
+                        }
+                    }
+                }
+            }
             "menu_sheet_surface_style",
             "bottom_search_bar_surface_style",
             "bar_style",
@@ -916,10 +933,15 @@ class BrowserActivity : AppCompatActivity() {
             rightIconsGroup = binding.omniboxRightGroup,
             domainDisplay = binding.tvBrowserUrlDisplay,
             expandedNavRow = binding.blurExpandedNavRow,
-            onStateChanged = { _, isSettled ->
+            onStateChanged = { isExpanded, isSettled ->
                 applyOmniboxDockPillVisualState(isSettled)
                 if (isSettled) {
                     updateBarProgressForMorphState()
+                    if (isExpanded) {
+                        scheduleIdleAutoMinimize()
+                    } else {
+                        cancelIdleAutoMinimize()
+                    }
                 }
             }
         )
@@ -1163,6 +1185,7 @@ class BrowserActivity : AppCompatActivity() {
         renderFrequentlyVisited()
         updateHomePasteButtonVisibility()
         FontManager.applyToViewTree(window.decorView, this)
+        scheduleIdleAutoMinimize()
     }
 
     private fun clearWindowBrightnessOverride() {
@@ -1187,6 +1210,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
         CookieManager.getInstance().flush()
     }
@@ -1197,6 +1221,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
         persistTabsNow()
         if (isFinishing) {
@@ -1372,6 +1397,11 @@ class BrowserActivity : AppCompatActivity() {
             lastSystemBottomPx = systemBottomPad
             sheetBottomInsetPx = systemBottomPad
             lastImeBottomPx = ime.bottom
+            if (ime.bottom > 0) {
+                cancelIdleAutoMinimize()
+            } else if (!isBarHiddenByScroll) {
+                scheduleIdleAutoMinimize()
+            }
             lastInsetBottomPx = bottomPad
             lastInsetLeftPx = bars.left
             lastInsetRightPx = bars.right
@@ -1506,6 +1536,84 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.managerOverlay.visibility == View.VISIBLE) return false
         if (binding.pageSourceOverlay.visibility == View.VISIBLE) return false
         return true
+    }
+
+    private fun canAutoHideIdleToolbar(): Boolean {
+        if (!prefs.autoMinimizeToolbarIdle) return false
+        if (isOmniboxEditing || isToolbarOrSheetTouchActive) return false
+        if (binding.toolsFolderOverlay.visibility == View.VISIBLE) return false
+        if (binding.dnsSheetOverlay.visibility == View.VISIBLE) return false
+        if (binding.blurSuggestionsCard.visibility == View.VISIBLE) return false
+        return canAutoHideActiveTab()
+    }
+
+    private fun cancelIdleAutoMinimize() {
+        mainHandler.removeCallbacks(idleAutoMinimizeRunnable)
+    }
+
+    private fun scheduleIdleAutoMinimize() {
+        cancelIdleAutoMinimize()
+        if (isFinishing || isDestroyed) return
+        if (isBarHiddenByScroll || !canAutoHideIdleToolbar()) return
+        mainHandler.postDelayed(idleAutoMinimizeRunnable, 4000L)
+    }
+
+    private fun isTouchInsideView(view: View?, rawX: Float, rawY: Float): Boolean {
+        if (view == null || view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) {
+            return false
+        }
+        val loc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        val x = loc[0].toFloat()
+        val y = loc[1].toFloat()
+        return rawX >= x && rawX <= x + view.width && rawY >= y && rawY <= y + view.height
+    }
+
+    private fun isTouchOnToolbarOrSheet(rawX: Float, rawY: Float): Boolean {
+        return isTouchInsideView(binding.evoToolbarContainer, rawX, rawY) ||
+            isTouchInsideView(binding.bottomSheetMenuOverlay, rawX, rawY) ||
+            isTouchInsideView(binding.toolsFolderOverlay, rawX, rawY) ||
+            isTouchInsideView(binding.dnsSheetOverlay, rawX, rawY) ||
+            isTouchInsideView(binding.shieldsOverlay, rawX, rawY) ||
+            isTouchInsideView(binding.managerOverlay, rawX, rawY) ||
+            isTouchInsideView(binding.customModalOverlay, rawX, rawY) ||
+            isTouchInsideView(binding.tabSwitcherOverlay, rawX, rawY) ||
+            isTouchInsideView(binding.undoCloseTabBanner, rawX, rawY) ||
+            isTouchInsideView(binding.blurFindInPageBar, rawX, rawY) ||
+            isTouchInsideView(binding.blurSuggestionsCard, rawX, rawY)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val rawX = ev.rawX
+        val rawY = ev.rawY
+        if (isTouchOnToolbarOrSheet(rawX, rawY)) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    isToolbarOrSheetTouchActive = true
+                    cancelIdleAutoMinimize()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isToolbarOrSheetTouchActive = false
+                    scheduleIdleAutoMinimize()
+                }
+            }
+        } else {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    isToolbarOrSheetTouchActive = false
+                    if (!isBarHiddenByScroll) {
+                        scheduleIdleAutoMinimize()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isToolbarOrSheetTouchActive = false
+                    if (!isBarHiddenByScroll) {
+                        scheduleIdleAutoMinimize()
+                    }
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun canAutoHideAppModeBar(): Boolean {
@@ -1644,10 +1752,14 @@ class BrowserActivity : AppCompatActivity() {
         exitOmniboxEditState(clearFocus = true)
         binding.etBrowserUrl.clearFocus()
         hideKeyboard()
+        scheduleIdleAutoMinimize()
     }
 
     private fun handleScrollDirectionInput(dyPx: Int, isAtTop: Boolean, allowHide: Boolean) {
         if (!canAutoHideActiveTab()) return
+        if (!isBarHiddenByScroll) {
+            scheduleIdleAutoMinimize()
+        }
         val now = SystemClock.uptimeMillis()
         if (now < suppressScrollEventsUntilMs) return
 
@@ -1704,6 +1816,11 @@ class BrowserActivity : AppCompatActivity() {
             binding.evoToolbarContainer.alpha = 1f
             suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
             addressBarMorphController.setExpanded(expanded = !hidden, animated = animate)
+            if (hidden) {
+                cancelIdleAutoMinimize()
+            } else {
+                scheduleIdleAutoMinimize()
+            }
             return
         }
 
@@ -1734,6 +1851,7 @@ class BrowserActivity : AppCompatActivity() {
         addressBarMorphController.setExpanded(expanded = true, animated = false)
 
         if (hidden) {
+            cancelIdleAutoMinimize()
             if (!animate) {
                 binding.evoToolbarContainer.translationY = offscreenY
                 binding.evoToolbarContainer.alpha = 0f
@@ -4443,6 +4561,7 @@ class BrowserActivity : AppCompatActivity() {
                     }
                     updateOmniboxSecurityIcon()
                     updateNavButtons()
+                    scheduleIdleAutoMinimize()
                 }
                 if (prefs.isSiteShieldsEnabled(tabRef.currentHost)) {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
@@ -10329,6 +10448,7 @@ class BrowserActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 if (isAddressBar) {
+                    cancelIdleAutoMinimize()
                     updateOmniboxEditActions()
                 }
                 if (!editText.hasFocus()) {
@@ -10355,6 +10475,7 @@ class BrowserActivity : AppCompatActivity() {
             if (isAddressBar) {
                 if (hasFocus) {
                     isOmniboxEditing = true
+                    cancelIdleAutoMinimize()
                     mainHandler.removeCallbacks(appModeHideRunnable)
                     setBarHiddenByScroll(hidden = false, animate = false)
                 } else {
@@ -10363,6 +10484,7 @@ class BrowserActivity : AppCompatActivity() {
                         mainHandler.removeCallbacks(appModeHideRunnable)
                         mainHandler.postDelayed(appModeHideRunnable, 1800L)
                     }
+                    scheduleIdleAutoMinimize()
                 }
                 updateAddressBarTextForCurrentFocus()
                 updateOmniboxSecurityIcon()
@@ -11373,6 +11495,7 @@ class BrowserActivity : AppCompatActivity() {
         )
         FastDownloadEngine.removeListener(downloadsListener)
         prefs.unregisterListener(surfacePrefListener)
+        cancelIdleAutoMinimize()
         addressBarMorphController.cancelAnimator()
         finalizePendingClosedTab()
         mainHandler.removeCallbacksAndMessages(null)
