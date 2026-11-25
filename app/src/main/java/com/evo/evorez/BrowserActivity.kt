@@ -300,6 +300,7 @@ class BrowserActivity : AppCompatActivity() {
     private var lastBottomBarLayout: PrefsManager.BrowserBarLayout = PrefsManager.BrowserBarLayout.COMPACT
     private var isOmniboxEditing: Boolean = false
     private var addressBarPosPopup: android.widget.PopupWindow? = null
+    private var menuQuickPopup: android.widget.PopupWindow? = null
     private var pendingSaveUrl: String = ""
     private var pendingSaveDomain: String = ""
     private var pendingSaveUsername: String = ""
@@ -6968,6 +6969,7 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.SheetTileId.DOWNLOADS -> SheetTileSpec(id, "Downloads", R.drawable.ic_download)
             PrefsManager.SheetTileId.SAVED_PASSWORDS -> SheetTileSpec(id, getString(R.string.saved_passwords_title), R.drawable.ic_key)
             PrefsManager.SheetTileId.SITE_SETTINGS -> SheetTileSpec(id, "Page Info & Site Settings", R.drawable.ic_info)
+            PrefsManager.SheetTileId.SECURE_DNS -> SheetTileSpec(id, "Secure DNS", R.drawable.ic_shield, fixedTint = activeAccentColor())
         }
     }
 
@@ -7145,6 +7147,11 @@ class BrowserActivity : AppCompatActivity() {
                 closeToolsFolderOverlay(immediate = true)
                 closeBottomSheetMenu(immediate = true)
                 showPageInfoSiteSettingsModal()
+            }
+            PrefsManager.SheetTileId.SECURE_DNS -> {
+                closeToolsFolderOverlay(immediate = true)
+                closeBottomSheetMenu(immediate = true)
+                openDnsQuickSwitcherSheet()
             }
         }
     }
@@ -10210,6 +10217,135 @@ class BrowserActivity : AppCompatActivity() {
         popup.showAtLocation(binding.browserFrameWrapper, Gravity.NO_GRAVITY, x, y)
     }
 
+    private fun showMenuQuickActionsPopup(anchor: View) {
+        if (!anchor.isAttachedToWindow || isFinishing || isDestroyed) return
+        try {
+            menuQuickPopup?.dismiss()
+            menuQuickPopup = null
+            addressBarPosPopup?.dismiss()
+            addressBarPosPopup = null
+
+            val density = resources.displayMetrics.density
+            val isIncognito = activeTab()?.isIncognito == true
+            val dark = isDarkUi()
+            val accent = activeAccentColor()
+            val privatePurple = privateAccentColor(dark)
+            val textColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+            val isTop = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(
+                    (8 * density).toInt(),
+                    (6 * density).toInt(),
+                    (8 * density).toInt(),
+                    (6 * density).toInt()
+                )
+                background = EvoGlassHelper.makeGlassSurface(
+                    context = this@BrowserActivity,
+                    isDark = dark,
+                    cornerDp = 18f,
+                    accentColor = accent,
+                    borderAlpha = 110,
+                    isIncognito = isIncognito,
+                    fillOverride = if (dark) Color.argb(242, 30, 30, 36) else Color.argb(245, 248, 248, 252)
+                )
+                elevation = 14f * density
+            }
+
+            lateinit var popup: android.widget.PopupWindow
+
+            fun addRow(title: String, iconRes: Int, tint: Int, action: () -> Unit) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(
+                        (10 * density).toInt(),
+                        (10 * density).toInt(),
+                        (14 * density).toInt(),
+                        (10 * density).toInt()
+                    )
+                    setOnClickListener {
+                        if (anchor.isAttachedToWindow) {
+                            anchor.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        popup.dismiss()
+                        action()
+                    }
+                }
+                val iv = ImageView(this).apply {
+                    val sz = (17 * density).toInt()
+                    layoutParams = LinearLayout.LayoutParams(sz, sz)
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(tint)
+                }
+                val tv = TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = (10 * density).toInt() }
+                    text = title
+                    textSize = 13.5f
+                    setTextColor(textColor)
+                    setTypeface(FontManager.getActiveTypeface(this@BrowserActivity, android.graphics.Typeface.BOLD), android.graphics.Typeface.BOLD)
+                }
+                row.addView(iv)
+                row.addView(tv)
+                card.addView(row)
+            }
+
+            addRow("New Tab", R.drawable.ic_plus, accent) {
+                openNewTab(url = null, switchTo = true, isIncognito = false)
+            }
+            addRow("New Tab in Group", R.drawable.ic_tabs, accent) {
+                openNewTabInActiveOrSelectedGroup()
+            }
+            addRow("New Private Tab", R.drawable.ic_incognito, privatePurple) {
+                openNewTab(url = null, switchTo = true, isIncognito = true)
+            }
+
+            card.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val popupW = card.measuredWidth.coerceAtLeast((185 * density).toInt())
+            val popupH = card.measuredHeight.coerceAtLeast((120 * density).toInt())
+
+            popup = android.widget.PopupWindow(card, popupW, popupH, true).apply {
+                isOutsideTouchable = true
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                elevation = 16f * density
+                setOnDismissListener {
+                    if (menuQuickPopup === this) {
+                        menuQuickPopup = null
+                    }
+                }
+            }
+            menuQuickPopup = popup
+
+            val loc = IntArray(2)
+            anchor.getLocationInWindow(loc)
+            val screenW = resources.displayMetrics.widthPixels
+            val margin = (12 * density).toInt()
+            val x = (loc[0] + anchor.width - popupW).coerceIn(
+                margin,
+                (screenW - popupW - margin).coerceAtLeast(margin)
+            )
+            val gap = (8 * density).toInt()
+            val y = if (isTop) {
+                loc[1] + anchor.height + gap
+            } else {
+                (loc[1] - popupH - gap).coerceAtLeast(lastInsetTopPx + (8 * density).toInt())
+            }
+            anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            popup.showAtLocation(binding.browserFrameWrapper, Gravity.NO_GRAVITY, x, y)
+        } catch (t: Throwable) {
+            LocalDebugLog.record(this, "BrowserActivity.menuLongPress", t)
+        }
+    }
+
     private fun setupControls() {
         updateShieldUi()
         renderHomeShortcuts()
@@ -10466,10 +10602,14 @@ class BrowserActivity : AppCompatActivity() {
                 openBottomSheetMenu()
             }
         }
-        binding.btnBrowserMenu.setOnLongClickListener {
-            openTabSwitcher()
+        val showMenuLongPressPopup: (View) -> Boolean = { anchor ->
+            if (anchor.isAttachedToWindow && !isFinishing && !isDestroyed) {
+                showMenuQuickActionsPopup(anchor)
+            }
             true
         }
+        binding.btnBrowserMenu.setOnLongClickListener(showMenuLongPressPopup)
+        binding.btnNavBarMenu.setOnLongClickListener(showMenuLongPressPopup)
 
         binding.evoToolbarInner.apply {
             canHandleSwipe = {
@@ -10927,6 +11067,8 @@ class BrowserActivity : AppCompatActivity() {
         mainHandler.removeCallbacksAndMessages(null)
         addressBarPosPopup?.dismiss()
         addressBarPosPopup = null
+        menuQuickPopup?.dismiss()
+        menuQuickPopup = null
         activeFileUploadDialog?.dismiss()
         activeFileUploadDialog = null
         deliverFileUploadResult(null)

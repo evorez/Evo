@@ -152,7 +152,8 @@ class PrefsManager(context: Context) {
         HISTORY,
         DOWNLOADS,
         SAVED_PASSWORDS,
-        SITE_SETTINGS
+        SITE_SETTINGS,
+        SECURE_DNS
     }
 
     enum class GlassMode {
@@ -1389,7 +1390,8 @@ class PrefsManager(context: Context) {
             SheetTileId.HISTORY,
             SheetTileId.DOWNLOADS,
             SheetTileId.SAVED_PASSWORDS,
-            SheetTileId.SITE_SETTINGS
+            SheetTileId.SITE_SETTINGS,
+            SheetTileId.SECURE_DNS
         )
         private const val KEY_SHEET_MAIN_ORDER = "sheet_main_order_v1"
         private const val KEY_SHEET_TOOLS_ITEMS = "sheet_tools_folder_v1"
