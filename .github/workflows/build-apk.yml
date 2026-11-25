@@ -47,25 +47,25 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.8.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.9.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Evo-apk
-          path: dist/Evo-v2.4.8.apk
+          path: dist/Evo-v2.4.9.apk
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.4.8"
+          TAG="v2.4.9"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Evo-v2.4.8.apk --clobber
+            gh release upload "$TAG" dist/Evo-v2.4.9.apk --clobber
           else
-            gh release create "$TAG" dist/Evo-v2.4.8.apk \
+            gh release create "$TAG" dist/Evo-v2.4.9.apk \
               --target "${{ github.ref_name }}" \
-              --title "Evo v2.4.8" \
-              --notes "Evo v2.4.8: Scroll-based toolbar (Minimize to compact domain+shield pill / Hide / Off) with hybrid WebView + touch + inner-container JS scroll detection, dedicated Toolbar Settings screen, and Start Page wallpaper white-tint fix with Photo Picker, downsampling, dim/blur sliders, and Remove option."
+              --title "Evo v2.4.9" \
+              --notes "Evo v2.4.9: Full Start Page customization (profile block, header/title controls, section drag-reorder & toggles, search position, 4/5-col favorites & drag-reorder, Frequently Visited filtering & removal, Ambient/Solid/Wallpaper backgrounds, hide refresh on Start Page), vibrant PixelCopy + RenderEffect sheet menu glass with fallback chain and Glass/Tint settings, and Privacy & Search split, 2-line menu row sizing, Keep screen awake default OFF migration, and middle-ellipsize address pill."
           fi
