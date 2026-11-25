@@ -73,7 +73,7 @@ class AddressBarMorphController(
         get() = (24f * density).roundToInt()
 
     private val verticalTouchExpandPx: Int
-        get() = (18f * density).roundToInt()
+        get() = (20f * density).roundToInt()
 
     private val hitRect = Rect()
     private val slotScreenLoc = IntArray(2)
@@ -157,6 +157,9 @@ class AddressBarMorphController(
                     animator = null
                     swipeBar.isMorphing = false
                     setBlurAutoUpdateGuarded(true)
+                    pillContainer.invalidate()
+                    flushSurface.invalidate()
+                    expandedNavRow?.invalidate()
                     if (!cancelled) {
                         applyFraction(target, forceUpdateLayout = true)
                         updateTouchDelegate(isSettledMinimized = !expanded)
@@ -267,11 +270,12 @@ class AddressBarMorphController(
             currentPillWidth = pillContainer.width.coerceAtLeast((120f * density).roundToInt())
         }
 
-        // Recompute capsule radius every frame: radius = height / 2f.
-        val cornerDp = (targetHeight / density) * 0.5f
+        // Recompute capsule radius every frame: radius = min(currentWidth, currentHeight) / 2f.
+        val capsuleRadiusPx = minOf(currentPillWidth, targetHeight) * 0.5f
+        val cornerDp = capsuleRadiusPx / density
         pillContainer.setCapsuleCornerRadiiDp(cornerDp)
         (pillContainer.background as? GradientDrawable)?.let { bg ->
-            bg.cornerRadius = targetHeight * 0.5f
+            bg.cornerRadius = capsuleRadiusPx
         }
 
         // Inner icon reveal via translate + clip ONLY (zero alpha).
@@ -281,8 +285,8 @@ class AddressBarMorphController(
         leftIconsGroup.translationX = -(leftW + extraSlide) * (1f - morphFraction)
         rightIconsGroup.translationX = +(rightW + extraSlide) * (1f - morphFraction)
 
-        // Keep domain text dead-center with subtle 0.96 -> 1.0 micro-polish (zero alpha, zero translation).
-        val scale = 0.96f + 0.04f * morphFraction
+        // Keep domain text dead-center with subtle 0.94 -> 1.0 micro-polish (zero alpha, zero translation).
+        val scale = 0.94f + 0.06f * morphFraction
         domainDisplay.scaleX = scale
         domainDisplay.scaleY = scale
         domainDisplay.translationX = 0f
