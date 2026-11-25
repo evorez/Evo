@@ -99,6 +99,7 @@ object EvoGlassHelper {
 
     fun overlayColor(isDark: Boolean, isIncognito: Boolean = false): Int {
         return when {
+            isIncognito && !isDark -> Color.argb(176, 236, 234, 246)
             isIncognito -> Color.argb(184, 28, 22, 42)
             isDark -> Color.argb(179, 28, 28, 30)   // #1C1C1E ~70%
             else -> Color.argb(166, 255, 255, 255)    // White ~65%
@@ -107,6 +108,7 @@ object EvoGlassHelper {
 
     fun fallbackSolidTranslucentColor(isDark: Boolean, isIncognito: Boolean = false): Int {
         return when {
+            isIncognito && !isDark -> Color.argb(236, 238, 236, 248)
             isIncognito -> Color.argb(234, 26, 20, 40)
             isDark -> Color.argb(232, 28, 28, 30)   // #1C1C1E solid translucent fallback
             else -> Color.argb(232, 255, 255, 255)    // White solid translucent fallback
@@ -197,6 +199,7 @@ object EvoGlassHelper {
         isIncognito: Boolean = false
     ): Drawable {
         val fill = when {
+            isIncognito && !isDark -> Color.argb(88, 245, 243, 252)
             isIncognito -> Color.argb(74, 48, 34, 72)
             isDark -> Color.argb(68, 44, 44, 48)
             else -> Color.argb(54, 255, 255, 255)
@@ -230,8 +233,13 @@ object EvoGlassHelper {
         isFallbackSurface: Boolean
     ): Drawable {
         val density = context.resources.displayMetrics.density
-        val effectiveAccent = if (isIncognito) Color.parseColor("#AF52DE") else accentColor
+        val effectiveAccent = if (isIncognito) {
+            Color.parseColor(if (isDark) "#AF52DE" else "#7C3AED")
+        } else {
+            accentColor
+        }
         val neutralBase = when {
+            isIncognito && !isDark -> Color.rgb(236, 234, 246)
             isIncognito -> Color.rgb(24, 18, 38)
             isDark -> Color.rgb(16, 16, 20)
             else -> Color.rgb(242, 244, 248)
@@ -239,15 +247,15 @@ object EvoGlassHelper {
 
         val fillColor = if (glassMode == PrefsManager.GlassMode.OFF) {
             val blended = if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
-                ColorUtils.blendARGB(neutralBase, effectiveAccent, 0.14f)
+                ColorUtils.blendARGB(neutralBase, effectiveAccent, if (isDark) 0.14f else 0.08f)
             } else {
                 neutralBase
             }
             ColorUtils.setAlphaComponent(blended, 246)
         } else if (isFallbackSurface) {
-            val fallbackAlpha = if (isDark || isIncognito) 168 else 148
+            val fallbackAlpha = if (isDark) 168 else 156
             val blended = if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
-                ColorUtils.blendARGB(neutralBase, effectiveAccent, 0.18f)
+                ColorUtils.blendARGB(neutralBase, effectiveAccent, if (isDark) 0.18f else 0.10f)
             } else {
                 neutralBase
             }
@@ -255,9 +263,9 @@ object EvoGlassHelper {
         } else {
             // Single tint layer capped at 12-18% (alpha 38..44 / 255 = 14.9%..17.3%)
             if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
-                ColorUtils.setAlphaComponent(effectiveAccent, if (isDark || isIncognito) 44 else 40)
+                ColorUtils.setAlphaComponent(effectiveAccent, if (isDark) 44 else 32)
             } else {
-                ColorUtils.setAlphaComponent(neutralBase, if (isDark || isIncognito) 44 else 38)
+                ColorUtils.setAlphaComponent(neutralBase, if (isDark) 44 else 38)
             }
         }
 
@@ -265,8 +273,8 @@ object EvoGlassHelper {
             density = density,
             cornerDp = cornerDp,
             fillColor = fillColor,
-            borderTopColor = if (isDark || isIncognito) Color.argb(77, 255, 255, 255) else Color.argb(92, 255, 255, 255),
-            borderBottomColor = if (isDark || isIncognito) Color.argb(13, 255, 255, 255) else Color.argb(16, 255, 255, 255)
+            borderTopColor = if (isDark) Color.argb(77, 255, 255, 255) else Color.argb(92, 255, 255, 255),
+            borderBottomColor = if (isDark) Color.argb(13, 255, 255, 255) else Color.argb(16, 255, 255, 255)
         )
     }
 
@@ -556,12 +564,17 @@ object EvoGlassHelper {
             val solidFill = when {
                 !isIncognito && lum > 0.80 -> Color.parseColor("#E5E5EA")
                 !isIncognito && lum < 0.05 -> Color.parseColor("#1C1C1E")
-                else -> ColorUtils.blendARGB(Color.parseColor("#101016"), accentColor, 0.82f)
+                else -> ColorUtils.blendARGB(
+                    Color.parseColor(if (isDark) "#101016" else "#F4F2FA"),
+                    accentColor,
+                    if (isDark) 0.82f else 0.22f
+                )
             }
-            val solidStroke = Color.argb(46, 255, 255, 255)
+            val solidStroke = if (isDark) Color.argb(46, 255, 255, 255) else Color.argb(32, 0, 0, 0)
             solidFill to solidStroke
         } else {
             val solidFill = when {
+                isIncognito && !isDark -> Color.parseColor("#ECEAF4")
                 isIncognito -> Color.parseColor("#241B35")
                 isDark -> Color.parseColor("#1C1C1E")
                 else -> Color.parseColor("#FFFFFF")
@@ -647,9 +660,9 @@ object EvoGlassHelper {
                 density = density,
                 topCornerDp = topCornerDp,
                 bottomCornerDp = bottomCornerDp,
-                fillTopColor = Color.argb((128 + pillBoost).coerceIn(82, 140), 255, 255, 255),
-                fillMidColor = Color.argb((108 + pillBoost).coerceIn(74, 126), 240, 244, 250),
-                fillBottomColor = Color.argb((120 + pillBoost).coerceIn(80, 134), 224, 230, 240),
+                fillTopColor = Color.argb((128 + pillBoost).coerceIn(82, 140), if (isIncognito) 246 else 255, if (isIncognito) 244 else 255, 255),
+                fillMidColor = Color.argb((108 + pillBoost).coerceIn(74, 126), if (isIncognito) 236 else 240, if (isIncognito) 232 else 244, if (isIncognito) 248 else 250),
+                fillBottomColor = Color.argb((120 + pillBoost).coerceIn(80, 134), if (isIncognito) 224 else 224, if (isIncognito) 218 else 230, if (isIncognito) 242 else 240),
                 innerGlowTopColor = Color.argb(72, 255, 255, 255),
                 innerGlowBottomColor = Color.argb(20, 255, 255, 255),
                 borderTopColor = Color.argb(115, 255, 255, 255),
@@ -808,16 +821,19 @@ object EvoGlassHelper {
         val density = context.resources.displayMetrics.density
         val fillColor = when (effectiveMode) {
             PrefsManager.GlassBarMode.BLUR -> when {
+                isIncognito && !isDark -> Color.argb(156, 240, 238, 250)
                 isIncognito -> Color.argb(148, 28, 22, 42)
                 isDark -> Color.argb(150, 22, 22, 26)
                 else -> Color.argb(156, 246, 248, 252)
             }
             PrefsManager.GlassBarMode.FROSTED -> when {
+                isIncognito && !isDark -> Color.argb(222, 242, 240, 250)
                 isIncognito -> Color.argb(214, 26, 20, 40)
                 isDark -> Color.argb(214, 24, 24, 28)
                 else -> Color.argb(222, 248, 250, 253)
             }
             PrefsManager.GlassBarMode.OFF -> when {
+                isIncognito && !isDark -> Color.parseColor("#ECEAF4")
                 isIncognito -> Color.parseColor("#1D162B")
                 isDark -> Color.parseColor("#141416")
                 else -> Color.parseColor("#FFFFFF")
@@ -933,11 +949,12 @@ object EvoGlassHelper {
     ): Drawable {
         if (mode == PrefsManager.GlassBarMode.OFF) {
             val fill = when {
+                isIncognito && !isDark -> Color.parseColor("#ECEAF4")
                 isIncognito -> Color.parseColor("#1E1730")
                 isDark -> Color.parseColor("#1E1E24")
                 else -> Color.parseColor("#F2F2F7")
             }
-            val stroke = if (isDark || isIncognito) Color.argb(26, 255, 255, 255) else Color.argb(18, 0, 0, 0)
+            val stroke = if (isDark) Color.argb(26, 255, 255, 255) else Color.argb(18, 0, 0, 0)
             return makeGlassSurface(
                 context = context,
                 isDark = isDark,
@@ -952,6 +969,7 @@ object EvoGlassHelper {
             }
         }
         val fill = when {
+            isIncognito && !isDark -> Color.argb(138, 242, 238, 252)
             isIncognito -> Color.argb(92, 54, 40, 84)
             isDark -> Color.argb(88, 255, 255, 255)
             else -> Color.argb(138, 255, 255, 255)
@@ -1310,6 +1328,7 @@ object EvoGlassHelper {
         )
 
         val blurTint = when {
+            isIncognito && !isDark -> Color.argb(40, 232, 228, 248)
             isIncognito -> Color.argb(44, 34, 24, 56)
             isDark -> Color.argb(40, 24, 24, 28)
             else -> Color.argb(38, 255, 255, 255)
@@ -1324,6 +1343,7 @@ object EvoGlassHelper {
         }
 
         val fallbackTint = when {
+            isIncognito && !isDark -> Color.argb(232, 236, 234, 246)
             isIncognito -> Color.argb(232, 26, 20, 42)
             isDark -> Color.argb(230, 28, 28, 30)
             else -> Color.argb(230, 255, 255, 255)
@@ -1331,15 +1351,16 @@ object EvoGlassHelper {
 
         val borderColor = when {
             style == PrefsManager.SurfaceStyle.OPAQUE -> {
-                if (isDark || isIncognito) Color.argb(28, 255, 255, 255) else Color.argb(18, 0, 0, 0)
+                if (isDark) Color.argb(28, 255, 255, 255) else Color.argb(22, 0, 0, 0)
             }
-            isDark || isIncognito -> Color.argb(54, 255, 255, 255)
+            isDark -> Color.argb(54, 255, 255, 255)
             else -> Color.argb(36, 0, 0, 0)
         }
 
         val windowClear = when {
             style == PrefsManager.SurfaceStyle.OPAQUE -> solidOpaque
-            isIncognito -> Color.parseColor("#0A0812")
+            isIncognito && !isDark -> Color.parseColor("#E8E8EE")
+            isIncognito -> Color.parseColor("#121118")
             isDark -> Color.BLACK
             else -> Color.parseColor("#F2F2F7")
         }

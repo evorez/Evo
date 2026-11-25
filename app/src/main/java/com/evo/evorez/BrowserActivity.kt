@@ -319,7 +319,7 @@ class BrowserActivity : AppCompatActivity() {
                         applyToolbarLayout()
                         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
                             configureBottomSheetGlassClipAndBase(
-                                isDark = isDarkUi() || activeTab()?.isIncognito == true,
+                                isDark = isDarkUi(),
                                 isIncognito = activeTab()?.isIncognito == true,
                                 accentColor = activeAccentColor()
                             )
@@ -2078,11 +2078,15 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun privateAccentColor(dark: Boolean = isDarkUi()): Int {
+        return Color.parseColor(if (dark) "#AF52DE" else "#7C3AED")
+    }
+
     private fun activeAccentColor(): Int {
-        if (activeTab()?.isIncognito == true) {
-            return Color.parseColor("#AF52DE")
-        }
         val dark = isDarkUi()
+        if (activeTab()?.isIncognito == true) {
+            return privateAccentColor(dark)
+        }
         return when (prefs.accentTheme) {
             PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor(if (dark) "#0A84FF" else "#007AFF")
             PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor(if (dark) "#FF453A" else "#FF3B30")
@@ -2112,12 +2116,13 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun applyVisualTheme() {
         val isIncognito = activeTab()?.isIncognito == true
-        val dark = isDarkUi() || isIncognito
+        val dark = isDarkUi()
         val blurEnabled = EvoGlassHelper.canUseRealBlur(this, prefs)
         val winBg = window.decorView.background
 
         val bg = when {
-            isIncognito -> Color.parseColor("#0A0812")
+            isIncognito && !dark -> Color.parseColor("#E8E8EE")
+            isIncognito -> Color.parseColor("#121118")
             dark -> Color.parseColor("#000000")
             else -> Color.parseColor("#F2F2F7")
         }
@@ -2171,7 +2176,7 @@ class BrowserActivity : AppCompatActivity() {
         )
         applyTabSwitcherBackdropStyle(
             winBg = winBg,
-            isDark = dark || tabSwitcherFilterIncognito,
+            isDark = dark,
             isIncognito = isIncognito || tabSwitcherFilterIncognito,
             accentColor = accentColor
         )
@@ -2330,7 +2335,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnShieldsClearSiteData.background = makeGlassCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 110)
         binding.btnShieldsUpdateLists.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 20f, 110)
         binding.btnTabsAddNormal.background = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnTabsAddIncognito.background = makeGlassCardDrawable(dark, Color.parseColor("#AF52DE"), 20f, 110)
+        binding.btnTabsAddIncognito.background = makeGlassCardDrawable(dark, privateAccentColor(dark), 20f, 110)
         binding.btnTabsCountPill.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnTabsDone.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnTabsSelect.background = makeGlassCardDrawable(dark, accentColor, 16f)
@@ -2377,7 +2382,13 @@ class BrowserActivity : AppCompatActivity() {
 
         tabs.forEach { tab ->
             val wv = tab.webView ?: return@forEach
-            wv.setBackgroundColor(bg)
+            val tabBg = when {
+                tab.isIncognito && !dark -> Color.parseColor("#E8E8EE")
+                tab.isIncognito -> Color.parseColor("#121118")
+                dark -> Color.BLACK
+                else -> Color.parseColor("#F2F2F7")
+            }
+            wv.setBackgroundColor(tabBg)
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
                 WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
             }
@@ -2429,7 +2440,8 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun opaqueSurfaceColorForTheme(isDark: Boolean, isIncognito: Boolean): Int {
         return when {
-            isIncognito -> Color.parseColor("#1E1730")
+            isIncognito && !isDark -> Color.parseColor("#ECEAF4")
+            isIncognito -> Color.parseColor("#1C1928")
             isDark -> Color.parseColor("#1E1E24")
             else -> Color.parseColor("#F2F2F7")
         }
@@ -2457,7 +2469,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun applyGlassBarSurfaceForActiveTab() {
         val isIncognito = activeTab()?.isIncognito == true
-        val dark = isDarkUi() || isIncognito
+        val dark = isDarkUi()
         val accentColor = activeAccentColor()
         val searchStyle = prefs.bottomSearchBarStyle
         val legacyMode = prefs.glassBarMode
@@ -2622,7 +2634,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         binding.btnYoutubeToggle.visibility = View.VISIBLE
         val active = prefs.youtubeSearchMode
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val ytRed = Color.parseColor("#FF3B30")
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
 
@@ -2653,7 +2665,7 @@ class BrowserActivity : AppCompatActivity() {
         val shortName = prefs.activeSecureDnsShortName()
         binding.tvStartPageDnsLabel.text = "DNS: $shortName"
 
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val accent = activeAccentColor()
         val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val density = resources.displayMetrics.density
@@ -2884,7 +2896,7 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         val density = resources.displayMetrics.density
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val accent = activeAccentColor()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val chipBg = if (dark) Color.argb(38, 255, 255, 255) else Color.argb(20, 0, 0, 0)
@@ -2950,7 +2962,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun applyHomepageCustomization() {
         val density = resources.displayMetrics.density
         val isIncognito = activeTab()?.isIncognito == true
-        val dark = isDarkUi() || isIncognito
+        val dark = isDarkUi()
         val accent = activeAccentColor()
 
         // 1. Background: Solid / Ambient / Wallpaper
@@ -3538,7 +3550,7 @@ class BrowserActivity : AppCompatActivity() {
 
         if (tab?.isIncognito == true) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_incognito)
-            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#AF52DE"))
+            binding.ivOmniboxIcon.setColorFilter(privateAccentColor())
             return
         }
         val url = tab?.webView?.url ?: tab?.savedUrl.orEmpty()
@@ -3773,8 +3785,14 @@ class BrowserActivity : AppCompatActivity() {
             WebSettingsCompat.setSafeBrowsingEnabled(wv.settings, true)
         }
 
-        val dark = isDarkUi() || isIncognito
-        wv.setBackgroundColor(if (dark) Color.BLACK else Color.parseColor("#F2F2F7"))
+        val dark = isDarkUi()
+        val tabBg = when {
+            isIncognito && !dark -> Color.parseColor("#E8E8EE")
+            isIncognito -> Color.parseColor("#121118")
+            dark -> Color.BLACK
+            else -> Color.parseColor("#F2F2F7")
+        }
+        wv.setBackgroundColor(tabBg)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
         }
@@ -4287,7 +4305,7 @@ class BrowserActivity : AppCompatActivity() {
 
                 activePermissionPromptCount++
                 updateBarVisibilityForActiveTab()
-                val dark = isDarkUi() || activeTab()?.isIncognito == true
+                val dark = isDarkUi()
                 val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
                 val accent = activeAccentColor()
                 var handled = false
@@ -4337,7 +4355,7 @@ class BrowserActivity : AppCompatActivity() {
                 } ?: origin ?: "This site"
                 activePermissionPromptCount++
                 updateBarVisibilityForActiveTab()
-                val dark = isDarkUi() || activeTab()?.isIncognito == true
+                val dark = isDarkUi()
                 val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
                 val accent = activeAccentColor()
                 var handled = false
@@ -5407,7 +5425,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun promptAllowInsecureHttpOnce(view: WebView?, host: String, httpUrl: String) {
-        val secondary = if (isDarkUi() || activeTab()?.isIncognito == true) {
+        val secondary = if (isDarkUi()) {
             Color.parseColor("#8E8E93")
         } else {
             Color.parseColor("#6E6E73")
@@ -5419,7 +5437,7 @@ class BrowserActivity : AppCompatActivity() {
                 body.addView(TextView(this).apply {
                     text = "$host attempted to load over an unencrypted HTTP connection. Open anyway for this session?"
                     textSize = 13.5f
-                    setTextColor(if (isDarkUi() || activeTab()?.isIncognito == true) Color.WHITE else Color.BLACK)
+                    setTextColor(if (isDarkUi()) Color.WHITE else Color.BLACK)
                 })
             },
             buildFooter = { footer ->
@@ -5584,7 +5602,7 @@ class BrowserActivity : AppCompatActivity() {
         val shortcuts = loadCustomShortcuts()
         shortcuts.add(HomeShortcut("add", getString(R.string.browser_add_shortcut), "", isAddButton = true))
 
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val accentColor = activeAccentColor()
         val density = resources.displayMetrics.density
         val columns = prefs.homeFavoritesColumns
@@ -5663,7 +5681,7 @@ class BrowserActivity : AppCompatActivity() {
         val container = binding.homeFrequentContainer
         container.removeAllViews()
 
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
         val primary = if (dark) Color.WHITE else Color.BLACK
@@ -5881,7 +5899,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showClearBrowsingDataDialog() {
         val density = resources.displayMetrics.density
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val danger = Color.parseColor("#FF3B30")
@@ -6036,7 +6054,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun makeModalButton(label: String, textColor: Int, borderAccent: Int, onClick: () -> Unit): TextView {
         val density = resources.displayMetrics.density
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         return TextView(this).apply {
             text = label
             textSize = 13f
@@ -6056,7 +6074,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun makeModalInput(hintText: String, initialValue: String = "", multiLine: Boolean = false): EditText {
         val density = resources.displayMetrics.density
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val hintColor = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val inputFill = if (dark) Color.parseColor("#2C2C2E") else Color.parseColor("#F2F2F7")
@@ -6083,7 +6101,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun showShortcutEditorModal(existing: HomeShortcut?) {
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
@@ -6196,7 +6214,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showReorderFavoritesModal() {
         val list = loadCustomShortcuts()
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
@@ -6379,7 +6397,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val themeProvider: () -> SheetTileGridAdapter.ThemeSnapshot = {
             val isIncognito = activeTab()?.isIncognito == true
-            val dark = isDarkUi() || isIncognito
+            val dark = isDarkUi()
             SheetTileGridAdapter.ThemeSnapshot(
                 isDark = dark,
                 isIncognito = isIncognito,
@@ -6600,7 +6618,7 @@ class BrowserActivity : AppCompatActivity() {
         return when (id) {
             PrefsManager.SheetTileId.TOOLS -> SheetTileSpec(id, getString(R.string.sheet_tools_title), R.drawable.ic_tools_folder)
             PrefsManager.SheetTileId.NEW_TAB -> SheetTileSpec(id, "New Tab", R.drawable.ic_plus)
-            PrefsManager.SheetTileId.PRIVATE_TAB -> SheetTileSpec(id, "Private Tab", R.drawable.ic_incognito, fixedTint = Color.parseColor("#AF52DE"))
+            PrefsManager.SheetTileId.PRIVATE_TAB -> SheetTileSpec(id, "Private Tab", R.drawable.ic_incognito, fixedTint = privateAccentColor())
             PrefsManager.SheetTileId.SHIELDS -> SheetTileSpec(id, "Privacy & Shields", R.drawable.ic_shield, fixedTint = shieldStateColor())
             PrefsManager.SheetTileId.ADD_BOOKMARK -> SheetTileSpec(id, "Add Bookmark", R.drawable.ic_bookmark_add)
             PrefsManager.SheetTileId.ADD_TO_HOME -> SheetTileSpec(id, getString(R.string.browser_add_to_home_screen), R.drawable.ic_home_pin)
@@ -6814,7 +6832,7 @@ class BrowserActivity : AppCompatActivity() {
         isToolsFolderOpen = true
         syncAdaptersFromBackingLists()
         val isIncognito = activeTab()?.isIncognito == true
-        val dark = isDarkUi() || isIncognito
+        val dark = isDarkUi()
         configureToolsFolderGlassSurface(dark, isIncognito, activeAccentColor())
         binding.tvToolsFolderHint.visibility = if (isSheetEditMode) View.VISIBLE else View.GONE
         binding.btnToolsFolderEdit.text = getString(if (isSheetEditMode) R.string.sheet_done else R.string.sheet_edit)
@@ -7033,7 +7051,7 @@ class BrowserActivity : AppCompatActivity() {
         updateBottomSheetMetrics()
         binding.sheetMenuRecycler.scrollToPosition(0)
 
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val isIncognito = activeTab()?.isIncognito == true
         val accentColor = activeAccentColor()
         configureBottomSheetGlassClipAndBase(dark, isIncognito, accentColor)
@@ -7158,7 +7176,7 @@ class BrowserActivity : AppCompatActivity() {
         val currentUrl = tab?.webView?.url ?: tab?.savedUrl.orEmpty()
         val host = tab?.currentHost?.lowercase(Locale.US)?.trimEnd('.')
             ?: try { Uri.parse(currentUrl).host?.lowercase(Locale.US)?.trimEnd('.') } catch (_: Exception) { null }
-        val dark = isDarkUi() || tab?.isIncognito == true
+        val dark = isDarkUi()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
@@ -7308,7 +7326,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun showSaveBookmarkDialog(title: String, url: String) {
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         lateinit var etTitle: EditText
@@ -7350,7 +7368,7 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
 
-        val dark = isDarkUi() || tab.isIncognito
+        val dark = isDarkUi()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
@@ -7476,7 +7494,7 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
 
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
@@ -7556,7 +7574,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun showXiaomiShortcutPermissionModal() {
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
@@ -7602,7 +7620,7 @@ class BrowserActivity : AppCompatActivity() {
             "Chinese" to "zh-CN",
             "Korean" to "ko"
         )
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
@@ -7807,7 +7825,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun confirmClearDownloadHistoryOnly() {
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         showStyledModal(
@@ -7832,7 +7850,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteSingleFile(item: FastDownloadEngine.DownloadItem) {
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val red = Color.parseColor("#FF3B30")
         showStyledModal(
@@ -7861,7 +7879,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteSelectedFiles(ids: List<String>) {
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val red = Color.parseColor("#FF3B30")
         showStyledModal(
@@ -7900,7 +7918,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun renderManagerChips() {
         val row = binding.managerChipsRow
         row.removeAllViews()
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
         val primary = if (dark) Color.WHITE else Color.BLACK
@@ -7951,7 +7969,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun renderManagerContent() {
         val container = binding.managerListContainer
         container.removeAllViews()
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val accent = activeAccentColor()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
@@ -8555,12 +8573,17 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun applyTabSwitcherBackdropStyle(
         winBg: android.graphics.drawable.Drawable? = window.decorView.background,
-        isDark: Boolean = isDarkUi() || activeTab()?.isIncognito == true || tabSwitcherFilterIncognito,
+        isDark: Boolean = isDarkUi(),
         isIncognito: Boolean = activeTab()?.isIncognito == true || tabSwitcherFilterIncognito,
         accentColor: Int = activeAccentColor()
     ) {
-        val baseColor = if (isDark) Color.parseColor("#121212") else Color.parseColor("#F2F2F7")
-        val effectiveAccent = if (isIncognito) Color.parseColor("#AF52DE") else accentColor
+        val baseColor = when {
+            isIncognito && !isDark -> Color.parseColor("#E8E8EE")
+            isIncognito -> Color.parseColor("#121118")
+            isDark -> Color.parseColor("#121212")
+            else -> Color.parseColor("#F2F2F7")
+        }
+        val effectiveAccent = if (isIncognito) privateAccentColor(isDark) else accentColor
         when (prefs.tabSwitcherBgStyle) {
             PrefsManager.TabSwitcherBgStyle.BLUR -> {
                 EvoGlassHelper.applyBlurSurface(
@@ -8688,9 +8711,9 @@ class BrowserActivity : AppCompatActivity() {
             binding.btnTabsCloseSelected.isEnabled = selectedCount > 0
         }
 
-        val dark = isDarkUi() || activeTab()?.isIncognito == true || tabSwitcherFilterIncognito
+        val dark = isDarkUi()
         val accent = activeAccentColor()
-        val privatePurple = Color.parseColor("#AF52DE")
+        val privatePurple = privateAccentColor(dark)
         val primaryText = if (dark) Color.WHITE else Color.BLACK
         val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
 
@@ -8776,7 +8799,7 @@ class BrowserActivity : AppCompatActivity() {
     ): View {
         val isActive = index == activeTabIndex
         val isSelected = isTabSelectionMode && tab.id in selectedTabIds
-        val cardColor = if (tab.isIncognito) Color.parseColor("#AF52DE") else accent
+        val cardColor = if (tab.isIncognito) privateAccentColor(dark) else accent
 
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -8810,7 +8833,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val cardBg = EvoGlassHelper.makeGlassSurface(
             context = this,
-            isDark = dark || tab.isIncognito,
+            isDark = dark,
             cornerDp = 22f,
             accentColor = cardColor,
             borderAlpha = when {
@@ -8888,8 +8911,8 @@ class BrowserActivity : AppCompatActivity() {
             previewCard.addView(badge)
         }
 
-        val primaryText = if (dark || tab.isIncognito) Color.WHITE else Color.BLACK
-        val secondaryText = if (dark || tab.isIncognito) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val primaryText = if (dark) Color.WHITE else Color.BLACK
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         if (isTabSelectionMode) {
             val checkCircle = FrameLayout(this).apply {
                 val sz = (24 * density).toInt()
@@ -8904,7 +8927,7 @@ class BrowserActivity : AppCompatActivity() {
                         setStroke((1.5f * density).toInt(), Color.WHITE)
                     } else {
                         setColor(
-                            if (dark || tab.isIncognito) Color.argb(175, 28, 28, 30)
+                            if (dark) Color.argb(175, 28, 28, 30)
                             else Color.argb(200, 255, 255, 255)
                         )
                         setStroke((1.5f * density).toInt(), secondaryText)
@@ -8934,9 +8957,9 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 background = EvoGlassHelper.makeGlassSurface(
                     context = this@BrowserActivity,
-                    isDark = dark || tab.isIncognito,
+                    isDark = dark,
                     cornerDp = 12f,
-                    fillOverride = if (dark || tab.isIncognito) Color.argb(185, 28, 28, 30) else Color.argb(200, 255, 255, 255)
+                    fillOverride = if (dark) Color.argb(185, 28, 28, 30) else Color.argb(200, 255, 255, 255)
                 )
                 setOnClickListener {
                     closeTab(index)
@@ -8981,7 +9004,7 @@ class BrowserActivity : AppCompatActivity() {
             when {
                 tab.isIncognito -> {
                     setImageResource(R.drawable.ic_incognito)
-                    imageTintList = ColorStateList.valueOf(Color.parseColor("#AF52DE"))
+                    imageTintList = ColorStateList.valueOf(privateAccentColor(dark))
                 }
                 tab.isHome -> {
                     setImageResource(R.drawable.ic_brand_square)
@@ -9367,7 +9390,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val density = resources.displayMetrics.density
         val isIncognito = activeTab()?.isIncognito == true
-        val dark = isDarkUi() || isIncognito
+        val dark = isDarkUi()
         val accent = activeAccentColor()
         val textColor = if (dark) Color.WHITE else Color.parseColor("#111114")
         val isTop = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
@@ -9744,7 +9767,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.blurSuggestionsCard.visibility = View.GONE
             return
         }
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
@@ -9838,7 +9861,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun openDnsQuickSwitcherSheet() {
         val isIncognito = activeTab()?.isIncognito == true
-        val dark = isDarkUi() || isIncognito
+        val dark = isDarkUi()
         val accentColor = activeAccentColor()
         val sheetStyle = prefs.menuSheetStyle
         val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle == PrefsManager.SurfaceStyle.BLUR
@@ -9903,7 +9926,7 @@ class BrowserActivity : AppCompatActivity() {
         val container = binding.dnsSheetProvidersContainer
         container.removeAllViews()
         val isIncognito = activeTab()?.isIncognito == true
-        val dark = isDarkUi() || isIncognito
+        val dark = isDarkUi()
         val accent = activeAccentColor()
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
@@ -10107,7 +10130,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun showCustomRulesDialog() {
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val dark = isDarkUi()
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         lateinit var input: EditText
