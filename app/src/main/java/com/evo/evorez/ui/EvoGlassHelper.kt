@@ -542,11 +542,14 @@ object EvoGlassHelper {
         cornerDp: Float = 24f,
         isIncognito: Boolean = false,
         accentColor: Int? = null,
-        isAccentSideButton: Boolean = false
+        isAccentSideButton: Boolean = false,
+        topCornerDp: Float = cornerDp,
+        bottomCornerDp: Float = cornerDp
     ): Drawable {
         val density = context.resources.displayMetrics.density
         val strokePx = (1f * density).toInt().coerceAtLeast(1)
-        val cornerPx = cornerDp * density
+        val topPx = topCornerDp * density
+        val bottomPx = bottomCornerDp * density
 
         val (fill, stroke) = if (isAccentSideButton && accentColor != null) {
             val lum = ColorUtils.calculateLuminance(accentColor)
@@ -569,7 +572,16 @@ object EvoGlassHelper {
 
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = cornerPx
+            if (topPx == bottomPx) {
+                cornerRadius = topPx
+            } else {
+                cornerRadii = floatArrayOf(
+                    topPx, topPx,
+                    topPx, topPx,
+                    bottomPx, bottomPx,
+                    bottomPx, bottomPx
+                )
+            }
             setColor(fill)
             setStroke(strokePx, stroke)
         }
@@ -586,7 +598,9 @@ object EvoGlassHelper {
         isIncognito: Boolean = false,
         accentColor: Int? = null,
         isAccentSideButton: Boolean = false,
-        isLiveBlur: Boolean = false
+        isLiveBlur: Boolean = false,
+        topCornerDp: Float = cornerDp,
+        bottomCornerDp: Float = cornerDp
     ): Drawable {
         val density = context.resources.displayMetrics.density
 
@@ -595,7 +609,8 @@ object EvoGlassHelper {
             val aBoost = if (isLiveBlur) -10 else 0
             return LiquidGlassDrawable(
                 density = density,
-                cornerDp = cornerDp,
+                topCornerDp = topCornerDp,
+                bottomCornerDp = bottomCornerDp,
                 fillTopColor = ColorUtils.setAlphaComponent(topRgb, (122 + aBoost).coerceIn(72, 138)),
                 fillMidColor = ColorUtils.setAlphaComponent(midRgb, (96 + aBoost).coerceIn(68, 120)),
                 fillBottomColor = ColorUtils.setAlphaComponent(bottomRgb, (114 + aBoost).coerceIn(72, 132)),
@@ -615,7 +630,8 @@ object EvoGlassHelper {
             val baseB = if (isIncognito) 46 else 28
             LiquidGlassDrawable(
                 density = density,
-                cornerDp = cornerDp,
+                topCornerDp = topCornerDp,
+                bottomCornerDp = bottomCornerDp,
                 fillTopColor = Color.argb((124 + pillBoost).coerceIn(76, 138), baseR + 18, baseG + 18, baseB + 22),
                 fillMidColor = Color.argb((104 + pillBoost).coerceIn(70, 122), baseR, baseG, baseB),
                 fillBottomColor = Color.argb((118 + pillBoost).coerceIn(76, 132), (baseR - 6).coerceAtLeast(0), (baseG - 6).coerceAtLeast(0), (baseB - 4).coerceAtLeast(0)),
@@ -629,7 +645,8 @@ object EvoGlassHelper {
         } else {
             LiquidGlassDrawable(
                 density = density,
-                cornerDp = cornerDp,
+                topCornerDp = topCornerDp,
+                bottomCornerDp = bottomCornerDp,
                 fillTopColor = Color.argb((128 + pillBoost).coerceIn(82, 140), 255, 255, 255),
                 fillMidColor = Color.argb((108 + pillBoost).coerceIn(74, 126), 240, 244, 250),
                 fillBottomColor = Color.argb((120 + pillBoost).coerceIn(80, 134), 224, 230, 240),
@@ -658,7 +675,9 @@ object EvoGlassHelper {
         isIncognito: Boolean = false,
         accentColor: Int? = null,
         isAccentSideButton: Boolean = false,
-        shadowDp: Float = 5f
+        shadowDp: Float = 5f,
+        topCornerDp: Float = cornerDp,
+        bottomCornerDp: Float = cornerDp
     ) {
         val context = blurView.context
         val effectiveMode = when {
@@ -691,7 +710,9 @@ object EvoGlassHelper {
                     isIncognito = isIncognito,
                     accentColor = accentColor,
                     isAccentSideButton = isAccentSideButton,
-                    isLiveBlur = true
+                    isLiveBlur = true,
+                    topCornerDp = topCornerDp,
+                    bottomCornerDp = bottomCornerDp
                 )
             }
             PrefsManager.GlassBarMode.FROSTED -> {
@@ -706,7 +727,9 @@ object EvoGlassHelper {
                     isIncognito = isIncognito,
                     accentColor = accentColor,
                     isAccentSideButton = isAccentSideButton,
-                    isLiveBlur = false
+                    isLiveBlur = false,
+                    topCornerDp = topCornerDp,
+                    bottomCornerDp = bottomCornerDp
                 )
             }
             PrefsManager.GlassBarMode.OFF -> {
@@ -720,14 +743,36 @@ object EvoGlassHelper {
                     cornerDp = cornerDp,
                     isIncognito = isIncognito,
                     accentColor = accentColor,
-                    isAccentSideButton = isAccentSideButton
+                    isAccentSideButton = isAccentSideButton,
+                    topCornerDp = topCornerDp,
+                    bottomCornerDp = bottomCornerDp
                 )
             }
         }
 
-        blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
-        blurView.clipToOutline = true
         val density = blurView.resources.displayMetrics.density
+        if (topCornerDp > 0f && bottomCornerDp == 0f) {
+            val radiusPx = (topCornerDp * density).toInt().coerceAtLeast(1)
+            blurView.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    if (view.width > 0 && view.height > 0) {
+                        outline.setRoundRect(0, 0, view.width, view.height + radiusPx, radiusPx.toFloat())
+                    }
+                }
+            }
+        } else if (topCornerDp == 0f && bottomCornerDp > 0f) {
+            val radiusPx = (bottomCornerDp * density).toInt().coerceAtLeast(1)
+            blurView.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    if (view.width > 0 && view.height > 0) {
+                        outline.setRoundRect(0, -radiusPx, view.width, view.height, radiusPx.toFloat())
+                    }
+                }
+            }
+        } else {
+            blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
+        }
+        blurView.clipToOutline = true
         val effectiveShadow = if (effectiveMode == PrefsManager.GlassBarMode.OFF) 3f else shadowDp
         blurView.elevation = effectiveShadow * density
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -930,7 +975,8 @@ object EvoGlassHelper {
 
     private class LiquidGlassDrawable(
         private val density: Float,
-        private val cornerDp: Float,
+        private val topCornerDp: Float,
+        private val bottomCornerDp: Float,
         private val fillTopColor: Int,
         private val fillMidColor: Int,
         private val fillBottomColor: Int,
@@ -959,6 +1005,10 @@ object EvoGlassHelper {
         private val rect = RectF()
         private val rimRect = RectF()
         private val strokeRect = RectF()
+        private val path = Path()
+        private val fillRadii = FloatArray(8)
+        private val rimRadii = FloatArray(8)
+        private val strokeRadii = FloatArray(8)
 
         override fun onBoundsChange(bounds: Rect) {
             super.onBoundsChange(bounds)
@@ -967,18 +1017,20 @@ object EvoGlassHelper {
             if (rect.width() <= 0f || h <= 0f) return
 
             val halfStroke = strokePx * 0.5f
+            val flatBottom = bottomCornerDp == 0f && topCornerDp > 0f
+            val flatTop = topCornerDp == 0f && bottomCornerDp > 0f
             strokeRect.set(
                 rect.left + halfStroke,
-                rect.top + halfStroke,
+                if (flatTop) rect.top - strokePx else rect.top + halfStroke,
                 rect.right - halfStroke,
-                rect.bottom - halfStroke
+                if (flatBottom) rect.bottom + strokePx else rect.bottom - halfStroke
             )
             val rimInset = strokePx + rimStrokePx * 0.5f
             rimRect.set(
                 rect.left + rimInset,
-                rect.top + rimInset,
+                if (flatTop) rect.top - rimStrokePx else rect.top + rimInset,
                 rect.right - rimInset,
-                rect.bottom - rimInset
+                if (flatBottom) rect.bottom + rimStrokePx else rect.bottom - rimInset
             )
 
             fillPaint.shader = LinearGradient(
@@ -1007,28 +1059,73 @@ object EvoGlassHelper {
             )
         }
 
+        private fun setRadii(arr: FloatArray, topR: Float, bottomR: Float) {
+            arr[0] = topR; arr[1] = topR
+            arr[2] = topR; arr[3] = topR
+            arr[4] = bottomR; arr[5] = bottomR
+            arr[6] = bottomR; arr[7] = bottomR
+        }
+
         override fun draw(canvas: Canvas) {
             val w = rect.width()
             val h = rect.height()
             if (w <= 0f || h <= 0f) return
 
-            val radius = (cornerDp * density).coerceAtMost(minOf(w, h) * 0.5f)
-            canvas.drawRoundRect(rect, radius, radius, fillPaint)
-            canvas.drawRoundRect(rect, radius, radius, sheenPaint)
+            if (topCornerDp == bottomCornerDp) {
+                val radius = (topCornerDp * density).coerceAtMost(minOf(w, h) * 0.5f)
+                canvas.drawRoundRect(rect, radius, radius, fillPaint)
+                canvas.drawRoundRect(rect, radius, radius, sheenPaint)
 
-            val rimRadius = (radius - (strokePx + rimStrokePx * 0.5f)).coerceAtLeast(0f)
-            canvas.drawRoundRect(rimRect, rimRadius, rimRadius, rimPaint)
+                val rimRadius = (radius - (strokePx + rimStrokePx * 0.5f)).coerceAtLeast(0f)
+                canvas.drawRoundRect(rimRect, rimRadius, rimRadius, rimPaint)
 
-            val strokeRadius = (radius - strokePx * 0.5f).coerceAtLeast(0f)
-            canvas.drawRoundRect(strokeRect, strokeRadius, strokeRadius, strokePaint)
+                val strokeRadius = (radius - strokePx * 0.5f).coerceAtLeast(0f)
+                canvas.drawRoundRect(strokeRect, strokeRadius, strokeRadius, strokePaint)
+                return
+            }
+
+            val maxR = minOf(w * 0.5f, h)
+            val topR = (topCornerDp * density).coerceAtMost(maxR)
+            val bottomR = (bottomCornerDp * density).coerceAtMost(maxR)
+            setRadii(fillRadii, topR, bottomR)
+            path.reset()
+            path.addRoundRect(rect, fillRadii, Path.Direction.CW)
+            canvas.drawPath(path, fillPaint)
+            canvas.drawPath(path, sheenPaint)
+
+            val rimSubtract = strokePx + rimStrokePx * 0.5f
+            val rimTopR = if (topR > 0f) (topR - rimSubtract).coerceAtLeast(0f) else 0f
+            val rimBottomR = if (bottomR > 0f) (bottomR - rimSubtract).coerceAtLeast(0f) else 0f
+            setRadii(rimRadii, rimTopR, rimBottomR)
+            path.reset()
+            path.addRoundRect(rimRect, rimRadii, Path.Direction.CW)
+            canvas.drawPath(path, rimPaint)
+
+            val strokeSubtract = strokePx * 0.5f
+            val strokeTopR = if (topR > 0f) (topR - strokeSubtract).coerceAtLeast(0f) else 0f
+            val strokeBottomR = if (bottomR > 0f) (bottomR - strokeSubtract).coerceAtLeast(0f) else 0f
+            setRadii(strokeRadii, strokeTopR, strokeBottomR)
+            path.reset()
+            path.addRoundRect(strokeRect, strokeRadii, Path.Direction.CW)
+            canvas.drawPath(path, strokePaint)
         }
 
         override fun getOutline(outline: Outline) {
             val w = bounds.width()
             val h = bounds.height()
-            if (w > 0 && h > 0) {
-                val radius = (cornerDp * density).coerceAtMost(minOf(w, h) * 0.5f)
-                outline.setRoundRect(bounds, radius)
+            if (w <= 0 || h <= 0) return
+            val maxR = minOf(w * 0.5f, h.toFloat())
+            val topR = (topCornerDp * density).coerceAtMost(maxR)
+            val bottomR = (bottomCornerDp * density).coerceAtMost(maxR)
+            when {
+                topR == bottomR -> outline.setRoundRect(bounds, topR)
+                bottomR == 0f && topR > 0f -> {
+                    outline.setRoundRect(0, 0, w, h + topR.toInt().coerceAtLeast(1), topR)
+                }
+                topR == 0f && bottomR > 0f -> {
+                    outline.setRoundRect(0, -bottomR.toInt().coerceAtLeast(1), w, h, bottomR)
+                }
+                else -> outline.setRoundRect(bounds, minOf(topR, bottomR))
             }
         }
 
