@@ -81,6 +81,7 @@ class SetupActivity : AppCompatActivity() {
                     is ImageImporter.ImportResult.Failure -> {
                         updateWallpaperRowState()
                         updateStartPageSummary()
+                        updateAboutDebugLogUi()
                         Toast.makeText(
                             this@SetupActivity,
                             result.message,
@@ -162,6 +163,9 @@ class SetupActivity : AppCompatActivity() {
         binding.cardBrowserCustom.background = EvoGlassHelper.makeGlassSurface(
             this, isNight, 22f
         )
+        binding.cardAbout.background = EvoGlassHelper.makeGlassSurface(
+            this, isNight, 22f
+        )
         EvoGlassHelper.applyBlurSurface(
             blurView = binding.floatingBottomDock,
             target = binding.setupBlurTarget,
@@ -220,6 +224,10 @@ class SetupActivity : AppCompatActivity() {
         binding.btnBackToBrowser.setTextColor(btnFg)
         binding.btnBackToBrowser.iconTint = null
         binding.btnPinShortcut.iconTint = ColorStateList.valueOf(primaryText)
+        binding.btnCopyDebugLog.strokeColor = toggleStroke
+        binding.btnCopyDebugLog.setTextColor(btnBg)
+        binding.btnClearDebugLog.strokeColor = toggleStroke
+        binding.btnClearDebugLog.setTextColor(secondaryText)
     }
 
     override fun onResume() {
@@ -228,6 +236,7 @@ class SetupActivity : AppCompatActivity() {
         updateStartPageSummary()
         updatePrivacySearchSummary()
         updateWallpaperRowState()
+        updateAboutDebugLogUi()
         isBindingState = true
         when (prefs.homepageLayout) {
             PrefsManager.HomepageLayout.COMPACT -> binding.toggleHomeLayout.check(R.id.btnLayoutCompact)
@@ -359,6 +368,7 @@ class SetupActivity : AppCompatActivity() {
         updatePageZoomSummary()
         binding.tvUpdateVersionState.text =
             "Installed ${EvoUpdateChecker.currentVersionLabel(this)} · GitHub Releases"
+        updateAboutDebugLogUi()
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
@@ -504,6 +514,19 @@ class SetupActivity : AppCompatActivity() {
             EvoUpdateChecker.checkAndPrompt(this, apkInstallHelper)
         }
 
+        binding.btnCopyDebugLog.setOnClickListener {
+            val report = LocalDebugLog.formatReport(this)
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Evo Debug Log", report))
+            Toast.makeText(this, "Debug log copied (${LocalDebugLog.count(this)} entries)", Toast.LENGTH_SHORT).show()
+        }
+
+        binding.btnClearDebugLog.setOnClickListener {
+            LocalDebugLog.clear(this)
+            updateAboutDebugLogUi()
+            Toast.makeText(this, "Local debug log cleared", Toast.LENGTH_SHORT).show()
+        }
+
         binding.switchDataSaver.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.dataSaverEnabled = isChecked
         }
@@ -521,6 +544,17 @@ class SetupActivity : AppCompatActivity() {
                 isBindingState = false
             }
         }
+    }
+
+    private fun updateAboutDebugLogUi() {
+        val count = LocalDebugLog.count(this)
+        binding.tvAboutVersion.text = "Evo ${EvoUpdateChecker.currentVersionLabel(this)}"
+        binding.tvDebugLogStatus.text = if (count == 0) {
+            "Local error log · No caught exceptions"
+        } else {
+            "Local error log · $count caught exception${if (count == 1) "" else "s"} (last 50)"
+        }
+        binding.btnClearDebugLog.isEnabled = count > 0
     }
 
     private fun updatePageZoomSummary() {

@@ -598,15 +598,18 @@ class PrefsManager(context: Context) {
                         }
                     )
                     if (decoded != null) return decoded
-                } catch (_: OutOfMemoryError) {
+                } catch (oom: OutOfMemoryError) {
+                    LocalDebugLog.record(context, "Wallpaper.decode", oom)
                     sample *= 2
                     System.gc()
                 }
             }
             null
-        } catch (_: OutOfMemoryError) {
+        } catch (oom: OutOfMemoryError) {
+            LocalDebugLog.record(context, "Wallpaper.load", oom)
             null
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            LocalDebugLog.record(context, "Wallpaper.load", e)
             null
         }
     }

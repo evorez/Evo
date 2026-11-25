@@ -116,12 +116,13 @@ object ImageImporter {
             } catch (oom: OutOfMemoryError) {
                 lastError = oom
                 lastReason = FailureReason.TOO_LARGE
+                LocalDebugLog.record(context, if (isAvatar) "ImageImporter.avatar" else "ImageImporter.wall", oom)
                 System.gc()
                 continue
             } catch (sec: SecurityException) {
-                return FailureResult(FailureReason.UNREADABLE_FILE, sec)
+                return recordFailure(context, isAvatar, FailureReason.UNREADABLE_FILE, sec)
             } catch (fnf: FileNotFoundException) {
-                return FailureResult(FailureReason.UNREADABLE_FILE, fnf)
+                return recordFailure(context, isAvatar, FailureReason.UNREADABLE_FILE, fnf)
             } catch (io: IOException) {
                 lastError = io
                 lastReason = FailureReason.UNREADABLE_FILE
@@ -138,6 +139,7 @@ object ImageImporter {
 
             if (decoded == null) {
                 lastReason = FailureReason.UNSUPPORTED_FORMAT
+                lastError = UnsupportedImageException("Null decoded bitmap")
                 break
             }
 
@@ -164,7 +166,7 @@ object ImageImporter {
                 }
                 if (!compressed || tmpFile.length() <= 0L) {
                     tmpFile.delete()
-                    return FailureResult(FailureReason.WRITE_FAILED, IOException("Empty compressed output"))
+                    return recordFailure(context, isAvatar, FailureReason.WRITE_FAILED, IOException("Empty compressed output"))
                 }
 
                 if (outFile.exists()) outFile.delete()
@@ -173,7 +175,7 @@ object ImageImporter {
                     tmpFile.delete()
                 }
                 if (!outFile.exists() || outFile.length() <= 0L) {
-                    return FailureResult(FailureReason.WRITE_FAILED, IOException("Target file missing after rename"))
+                    return recordFailure(context, isAvatar, FailureReason.WRITE_FAILED, IOException("Target file missing after rename"))
                 }
 
                 // Clean up previous/legacy files after atomic swap
@@ -182,9 +184,10 @@ object ImageImporter {
             } catch (oom: OutOfMemoryError) {
                 lastError = oom
                 lastReason = FailureReason.TOO_LARGE
+                LocalDebugLog.record(context, if (isAvatar) "ImageImporter.avatar" else "ImageImporter.wall", oom)
                 System.gc()
             } catch (t: Throwable) {
-                return FailureResult(FailureReason.WRITE_FAILED, t)
+                return recordFailure(context, isAvatar, FailureReason.WRITE_FAILED, t)
             } finally {
                 if (outputBitmap != null && !outputBitmap.isRecycled) {
                     outputBitmap.recycle()
@@ -195,7 +198,7 @@ object ImageImporter {
             }
         }
 
-        return FailureResult(lastReason, lastError)
+        return recordFailure(context, isAvatar, lastReason, lastError)
     }
 
     private fun cleanupOldFiles(dir: File, prefix: String, keepName: String, previousPath: String?) {
@@ -213,7 +216,18 @@ object ImageImporter {
         }
     }
 
-    private fun FailureResult(reason: FailureReason, error: Throwable?): ImportResult.Failure {
+    private fun recordFailure(
+        context: Context,
+        isAvatar: Boolean,
+        reason: FailureReason,
+        error: Throwable?
+    ): ImportResult.Failure {
+        val tag = if (isAvatar) "ImageImporter.avatar" else "ImageImporter.wall"
+        if (error != null) {
+            LocalDebugLog.record(context, tag, error)
+        } else {
+            LocalDebugLog.recordMessage(context, tag, reason.name, "Image import failed")
+        }
         val msg = when (reason) {
             FailureReason.UNSUPPORTED_FORMAT -> "Unsupported image format (try JPEG or PNG)"
             FailureReason.TOO_LARGE -> "Image is too large to decode"

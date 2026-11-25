@@ -2142,9 +2142,11 @@ class BrowserActivity : AppCompatActivity() {
                             cachedAvatarKey = avatarKey
                             cachedAvatarBitmap = it
                         }
-                    } catch (_: OutOfMemoryError) {
+                    } catch (oom: OutOfMemoryError) {
+                        LocalDebugLog.record(this, "Avatar.decode", oom)
                         null
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        LocalDebugLog.record(this, "Avatar.decode", e)
                         null
                     }
                 }
