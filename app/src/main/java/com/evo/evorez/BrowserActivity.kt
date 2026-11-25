@@ -334,6 +334,7 @@ class BrowserActivity : AppCompatActivity() {
     private val downloadsListener: () -> Unit = {
         runOnUiThread {
             if (!isFinishing && !isDestroyed) {
+                binding.punchHoleDownloadIndicator.syncFromEngine(FastDownloadEngine.getItems(this))
                 if (managerMode == ManagerMode.DOWNLOADS && binding.managerOverlay.visibility == View.VISIBLE) {
                     renderManagerContent()
                 }
@@ -619,6 +620,9 @@ class BrowserActivity : AppCompatActivity() {
         setupBackNavigation()
 
         FastDownloadEngine.addListener(downloadsListener)
+        binding.punchHoleDownloadIndicator.onCapsuleClick = {
+            openManager(ManagerMode.DOWNLOADS)
+        }
         apkInstallHelper = ApkInstallHelper(
             activity = this,
             prefs = prefs,
@@ -1029,6 +1033,7 @@ class BrowserActivity : AppCompatActivity() {
             lastInsetBottomPx = bottomPad
             lastInsetLeftPx = bars.left
             lastInsetRightPx = bars.right
+            binding.punchHoleDownloadIndicator.updateCutoutInsets(bars.top, insets.displayCutout)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val rawInsets = insets.toWindowInsets()
                 lastCornerTopLeftPx = rawInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
@@ -2081,6 +2086,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.browserProgress.setIndicatorColor(accentColor)
+        binding.punchHoleDownloadIndicator.setAccentColor(accentColor)
 
         binding.tvHomeTechTitle.text = if (isIncognito) {
             getString(R.string.browser_incognito_title)
@@ -3352,7 +3358,7 @@ class BrowserActivity : AppCompatActivity() {
                     mimeType = resolvedMime,
                     userAgent = userAgent
                 )
-                Toast.makeText(this, "Downloading ${item.fileName}", Toast.LENGTH_SHORT).show()
+                binding.punchHoleDownloadIndicator.onDownloadStarted(item.id, item.fileName)
             } else {
                 try {
                     val request = DownloadManager.Request(Uri.parse(url))
@@ -3362,7 +3368,7 @@ class BrowserActivity : AppCompatActivity() {
                     request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
                     val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                     dm.enqueue(request)
-                    Toast.makeText(this, "Downloading $fileName", Toast.LENGTH_SHORT).show()
+                    binding.punchHoleDownloadIndicator.onDownloadStarted(null, fileName)
                 } catch (_: Exception) {
                     Toast.makeText(this, "Unsupported download URL", Toast.LENGTH_SHORT).show()
                 }
@@ -7282,24 +7288,24 @@ class BrowserActivity : AppCompatActivity() {
                             secondary = secondary,
                             density = density,
                             onOpen = {
-                                FastDownloadEngine.enqueue(
+                                val item = FastDownloadEngine.enqueue(
                                     context = this,
                                     url = media.url,
                                     fileName = media.fileName,
                                     mimeType = media.mimeType,
                                     userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa
                                 )
-                                Toast.makeText(this, "Downloading ${media.fileName}", Toast.LENGTH_SHORT).show()
+                                binding.punchHoleDownloadIndicator.onDownloadStarted(item.id, item.fileName)
                             },
                             onAction = {
-                                FastDownloadEngine.enqueue(
+                                val item = FastDownloadEngine.enqueue(
                                     context = this,
                                     url = media.url,
                                     fileName = media.fileName,
                                     mimeType = media.mimeType,
                                     userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa
                                 )
-                                Toast.makeText(this, "Downloading ${media.fileName}", Toast.LENGTH_SHORT).show()
+                                binding.punchHoleDownloadIndicator.onDownloadStarted(item.id, item.fileName)
                             }
                         )
                         container.addView(card)
