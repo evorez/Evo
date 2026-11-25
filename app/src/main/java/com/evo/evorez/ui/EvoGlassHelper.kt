@@ -392,11 +392,17 @@ object EvoGlassHelper {
     }
 
     fun applySoftShadow(view: View, cornerElevationDp: Float = 3f) {
+        val clampedDp = cornerElevationDp.coerceAtLeast(0f)
         val density = view.resources.displayMetrics.density
-        view.elevation = cornerElevationDp * density
+        view.elevation = clampedDp * density
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            view.outlineAmbientShadowColor = Color.argb(26, 0, 0, 0)
-            view.outlineSpotShadowColor = Color.argb(36, 0, 0, 0)
+            if (clampedDp <= 0f) {
+                view.outlineAmbientShadowColor = Color.TRANSPARENT
+                view.outlineSpotShadowColor = Color.TRANSPARENT
+            } else {
+                view.outlineAmbientShadowColor = Color.argb(26, 0, 0, 0)
+                view.outlineSpotShadowColor = Color.argb(36, 0, 0, 0)
+            }
         }
     }
 
@@ -1362,7 +1368,7 @@ object EvoGlassHelper {
             fallbackFillColor = if (style == PrefsManager.SurfaceStyle.OPAQUE) solidOpaque else fallbackTint,
             windowClearColor = windowClear,
             borderColor = borderColor,
-            borderWidthDp = 1f,
+            borderWidthDp = 0.75f,
             borderMode = borderMode,
             topCornerDp = topCornerRadiusDp,
             bottomCornerDp = bottomCornerRadiusDp

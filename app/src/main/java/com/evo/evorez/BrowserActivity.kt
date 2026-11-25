@@ -321,7 +321,6 @@ class BrowserActivity : AppCompatActivity() {
         when (key) {
             "menu_sheet_surface_style",
             "bottom_search_bar_surface_style",
-            "bottom_search_bar_glow",
             "bar_style",
             PrefsManager.KEY_BROWSER_BAR_LAYOUT,
             "glass_bar_mode",
@@ -2594,7 +2593,6 @@ class BrowserActivity : AppCompatActivity() {
             applyToolbarLayout()
         }
         val layoutMode = prefs.browserBarLayout
-        val isTopLayout = layoutMode == PrefsManager.BrowserBarLayout.TOP
         val backdropSource = binding.browserBackdropSource
 
         EvoGlassHelper.applyFrostedBackdropSurface(
@@ -2610,7 +2608,7 @@ class BrowserActivity : AppCompatActivity() {
             borderMode = FrostedBackdropView.BorderMode.ALL,
             accentTintColor = accentTint
         )
-        EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, if (effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE) 3f else 4f)
+        EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, 0f)
 
         configurePasswordOverlaysGlass(
             style = effectiveStyle,
@@ -2622,19 +2620,9 @@ class BrowserActivity : AppCompatActivity() {
         )
 
         val dockCornerDp = if (layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) 28f else 999f
-        val showGlow = searchStyle == PrefsManager.SurfaceStyle.OPAQUE &&
-            prefs.bottomSearchBarGlow
         binding.evoToolbarContainer.background = null
         binding.evoBottomChrome.background = null
-        binding.evoToolbarContainer.configureGlow(
-            enabled = showGlow,
-            accentColor = accentColor,
-            unifiedDock = useUnifiedSurface,
-            topLayout = isTopLayout,
-            dockTopCornerDp = dockCornerDp,
-            dockBottomCornerDp = dockCornerDp,
-            radiusDp = 14f
-        )
+        EvoGlassHelper.applySoftShadow(binding.evoToolbarContainer, 0f)
 
         if (useUnifiedSurface) {
             binding.blurFlushBarSurface.background = null
@@ -2651,7 +2639,7 @@ class BrowserActivity : AppCompatActivity() {
                 borderMode = FrostedBackdropView.BorderMode.ALL,
                 accentTintColor = accentTint
             )
-            EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, if (showGlow) 0f else 4f)
+            EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, 0f)
 
             val innerCapsuleMode = if (effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE) {
                 PrefsManager.GlassBarMode.OFF
@@ -2696,8 +2684,6 @@ class BrowserActivity : AppCompatActivity() {
             binding.blurOmniboxPill.setLoadingProgress(it.loadProgress)
         }
 
-        val pillElevation = if (showGlow) 0f else 4f
-
         listOf(
             binding.blurTabsPill,
             binding.blurOmniboxPill,
@@ -2718,7 +2704,7 @@ class BrowserActivity : AppCompatActivity() {
                 borderMode = FrostedBackdropView.BorderMode.ALL,
                 accentTintColor = accentTint
             )
-            EvoGlassHelper.applySoftShadow(pill, pillElevation)
+            EvoGlassHelper.applySoftShadow(pill, 0f)
         }
     }
 

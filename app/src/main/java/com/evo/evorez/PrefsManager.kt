@@ -312,10 +312,6 @@ class PrefsManager(context: Context) {
                 .apply()
         }
 
-    var bottomSearchBarGlow: Boolean
-        get() = prefs.getBoolean(KEY_BOTTOM_SEARCH_BAR_GLOW, true)
-        set(value) = prefs.edit().putBoolean(KEY_BOTTOM_SEARCH_BAR_GLOW, value).apply()
-
     var tabSwitcherBgStyle: TabSwitcherBgStyle
         get() {
             val defaultStyle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1362,7 +1358,6 @@ class PrefsManager(context: Context) {
         private const val KEY_GLASS_BAR_MODE = "glass_bar_mode"
         private const val KEY_MENU_SHEET_STYLE = "menu_sheet_surface_style"
         private const val KEY_BOTTOM_SEARCH_BAR_STYLE = "bottom_search_bar_surface_style"
-        private const val KEY_BOTTOM_SEARCH_BAR_GLOW = "bottom_search_bar_glow"
         private const val KEY_AUTOFILL_PASSWORDS = "autofill_passwords_enabled"
 
         val DEFAULT_SHEET_MAIN_ORDER: List<SheetTileId> = listOf(

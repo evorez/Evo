@@ -306,33 +306,6 @@
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <LinearLayout
-                    android:id="@+id/rowSearchBarGlow"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchSearchBarGlow"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/pref_search_bar_glow_title"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif"
-                        android:tag="secondary"
-                        android:text="@string/pref_search_bar_glow_desc"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <LinearLayout
                     android:id="@+id/rowGlassTint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

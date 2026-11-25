@@ -173,8 +173,6 @@
     <string name="tab_switcher_bg_accent">Accent</string>
     <string name="move_address_bar_to_top">Move Address Bar to Top</string>
     <string name="move_address_bar_to_bottom">Move Address Bar to Bottom</string>
-    <string name="pref_search_bar_glow_title">Glow</string>
-    <string name="pref_search_bar_glow_desc">Soft accent-colored outer halo around the opaque bottom search bar.</string>
     <string name="pref_surface_style_desc">Blur renders frosted glass over the page behind it (higher-alpha tint on Android 11 and below). Opaque uses a solid theme surface with zero transparency.</string>
     <string name="saved_passwords_title">Saved Passwords</string>
     <string name="saved_passwords_subtitle">Biometric-protected encrypted password vault</string>
