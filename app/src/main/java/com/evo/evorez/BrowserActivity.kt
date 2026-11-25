@@ -317,6 +317,9 @@ class BrowserActivity : AppCompatActivity() {
             "theme_mode" -> {
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
+                        if (key == "theme_mode") {
+                            prefs.applyTheme()
+                        }
                         applyVisualTheme()
                         applyToolbarLayout()
                         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
@@ -2408,9 +2411,7 @@ class BrowserActivity : AppCompatActivity() {
                 else -> Color.parseColor("#F2F2F7")
             }
             wv.setBackgroundColor(tabBg)
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
-            }
+            applyWebViewColorScheme(wv, dark)
         }
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
@@ -3501,6 +3502,27 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyWebViewColorScheme(webView: WebView, dark: Boolean) {
+        val settings = webView.settings
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, dark)
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            @Suppress("DEPRECATION")
+            WebSettingsCompat.setForceDark(
+                settings,
+                if (dark) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
+            )
+        }
+        if (dark && WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK_STRATEGY)) {
+            @Suppress("DEPRECATION")
+            WebSettingsCompat.setForceDarkStrategy(
+                settings,
+                WebSettingsCompat.DARK_STRATEGY_PREFER_WEB_THEME_OVER_USER_AGENT_DARKENING
+            )
+        }
+    }
+
     private fun applyBrowserPreferencesToTabs() {
         val block3p = prefs.cookiePolicy == PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY ||
             prefs.adBlockBlockThirdPartyCookies
@@ -3892,9 +3914,7 @@ class BrowserActivity : AppCompatActivity() {
             else -> Color.parseColor("#F2F2F7")
         }
         wv.setBackgroundColor(tabBg)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
-        }
+        applyWebViewColorScheme(wv, dark)
 
         // Preserve WebView IME / contenteditable touch focus + hybrid scroll detection (a) WebView, (b) touch, (c) JS bridge
         var edgeStartX = 0f
