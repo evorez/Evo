@@ -18,6 +18,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Outline
+import android.graphics.Rect
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -41,10 +45,12 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.RoundedCorner
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
@@ -189,6 +195,8 @@ class BrowserActivity : AppCompatActivity() {
     private var barAnimGeneration = 0
     private var scrollAccumulatedDy = 0
     private var suppressScrollEventsUntilMs = 0L
+    private var sheetSnapshotBitmap: Bitmap? = null
+    private var sheetOpenToken = 0
     private val mainHandler = Handler(Looper.getMainLooper())
     private val appModeHideRunnable = Runnable {
         if (!isFinishing && !isDestroyed && isAppModeFullscreenActive && canAutoHideAppModeBar()) {
@@ -1457,17 +1465,10 @@ class BrowserActivity : AppCompatActivity() {
             borderAlpha = 0,
             shadowDp = 0f
         )
-        EvoGlassHelper.applyBlurSurface(
-            blurView = binding.blurBottomSheetMenu,
-            target = binding.browserBlurTarget,
-            windowBackground = winBg,
+        configureBottomSheetGlassClipAndBase(
             isDark = dark,
-            cornerDp = 28f,
-            blurEnabled = blurEnabled,
             isIncognito = isIncognito,
-            borderAlpha = 42,
-            shadowDp = 8f,
-            topCornersOnly = true
+            accentColor = accentColor
         )
 
         binding.omniboxPill.setBackgroundColor(Color.TRANSPARENT)
@@ -4878,20 +4879,138 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun openBottomSheetMenu() {
-        mainHandler.removeCallbacks(appModeHideRunnable)
-        hideKeyboard()
-        applyVisualTheme()
-        renderBottomSheetMenu()
-        updateBottomSheetMetrics()
-        binding.sheetMenuScroll.scrollTo(0, 0)
+    private fun configureBottomSheetGlassClipAndBase(
+        isDark: Boolean,
+        isIncognito: Boolean,
+        accentColor: Int
+    ) {
+        val density = resources.displayMetrics.density
+        val radiusPx = (28f * density).toInt().coerceAtLeast(1)
+        binding.blurBottomSheetMenu.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                if (view.width > 0 && view.height > 0) {
+                    outline.setRoundRect(0, 0, view.width, view.height + radiusPx, radiusPx.toFloat())
+                }
+            }
+        }
+        binding.blurBottomSheetMenu.clipToOutline = true
+        EvoGlassHelper.applySoftShadow(binding.blurBottomSheetMenu, 8f)
+        binding.blurBottomSheetMenu.setBackgroundColor(Color.TRANSPARENT)
+
+        if (binding.bottomSheetMenuOverlay.visibility != View.VISIBLE) {
+            binding.blurBottomSheetMenu.setBlurAutoUpdate(false)
+            binding.blurBottomSheetMenu.setBlurEnabled(false)
+            binding.sheetGlassTintOverlay.background = EvoGlassHelper.makeSheetGlassOverlayDrawable(
+                context = this,
+                cornerDp = 28f,
+                isDark = isDark,
+                isIncognito = isIncognito,
+                accentColor = accentColor,
+                tintMode = prefs.glassTintMode,
+                glassMode = prefs.glassMode,
+                isFallbackSurface = true
+            )
+        }
+    }
+
+    private fun releaseSheetSnapshot() {
+        binding.ivSheetGlassBackdrop.setImageBitmap(null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            binding.ivSheetGlassBackdrop.setRenderEffect(null)
+        }
+        binding.ivSheetGlassBackdrop.visibility = View.GONE
+        sheetSnapshotBitmap?.recycle()
+        sheetSnapshotBitmap = null
+    }
+
+    private fun isSheetSnapshotBlack(bitmap: Bitmap): Boolean {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 0 || h <= 0) return true
+        val cols = 6
+        val rows = 4
+        var maxChannel = 0
+        for (ry in 0 until rows) {
+            val y = ((ry + 0.5f) / rows * h).toInt().coerceIn(0, h - 1)
+            for (cx in 0 until cols) {
+                val x = ((cx + 0.5f) / cols * w).toInt().coerceIn(0, w - 1)
+                val px = bitmap.getPixel(x, y)
+                val r = Color.red(px)
+                val g = Color.green(px)
+                val b = Color.blue(px)
+                if (r > maxChannel) maxChannel = r
+                if (g > maxChannel) maxChannel = g
+                if (b > maxChannel) maxChannel = b
+                if (maxChannel > 6) return false
+            }
+        }
+        return true
+    }
+
+    private fun applySheetFallbackSurface(
+        dark: Boolean,
+        isIncognito: Boolean,
+        accentColor: Int
+    ) {
+        releaseSheetSnapshot()
+        val glassMode = prefs.glassMode
+        val allowCrossWindowBlur = glassMode != PrefsManager.GlassMode.OFF &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !EvoGlassHelper.isLowRamDevice(this) &&
+            !EvoGlassHelper.isPowerSaveMode(this) &&
+            EvoGlassHelper.isCrossWindowBlurEnabled(this)
+
+        if (allowCrossWindowBlur) {
+            val winBg = window.decorView.background
+            val alreadySetup = binding.blurBottomSheetMenu.getTag(R.id.tag_blur_initialized) == true
+            if (!alreadySetup) {
+                val facade = binding.blurBottomSheetMenu.setupWith(binding.browserBlurTarget)
+                    .setBlurRadius(EvoGlassHelper.sheetBlurRadiusDp(glassMode))
+                    .setBlurAutoUpdate(false)
+                if (winBg != null) {
+                    facade.setFrameClearDrawable(winBg)
+                }
+                binding.blurBottomSheetMenu.setTag(R.id.tag_blur_initialized, true)
+            }
+            binding.blurBottomSheetMenu.setBlurRadius(EvoGlassHelper.sheetBlurRadiusDp(glassMode))
+            binding.blurBottomSheetMenu.setBlurAutoUpdate(false)
+            binding.blurBottomSheetMenu.setBlurEnabled(true)
+            binding.blurBottomSheetMenu.setOverlayColor(Color.TRANSPARENT)
+            binding.sheetGlassTintOverlay.background = EvoGlassHelper.makeSheetGlassOverlayDrawable(
+                context = this,
+                cornerDp = 28f,
+                isDark = dark,
+                isIncognito = isIncognito,
+                accentColor = accentColor,
+                tintMode = prefs.glassTintMode,
+                glassMode = glassMode,
+                isFallbackSurface = false
+            )
+        } else {
+            binding.blurBottomSheetMenu.setBlurAutoUpdate(false)
+            binding.blurBottomSheetMenu.setBlurEnabled(false)
+            binding.sheetGlassTintOverlay.background = EvoGlassHelper.makeSheetGlassOverlayDrawable(
+                context = this,
+                cornerDp = 28f,
+                isDark = dark,
+                isIncognito = isIncognito,
+                accentColor = accentColor,
+                tintMode = prefs.glassTintMode,
+                glassMode = glassMode,
+                isFallbackSurface = true
+            )
+        }
+    }
+
+    private fun animateBottomSheetOpen(measuredSheetHeight: Int) {
         binding.bottomSheetMenuOverlay.visibility = View.VISIBLE
         binding.bottomSheetMenuOverlay.bringToFront()
 
         binding.bottomSheetDimScrim.animate().cancel()
         binding.blurBottomSheetMenu.animate().cancel()
 
-        val startOffset = (binding.blurBottomSheetMenu.height.takeIf { it > 0 }
+        val startOffset = (measuredSheetHeight.takeIf { it > 0 }
+            ?: binding.blurBottomSheetMenu.height.takeIf { it > 0 }
             ?: (360 * resources.displayMetrics.density).toInt()).toFloat()
         binding.bottomSheetDimScrim.alpha = 0f
         binding.blurBottomSheetMenu.translationY = startOffset
@@ -4904,11 +5023,123 @@ class BrowserActivity : AppCompatActivity() {
             .translationY(0f)
             .setDuration(240L)
             .setInterpolator(DecelerateInterpolator())
+            .withLayer()
             .start()
     }
 
+    private fun openBottomSheetMenu() {
+        mainHandler.removeCallbacks(appModeHideRunnable)
+        hideKeyboard()
+        val token = ++sheetOpenToken
+        applyVisualTheme()
+        renderBottomSheetMenu()
+        updateBottomSheetMetrics()
+        binding.sheetMenuScroll.scrollTo(0, 0)
+
+        val dark = isDarkUi()
+        val isIncognito = activeTab()?.isIncognito == true
+        val accentColor = prefs.accentTheme.primaryColor
+        val decor = window.decorView
+        val rootW = binding.bottomSheetMenuOverlay.width.takeIf { it > 0 } ?: decor.width
+        val rootH = binding.bottomSheetMenuOverlay.height.takeIf { it > 0 } ?: decor.height
+
+        var measuredSheetH = (360 * resources.displayMetrics.density).toInt()
+        if (rootW > 0 && rootH > 0) {
+            binding.blurBottomSheetMenu.measure(
+                View.MeasureSpec.makeMeasureSpec(rootW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(rootH, View.MeasureSpec.AT_MOST)
+            )
+            if (binding.blurBottomSheetMenu.measuredHeight > 0) {
+                measuredSheetH = binding.blurBottomSheetMenu.measuredHeight
+            }
+        }
+
+        val useSnapshotBlur = EvoGlassHelper.canUseSheetSnapshotBlur(this, prefs) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            rootW > 0 && rootH > 0 && measuredSheetH > 0
+
+        if (!useSnapshotBlur) {
+            applySheetFallbackSurface(dark, isIncognito, accentColor)
+            animateBottomSheetOpen(measuredSheetH)
+            return
+        }
+
+        // Capture a single downscaled PixelCopy snapshot while the sheet overlay is still hidden,
+        // then blur + boost saturation once via chained RenderEffect (zero per-frame blur overhead).
+        val loc = IntArray(2)
+        binding.browserRoot.getLocationInWindow(loc)
+        val srcTop = (loc[1] + rootH - measuredSheetH).coerceIn(0, (decor.height - 1).coerceAtLeast(0))
+        val srcBottom = (loc[1] + rootH).coerceIn(srcTop + 1, decor.height.coerceAtLeast(srcTop + 1))
+        val srcLeft = loc[0].coerceIn(0, (decor.width - 1).coerceAtLeast(0))
+        val srcRight = (loc[0] + rootW).coerceIn(srcLeft + 1, decor.width.coerceAtLeast(srcLeft + 1))
+        val srcRect = Rect(srcLeft, srcTop, srcRight, srcBottom)
+
+        val scale = 0.35f
+        val bmpW = (srcRect.width() * scale).toInt().coerceAtLeast(1)
+        val bmpH = (srcRect.height() * scale).toInt().coerceAtLeast(1)
+        val snapshot = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+
+        try {
+            PixelCopy.request(window, srcRect, snapshot, { copyResult ->
+                if (token != sheetOpenToken || isFinishing || isDestroyed) {
+                    snapshot.recycle()
+                    return@request
+                }
+                val active = activeTab()
+                val expectColorBg = active?.isHomePage == false ||
+                    prefs.homeBackgroundMode != PrefsManager.HomeBackgroundMode.SOLID ||
+                    !dark
+                val blackSnapshot = isSheetSnapshotBlack(snapshot) && expectColorBg
+
+                if (copyResult == PixelCopy.SUCCESS && !blackSnapshot) {
+                    releaseSheetSnapshot()
+                    sheetSnapshotBitmap = snapshot
+
+                    binding.blurBottomSheetMenu.setBlurAutoUpdate(false)
+                    binding.blurBottomSheetMenu.setBlurEnabled(false)
+                    binding.ivSheetGlassBackdrop.setImageBitmap(snapshot)
+
+                    val blurPx = (EvoGlassHelper.sheetBlurRadiusDp(prefs.glassMode) *
+                        scale * resources.displayMetrics.density).coerceAtLeast(1f)
+                    val sat = EvoGlassHelper.sheetSaturationMultiplier(prefs.glassMode)
+                    val blurFx = RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
+                    val satMatrix = ColorMatrix().apply { setSaturation(sat) }
+                    val satFx = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(satMatrix))
+                    binding.ivSheetGlassBackdrop.setRenderEffect(
+                        RenderEffect.createChainEffect(blurFx, satFx)
+                    )
+                    binding.ivSheetGlassBackdrop.visibility = View.VISIBLE
+
+                    binding.sheetGlassTintOverlay.background = EvoGlassHelper.makeSheetGlassOverlayDrawable(
+                        context = this,
+                        cornerDp = 28f,
+                        isDark = dark,
+                        isIncognito = isIncognito,
+                        accentColor = accentColor,
+                        tintMode = prefs.glassTintMode,
+                        glassMode = prefs.glassMode,
+                        isFallbackSurface = false
+                    )
+                    animateBottomSheetOpen(measuredSheetH)
+                } else {
+                    snapshot.recycle()
+                    applySheetFallbackSurface(dark, isIncognito, accentColor)
+                    animateBottomSheetOpen(measuredSheetH)
+                }
+            }, mainHandler)
+        } catch (_: Throwable) {
+            snapshot.recycle()
+            applySheetFallbackSurface(dark, isIncognito, accentColor)
+            animateBottomSheetOpen(measuredSheetH)
+        }
+    }
+
     private fun closeBottomSheetMenu(immediate: Boolean = false) {
-        if (binding.bottomSheetMenuOverlay.visibility != View.VISIBLE) return
+        sheetOpenToken++
+        if (binding.bottomSheetMenuOverlay.visibility != View.VISIBLE) {
+            releaseSheetSnapshot()
+            return
+        }
         binding.bottomSheetDimScrim.animate().cancel()
         binding.blurBottomSheetMenu.animate().cancel()
 
@@ -4916,6 +5147,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.bottomSheetDimScrim.alpha = 0f
             binding.blurBottomSheetMenu.translationY = 0f
             binding.bottomSheetMenuOverlay.visibility = View.GONE
+            releaseSheetSnapshot()
             updateBarVisibilityForActiveTab()
             return
         }
@@ -4929,9 +5161,11 @@ class BrowserActivity : AppCompatActivity() {
         binding.blurBottomSheetMenu.animate()
             .translationY(endOffset)
             .setDuration(200L)
+            .withLayer()
             .withEndAction {
                 binding.blurBottomSheetMenu.translationY = 0f
                 binding.bottomSheetMenuOverlay.visibility = View.GONE
+                releaseSheetSnapshot()
                 updateBarVisibilityForActiveTab()
                 if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {
                     mainHandler.removeCallbacks(appModeHideRunnable)
@@ -6906,6 +7140,7 @@ class BrowserActivity : AppCompatActivity() {
         )
         FastDownloadEngine.removeListener(downloadsListener)
         mainHandler.removeCallbacksAndMessages(null)
+        releaseSheetSnapshot()
         fileUploadCallback?.onReceiveValue(null)
         fileUploadCallback = null
         tabs.forEach {

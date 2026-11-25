@@ -13,12 +13,15 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Path
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.PowerManager
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowManager
 import android.webkit.WebView
 import android.widget.EditText
 import android.widget.ImageView
@@ -53,10 +56,45 @@ object EvoGlassHelper {
         return am?.isLowRamDevice == true
     }
 
+    fun isPowerSaveMode(context: Context): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        return pm?.isPowerSaveMode == true
+    }
+
+    fun isCrossWindowBlurEnabled(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        return try {
+            wm?.isCrossWindowBlurEnabled == true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun canUseRealBlur(context: Context, prefs: PrefsManager): Boolean {
         return prefs.glossyBlurEnabled &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !isLowRamDevice(context)
+            !isLowRamDevice(context) &&
+            !isPowerSaveMode(context)
+    }
+
+    fun canUseSheetSnapshotBlur(context: Context, prefs: PrefsManager): Boolean {
+        return prefs.glassMode != PrefsManager.GlassMode.OFF &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !isLowRamDevice(context) &&
+            !isPowerSaveMode(context)
+    }
+
+    fun sheetBlurRadiusDp(mode: PrefsManager.GlassMode): Float = when (mode) {
+        PrefsManager.GlassMode.OFF -> 0f
+        PrefsManager.GlassMode.SUBTLE -> 18f
+        PrefsManager.GlassMode.STRONG -> 28f
+    }
+
+    fun sheetSaturationMultiplier(mode: PrefsManager.GlassMode): Float = when (mode) {
+        PrefsManager.GlassMode.OFF -> 1.0f
+        PrefsManager.GlassMode.SUBTLE -> 1.50f
+        PrefsManager.GlassMode.STRONG -> 1.75f
     }
 
     fun overlayColor(isDark: Boolean, isIncognito: Boolean = false): Int {
@@ -147,7 +185,8 @@ object EvoGlassHelper {
     }
 
     /**
-     * Crisp grouped card drawable rendered inside a frosted BlurView menu sheet.
+     * Crisp grouped card drawable rendered inside a frosted glass menu sheet.
+     * Kept lightly translucent so the colored blurred backdrop shows through around and inside cards.
      */
     fun makeMenuGroupCard(
         context: Context,
@@ -158,19 +197,158 @@ object EvoGlassHelper {
         isIncognito: Boolean = false
     ): Drawable {
         val fill = when {
-            isIncognito -> Color.argb(130, 44, 34, 66)
-            isDark -> Color.argb(128, 44, 44, 46)
-            else -> Color.argb(180, 255, 255, 255)
+            isIncognito -> Color.argb(74, 48, 34, 72)
+            isDark -> Color.argb(68, 44, 44, 48)
+            else -> Color.argb(132, 255, 255, 255)
         }
+        val effectiveBorderAlpha = if (borderAlpha >= 0) borderAlpha else if (isDark) 34 else 24
         return makeGlassSurface(
             context = context,
             isDark = isDark,
             cornerDp = cornerDp,
             accentColor = accentColor,
-            borderAlpha = borderAlpha,
+            borderAlpha = effectiveBorderAlpha,
             isIncognito = isIncognito,
             fillOverride = fill
         )
+    }
+
+    /**
+     * Clean sheet glass tint + subtle top-to-bottom specular border (no grey/white washout scrim).
+     * - Blurred mode: <= 14% neutral + 16% accent tint (when ACCENT), plus white 30% top -> 5% bottom border.
+     * - Fallback / OFF mode: clean translucent or solid tinted surface using the same accent + border.
+     */
+    fun makeSheetGlassOverlayDrawable(
+        context: Context,
+        cornerDp: Float = 28f,
+        isDark: Boolean,
+        isIncognito: Boolean,
+        accentColor: Int,
+        tintMode: PrefsManager.GlassTintMode,
+        glassMode: PrefsManager.GlassMode,
+        isFallbackSurface: Boolean
+    ): Drawable {
+        val density = context.resources.displayMetrics.density
+        val effectiveAccent = if (isIncognito) Color.parseColor("#AF52DE") else accentColor
+        val neutralBase = when {
+            isIncognito -> Color.rgb(24, 18, 38)
+            isDark -> Color.rgb(16, 16, 20)
+            else -> Color.rgb(248, 250, 255)
+        }
+
+        val fillColor = if (isFallbackSurface) {
+            val baseAlpha = when {
+                glassMode == PrefsManager.GlassMode.OFF -> 248
+                else -> 220
+            }
+            val blended = if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
+                ColorUtils.blendARGB(neutralBase, effectiveAccent, 0.16f)
+            } else {
+                neutralBase
+            }
+            ColorUtils.setAlphaComponent(blended, baseAlpha)
+        } else {
+            // Live/snapshot blur active: <= 14% neutral + 16% accent tint (no grey/white scrim)
+            val neutralAlpha = if (tintMode == PrefsManager.GlassTintMode.NEUTRAL) 46 else 34 // ~13% neutral
+            val neutralLayer = ColorUtils.setAlphaComponent(neutralBase, neutralAlpha)
+            if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
+                val accentLayer = ColorUtils.setAlphaComponent(effectiveAccent, 41) // ~16% accent
+                ColorUtils.compositeColors(accentLayer, neutralLayer)
+            } else {
+                neutralLayer
+            }
+        }
+
+        return SheetGlassOverlayDrawable(
+            density = density,
+            cornerDp = cornerDp,
+            fillColor = fillColor,
+            borderTopColor = if (isDark || isIncognito) Color.argb(77, 255, 255, 255) else Color.argb(92, 255, 255, 255),
+            borderBottomColor = if (isDark || isIncognito) Color.argb(13, 255, 255, 255) else Color.argb(16, 255, 255, 255)
+        )
+    }
+
+    private class SheetGlassOverlayDrawable(
+        private val density: Float,
+        private val cornerDp: Float,
+        fillColor: Int,
+        private val borderTopColor: Int,
+        private val borderBottomColor: Int
+    ) : Drawable() {
+        private val strokePx = (1.0f * density).coerceAtLeast(1f)
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = fillColor
+        }
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+        }
+        private val path = Path()
+        private val rectF = RectF()
+        private val strokeRectF = RectF()
+
+        override fun onBoundsChange(bounds: Rect) {
+            super.onBoundsChange(bounds)
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+            if (w <= 0f || h <= 0f) return
+            borderPaint.shader = LinearGradient(
+                0f, bounds.top.toFloat(),
+                0f, bounds.bottom.toFloat(),
+                borderTopColor,
+                borderBottomColor,
+                Shader.TileMode.CLAMP
+            )
+        }
+
+        override fun draw(canvas: Canvas) {
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+            if (w <= 0f || h <= 0f) return
+            val radius = (cornerDp * density).coerceAtMost(minOf(w * 0.5f, h))
+            val radii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+
+            rectF.set(bounds)
+            path.reset()
+            path.addRoundRect(rectF, radii, Path.Direction.CW)
+            canvas.drawPath(path, fillPaint)
+
+            val halfStroke = strokePx * 0.5f
+            strokeRectF.set(
+                bounds.left + halfStroke,
+                bounds.top + halfStroke,
+                bounds.right - halfStroke,
+                bounds.bottom + strokePx
+            )
+            path.reset()
+            path.addRoundRect(strokeRectF, radii, Path.Direction.CW)
+            canvas.drawPath(path, borderPaint)
+        }
+
+        override fun getOutline(outline: Outline) {
+            val w = bounds.width()
+            val h = bounds.height()
+            if (w > 0 && h > 0) {
+                val radius = (cornerDp * density).toInt().coerceAtLeast(1)
+                outline.setRoundRect(0, 0, w, h + radius, radius.toFloat())
+            }
+        }
+
+        override fun setAlpha(alpha: Int) {
+            fillPaint.alpha = alpha
+            borderPaint.alpha = alpha
+            invalidateSelf()
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            fillPaint.colorFilter = colorFilter
+            borderPaint.colorFilter = colorFilter
+            invalidateSelf()
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
     /**

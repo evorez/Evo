@@ -120,6 +120,17 @@ class PrefsManager(context: Context) {
         BLUR
     }
 
+    enum class GlassMode {
+        OFF,
+        SUBTLE,
+        STRONG
+    }
+
+    enum class GlassTintMode {
+        ACCENT,
+        NEUTRAL
+    }
+
     enum class BarPlacementMode {
         DOCKED,
         FLOATING_OVERLAY,
@@ -150,8 +161,36 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, value).apply()
 
     var glossyBlurEnabled: Boolean
-        get() = prefs.getBoolean(KEY_GLOSSY_BLUR, true)
-        set(value) = prefs.edit().putBoolean(KEY_GLOSSY_BLUR, value).apply()
+        get() = glassMode != GlassMode.OFF
+        set(value) {
+            glassMode = if (value) {
+                if (glassMode == GlassMode.STRONG) GlassMode.STRONG else GlassMode.SUBTLE
+            } else {
+                GlassMode.OFF
+            }
+        }
+
+    var glassMode: GlassMode
+        get() {
+            val raw = prefs.getString(KEY_GLASS_MODE, null)
+            if (raw != null) {
+                return GlassMode.entries.firstOrNull { it.name == raw } ?: GlassMode.SUBTLE
+            }
+            return if (prefs.getBoolean(KEY_GLOSSY_BLUR, true)) GlassMode.SUBTLE else GlassMode.OFF
+        }
+        set(value) {
+            prefs.edit()
+                .putString(KEY_GLASS_MODE, value.name)
+                .putBoolean(KEY_GLOSSY_BLUR, value != GlassMode.OFF)
+                .apply()
+        }
+
+    var glassTintMode: GlassTintMode
+        get() {
+            val raw = prefs.getString(KEY_GLASS_TINT_MODE, GlassTintMode.ACCENT.name)
+            return GlassTintMode.entries.firstOrNull { it.name == raw } ?: GlassTintMode.ACCENT
+        }
+        set(value) = prefs.edit().putString(KEY_GLASS_TINT_MODE, value.name).apply()
 
     var glassBarMode: GlassBarMode
         get() {
@@ -263,8 +302,9 @@ class PrefsManager(context: Context) {
         val needBarEdgeGapMigration = !prefs.getBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, false)
         val needClearOnExitMigration = !prefs.getBoolean(KEY_CLEAR_ON_EXIT_MIGRATION_DONE, false)
         val needHomePresetMigration = !prefs.getBoolean(KEY_HOME_PRESET_MIGRATION_DONE, false)
+        val needGlassModeMigration = !prefs.getBoolean(KEY_GLASS_MODE_MIGRATION_DONE, false)
         if (!needSearchMigration && !needBarPlacementMigration && !needBarEdgeGapMigration &&
-            !needClearOnExitMigration && !needHomePresetMigration
+            !needClearOnExitMigration && !needHomePresetMigration && !needGlassModeMigration
         ) return
 
         val isExistingInstall = hasExistingInstallData(context)
@@ -372,6 +412,19 @@ class PrefsManager(context: Context) {
             }
             edit.apply()
         }
+
+        if (needGlassModeMigration) {
+            val edit = prefs.edit().putBoolean(KEY_GLASS_MODE_MIGRATION_DONE, true)
+            if (!prefs.contains(KEY_GLASS_MODE)) {
+                val migrated = if (prefs.getBoolean(KEY_GLOSSY_BLUR, true)) {
+                    GlassMode.SUBTLE
+                } else {
+                    GlassMode.OFF
+                }
+                edit.putString(KEY_GLASS_MODE, migrated.name)
+            }
+            edit.apply()
+        }
     }
 
     private fun hasExistingInstallData(context: Context): Boolean {
@@ -383,7 +436,8 @@ class PrefsManager(context: Context) {
             KEY_BAR_EDGE_GAP,
             KEY_BAR_EDGE_GAP_MIGRATION_DONE,
             KEY_CLEAR_ON_EXIT_MIGRATION_DONE,
-            KEY_HOME_PRESET_MIGRATION_DONE
+            KEY_HOME_PRESET_MIGRATION_DONE,
+            KEY_GLASS_MODE_MIGRATION_DONE
         )
         val hasPriorPrefs = prefs.all.keys.any { it !in migrationKeys }
         if (hasPriorPrefs) return true
@@ -1171,6 +1225,9 @@ class PrefsManager(context: Context) {
         private const val KEY_IMMERSIVE_MODE = "immersive_mode"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_GLOSSY_BLUR = "glossy_blur_enabled"
+        private const val KEY_GLASS_MODE = "glass_mode"
+        private const val KEY_GLASS_MODE_MIGRATION_DONE = "glass_mode_migration_done"
+        private const val KEY_GLASS_TINT_MODE = "glass_tint_mode"
         private const val KEY_GLASS_BAR_MODE = "glass_bar_mode"
         private const val KEY_BAR_PLACEMENT_MODE = "bar_placement_mode"
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"

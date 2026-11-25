@@ -298,7 +298,15 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
-        binding.switchGlossyBlur.isChecked = prefs.glossyBlurEnabled
+        when (prefs.glassMode) {
+            PrefsManager.GlassMode.OFF -> binding.toggleGlassMode.check(R.id.btnGlassOff)
+            PrefsManager.GlassMode.SUBTLE -> binding.toggleGlassMode.check(R.id.btnGlassSubtle)
+            PrefsManager.GlassMode.STRONG -> binding.toggleGlassMode.check(R.id.btnGlassStrong)
+        }
+        when (prefs.glassTintMode) {
+            PrefsManager.GlassTintMode.ACCENT -> binding.toggleGlassTint.check(R.id.btnGlassTintAccent)
+            PrefsManager.GlassTintMode.NEUTRAL -> binding.toggleGlassTint.check(R.id.btnGlassTintNeutral)
+        }
         updateToolbarSummary()
 
         when (prefs.themeMode) {
@@ -369,11 +377,23 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(this, ToolbarSettingsActivity::class.java))
         }
 
-        binding.switchGlossyBlur.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) {
-                prefs.glossyBlurEnabled = isChecked
-                applyVisualTheme()
+        binding.toggleGlassMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.glassMode = when (checkedId) {
+                R.id.btnGlassOff -> PrefsManager.GlassMode.OFF
+                R.id.btnGlassStrong -> PrefsManager.GlassMode.STRONG
+                else -> PrefsManager.GlassMode.SUBTLE
             }
+            applyVisualTheme()
+        }
+
+        binding.toggleGlassTint.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.glassTintMode = when (checkedId) {
+                R.id.btnGlassTintNeutral -> PrefsManager.GlassTintMode.NEUTRAL
+                else -> PrefsManager.GlassTintMode.ACCENT
+            }
+            applyVisualTheme()
         }
 
         binding.toggleTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->
