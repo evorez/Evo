@@ -7881,16 +7881,16 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnTabFilterPrivate.text = "${getString(R.string.browser_tabs_group_private)} ($privateCount)"
         binding.btnTabFilterNormal.background = makeGlassCardDrawable(
             dark = dark,
-            accent = accent,
+            accentColor = accent,
             cornerDp = 17f,
-            alpha = if (!tabSwitcherFilterIncognito) 160 else 28
+            borderAlpha = if (!tabSwitcherFilterIncognito) 160 else 28
         )
         binding.btnTabFilterNormal.setTextColor(if (!tabSwitcherFilterIncognito) accent else secondaryText)
         binding.btnTabFilterPrivate.background = makeGlassCardDrawable(
             dark = dark,
-            accent = privatePurple,
+            accentColor = privatePurple,
             cornerDp = 17f,
-            alpha = if (tabSwitcherFilterIncognito) 160 else 28
+            borderAlpha = if (tabSwitcherFilterIncognito) 160 else 28
         )
         binding.btnTabFilterPrivate.setTextColor(if (tabSwitcherFilterIncognito) privatePurple else secondaryText)
 
