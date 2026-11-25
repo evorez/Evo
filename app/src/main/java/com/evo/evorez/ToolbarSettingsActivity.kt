@@ -116,7 +116,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         listOf<MaterialButtonToggleGroup>(
             binding.toggleBarLayout,
             binding.toggleGlassBarMode,
-            binding.toggleBarEdgeGap,
+            binding.toggleBarStyle,
             binding.toggleScrollToolbarMode,
             binding.togglePopupVideoMode
         ).forEach { group ->
@@ -170,10 +170,9 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
         updateGlassBarDesc()
 
-        when (prefs.barEdgeGap) {
-            PrefsManager.BarEdgeGap.FLUSH -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapFlush)
-            PrefsManager.BarEdgeGap.NONE -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapNone)
-            PrefsManager.BarEdgeGap.DEFAULT -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapDefault)
+        when (prefs.barStyle) {
+            PrefsManager.BarStyle.FLOATING -> binding.toggleBarStyle.check(R.id.btnBarStyleFloating)
+            PrefsManager.BarStyle.DOCK -> binding.toggleBarStyle.check(R.id.btnBarStyleDock)
         }
 
         when (prefs.scrollToolbarMode) {
@@ -224,12 +223,11 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             updateGlassBarDesc()
         }
 
-        binding.toggleBarEdgeGap.addOnButtonCheckedListener { _, checkedId, isChecked ->
+        binding.toggleBarStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.barEdgeGap = when (checkedId) {
-                R.id.btnEdgeGapFlush -> PrefsManager.BarEdgeGap.FLUSH
-                R.id.btnEdgeGapNone -> PrefsManager.BarEdgeGap.NONE
-                else -> PrefsManager.BarEdgeGap.DEFAULT
+            prefs.barStyle = when (checkedId) {
+                R.id.btnBarStyleDock -> PrefsManager.BarStyle.DOCK
+                else -> PrefsManager.BarStyle.FLOATING
             }
         }
 

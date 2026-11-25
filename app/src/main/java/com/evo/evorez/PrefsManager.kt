@@ -156,10 +156,9 @@ class PrefsManager(context: Context) {
         AUTO
     }
 
-    enum class BarEdgeGap {
-        FLUSH,
-        NONE,
-        DEFAULT
+    enum class BarStyle {
+        FLOATING,
+        DOCK
     }
 
     enum class ScrollToolbarMode {
@@ -347,12 +346,12 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_BAR_PLACEMENT_MODE, value.name).apply()
 
-    var barEdgeGap: BarEdgeGap
+    var barStyle: BarStyle
         get() {
-            val raw = prefs.getString(KEY_BAR_EDGE_GAP, BarEdgeGap.FLUSH.name)
-            return BarEdgeGap.entries.firstOrNull { it.name == raw } ?: BarEdgeGap.FLUSH
+            val raw = prefs.getString(KEY_BAR_STYLE, BarStyle.FLOATING.name)
+            return BarStyle.entries.firstOrNull { it.name == raw } ?: BarStyle.FLOATING
         }
-        set(value) = prefs.edit().putString(KEY_BAR_EDGE_GAP, value.name).apply()
+        set(value) = prefs.edit().putString(KEY_BAR_STYLE, value.name).apply()
 
     var scrollToolbarMode: ScrollToolbarMode
         get() {
@@ -447,15 +446,16 @@ class PrefsManager(context: Context) {
     fun runStartupMigrations(context: Context) {
         val needSearchMigration = !prefs.getBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, false)
         val needBarPlacementMigration = !prefs.getBoolean(KEY_BAR_PLACEMENT_MIGRATION_DONE, false)
-        val needBarEdgeGapMigration = !prefs.getBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, false)
-        val needBarEdgeGapNoneMigration = !prefs.getBoolean(KEY_BAR_EDGE_GAP_NONE_MIGRATION_DONE, false)
         val needClearOnExitMigration = !prefs.getBoolean(KEY_CLEAR_ON_EXIT_MIGRATION_DONE, false)
         val needHomePresetMigration = !prefs.getBoolean(KEY_HOME_PRESET_MIGRATION_DONE, false)
         val needHomeNoStandardMigration = !prefs.getBoolean(KEY_HOME_LAYOUT_NO_STANDARD_DONE, false)
         val needGlassModeMigration = !prefs.getBoolean(KEY_GLASS_MODE_MIGRATION_DONE, false)
         val needKeepScreenOnMigration = !prefs.getBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, false)
-        if (!needSearchMigration && !needBarPlacementMigration && !needBarEdgeGapMigration &&
-            !needBarEdgeGapNoneMigration && !needClearOnExitMigration && !needHomePresetMigration &&
+        val needLegacyEdgeGapCleanup = prefs.contains("bar_edge_gap") ||
+            prefs.contains("bar_edge_gap_migration_done") ||
+            prefs.contains("bar_edge_gap_none_migration_done")
+        if (!needSearchMigration && !needBarPlacementMigration && !needLegacyEdgeGapCleanup &&
+            !needClearOnExitMigration && !needHomePresetMigration &&
             !needHomeNoStandardMigration && !needGlassModeMigration && !needKeepScreenOnMigration
         ) return
 
@@ -494,29 +494,18 @@ class PrefsManager(context: Context) {
             }
         }
 
-        if (needBarEdgeGapMigration) {
-            val existingGap = prefs.getString(KEY_BAR_EDGE_GAP, null)
-            if (existingGap == null) {
-                val migrated = if (isExistingInstall) {
-                    BarEdgeGap.DEFAULT
-                } else {
-                    BarEdgeGap.FLUSH
+        if (needLegacyEdgeGapCleanup) {
+            val edit = prefs.edit()
+                .remove("bar_edge_gap")
+                .remove("bar_edge_gap_migration_done")
+                .remove("bar_edge_gap_none_migration_done")
+            if (!prefs.contains(KEY_BAR_STYLE)) {
+                val legacyGap = prefs.getString("bar_edge_gap", null)
+                val migrated = when (legacyGap) {
+                    "FLUSH", "NONE", "SMALL" -> BarStyle.DOCK
+                    else -> BarStyle.FLOATING
                 }
-                prefs.edit()
-                    .putString(KEY_BAR_EDGE_GAP, migrated.name)
-                    .putBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, true)
-                    .apply()
-            } else {
-                prefs.edit()
-                    .putBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, true)
-                    .apply()
-            }
-        }
-
-        if (needBarEdgeGapNoneMigration) {
-            val edit = prefs.edit().putBoolean(KEY_BAR_EDGE_GAP_NONE_MIGRATION_DONE, true)
-            if (prefs.getString(KEY_BAR_EDGE_GAP, null) == "SMALL") {
-                edit.putString(KEY_BAR_EDGE_GAP, BarEdgeGap.NONE.name)
+                edit.putString(KEY_BAR_STYLE, migrated.name)
             }
             edit.apply()
         }
@@ -1248,9 +1237,7 @@ class PrefsManager(context: Context) {
         )
         private const val KEY_BAR_PLACEMENT_MODE = "bar_placement_mode"
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
-        private const val KEY_BAR_EDGE_GAP = "bar_edge_gap"
-        private const val KEY_BAR_EDGE_GAP_MIGRATION_DONE = "bar_edge_gap_migration_done"
-        private const val KEY_BAR_EDGE_GAP_NONE_MIGRATION_DONE = "bar_edge_gap_none_migration_done"
+        private const val KEY_BAR_STYLE = "bar_style"
         private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
         private const val KEY_POPUP_VIDEO_MODE = "popup_video_mode"
         private const val KEY_THEME_MODE = "theme_mode"

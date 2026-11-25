@@ -275,7 +275,10 @@ class BrowserActivity : AppCompatActivity() {
     private var sheetBottomInsetPx: Int = 0
     private var sheetColumnCount: Int = 5
     private var lastUnifiedDockSurfaceApplied: Boolean? = null
-    private var lastEdgeGapApplied: PrefsManager.BarEdgeGap? = null
+    private var lastBarStyleApplied: PrefsManager.BarStyle? = null
+    private var isTabSelectionMode: Boolean = false
+    private var tabSwitcherFilterIncognito: Boolean = false
+    private val selectedTabIds = linkedSetOf<String>()
     private var isSheetEditMode: Boolean = false
     private var isToolsFolderOpen: Boolean = false
     private val sheetMainTiles = mutableListOf<PrefsManager.SheetTileId>()
@@ -289,6 +292,7 @@ class BrowserActivity : AppCompatActivity() {
             "menu_sheet_surface_style",
             "bottom_search_bar_surface_style",
             "bottom_search_bar_glow",
+            "bar_style",
             "glass_bar_mode",
             "glass_tint_mode",
             "glass_mode",
@@ -1402,18 +1406,15 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun shouldUseUnifiedDockBarSurface(): Boolean {
-        val gap = prefs.barEdgeGap
-        return gap == PrefsManager.BarEdgeGap.FLUSH ||
-            gap == PrefsManager.BarEdgeGap.NONE ||
-            isDockedPlacementActive()
+        return prefs.barStyle == PrefsManager.BarStyle.DOCK
     }
 
     private fun barVerticalGapPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
         val density = resources.displayMetrics.density
-        return when (prefs.barEdgeGap) {
-            PrefsManager.BarEdgeGap.FLUSH,
-            PrefsManager.BarEdgeGap.NONE -> 0
-            PrefsManager.BarEdgeGap.DEFAULT -> if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+        return when (prefs.barStyle) {
+            // Docked bar keeps an 8dp margin so it never sits flush against screen edges.
+            PrefsManager.BarStyle.DOCK -> (8 * density).toInt()
+            PrefsManager.BarStyle.FLOATING -> if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
                 (6 * density).toInt()
             } else {
                 (10 * density).toInt()
@@ -1425,9 +1426,9 @@ class BrowserActivity : AppCompatActivity() {
         val topInset = lastInsetTopPx
         val imeBottom = lastImeBottomPx
         val layoutMode = prefs.browserBarLayout
-        val isNoneGap = prefs.barEdgeGap == PrefsManager.BarEdgeGap.NONE
         val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
         val barVisible = binding.evoToolbarContainer.visibility != View.GONE
+        val edgeMargin = barVerticalGapPx(layoutMode)
 
         if (!isDockedPlacementActive() || !barVisible) {
             val isHome = activeTab()?.isHome == true
@@ -1435,7 +1436,7 @@ class BrowserActivity : AppCompatActivity() {
                 0
             } else if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
                 val barHeight = measuredBarHeightPx(layoutMode)
-                if (useUnifiedSurface || isNoneGap) barHeight else topInset + barHeight + barVerticalGapPx(layoutMode)
+                topInset + barHeight + edgeMargin
             } else {
                 topInset
             }
@@ -1447,15 +1448,25 @@ class BrowserActivity : AppCompatActivity() {
         when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT,
             PrefsManager.BrowserBarLayout.BOTTOM -> {
-                val barTotalBottom = if (imeBottom > 0) barHeight + imeBottom else barHeight
+                val dockBottomOffset = if (useUnifiedSurface) {
+                    maxOf(lastSystemBottomPx, imeBottom) + edgeMargin
+                } else {
+                    imeBottom
+                }
+                val barTotalBottom = barHeight + dockBottomOffset
                 binding.browserRoot.updatePadding(
                     top = topInset,
                     bottom = maxOf(barTotalBottom, imeBottom)
                 )
             }
             PrefsManager.BrowserBarLayout.TOP -> {
+                val topReserve = if (useUnifiedSurface) {
+                    topInset + edgeMargin + barHeight
+                } else {
+                    topInset + edgeMargin + barHeight
+                }
                 binding.browserRoot.updatePadding(
-                    top = barHeight,
+                    top = topReserve,
                     bottom = imeBottom
                 )
             }
@@ -1467,80 +1478,43 @@ class BrowserActivity : AppCompatActivity() {
         val topInset = lastInsetTopPx
         val bottomPad = lastInsetBottomPx
         val layoutMode = prefs.browserBarLayout
-        val edgeGap = prefs.barEdgeGap
-        lastEdgeGapApplied = edgeGap
-        val isFlush = edgeGap == PrefsManager.BarEdgeGap.FLUSH
-        val isNoneGap = edgeGap == PrefsManager.BarEdgeGap.NONE
+        val barStyle = prefs.barStyle
+        lastBarStyleApplied = barStyle
+        val isDockStyle = barStyle == PrefsManager.BarStyle.DOCK
         val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
         lastUnifiedDockSurfaceApplied = useUnifiedSurface
-        val verticalGap = barVerticalGapPx(layoutMode)
+        val edgeMargin = barVerticalGapPx(layoutMode)
         val sideChromePad = (14 * density).toInt()
+        val dockSideChromePad = (10 * density).toInt()
         val basePillHeightPx = (48 * density).toInt()
 
-        // Unified edge dock surface applies nav/status insets as internal padding on evoToolbarInner
         dedicatedPillBottomInsetPx = 0
         dedicatedPillTopInsetPx = 0
 
-        val effectiveBottomBarPad = if (lastImeBottomPx > 0) 0 else lastSystemBottomPx
-        val innerTopPadBottomBar = when {
-            isFlush -> (8 * density).toInt()
-            isNoneGap -> (6 * density).toInt()
-            useUnifiedSurface -> (6 * density).toInt()
-            else -> 0
-        }
-        val innerBottomPadBottomBar = when {
-            isFlush -> effectiveBottomBarPad + (8 * density).toInt()
-            isNoneGap -> effectiveBottomBarPad
-            useUnifiedSurface -> effectiveBottomBarPad + verticalGap
-            else -> 0
-        }
-        val innerTopPadTopBar = when {
-            isFlush -> topInset + (4 * density).toInt()
-            isNoneGap -> topInset
-            useUnifiedSurface -> topInset + verticalGap
-            else -> 0
-        }
-        val innerBottomPadTopBar = when {
-            isFlush -> (8 * density).toInt()
-            isNoneGap -> (6 * density).toInt()
-            useUnifiedSurface -> (6 * density).toInt()
-            else -> 0
-        }
+        val effectiveBottomBarPad = bottomPad
+        val dockInnerVerticalPad = if (isDockStyle) (6 * density).toInt() else 0
 
         val cornerLeft = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
-            val yOffset = if (useUnifiedSurface) innerTopPadTopBar else topInset + verticalGap
-            horizontalCornerInsetPx(lastCornerTopLeftPx, yOffset)
+            horizontalCornerInsetPx(lastCornerTopLeftPx, topInset + edgeMargin)
         } else {
-            val yOffset = if (useUnifiedSurface) {
-                effectiveBottomBarPad + when {
-                    isFlush -> (8 * density).toInt()
-                    isNoneGap -> 0
-                    else -> (4 * density).toInt()
-                }
-            } else {
-                bottomPad + verticalGap
-            }
+            val yOffset = if (isDockStyle) effectiveBottomBarPad + edgeMargin else bottomPad + edgeMargin
             horizontalCornerInsetPx(lastCornerBottomLeftPx, yOffset)
         }
         val cornerRight = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
-            val yOffset = if (useUnifiedSurface) innerTopPadTopBar else topInset + verticalGap
-            horizontalCornerInsetPx(lastCornerTopRightPx, yOffset)
+            horizontalCornerInsetPx(lastCornerTopRightPx, topInset + edgeMargin)
         } else {
-            val yOffset = if (useUnifiedSurface) {
-                effectiveBottomBarPad + when {
-                    isFlush -> (8 * density).toInt()
-                    isNoneGap -> 0
-                    else -> (4 * density).toInt()
-                }
-            } else {
-                bottomPad + verticalGap
-            }
+            val yOffset = if (isDockStyle) effectiveBottomBarPad + edgeMargin else bottomPad + edgeMargin
             horizontalCornerInsetPx(lastCornerBottomRightPx, yOffset)
         }
 
-        binding.evoToolbarContainer.updatePadding(left = 0, right = 0)
         val innerLeftPad = maxOf(lastInsetLeftPx, cornerLeft)
         val innerRightPad = maxOf(lastInsetRightPx, cornerRight)
+        binding.evoToolbarContainer.updatePadding(
+            left = if (isDockStyle) innerLeftPad + edgeMargin else 0,
+            top = 0,
+            right = if (isDockStyle) innerRightPad + edgeMargin else 0,
+            bottom = 0
+        )
 
         val toolbarLp = binding.evoToolbarContainer.layoutParams as? FrameLayout.LayoutParams
         val tabsPillLp = binding.blurTabsPill.layoutParams as? LinearLayout.LayoutParams
@@ -1596,26 +1570,27 @@ class BrowserActivity : AppCompatActivity() {
                 toolbarLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
-                    it.bottomMargin = when {
-                        useUnifiedSurface || isNoneGap -> lastImeBottomPx
-                        else -> bottomPad + verticalGap
+                    it.bottomMargin = if (isDockStyle) {
+                        effectiveBottomBarPad + edgeMargin
+                    } else {
+                        bottomPad + edgeMargin
                     }
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 binding.evoToolbarInner.updatePadding(
-                    left = innerLeftPad,
-                    top = innerTopPadBottomBar,
-                    right = innerRightPad,
-                    bottom = innerBottomPadBottomBar
+                    left = if (isDockStyle) 0 else innerLeftPad,
+                    top = dockInnerVerticalPad,
+                    right = if (isDockStyle) 0 else innerRightPad,
+                    bottom = dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = View.VISIBLE
                 binding.blurMenuPill.visibility = View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
-                    sideChromePad,
-                    if (useUnifiedSurface) 0 else (6 * density).toInt(),
-                    sideChromePad,
-                    if (useUnifiedSurface || isNoneGap) 0 else verticalGap
+                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isDockStyle) 0 else (6 * density).toInt(),
+                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isDockStyle) 0 else edgeMargin
                 )
                 tabsPillLp?.let {
                     it.height = pillHeight
@@ -1641,10 +1616,10 @@ class BrowserActivity : AppCompatActivity() {
                     it.topMargin = 0
                     it.bottomMargin = if (shouldHideBarForIme()) {
                         bottomPad + (10 * density).toInt()
-                    } else if (useUnifiedSurface || isNoneGap) {
-                        lastImeBottomPx + measuredBarHeightPx(layoutMode) + (8 * density).toInt()
+                    } else if (isDockStyle) {
+                        effectiveBottomBarPad + edgeMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
                     } else {
-                        bottomPad + measuredBarHeightPx(layoutMode) + verticalGap + (6 * density).toInt()
+                        bottomPad + measuredBarHeightPx(layoutMode) + edgeMargin + (6 * density).toInt()
                     }
                     binding.blurSuggestionsCard.layoutParams = it
                 }
@@ -1658,14 +1633,14 @@ class BrowserActivity : AppCompatActivity() {
                 toolbarLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
-                    it.bottomMargin = if (useUnifiedSurface || isNoneGap) lastImeBottomPx else bottomPad
+                    it.bottomMargin = if (isDockStyle) effectiveBottomBarPad + edgeMargin else bottomPad
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 binding.evoToolbarInner.updatePadding(
-                    left = innerLeftPad,
-                    top = innerTopPadBottomBar,
-                    right = innerRightPad,
-                    bottom = innerBottomPadBottomBar
+                    left = if (isDockStyle) 0 else innerLeftPad,
+                    top = dockInnerVerticalPad,
+                    right = if (isDockStyle) 0 else innerRightPad,
+                    bottom = dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = View.GONE
                 binding.blurMenuPill.visibility = View.GONE
@@ -1682,17 +1657,17 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurMenuPill.updatePadding(top = 0, bottom = 0)
                 expandedNavLp?.let {
                     it.height = basePillHeightPx
-                    it.marginStart = sideChromePad
-                    it.marginEnd = sideChromePad
-                    it.bottomMargin = if (useUnifiedSurface || isNoneGap) 0 else verticalGap
+                    it.marginStart = if (isDockStyle) dockSideChromePad else sideChromePad
+                    it.marginEnd = if (isDockStyle) dockSideChromePad else sideChromePad
+                    it.bottomMargin = if (isDockStyle) 0 else edgeMargin
                     binding.blurExpandedNavRow.layoutParams = it
                 }
                 binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
                 binding.evoBottomChrome.setPadding(
-                    sideChromePad,
-                    if (useUnifiedSurface) 0 else (6 * density).toInt(),
-                    sideChromePad,
+                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isDockStyle) 0 else (6 * density).toInt(),
+                    if (isDockStyle) dockSideChromePad else sideChromePad,
                     (6 * density).toInt()
                 )
                 omniLp?.let {
@@ -1707,8 +1682,8 @@ class BrowserActivity : AppCompatActivity() {
                     it.topMargin = 0
                     it.bottomMargin = if (shouldHideBarForIme()) {
                         bottomPad + (10 * density).toInt()
-                    } else if (useUnifiedSurface || isNoneGap) {
-                        lastImeBottomPx + measuredBarHeightPx(layoutMode) + (8 * density).toInt()
+                    } else if (isDockStyle) {
+                        effectiveBottomBarPad + edgeMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
                     } else {
                         bottomPad + measuredBarHeightPx(layoutMode) + (10 * density).toInt()
                     }
@@ -1725,24 +1700,24 @@ class BrowserActivity : AppCompatActivity() {
                 val pillTopPad = 0
                 toolbarLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = if (useUnifiedSurface || isNoneGap) 0 else topInset + verticalGap
+                    it.topMargin = topInset + edgeMargin
                     it.bottomMargin = 0
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 binding.evoToolbarInner.updatePadding(
-                    left = innerLeftPad,
-                    top = innerTopPadTopBar,
-                    right = innerRightPad,
-                    bottom = innerBottomPadTopBar
+                    left = if (isDockStyle) 0 else innerLeftPad,
+                    top = dockInnerVerticalPad,
+                    right = if (isDockStyle) 0 else innerRightPad,
+                    bottom = dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = View.VISIBLE
                 binding.blurMenuPill.visibility = View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
-                    sideChromePad,
-                    if (useUnifiedSurface || isNoneGap) 0 else (6 * density).toInt(),
-                    sideChromePad,
-                    if (useUnifiedSurface) 0 else (6 * density).toInt()
+                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isDockStyle) 0 else (6 * density).toInt(),
+                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isDockStyle) 0 else (6 * density).toInt()
                 )
                 tabsPillLp?.let {
                     it.height = pillHeight
@@ -1765,21 +1740,13 @@ class BrowserActivity : AppCompatActivity() {
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
                 suggestionsLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = if (useUnifiedSurface || isNoneGap) {
-                        measuredBarHeightPx(layoutMode) + (8 * density).toInt()
-                    } else {
-                        topInset + measuredBarHeightPx(layoutMode) + verticalGap + (4 * density).toInt()
-                    }
+                    it.topMargin = topInset + edgeMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
                     it.bottomMargin = 0
                     binding.blurSuggestionsCard.layoutParams = it
                 }
                 findLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = if (useUnifiedSurface || isNoneGap) {
-                        measuredBarHeightPx(layoutMode) + (8 * density).toInt()
-                    } else {
-                        topInset + measuredBarHeightPx(layoutMode) + verticalGap + (4 * density).toInt()
-                    }
+                    it.topMargin = topInset + edgeMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
                     binding.blurFindInPageBar.layoutParams = it
                 }
             }
@@ -1793,8 +1760,6 @@ class BrowserActivity : AppCompatActivity() {
         val sidePad = (20 * density).toInt()
         val bottomPad = lastInsetBottomPx
         val layoutMode = prefs.browserBarLayout
-        val isNoneGap = prefs.barEdgeGap == PrefsManager.BarEdgeGap.NONE
-        val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
         val barVisible = binding.evoToolbarContainer.visibility != View.GONE
 
         val baseTopDp = when (prefs.homepageLayout) {
@@ -1803,8 +1768,7 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.HomepageLayout.CUSTOM -> 24
         }
         val safeTopPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
-            val barHeight = measuredBarHeightPx(layoutMode)
-            if (useUnifiedSurface || isNoneGap) barHeight else lastInsetTopPx + barHeight + barVerticalGapPx(layoutMode)
+            lastInsetTopPx + barVerticalGapPx(layoutMode) + measuredBarHeightPx(layoutMode)
         } else {
             lastInsetTopPx
         }
@@ -2092,6 +2056,9 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnTabsAddIncognito.background = makeGlassCardDrawable(dark, Color.parseColor("#AF52DE"), 20f, 110)
         binding.btnTabsCountPill.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnTabsDone.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsSelect.background = makeGlassCardDrawable(dark, accentColor, 16f)
+        binding.btnTabsSelectAll.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsCloseSelected.background = makeGlassCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 120)
         binding.btnCopyPageSource.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnManagerAction1.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnManagerAction2.background = makeGlassCardDrawable(dark, accentColor, 20f)
@@ -2238,14 +2205,13 @@ class BrowserActivity : AppCompatActivity() {
             DebugPerfMonitor.blurActiveHint = allowLiveBlur
             DebugPerfMonitor.barHiddenHint = isBarHiddenByScroll || (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
         }
-        val edgeGap = prefs.barEdgeGap
+        val barStyle = prefs.barStyle
         val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
-        if (lastUnifiedDockSurfaceApplied != useUnifiedSurface || lastEdgeGapApplied != edgeGap) {
+        if (lastUnifiedDockSurfaceApplied != useUnifiedSurface || lastBarStyleApplied != barStyle) {
             applyToolbarLayout()
         }
         val layoutMode = prefs.browserBarLayout
         val isTopLayout = layoutMode == PrefsManager.BrowserBarLayout.TOP
-        val isNoneGap = edgeGap == PrefsManager.BarEdgeGap.NONE
         val backdropSource = binding.browserBackdropSource
 
         EvoGlassHelper.applyFrostedBackdropSurface(
@@ -2263,8 +2229,7 @@ class BrowserActivity : AppCompatActivity() {
         )
         EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, if (effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE) 3f else 4f)
 
-        val dockTopCornerDp = if (isNoneGap && !isTopLayout) 24f else 0f
-        val dockBottomCornerDp = if (isNoneGap && isTopLayout) 24f else 0f
+        val dockCornerDp = 24f
         val showGlow = searchStyle == PrefsManager.SurfaceStyle.OPAQUE &&
             prefs.bottomSearchBarGlow &&
             !isTopLayout
@@ -2273,18 +2238,12 @@ class BrowserActivity : AppCompatActivity() {
             accentColor = accentColor,
             unifiedDock = useUnifiedSurface,
             topLayout = isTopLayout,
-            dockTopCornerDp = dockTopCornerDp,
-            dockBottomCornerDp = dockBottomCornerDp,
+            dockTopCornerDp = dockCornerDp,
+            dockBottomCornerDp = dockCornerDp,
             radiusDp = 14f
         )
 
         if (useUnifiedSurface) {
-            val dockBorderMode = when {
-                isNoneGap && !isTopLayout -> FrostedBackdropView.BorderMode.TOP_AND_SIDES
-                isNoneGap && isTopLayout -> FrostedBackdropView.BorderMode.BOTTOM_AND_SIDES
-                isTopLayout -> FrostedBackdropView.BorderMode.BOTTOM_EDGE_ONLY
-                else -> FrostedBackdropView.BorderMode.TOP_EDGE_ONLY
-            }
             binding.blurFlushBarSurface.background = null
             EvoGlassHelper.applyFrostedBackdropSurface(
                 view = binding.blurFlushBarSurface,
@@ -2294,12 +2253,12 @@ class BrowserActivity : AppCompatActivity() {
                 isIncognito = isIncognito,
                 opaqueSurfaceColor = opaqueColor,
                 blurRadiusDp = 28f,
-                topCornerRadiusDp = dockTopCornerDp,
-                bottomCornerRadiusDp = dockBottomCornerDp,
-                borderMode = dockBorderMode,
+                topCornerRadiusDp = dockCornerDp,
+                bottomCornerRadiusDp = dockCornerDp,
+                borderMode = FrostedBackdropView.BorderMode.ALL,
                 accentTintColor = accentTint
             )
-            EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, if (isNoneGap) 4f else 0f)
+            EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, if (showGlow) 0f else 4f)
 
             val innerCapsuleMode = if (effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE) {
                 PrefsManager.GlassBarMode.OFF
@@ -2329,18 +2288,14 @@ class BrowserActivity : AppCompatActivity() {
 
         clearFrostedBackdropToDrawable(binding.blurFlushBarSurface, null, 0f)
 
-        val singleRowTopCorner = if (isNoneGap && layoutMode == PrefsManager.BrowserBarLayout.TOP) 0f else 24f
-        val singleRowBottomCorner = if (isNoneGap && layoutMode == PrefsManager.BrowserBarLayout.COMPACT) 0f else 24f
-        val expandedNavBottomCorner = if (isNoneGap && layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) 0f else 24f
         val pillElevation = if (showGlow) 0f else 4f
 
         listOf(
-            binding.blurTabsPill to singleRowBottomCorner,
-            binding.blurOmniboxPill to singleRowBottomCorner,
-            binding.blurMenuPill to singleRowBottomCorner,
-            binding.blurExpandedNavRow to expandedNavBottomCorner
-        ).forEach { (pill, bottomCorner) ->
-            val topCorner = if (pill === binding.blurExpandedNavRow) 24f else singleRowTopCorner
+            binding.blurTabsPill,
+            binding.blurOmniboxPill,
+            binding.blurMenuPill,
+            binding.blurExpandedNavRow
+        ).forEach { pill ->
             pill.background = null
             EvoGlassHelper.applyFrostedBackdropSurface(
                 view = pill,
@@ -2350,8 +2305,8 @@ class BrowserActivity : AppCompatActivity() {
                 isIncognito = isIncognito,
                 opaqueSurfaceColor = opaqueColor,
                 blurRadiusDp = 28f,
-                topCornerRadiusDp = topCorner,
-                bottomCornerRadiusDp = bottomCorner,
+                topCornerRadiusDp = 24f,
+                bottomCornerRadiusDp = 24f,
                 borderMode = FrostedBackdropView.BorderMode.ALL,
                 accentTintColor = accentTint
             )
@@ -5872,10 +5827,17 @@ class BrowserActivity : AppCompatActivity() {
                 }
             },
             onRequestStartDrag = { id, tileView, rawX, rawY, enterEditFirst ->
-                if (enterEditFirst && !isSheetEditMode) {
-                    setSheetEditMode(true)
+                // TODO: Long-press entry into drag/edit mode on bottom-sheet menu tiles is disabled in SheetTileGridAdapter to prevent crash; drag only runs from explicit Edit mode on attached tiles.
+                if (tileView.isAttachedToWindow) {
+                    try {
+                        if (enterEditFirst && !isSheetEditMode) {
+                            setSheetEditMode(true)
+                        }
+                        sheetDragController?.startDrag(id, tileView, rawX, rawY, fromToolsFolder = false)
+                    } catch (e: Exception) {
+                        LocalDebugLog.record(this, "ToolLongPress", e)
+                    }
                 }
-                sheetDragController?.startDrag(id, tileView, rawX, rawY, fromToolsFolder = false)
             }
         )
 
@@ -5892,10 +5854,17 @@ class BrowserActivity : AppCompatActivity() {
                 }
             },
             onRequestStartDrag = { id, tileView, rawX, rawY, enterEditFirst ->
-                if (enterEditFirst && !isSheetEditMode) {
-                    setSheetEditMode(true)
+                // TODO: Long-press entry into drag/edit mode on Tools folder tiles is disabled in SheetTileGridAdapter to prevent crash; drag only runs from explicit Edit mode on attached tiles.
+                if (tileView.isAttachedToWindow) {
+                    try {
+                        if (enterEditFirst && !isSheetEditMode) {
+                            setSheetEditMode(true)
+                        }
+                        sheetDragController?.startDrag(id, tileView, rawX, rawY, fromToolsFolder = true)
+                    } catch (e: Exception) {
+                        LocalDebugLog.record(this, "ToolLongPress", e)
+                    }
                 }
-                sheetDragController?.startDrag(id, tileView, rawX, rawY, fromToolsFolder = true)
             }
         )
 
@@ -7583,30 +7552,165 @@ class BrowserActivity : AppCompatActivity() {
         return row
     }
 
+    private fun visibleSwitcherTabs(): List<IndexedValue<BrowserTab>> {
+        return tabs.withIndex().filter { it.value.isIncognito == tabSwitcherFilterIncognito }
+    }
+
+    private fun enterTabSelectionMode(initialTabId: String? = null) {
+        if (visibleSwitcherTabs().isEmpty()) return
+        binding.tabSortPopupOverlay.visibility = View.GONE
+        isTabSelectionMode = true
+        selectedTabIds.clear()
+        if (initialTabId != null) {
+            selectedTabIds.add(initialTabId)
+        }
+        renderTabCards()
+    }
+
+    private fun exitTabSelectionMode(rerender: Boolean = false) {
+        isTabSelectionMode = false
+        selectedTabIds.clear()
+        if (rerender && binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+            renderTabCards()
+        }
+    }
+
+    private fun selectAllVisibleTabs() {
+        val visibleIds = visibleSwitcherTabs().map { it.value.id }
+        if (visibleIds.isEmpty()) return
+        val allSelected = visibleIds.all { it in selectedTabIds }
+        selectedTabIds.clear()
+        if (!allSelected) {
+            selectedTabIds.addAll(visibleIds)
+        }
+        renderTabCards()
+    }
+
+    private fun closeSelectedTabs() {
+        val targetIncognito = tabSwitcherFilterIncognito
+        val indicesToClose = tabs.indices
+            .filter { idx ->
+                val tab = tabs[idx]
+                tab.isIncognito == targetIncognito && tab.id in selectedTabIds
+            }
+            .sortedDescending()
+        if (indicesToClose.isEmpty()) return
+
+        val currentActive = activeTab()
+        var closedIncognito = false
+        for (idx in indicesToClose) {
+            val removed = tabs.removeAt(idx)
+            if (removed == customVideoOwnerTab && customVideoView != null) {
+                exitFullscreenVideo()
+            }
+            removed.thumbnail?.recycle()
+            removed.thumbnail = null
+            removed.webView?.let { wv ->
+                binding.webContainer.removeView(wv)
+                if (removed.isIncognito) {
+                    wv.clearHistory()
+                    wv.clearFormData()
+                    wv.clearCache(true)
+                }
+                wv.destroy()
+            }
+            removed.webView = null
+            if (removed.isIncognito) closedIncognito = true
+        }
+
+        if (closedIncognito) {
+            CookieManager.getInstance().flush()
+        }
+
+        isTabSelectionMode = false
+        selectedTabIds.clear()
+
+        if (tabs.isEmpty()) {
+            tabSwitcherFilterIncognito = false
+            openNewTab(null, switchTo = true, isIncognito = false)
+        } else {
+            val keptIdx = currentActive?.let { tabs.indexOf(it) } ?: -1
+            val sameGroupIdx = tabs.indexOfFirst { it.isIncognito == targetIncognito }
+            val nextIndex = when {
+                keptIdx >= 0 -> keptIdx
+                sameGroupIdx >= 0 -> sameGroupIdx
+                else -> activeTabIndex.coerceIn(0, tabs.lastIndex)
+            }
+            switchToTab(nextIndex)
+        }
+        schedulePersistTabs()
+
+        val closedCount = indicesToClose.size
+        Toast.makeText(
+            this,
+            "Closed $closedCount ${if (closedCount == 1) "tab" else "tabs"}",
+            Toast.LENGTH_SHORT
+        ).show()
+
+        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+            renderTabCards()
+        }
+    }
+
     private fun setupTabSwitcherOverlay() {
         binding.btnTabsDone.setOnClickListener {
+            exitTabSelectionMode(rerender = false)
             binding.tabSortPopupOverlay.visibility = View.GONE
             binding.tabSwitcherOverlay.visibility = View.GONE
             updateBarVisibilityForActiveTab()
         }
 
         binding.btnTabsAddNormal.setOnClickListener {
+            exitTabSelectionMode(rerender = false)
             binding.tabSortPopupOverlay.visibility = View.GONE
             binding.tabSwitcherOverlay.visibility = View.GONE
             openNewTab(null, switchTo = true, isIncognito = false)
         }
 
         binding.btnTabsAddIncognito.setOnClickListener {
+            exitTabSelectionMode(rerender = false)
             binding.tabSortPopupOverlay.visibility = View.GONE
             binding.tabSwitcherOverlay.visibility = View.GONE
             openNewTab(null, switchTo = true, isIncognito = true)
         }
 
         binding.btnTabsClosePrivate.setOnClickListener {
+            exitTabSelectionMode(rerender = false)
             closeAllIncognitoTabs()
+            tabSwitcherFilterIncognito = false
             if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
                 renderTabCards()
             }
+        }
+
+        binding.btnTabFilterNormal.setOnClickListener {
+            if (tabSwitcherFilterIncognito) {
+                tabSwitcherFilterIncognito = false
+                exitTabSelectionMode(rerender = true)
+            }
+        }
+
+        binding.btnTabFilterPrivate.setOnClickListener {
+            if (!tabSwitcherFilterIncognito) {
+                tabSwitcherFilterIncognito = true
+                exitTabSelectionMode(rerender = true)
+            }
+        }
+
+        binding.btnTabsSelect.setOnClickListener {
+            if (isTabSelectionMode) {
+                exitTabSelectionMode(rerender = true)
+            } else {
+                enterTabSelectionMode()
+            }
+        }
+
+        binding.btnTabsSelectAll.setOnClickListener {
+            selectAllVisibleTabs()
+        }
+
+        binding.btnTabsCloseSelected.setOnClickListener {
+            closeSelectedTabs()
         }
 
         binding.btnTabsSort.setOnClickListener {
@@ -7694,6 +7798,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun openTabSwitcher() {
         activeTab()?.let { if (!it.isHome) captureTabThumbnail(it) }
+        tabSwitcherFilterIncognito = activeTab()?.isIncognito == true
+        isTabSelectionMode = false
+        selectedTabIds.clear()
         binding.tabSortPopupOverlay.visibility = View.GONE
         applyVisualTheme()
         renderTabCards()
@@ -7717,18 +7824,96 @@ class BrowserActivity : AppCompatActivity() {
         val container = binding.tabCardsContainer
         container.removeAllViews()
 
-        val hasIncognito = tabs.any { it.isIncognito }
-        binding.btnTabsClosePrivate.visibility = if (hasIncognito) View.VISIBLE else View.GONE
+        val normalCount = tabs.count { !it.isIncognito }
+        val privateCount = tabs.count { it.isIncognito }
+        val visibleTabs = visibleSwitcherTabs()
+        val visibleIds = visibleTabs.mapTo(hashSetOf()) { it.value.id }
+        // Ensure selection stays strictly scoped to the currently active/visible tab group.
+        selectedTabIds.retainAll(visibleIds)
+        if (isTabSelectionMode && visibleTabs.isEmpty()) {
+            isTabSelectionMode = false
+            selectedTabIds.clear()
+        }
+
+        val hasIncognito = privateCount > 0
+        binding.btnTabsClosePrivate.visibility =
+            if (hasIncognito && !isTabSelectionMode) View.VISIBLE else View.GONE
+        binding.btnTabsSort.visibility = if (isTabSelectionMode) View.GONE else View.VISIBLE
+        binding.btnTabsSelect.visibility =
+            if (visibleTabs.isNotEmpty() || isTabSelectionMode) View.VISIBLE else View.GONE
+        binding.btnTabsSelect.setText(
+            if (isTabSelectionMode) R.string.browser_tabs_cancel else R.string.browser_tabs_select
+        )
+
+        binding.tabSwitcherBottomBar.visibility = if (isTabSelectionMode) View.GONE else View.VISIBLE
+        binding.tabSelectionActionBar.visibility = if (isTabSelectionMode) View.VISIBLE else View.GONE
+
+        val selectedCount = selectedTabIds.size
         val countLabel = "${tabs.size} ${if (tabs.size == 1) "Tab" else "Tabs"}"
-        binding.tvTabSwitcherTitle.text = countLabel
+        binding.tvTabSwitcherTitle.text = if (isTabSelectionMode) {
+            "$selectedCount selected"
+        } else {
+            countLabel
+        }
         binding.tvTabPillCount.text = countLabel
 
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val accent = activeAccentColor()
-        val density = resources.displayMetrics.density
-        val gap = (12 * density).toInt()
+        if (isTabSelectionMode) {
+            val allVisibleSelected = visibleTabs.isNotEmpty() && visibleTabs.all { it.value.id in selectedTabIds }
+            binding.btnTabsSelectAll.setText(
+                if (allVisibleSelected) R.string.browser_tabs_deselect_all else R.string.browser_tabs_select_all
+            )
+            binding.btnTabsCloseSelected.text = if (selectedCount > 0) {
+                "${getString(R.string.browser_tabs_close_selected)} ($selectedCount)"
+            } else {
+                getString(R.string.browser_tabs_close_selected)
+            }
+            binding.btnTabsCloseSelected.alpha = if (selectedCount > 0) 1f else 0.45f
+            binding.btnTabsCloseSelected.isEnabled = selectedCount > 0
+        }
 
-        val pairs = tabs.withIndex().chunked(2)
+        val dark = isDarkUi() || activeTab()?.isIncognito == true || tabSwitcherFilterIncognito
+        val accent = activeAccentColor()
+        val privatePurple = Color.parseColor("#AF52DE")
+        val primaryText = if (dark) Color.WHITE else Color.BLACK
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+
+        binding.btnTabFilterNormal.text = "${getString(R.string.browser_tabs_group_normal)} ($normalCount)"
+        binding.btnTabFilterPrivate.text = "${getString(R.string.browser_tabs_group_private)} ($privateCount)"
+        binding.btnTabFilterNormal.background = makeGlassCardDrawable(
+            dark = dark,
+            accent = accent,
+            cornerDp = 17f,
+            alpha = if (!tabSwitcherFilterIncognito) 160 else 28
+        )
+        binding.btnTabFilterNormal.setTextColor(if (!tabSwitcherFilterIncognito) accent else secondaryText)
+        binding.btnTabFilterPrivate.background = makeGlassCardDrawable(
+            dark = dark,
+            accent = privatePurple,
+            cornerDp = 17f,
+            alpha = if (tabSwitcherFilterIncognito) 160 else 28
+        )
+        binding.btnTabFilterPrivate.setTextColor(if (tabSwitcherFilterIncognito) privatePurple else secondaryText)
+
+        val density = resources.displayMetrics.density
+        if (visibleTabs.isEmpty()) {
+            val emptyView = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = (48 * density).toInt()
+                }
+                gravity = Gravity.CENTER
+                text = if (tabSwitcherFilterIncognito) "No Private tabs open" else "No Normal tabs open"
+                textSize = 14f
+                setTextColor(secondaryText)
+            }
+            container.addView(emptyView)
+            return
+        }
+
+        val gap = (12 * density).toInt()
+        val pairs = visibleTabs.chunked(2)
         pairs.forEachIndexed { rowIdx, rowTabs ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -7773,6 +7958,7 @@ class BrowserActivity : AppCompatActivity() {
         density: Float
     ): View {
         val isActive = index == activeTabIndex
+        val isSelected = isTabSelectionMode && tab.id in selectedTabIds
         val cardColor = if (tab.isIncognito) Color.parseColor("#AF52DE") else accent
 
         val wrapper = LinearLayout(this).apply {
@@ -7780,12 +7966,27 @@ class BrowserActivity : AppCompatActivity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                binding.tabSortPopupOverlay.visibility = View.GONE
-                binding.tabSwitcherOverlay.visibility = View.GONE
-                switchToTab(index)
+                if (isTabSelectionMode) {
+                    if (!selectedTabIds.add(tab.id)) {
+                        selectedTabIds.remove(tab.id)
+                    }
+                    renderTabCards()
+                } else {
+                    binding.tabSortPopupOverlay.visibility = View.GONE
+                    binding.tabSwitcherOverlay.visibility = View.GONE
+                    switchToTab(index)
+                }
             }
-            setOnLongClickListener {
-                toggleTabSortPopup(forceShow = true)
+            setOnLongClickListener { view ->
+                if (!isTabSelectionMode) {
+                    view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    enterTabSelectionMode(initialTabId = tab.id)
+                } else {
+                    if (!selectedTabIds.add(tab.id)) {
+                        selectedTabIds.remove(tab.id)
+                    }
+                    renderTabCards()
+                }
                 true
             }
         }
@@ -7795,7 +7996,11 @@ class BrowserActivity : AppCompatActivity() {
             isDark = dark || tab.isIncognito,
             cornerDp = 22f,
             accentColor = cardColor,
-            borderAlpha = if (isActive) 200 else -1,
+            borderAlpha = when {
+                isSelected -> 235
+                isActive -> 200
+                else -> -1
+            },
             isIncognito = tab.isIncognito
         )
 
@@ -7868,35 +8073,72 @@ class BrowserActivity : AppCompatActivity() {
 
         val primaryText = if (dark || tab.isIncognito) Color.WHITE else Color.BLACK
         val secondaryText = if (dark || tab.isIncognito) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
-        val closeCircle = FrameLayout(this).apply {
-            val sz = (24 * density).toInt()
-            layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.TOP or Gravity.END).apply {
-                topMargin = (8 * density).toInt()
-                marginEnd = (8 * density).toInt()
+        if (isTabSelectionMode) {
+            val checkCircle = FrameLayout(this).apply {
+                val sz = (24 * density).toInt()
+                layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.TOP or Gravity.START).apply {
+                    topMargin = (8 * density).toInt()
+                    marginStart = (8 * density).toInt()
+                }
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    if (isSelected) {
+                        setColor(cardColor)
+                        setStroke((1.5f * density).toInt(), Color.WHITE)
+                    } else {
+                        setColor(
+                            if (dark || tab.isIncognito) Color.argb(175, 28, 28, 30)
+                            else Color.argb(200, 255, 255, 255)
+                        )
+                        setStroke((1.5f * density).toInt(), secondaryText)
+                    }
+                }
             }
-            background = EvoGlassHelper.makeGlassSurface(
-                context = this@BrowserActivity,
-                isDark = dark || tab.isIncognito,
-                cornerDp = 12f,
-                fillOverride = if (dark || tab.isIncognito) Color.argb(185, 28, 28, 30) else Color.argb(200, 255, 255, 255)
-            )
-            setOnClickListener {
-                closeTab(index)
-                renderTabCards()
+            if (isSelected) {
+                val ivCheck = ImageView(this).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    val pad = (5 * density).toInt()
+                    setPadding(pad, pad, pad, pad)
+                    setImageResource(R.drawable.ic_check)
+                    setColorFilter(Color.WHITE)
+                }
+                checkCircle.addView(ivCheck)
             }
+            previewCard.addView(checkCircle)
+        } else {
+            val closeCircle = FrameLayout(this).apply {
+                val sz = (24 * density).toInt()
+                layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.TOP or Gravity.END).apply {
+                    topMargin = (8 * density).toInt()
+                    marginEnd = (8 * density).toInt()
+                }
+                background = EvoGlassHelper.makeGlassSurface(
+                    context = this@BrowserActivity,
+                    isDark = dark || tab.isIncognito,
+                    cornerDp = 12f,
+                    fillOverride = if (dark || tab.isIncognito) Color.argb(185, 28, 28, 30) else Color.argb(200, 255, 255, 255)
+                )
+                setOnClickListener {
+                    closeTab(index)
+                    renderTabCards()
+                }
+            }
+            val ivX = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                val pad = (6 * density).toInt()
+                setPadding(pad, pad, pad, pad)
+                setImageResource(R.drawable.ic_close)
+                setColorFilter(primaryText)
+            }
+            closeCircle.addView(ivX)
+            previewCard.addView(closeCircle)
         }
-        val ivX = ImageView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            val pad = (6 * density).toInt()
-            setPadding(pad, pad, pad, pad)
-            setImageResource(R.drawable.ic_close)
-            setColorFilter(primaryText)
-        }
-        closeCircle.addView(ivX)
-        previewCard.addView(closeCircle)
         wrapper.addView(previewCard)
 
         // Favicon + Title under each rounded preview card
@@ -8611,6 +8853,8 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
             if (binding.tabSortPopupOverlay.visibility == View.VISIBLE) {
                 binding.tabSortPopupOverlay.visibility = View.GONE
+            } else if (isTabSelectionMode) {
+                exitTabSelectionMode(rerender = true)
             } else {
                 binding.tabSwitcherOverlay.visibility = View.GONE
                 updateBarVisibilityForActiveTab()

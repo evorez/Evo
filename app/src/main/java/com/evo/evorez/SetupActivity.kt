@@ -277,17 +277,16 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.BOTTOM -> getString(R.string.layout_bottom)
             PrefsManager.BrowserBarLayout.TOP -> getString(R.string.layout_top)
         }
-        val gapLabel = when (prefs.barEdgeGap) {
-            PrefsManager.BarEdgeGap.FLUSH -> getString(R.string.bar_edge_gap_flush)
-            PrefsManager.BarEdgeGap.NONE -> getString(R.string.bar_edge_gap_none)
-            PrefsManager.BarEdgeGap.DEFAULT -> getString(R.string.bar_edge_gap_default)
+        val styleLabel = when (prefs.barStyle) {
+            PrefsManager.BarStyle.FLOATING -> getString(R.string.bar_style_floating)
+            PrefsManager.BarStyle.DOCK -> getString(R.string.bar_style_dock)
         }
         val scrollLabel = when (prefs.scrollToolbarMode) {
             PrefsManager.ScrollToolbarMode.MINIMIZE -> getString(R.string.scroll_toolbar_minimize)
             PrefsManager.ScrollToolbarMode.HIDE -> getString(R.string.scroll_toolbar_hide)
             PrefsManager.ScrollToolbarMode.OFF -> getString(R.string.scroll_toolbar_off)
         }
-        binding.tvToolbarSummary.text = "$layoutLabel · $gapLabel · $scrollLabel"
+        binding.tvToolbarSummary.text = "$layoutLabel · $styleLabel · $scrollLabel"
     }
 
     private fun bindInitialState() {

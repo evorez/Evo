@@ -24,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.evo.evorez.LocalDebugLog
 import com.evo.evorez.PrefsManager
 import com.evo.evorez.R
 import java.util.Collections
@@ -79,7 +80,6 @@ class SheetTileGridAdapter(
     var isDragCurrentlyActive: () -> Boolean = { false }
 
     private val wobbleAnimators = WeakHashMap<View, ObjectAnimator>()
-    private val handler = Handler(Looper.getMainLooper())
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     inner class TileViewHolder(val root: LinearLayout) : RecyclerView.ViewHolder(root) {
@@ -88,10 +88,8 @@ class SheetTileGridAdapter(
         var boundTileId: PrefsManager.SheetTileId? = null
         var downRawX = 0f
         var downRawY = 0f
-        var downTimestamp = 0L
         var movedPastSlop = false
-        var longPressTriggered = false
-        var longPressRunnable: Runnable? = null
+        var dragStarted = false
     }
 
     override fun getItemCount(): Int = items.size
@@ -173,9 +171,31 @@ class SheetTileGridAdapter(
             stopWobble(holder.root)
         }
 
-        holder.longPressRunnable?.let { handler.removeCallbacks(it) }
-        holder.longPressRunnable = null
+        if (!isEditMode) {
+            holder.root.setOnTouchListener(null)
+            holder.root.isClickable = true
+            holder.root.setOnClickListener { v ->
+                if (!v.isAttachedToWindow) return@setOnClickListener
+                val currentId = holder.boundTileId ?: return@setOnClickListener
+                onTileClick(currentId)
+            }
+            // TODO: Long-press gesture on bottom-sheet menu tiles is disabled to prevent crashes caused by synchronous RecyclerView rebind/detach during edit-mode drag initiation; will be re-implemented safely in a future milestone.
+            holder.root.isLongClickable = true
+            holder.root.setOnLongClickListener { v ->
+                try {
+                    if (!v.isAttachedToWindow) return@setOnLongClickListener true
+                    // Long-press disabled for now; consume event safely to prevent parent view clash.
+                } catch (e: Exception) {
+                    LocalDebugLog.record(v.context, "ToolLongPress", e)
+                }
+                true
+            }
+            return
+        }
 
+        holder.root.setOnClickListener(null)
+        holder.root.setOnLongClickListener(null)
+        holder.root.isLongClickable = false
         holder.root.setOnTouchListener { v, event ->
             if (isDragCurrentlyActive()) {
                 return@setOnTouchListener onActiveDragTouchForward?.invoke(event) ?: false
@@ -185,29 +205,9 @@ class SheetTileGridAdapter(
                 MotionEvent.ACTION_DOWN -> {
                     holder.downRawX = event.rawX
                     holder.downRawY = event.rawY
-                    holder.downTimestamp = event.downTime
                     holder.movedPastSlop = false
-                    holder.longPressTriggered = false
-                    if (isEditMode) {
-                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                    }
-                    holder.longPressRunnable?.let { handler.removeCallbacks(it) }
-                    val delayMs = if (isEditMode) 140L else 300L
-                    val runnable = Runnable {
-                        val currentId = holder.boundTileId ?: return@Runnable
-                        if (!holder.movedPastSlop && !isDragCurrentlyActive()) {
-                            holder.longPressTriggered = true
-                            onRequestStartDrag(
-                                currentId,
-                                holder.root,
-                                holder.downRawX,
-                                holder.downRawY,
-                                !isEditMode
-                            )
-                        }
-                    }
-                    holder.longPressRunnable = runnable
-                    handler.postDelayed(runnable, delayMs)
+                    holder.dragStarted = false
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
                     true
                 }
 
@@ -218,18 +218,21 @@ class SheetTileGridAdapter(
                     )
                     if (dist > touchSlop && !holder.movedPastSlop) {
                         holder.movedPastSlop = true
-                        holder.longPressRunnable?.let { handler.removeCallbacks(it) }
-                        if (isEditMode && !isDragCurrentlyActive()) {
+                        if (!isDragCurrentlyActive() && v.isAttachedToWindow) {
                             val currentId = holder.boundTileId
                             if (currentId != null) {
-                                holder.longPressTriggered = true
-                                onRequestStartDrag(
-                                    currentId,
-                                    holder.root,
-                                    event.rawX,
-                                    event.rawY,
-                                    false
-                                )
+                                holder.dragStarted = true
+                                try {
+                                    onRequestStartDrag(
+                                        currentId,
+                                        holder.root,
+                                        event.rawX,
+                                        event.rawY,
+                                        false
+                                    )
+                                } catch (e: Exception) {
+                                    LocalDebugLog.record(v.context, "ToolLongPress", e)
+                                }
                                 return@setOnTouchListener true
                             }
                         }
@@ -238,24 +241,16 @@ class SheetTileGridAdapter(
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    holder.longPressRunnable?.let { handler.removeCallbacks(it) }
-                    holder.longPressRunnable = null
-                    if (!holder.movedPastSlop && !holder.longPressTriggered) {
+                    if (!holder.movedPastSlop && !holder.dragStarted && v.isAttachedToWindow) {
                         val currentId = holder.boundTileId
-                        if (currentId != null) {
-                            if (!isEditMode || currentId == PrefsManager.SheetTileId.TOOLS) {
-                                onTileClick(currentId)
-                            }
+                        if (currentId == PrefsManager.SheetTileId.TOOLS) {
+                            onTileClick(currentId)
                         }
                     }
                     true
                 }
 
-                MotionEvent.ACTION_CANCEL -> {
-                    holder.longPressRunnable?.let { handler.removeCallbacks(it) }
-                    holder.longPressRunnable = null
-                    false
-                }
+                MotionEvent.ACTION_CANCEL -> false
 
                 else -> false
             }
@@ -264,15 +259,11 @@ class SheetTileGridAdapter(
 
     override fun onViewRecycled(holder: TileViewHolder) {
         super.onViewRecycled(holder)
-        holder.longPressRunnable?.let { handler.removeCallbacks(it) }
-        holder.longPressRunnable = null
         stopWobble(holder.root)
     }
 
     override fun onViewDetachedFromWindow(holder: TileViewHolder) {
         super.onViewDetachedFromWindow(holder)
-        holder.longPressRunnable?.let { handler.removeCallbacks(it) }
-        holder.longPressRunnable = null
         stopWobble(holder.root)
     }
 
@@ -571,39 +562,48 @@ class SheetTileDragController(
         rawY: Float,
         fromToolsFolder: Boolean
     ) {
-        if (isDragging) return
-        isDragging = true
-        dragHost.isTileDragActive = true
-        activeContainer = if (fromToolsFolder) DragContainer.TOOLS_FOLDER else DragContainer.MAIN_GRID
-        draggedTileId = tileId
-        hoveringToolsTile = false
-        lastRawX = rawX
-        lastRawY = rawY
+        if (isDragging || !sourceTileView.isAttachedToWindow || !dragLayer.isAttachedToWindow) return
+        try {
+            isDragging = true
+            dragHost.isTileDragActive = true
+            activeContainer = if (fromToolsFolder) DragContainer.TOOLS_FOLDER else DragContainer.MAIN_GRID
+            draggedTileId = tileId
+            hoveringToolsTile = false
+            lastRawX = rawX
+            lastRawY = rawY
 
-        sourceTileView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            sourceTileView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
 
-        val tileLoc = IntArray(2)
-        sourceTileView.getLocationOnScreen(tileLoc)
-        grabOffsetX = rawX - tileLoc[0]
-        grabOffsetY = rawY - tileLoc[1]
+            val tileLoc = IntArray(2)
+            sourceTileView.getLocationOnScreen(tileLoc)
+            grabOffsetX = rawX - tileLoc[0]
+            grabOffsetY = rawY - tileLoc[1]
 
-        val activeAdapter = if (fromToolsFolder) toolsAdapter else mainAdapter
-        activeAdapter.draggedTileId = tileId
-        val idx = activeAdapter.items.indexOf(tileId)
-        if (idx >= 0) activeAdapter.notifyItemChanged(idx)
+            val activeAdapter = if (fromToolsFolder) toolsAdapter else mainAdapter
+            activeAdapter.draggedTileId = tileId
+            val idx = activeAdapter.items.indexOf(tileId)
+            if (idx >= 0) activeAdapter.notifyItemChanged(idx)
 
-        val ghost = activeAdapter.buildFloatingGhostView(
-            tileId,
-            sourceTileView.width.coerceAtLeast((56 * density).toInt()),
-            sourceTileView.height.coerceAtLeast((64 * density).toInt())
-        )
-        dragLayer.removeAllViews()
-        dragLayer.addView(ghost)
-        ghostView = ghost
-        updateGhostPosition(rawX, rawY)
+            val ghost = activeAdapter.buildFloatingGhostView(
+                tileId,
+                sourceTileView.width.coerceAtLeast((56 * density).toInt()),
+                sourceTileView.height.coerceAtLeast((64 * density).toInt())
+            )
+            dragLayer.removeAllViews()
+            dragLayer.addView(ghost)
+            ghostView = ghost
+            updateGhostPosition(rawX, rawY)
 
-        if (activeContainer == DragContainer.MAIN_GRID) {
-            handler.postDelayed(autoScrollRunnable, 16L)
+            if (activeContainer == DragContainer.MAIN_GRID) {
+                handler.postDelayed(autoScrollRunnable, 16L)
+            }
+        } catch (e: Exception) {
+            isDragging = false
+            dragHost.isTileDragActive = false
+            draggedTileId = null
+            ghostView = null
+            dragLayer.removeAllViews()
+            LocalDebugLog.record(context, "ToolLongPress", e)
         }
     }
 
