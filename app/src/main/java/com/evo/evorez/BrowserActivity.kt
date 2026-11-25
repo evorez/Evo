@@ -1151,7 +1151,10 @@ class BrowserActivity : AppCompatActivity() {
         val barVisible = binding.evoToolbarContainer.visibility == View.VISIBLE
 
         if (!isDockedPlacementActive() || !barVisible) {
-            val topPad = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible && activeTab()?.isHome == true) {
+            val isHome = activeTab()?.isHome == true
+            val topPad = if (isHome) {
+                0
+            } else if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
                 val barHeight = measuredBarHeightPx(layoutMode)
                 if (useUnifiedSurface) barHeight else topInset + barHeight + barVerticalGapPx(layoutMode)
             } else {
@@ -1320,12 +1323,6 @@ class BrowserActivity : AppCompatActivity() {
                     it.marginEnd = (8 * density).toInt()
                     binding.blurOmniboxPill.layoutParams = it
                 }
-                binding.homeContentColumn.updatePadding(
-                    left = sidePad,
-                    top = (32 * density).toInt(),
-                    right = sidePad,
-                    bottom = bottomPad + (84 * density).toInt()
-                )
                 suggestionsLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
@@ -1379,12 +1376,6 @@ class BrowserActivity : AppCompatActivity() {
                     it.marginEnd = 0
                     binding.blurOmniboxPill.layoutParams = it
                 }
-                binding.homeContentColumn.updatePadding(
-                    left = sidePad,
-                    top = (32 * density).toInt(),
-                    right = sidePad,
-                    bottom = bottomPad + (130 * density).toInt()
-                )
                 suggestionsLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
@@ -1430,12 +1421,6 @@ class BrowserActivity : AppCompatActivity() {
                     it.marginEnd = (8 * density).toInt()
                     binding.blurOmniboxPill.layoutParams = it
                 }
-                binding.homeContentColumn.updatePadding(
-                    left = sidePad,
-                    top = (16 * density).toInt(),
-                    right = sidePad,
-                    bottom = bottomPad + (32 * density).toInt()
-                )
                 suggestionsLp?.let {
                     it.gravity = Gravity.TOP
                     it.topMargin = if (useUnifiedSurface) {
@@ -1457,7 +1442,40 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
         }
+        applyHomeContentPadding()
         updateWebContainerBounds()
+    }
+
+    private fun applyHomeContentPadding() {
+        val density = resources.displayMetrics.density
+        val sidePad = (20 * density).toInt()
+        val bottomPad = lastInsetBottomPx
+        val layoutMode = prefs.browserBarLayout
+        val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
+        val barVisible = binding.evoToolbarContainer.visibility == View.VISIBLE
+
+        val baseTopDp = when (prefs.homepageLayout) {
+            PrefsManager.HomepageLayout.COMPACT -> 16
+            PrefsManager.HomepageLayout.MINIMAL -> 44
+            PrefsManager.HomepageLayout.CUSTOM -> 24
+        }
+        val safeTopPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
+            val barHeight = measuredBarHeightPx(layoutMode)
+            if (useUnifiedSurface) barHeight else lastInsetTopPx + barHeight + barVerticalGapPx(layoutMode)
+        } else {
+            lastInsetTopPx
+        }
+        val bottomChromePadDp = when (layoutMode) {
+            PrefsManager.BrowserBarLayout.COMPACT -> 84
+            PrefsManager.BrowserBarLayout.BOTTOM -> 130
+            PrefsManager.BrowserBarLayout.TOP -> 32
+        }
+        binding.homeContentColumn.updatePadding(
+            left = lastInsetLeftPx + sidePad,
+            top = safeTopPx + (baseTopDp * density).toInt(),
+            right = lastInsetRightPx + sidePad,
+            bottom = bottomPad + (bottomChromePadDp * density).toInt()
+        )
     }
 
     private fun hideSystemBars() {
@@ -1525,9 +1543,16 @@ class BrowserActivity : AppCompatActivity() {
         binding.browserRoot.setBackgroundColor(bg)
         binding.browserHomeView.setBackgroundColor(bg)
 
+        val hasWallpaperForeground = prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+            prefs.homepageBgUri.isNotBlank() &&
+            !isIncognito &&
+            prefs.wallpaperDimPercent >= 20
+        val homeDark = dark || hasWallpaperForeground
+        val activeIsHome = activeTab()?.isHome == true
+
         if (!prefs.immersiveMode && !isFullscreenWebMode && !isAppModeFullscreenActive) {
             WindowInsetsControllerCompat(window, window.decorView).apply {
-                isAppearanceLightStatusBars = !dark
+                isAppearanceLightStatusBars = if (activeIsHome) !homeDark else !dark
                 isAppearanceLightNavigationBars = !dark
             }
         }
@@ -1583,11 +1608,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.findInPageBar.setBackgroundColor(Color.TRANSPARENT)
         binding.urlSuggestionsCard.setBackgroundColor(Color.TRANSPARENT)
 
-        val hasWallpaperForeground = prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
-            prefs.homepageBgUri.isNotBlank() &&
-            !isIncognito &&
-            prefs.wallpaperDimPercent >= 20
-        val homeDark = dark || hasWallpaperForeground
         val homePrimaryText = if (homeDark) Color.WHITE else primaryText
         val homeSecondaryText = if (homeDark) Color.parseColor("#E5E5EA") else secondaryText
         val homeDividerColor = if (homeDark) Color.argb(56, 255, 255, 255) else dividerColor
@@ -2288,13 +2308,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.tvHomeProfileTagline.visibility == View.VISIBLE
         binding.homeHeaderRow.visibility = if (headerVisible) View.VISIBLE else View.GONE
 
-        // 3. Top padding by preset
-        val topPadDp = when (prefs.homepageLayout) {
-            PrefsManager.HomepageLayout.COMPACT -> 16
-            PrefsManager.HomepageLayout.MINIMAL -> 44
-            PrefsManager.HomepageLayout.CUSTOM -> 24
-        }
-        binding.homeContentColumn.updatePadding(top = (topPadDp * density).toInt())
+        // 3. Top padding by preset (includes status bar / top bar inset so background stays edge-to-edge)
+        applyHomeContentPadding()
 
         // 4. Section visibility & ordering + Search Bar Position (TOP / CENTER / BOTTOM)
         val searchEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.SEARCH)
