@@ -111,6 +111,34 @@ class PrefsManager(context: Context) {
         BLUR
     }
 
+    enum class SurfaceStyle {
+        BLUR,
+        OPAQUE
+    }
+
+    enum class SheetTileId {
+        TOOLS,
+        NEW_TAB,
+        PRIVATE_TAB,
+        SHIELDS,
+        ADD_BOOKMARK,
+        ADD_TO_HOME,
+        DESKTOP_SITE,
+        FIND_IN_PAGE,
+        READER,
+        SETTINGS,
+        TRANSLATE,
+        POPUP_VIDEO,
+        SCREENSHOT,
+        VIEW_SOURCE,
+        AUTO_FULLSCREEN_SITE,
+        BLOCK_IMAGES,
+        CLEAR_DATA,
+        BOOKMARKS,
+        HISTORY,
+        DOWNLOADS
+    }
+
     enum class GlassMode {
         OFF,
         SUBTLE,
@@ -194,10 +222,123 @@ class PrefsManager(context: Context) {
 
     var glassBarMode: GlassBarMode
         get() {
-            val raw = prefs.getString(KEY_GLASS_BAR_MODE, GlassBarMode.FROSTED.name)
-            return GlassBarMode.entries.firstOrNull { it.name == raw } ?: GlassBarMode.FROSTED
+            val raw = prefs.getString(KEY_GLASS_BAR_MODE, GlassBarMode.BLUR.name)
+            return GlassBarMode.entries.firstOrNull { it.name == raw } ?: GlassBarMode.BLUR
         }
         set(value) = prefs.edit().putString(KEY_GLASS_BAR_MODE, value.name).apply()
+
+    var menuSheetStyle: SurfaceStyle
+        get() {
+            val raw = prefs.getString(KEY_MENU_SHEET_STYLE, SurfaceStyle.BLUR.name)
+            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.BLUR
+        }
+        set(value) {
+            prefs.edit()
+                .putString(KEY_MENU_SHEET_STYLE, value.name)
+                .putString(KEY_GLASS_MODE, if (value == SurfaceStyle.BLUR) GlassMode.STRONG.name else GlassMode.OFF.name)
+                .putBoolean(KEY_GLOSSY_BLUR, value == SurfaceStyle.BLUR)
+                .apply()
+        }
+
+    var bottomSearchBarStyle: SurfaceStyle
+        get() {
+            val raw = prefs.getString(KEY_BOTTOM_SEARCH_BAR_STYLE, SurfaceStyle.BLUR.name)
+            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.BLUR
+        }
+        set(value) {
+            prefs.edit()
+                .putString(KEY_BOTTOM_SEARCH_BAR_STYLE, value.name)
+                .putString(KEY_GLASS_BAR_MODE, if (value == SurfaceStyle.BLUR) GlassBarMode.BLUR.name else GlassBarMode.OFF.name)
+                .apply()
+        }
+
+    var bottomSearchBarGlow: Boolean
+        get() = prefs.getBoolean(KEY_BOTTOM_SEARCH_BAR_GLOW, true)
+        set(value) = prefs.edit().putBoolean(KEY_BOTTOM_SEARCH_BAR_GLOW, value).apply()
+
+    fun getSheetLayout(): Pair<List<SheetTileId>, List<SheetTileId>> {
+        val rawMain = prefs.getString(KEY_SHEET_MAIN_ORDER, null)
+        val rawTools = prefs.getString(KEY_SHEET_TOOLS_ITEMS, null)
+        val parsedMain = parseTileList(rawMain, DEFAULT_SHEET_MAIN_ORDER)
+        val parsedTools = parseTileList(rawTools, DEFAULT_SHEET_TOOLS_ITEMS)
+        return sanitizeSheetLayout(parsedMain, parsedTools)
+    }
+
+    fun saveSheetLayout(mainOrder: List<SheetTileId>, toolsItems: List<SheetTileId>) {
+        val (cleanMain, cleanTools) = sanitizeSheetLayout(mainOrder, toolsItems)
+        prefs.edit()
+            .putString(KEY_SHEET_MAIN_ORDER, cleanMain.joinToString(",") { it.name })
+            .putString(KEY_SHEET_TOOLS_ITEMS, cleanTools.joinToString(",") { it.name })
+            .apply()
+    }
+
+    fun resetSheetLayoutToDefault(): Pair<List<SheetTileId>, List<SheetTileId>> {
+        val main = DEFAULT_SHEET_MAIN_ORDER.toList()
+        val tools = DEFAULT_SHEET_TOOLS_ITEMS.toList()
+        saveSheetLayout(main, tools)
+        return main to tools
+    }
+
+    private fun parseTileList(raw: String?, fallback: List<SheetTileId>): List<SheetTileId> {
+        if (raw == null) return fallback.toList()
+        if (raw.isBlank()) return emptyList()
+        return raw.split(',')
+            .mapNotNull { token ->
+                val trimmed = token.trim()
+                SheetTileId.entries.firstOrNull { it.name == trimmed }
+            }
+    }
+
+    private fun sanitizeSheetLayout(
+        mainInput: List<SheetTileId>,
+        toolsInput: List<SheetTileId>
+    ): Pair<List<SheetTileId>, List<SheetTileId>> {
+        val seen = HashSet<SheetTileId>()
+        val cleanMain = mutableListOf<SheetTileId>()
+        val cleanTools = mutableListOf<SheetTileId>()
+
+        // Tools itself can be reordered in main grid, never nested inside Tools or deleted.
+        for (id in mainInput) {
+            if (seen.add(id)) {
+                cleanMain.add(id)
+            }
+        }
+        if (SheetTileId.TOOLS !in seen) {
+            seen.add(SheetTileId.TOOLS)
+            cleanMain.add(0, SheetTileId.TOOLS)
+        }
+
+        for (id in toolsInput) {
+            if (id != SheetTileId.TOOLS && seen.add(id)) {
+                cleanTools.add(id)
+            }
+        }
+
+        for (id in DEFAULT_SHEET_MAIN_ORDER) {
+            if (seen.add(id)) {
+                cleanMain.add(id)
+            }
+        }
+        for (id in DEFAULT_SHEET_TOOLS_ITEMS) {
+            if (id != SheetTileId.TOOLS && seen.add(id)) {
+                cleanTools.add(id)
+            }
+        }
+        for (id in SheetTileId.entries) {
+            if (seen.add(id)) {
+                cleanMain.add(id)
+            }
+        }
+        return cleanMain to cleanTools
+    }
+
+    fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+    }
 
     var barPlacementMode: BarPlacementMode
         get() {
@@ -1074,6 +1215,37 @@ class PrefsManager(context: Context) {
         private const val KEY_GLASS_MODE_MIGRATION_DONE = "glass_mode_migration_done"
         private const val KEY_GLASS_TINT_MODE = "glass_tint_mode"
         private const val KEY_GLASS_BAR_MODE = "glass_bar_mode"
+        private const val KEY_MENU_SHEET_STYLE = "menu_sheet_surface_style"
+        private const val KEY_BOTTOM_SEARCH_BAR_STYLE = "bottom_search_bar_surface_style"
+        private const val KEY_BOTTOM_SEARCH_BAR_GLOW = "bottom_search_bar_glow"
+        private const val KEY_SHEET_MAIN_ORDER = "sheet_main_order_v1"
+        private const val KEY_SHEET_TOOLS_ITEMS = "sheet_tools_folder_v1"
+
+        val DEFAULT_SHEET_MAIN_ORDER: List<SheetTileId> = listOf(
+            SheetTileId.TOOLS,
+            SheetTileId.NEW_TAB,
+            SheetTileId.PRIVATE_TAB,
+            SheetTileId.SHIELDS,
+            SheetTileId.ADD_BOOKMARK,
+            SheetTileId.ADD_TO_HOME,
+            SheetTileId.DESKTOP_SITE,
+            SheetTileId.FIND_IN_PAGE,
+            SheetTileId.READER,
+            SheetTileId.SETTINGS,
+            SheetTileId.TRANSLATE,
+            SheetTileId.POPUP_VIDEO,
+            SheetTileId.SCREENSHOT,
+            SheetTileId.VIEW_SOURCE,
+            SheetTileId.AUTO_FULLSCREEN_SITE,
+            SheetTileId.BLOCK_IMAGES,
+            SheetTileId.CLEAR_DATA
+        )
+
+        val DEFAULT_SHEET_TOOLS_ITEMS: List<SheetTileId> = listOf(
+            SheetTileId.BOOKMARKS,
+            SheetTileId.HISTORY,
+            SheetTileId.DOWNLOADS
+        )
         private const val KEY_BAR_PLACEMENT_MODE = "bar_placement_mode"
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
         private const val KEY_BAR_EDGE_GAP = "bar_edge_gap"

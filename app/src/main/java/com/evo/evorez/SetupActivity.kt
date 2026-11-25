@@ -180,7 +180,8 @@ class SetupActivity : AppCompatActivity() {
         listOf<MaterialButtonToggleGroup>(
             binding.toggleAccentTheme,
             binding.toggleTheme,
-            binding.toggleGlassMode,
+            binding.toggleMenuSheetStyle,
+            binding.toggleSearchBarStyle,
             binding.toggleGlassTint
         ).forEach { group ->
             for (i in 0 until group.childCount) {
@@ -190,6 +191,17 @@ class SetupActivity : AppCompatActivity() {
                 btn.strokeColor = toggleStroke
             }
         }
+        val switchThumbTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(if (accent == PrefsManager.AccentTheme.BLACK_WHITE && isNight) Color.BLACK else Color.WHITE, Color.parseColor("#E5E5EA"))
+        )
+        val switchTrackTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(btnBg, Color.argb(90, 142, 142, 147))
+        )
+        binding.switchSearchBarGlow.thumbTintList = switchThumbTint
+        binding.switchSearchBarGlow.trackTintList = switchTrackTint
+        updateSurfaceOptionVisibility()
 
         binding.ivSetupBrand.imageTintList = null
         binding.btnBackToBrowser.backgroundTintList = ColorStateList.valueOf(btnBg)
@@ -202,6 +214,14 @@ class SetupActivity : AppCompatActivity() {
         binding.btnClearDebugLog.setTextColor(secondaryText)
     }
 
+    private fun updateSurfaceOptionVisibility() {
+        val barOpaque = prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.OPAQUE
+        val anyBlur = prefs.menuSheetStyle == PrefsManager.SurfaceStyle.BLUR ||
+            prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR
+        binding.rowSearchBarGlow.visibility = if (barOpaque) android.view.View.VISIBLE else android.view.View.GONE
+        binding.rowGlassTint.visibility = if (anyBlur) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
     override fun onResume() {
         super.onResume()
         updateToolbarSummary()
@@ -209,7 +229,17 @@ class SetupActivity : AppCompatActivity() {
         updatePrivacySearchSummary()
         updateAboutDebugLogUi()
         isBindingState = true
+        when (prefs.menuSheetStyle) {
+            PrefsManager.SurfaceStyle.BLUR -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetBlur)
+            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetOpaque)
+        }
+        when (prefs.bottomSearchBarStyle) {
+            PrefsManager.SurfaceStyle.BLUR -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarBlur)
+            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarOpaque)
+        }
+        binding.switchSearchBarGlow.isChecked = prefs.bottomSearchBarGlow
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
+        updateSurfaceOptionVisibility()
         isBindingState = false
     }
 
@@ -273,11 +303,16 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
-        when (prefs.glassMode) {
-            PrefsManager.GlassMode.OFF -> binding.toggleGlassMode.check(R.id.btnGlassOff)
-            PrefsManager.GlassMode.SUBTLE -> binding.toggleGlassMode.check(R.id.btnGlassSubtle)
-            PrefsManager.GlassMode.STRONG -> binding.toggleGlassMode.check(R.id.btnGlassStrong)
+        when (prefs.menuSheetStyle) {
+            PrefsManager.SurfaceStyle.BLUR -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetBlur)
+            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetOpaque)
         }
+        when (prefs.bottomSearchBarStyle) {
+            PrefsManager.SurfaceStyle.BLUR -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarBlur)
+            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarOpaque)
+        }
+        binding.switchSearchBarGlow.isChecked = prefs.bottomSearchBarGlow
+        updateSurfaceOptionVisibility()
         when (prefs.glassTintMode) {
             PrefsManager.GlassTintMode.ACCENT -> binding.toggleGlassTint.check(R.id.btnGlassTintAccent)
             PrefsManager.GlassTintMode.NEUTRAL -> binding.toggleGlassTint.check(R.id.btnGlassTintNeutral)
@@ -329,14 +364,30 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(this, ToolbarSettingsActivity::class.java))
         }
 
-        binding.toggleGlassMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+        binding.toggleMenuSheetStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.glassMode = when (checkedId) {
-                R.id.btnGlassOff -> PrefsManager.GlassMode.OFF
-                R.id.btnGlassStrong -> PrefsManager.GlassMode.STRONG
-                else -> PrefsManager.GlassMode.SUBTLE
+            prefs.menuSheetStyle = when (checkedId) {
+                R.id.btnMenuSheetOpaque -> PrefsManager.SurfaceStyle.OPAQUE
+                else -> PrefsManager.SurfaceStyle.BLUR
             }
+            updateSurfaceOptionVisibility()
             applyVisualTheme()
+        }
+
+        binding.toggleSearchBarStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.bottomSearchBarStyle = when (checkedId) {
+                R.id.btnSearchBarOpaque -> PrefsManager.SurfaceStyle.OPAQUE
+                else -> PrefsManager.SurfaceStyle.BLUR
+            }
+            updateSurfaceOptionVisibility()
+            applyVisualTheme()
+        }
+
+        binding.switchSearchBarGlow.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.bottomSearchBarGlow = isChecked
+            }
         }
 
         binding.toggleGlassTint.addOnButtonCheckedListener { _, checkedId, isChecked ->

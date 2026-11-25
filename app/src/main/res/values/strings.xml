@@ -149,4 +149,19 @@
     <string name="pref_popup_video_mode_desc">Choose whether Pop-up Video docks inside Evo or enters Android Picture-in-Picture when leaving the app.</string>
     <string name="popup_video_in_app">In-App Miniplayer</string>
     <string name="popup_video_system_pip">System PiP on Exit</string>
+
+    <string name="sheet_edit">Edit</string>
+    <string name="sheet_done">Done</string>
+    <string name="sheet_reset_default">Reset to default</string>
+    <string name="sheet_reset_done">Menu layout reset to default</string>
+    <string name="sheet_tools_title">Tools</string>
+    <string name="sheet_tools_drag_out_hint">Drag items to reorder or drag outside to move to main menu.</string>
+
+    <string name="surface_style_blur">Blur</string>
+    <string name="surface_style_opaque">Opaque</string>
+    <string name="pref_menu_sheet_surface_title">Menu sheet background</string>
+    <string name="pref_search_bar_surface_title">Bottom search bar</string>
+    <string name="pref_search_bar_glow_title">Glow</string>
+    <string name="pref_search_bar_glow_desc">Soft accent-colored outer halo around the opaque bottom search bar.</string>
+    <string name="pref_surface_style_desc">Blur renders frosted glass over the page behind it (higher-alpha tint on Android 11 and below). Opaque uses a solid theme surface with zero transparency.</string>
 </resources>

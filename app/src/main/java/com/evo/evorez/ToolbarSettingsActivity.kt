@@ -159,10 +159,14 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.TOP -> binding.toggleBarLayout.check(R.id.btnBarTop)
         }
 
-        when (prefs.glassBarMode) {
-            PrefsManager.GlassBarMode.OFF -> binding.toggleGlassBarMode.check(R.id.btnGlassOff)
-            PrefsManager.GlassBarMode.FROSTED -> binding.toggleGlassBarMode.check(R.id.btnGlassFrosted)
-            PrefsManager.GlassBarMode.BLUR -> binding.toggleGlassBarMode.check(R.id.btnGlassBlur)
+        if (prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.OPAQUE) {
+            binding.toggleGlassBarMode.check(R.id.btnGlassOff)
+        } else {
+            when (prefs.glassBarMode) {
+                PrefsManager.GlassBarMode.OFF -> binding.toggleGlassBarMode.check(R.id.btnGlassBlur)
+                PrefsManager.GlassBarMode.FROSTED -> binding.toggleGlassBarMode.check(R.id.btnGlassFrosted)
+                PrefsManager.GlassBarMode.BLUR -> binding.toggleGlassBarMode.check(R.id.btnGlassBlur)
+            }
         }
         updateGlassBarDesc()
 
@@ -203,10 +207,19 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
         binding.toggleGlassBarMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.glassBarMode = when (checkedId) {
-                R.id.btnGlassOff -> PrefsManager.GlassBarMode.OFF
-                R.id.btnGlassBlur -> PrefsManager.GlassBarMode.BLUR
-                else -> PrefsManager.GlassBarMode.FROSTED
+            when (checkedId) {
+                R.id.btnGlassOff -> {
+                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.OPAQUE
+                    prefs.glassBarMode = PrefsManager.GlassBarMode.OFF
+                }
+                R.id.btnGlassBlur -> {
+                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.BLUR
+                    prefs.glassBarMode = PrefsManager.GlassBarMode.BLUR
+                }
+                else -> {
+                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.BLUR
+                    prefs.glassBarMode = PrefsManager.GlassBarMode.FROSTED
+                }
             }
             updateGlassBarDesc()
         }

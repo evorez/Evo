@@ -1288,4 +1288,80 @@ object EvoGlassHelper {
             }
         }
     }
+
+    fun applyFrostedBackdropSurface(
+        view: FrostedBackdropView,
+        backdropSource: BackdropSourceLayout?,
+        style: PrefsManager.SurfaceStyle,
+        isDark: Boolean,
+        isIncognito: Boolean,
+        opaqueSurfaceColor: Int,
+        blurRadiusDp: Float = 28f,
+        topCornerRadiusDp: Float = 24f,
+        bottomCornerRadiusDp: Float = 24f,
+        borderMode: FrostedBackdropView.BorderMode = FrostedBackdropView.BorderMode.ALL,
+        accentTintColor: Int? = null
+    ) {
+        val solidOpaque = Color.argb(
+            255,
+            Color.red(opaqueSurfaceColor),
+            Color.green(opaqueSurfaceColor),
+            Color.blue(opaqueSurfaceColor)
+        )
+
+        val blurTint = when {
+            isIncognito -> Color.argb(44, 34, 24, 56)
+            isDark -> Color.argb(40, 24, 24, 28)
+            else -> Color.argb(38, 255, 255, 255)
+        }
+        val blendedBlurTint = if (accentTintColor != null && !isIncognito) {
+            val r = (Color.red(blurTint) * 0.85f + Color.red(accentTintColor) * 0.15f).toInt().coerceIn(0, 255)
+            val g = (Color.green(blurTint) * 0.85f + Color.green(accentTintColor) * 0.15f).toInt().coerceIn(0, 255)
+            val b = (Color.blue(blurTint) * 0.85f + Color.blue(accentTintColor) * 0.15f).toInt().coerceIn(0, 255)
+            Color.argb(Color.alpha(blurTint), r, g, b)
+        } else {
+            blurTint
+        }
+
+        val fallbackTint = when {
+            isIncognito -> Color.argb(232, 26, 20, 42)
+            isDark -> Color.argb(230, 28, 28, 30)
+            else -> Color.argb(230, 255, 255, 255)
+        }
+
+        val borderColor = when {
+            style == PrefsManager.SurfaceStyle.OPAQUE -> {
+                if (isDark || isIncognito) Color.argb(40, 255, 255, 255) else Color.argb(24, 0, 0, 0)
+            }
+            isDark || isIncognito -> Color.argb(54, 255, 255, 255)
+            else -> Color.argb(36, 0, 0, 0)
+        }
+
+        val windowClear = when {
+            isIncognito -> Color.parseColor("#0A0812")
+            isDark -> Color.BLACK
+            else -> Color.parseColor("#F2F2F7")
+        }
+
+        val isBlurRequested = style == PrefsManager.SurfaceStyle.BLUR
+        val canHardwareBlur = isBlurRequested &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !isLowRamDevice(view.context) &&
+            !isPowerSaveMode(view.context)
+
+        view.configureSurface(
+            source = if (canHardwareBlur) backdropSource else null,
+            blurMode = canHardwareBlur,
+            blurRadiusDp = blurRadiusDp,
+            saturationBoost = 1.72f,
+            tintOverlayColor = blendedBlurTint,
+            fallbackFillColor = if (style == PrefsManager.SurfaceStyle.OPAQUE) solidOpaque else fallbackTint,
+            windowClearColor = windowClear,
+            borderColor = borderColor,
+            borderWidthDp = 1f,
+            borderMode = borderMode,
+            topCornerDp = topCornerRadiusDp,
+            bottomCornerDp = bottomCornerRadiusDp
+        )
+    }
 }
