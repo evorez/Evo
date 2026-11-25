@@ -2342,10 +2342,11 @@ class BrowserActivity : AppCompatActivity() {
         val layoutMode = prefs.browserBarLayout
         val barVisible = binding.evoToolbarContainer.visibility != View.GONE
 
-        val baseTopDp = when (prefs.homepageLayout) {
-            PrefsManager.HomepageLayout.COMPACT -> 16
-            PrefsManager.HomepageLayout.MINIMAL -> 44
-            PrefsManager.HomepageLayout.CUSTOM -> 24
+        val baseTopDp = when {
+            binding.ivHomeProfileAvatar.visibility == View.VISIBLE -> 12
+            prefs.homepageLayout == PrefsManager.HomepageLayout.COMPACT -> 16
+            prefs.homepageLayout == PrefsManager.HomepageLayout.MINIMAL -> 44
+            else -> 24
         }
         val safeTopPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
             lastInsetTopPx + barVerticalGapPx(layoutMode) + measuredBarHeightPx(layoutMode)
@@ -3523,7 +3524,7 @@ class BrowserActivity : AppCompatActivity() {
         if (hasAvatar) {
             val avatarDim = (220 * density).toInt()
             (binding.ivHomeProfileAvatar.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-                val topGap = (4 * density).toInt()
+                val topGap = (8 * density).toInt()
                 val bottomGap = (4 * density).toInt()
                 if (lp.width != avatarDim || lp.height != avatarDim || lp.topMargin != topGap || lp.bottomMargin != bottomGap) {
                     lp.width = avatarDim
@@ -3539,15 +3540,10 @@ class BrowserActivity : AppCompatActivity() {
                     outline.setOval(0, 0, view.width, view.height)
                 }
             }
-            val glassBorderColor = ColorUtils.blendARGB(
-                Color.parseColor("#40FFFFFF"),
-                accent,
-                0.28f
-            )
             binding.ivHomeProfileAvatar.foreground = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(Color.TRANSPARENT)
-                setStroke((1f * density).toInt().coerceAtLeast(1), glassBorderColor)
+                setStroke((0.5f * density).toInt().coerceAtLeast(1), Color.parseColor("#25FFFFFF"))
             }
         } else {
             binding.ivHomeProfileAvatar.foreground = null
