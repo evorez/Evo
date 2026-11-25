@@ -946,27 +946,9 @@ object EvoGlassHelper {
         isDark: Boolean,
         cornerDp: Float = 24f,
         isIncognito: Boolean = false
-    ): Drawable {
+    ): Drawable? {
         if (mode == PrefsManager.GlassBarMode.OFF) {
-            val fill = when {
-                isIncognito && !isDark -> Color.parseColor("#ECEAF4")
-                isIncognito -> Color.parseColor("#1E1730")
-                isDark -> Color.parseColor("#1E1E24")
-                else -> Color.parseColor("#F2F2F7")
-            }
-            val stroke = if (isDark) Color.argb(26, 255, 255, 255) else Color.argb(18, 0, 0, 0)
-            return makeGlassSurface(
-                context = context,
-                isDark = isDark,
-                cornerDp = cornerDp,
-                isIncognito = isIncognito,
-                fillOverride = fill
-            ).also {
-                (it as? GradientDrawable)?.setStroke(
-                    (0.75f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1),
-                    stroke
-                )
-            }
+            return null
         }
         val fill = when {
             isIncognito && !isDark -> Color.argb(138, 242, 238, 252)
@@ -1351,7 +1333,7 @@ object EvoGlassHelper {
 
         val borderColor = when {
             style == PrefsManager.SurfaceStyle.OPAQUE -> {
-                if (isDark) Color.argb(28, 255, 255, 255) else Color.argb(22, 0, 0, 0)
+                if (isDark) Color.argb(24, 255, 255, 255) else Color.argb(28, 0, 0, 0)
             }
             isDark -> Color.argb(54, 255, 255, 255)
             else -> Color.argb(36, 0, 0, 0)

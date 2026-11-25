@@ -2449,7 +2449,7 @@ class BrowserActivity : AppCompatActivity() {
             isIncognito && !isDark -> Color.parseColor("#ECEAF4")
             isIncognito -> Color.parseColor("#1C1928")
             isDark -> Color.parseColor("#1E1E24")
-            else -> Color.parseColor("#F2F2F7")
+            else -> Color.parseColor("#FFFFFF")
         }
     }
 
@@ -2570,6 +2570,9 @@ class BrowserActivity : AppCompatActivity() {
             } else {
                 legacyMode.takeIf { it != PrefsManager.GlassBarMode.OFF } ?: PrefsManager.GlassBarMode.BLUR
             }
+            binding.evoToolbarInner.background = null
+            binding.omniboxPill.background = null
+            binding.expandedNavRowContent.background = null
             listOf(
                 binding.blurTabsPill,
                 binding.blurOmniboxPill,
@@ -2578,13 +2581,17 @@ class BrowserActivity : AppCompatActivity() {
             ).forEach { pill ->
                 clearFrostedBackdropToDrawable(
                     view = pill,
-                    drawable = EvoGlassHelper.makeFlushInnerCapsuleDrawable(
-                        context = this,
-                        mode = innerCapsuleMode,
-                        isDark = dark,
-                        cornerDp = 24f,
-                        isIncognito = isIncognito
-                    ),
+                    drawable = if (effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE) {
+                        null
+                    } else {
+                        EvoGlassHelper.makeFlushInnerCapsuleDrawable(
+                            context = this,
+                            mode = innerCapsuleMode,
+                            isDark = dark,
+                            cornerDp = 24f,
+                            isIncognito = isIncognito
+                        )
+                    },
                     elevationDp = 0f
                 )
             }
