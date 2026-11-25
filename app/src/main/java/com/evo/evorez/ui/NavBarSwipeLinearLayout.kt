@@ -5,17 +5,14 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
-import android.view.View
 import android.view.ViewConfiguration
-import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import kotlin.math.abs
 
 /**
- * Horizontal swipe gesture container for the expanded bottom navigation pill.
- * Ignores touches starting near physical screen edges so system back-gesture navigation
- * stays untouched, preserves normal button taps, and handles swipe-right (back) /
- * swipe-left (forward) history navigation with light haptic + subtle pill feedback.
+ * Stationary horizontal swipe gesture detector for the toolbar.
+ * Keeps the bar 100% fixed in place (no translation or drag animation), preserves normal
+ * button taps and 24dp system edge gestures, and triggers haptic feedback + history navigation.
  */
 class NavBarSwipeLinearLayout @JvmOverloads constructor(
     context: Context,
@@ -26,7 +23,6 @@ class NavBarSwipeLinearLayout @JvmOverloads constructor(
     var canHandleSwipe: () -> Boolean = { false }
     var onSwipeBack: () -> Boolean = { false }
     var onSwipeForward: () -> Boolean = { false }
-    var visualTarget: View? = null
 
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
@@ -34,7 +30,6 @@ class NavBarSwipeLinearLayout @JvmOverloads constructor(
     private val distanceThresholdPx = 48f * density
     private val velocityThresholdPx = 600f * density
     private val velocityMinDxPx = 24f * density
-    private val maxDragOffsetPx = 18f * density
 
     private var velocityTracker: VelocityTracker? = null
     private var tracking = false
@@ -102,14 +97,10 @@ class NavBarSwipeLinearLayout @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!tracking) return super.onTouchEvent(event)
         velocityTracker?.addMovement(event)
-        val target = visualTarget ?: this
 
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 if (intercepted) {
-                    val dx = event.rawX - downRawX
-                    target.animate().cancel()
-                    target.translationX = (dx * 0.25f).coerceIn(-maxDragOffsetPx, maxDragOffsetPx)
                     return true
                 }
             }
@@ -125,31 +116,13 @@ class NavBarSwipeLinearLayout @JvmOverloads constructor(
                     val triggeredForward = dx <= -distanceThresholdPx ||
                         (vx <= -velocityThresholdPx && dx <= -velocityMinDxPx)
 
-                    when {
-                        triggeredBack -> {
-                            val navigated = onSwipeBack()
-                            if (navigated) {
-                                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                animateFeedback(target, 12f * density)
-                            } else {
-                                animateFeedback(target, 6f * density)
-                            }
+                    if (triggeredBack) {
+                        if (onSwipeBack()) {
+                            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
-                        triggeredForward -> {
-                            val navigated = onSwipeForward()
-                            if (navigated) {
-                                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                animateFeedback(target, -12f * density)
-                            } else {
-                                animateFeedback(target, -6f * density)
-                            }
-                        }
-                        else -> {
-                            target.animate()
-                                .translationX(0f)
-                                .setDuration(140L)
-                                .setInterpolator(DecelerateInterpolator())
-                                .start()
+                    } else if (triggeredForward) {
+                        if (onSwipeForward()) {
+                            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
                     }
                     return true
@@ -157,34 +130,12 @@ class NavBarSwipeLinearLayout @JvmOverloads constructor(
                 resetTracking()
             }
             MotionEvent.ACTION_CANCEL -> {
-                if (intercepted) {
-                    target.animate()
-                        .translationX(0f)
-                        .setDuration(140L)
-                        .setInterpolator(DecelerateInterpolator())
-                        .start()
-                }
+                val wasIntercepted = intercepted
                 resetTracking()
-                return intercepted
+                return wasIntercepted
             }
         }
         return super.onTouchEvent(event)
-    }
-
-    private fun animateFeedback(target: View, peakPx: Float) {
-        target.animate().cancel()
-        target.animate()
-            .translationX(peakPx)
-            .setDuration(75L)
-            .setInterpolator(DecelerateInterpolator())
-            .withEndAction {
-                target.animate()
-                    .translationX(0f)
-                    .setDuration(150L)
-                    .setInterpolator(DecelerateInterpolator())
-                    .start()
-            }
-            .start()
     }
 
     override fun onDetachedFromWindow() {

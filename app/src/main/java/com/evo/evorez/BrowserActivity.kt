@@ -5926,8 +5926,114 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun openToolsFolderPopup() {
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val isIncognito = activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+
+        val tools = listOf(
+            Triple("Bookmarks", "Saved pages & folders", R.drawable.ic_bookmark to ManagerMode.BOOKMARKS),
+            Triple("History", "Recently visited pages", R.drawable.ic_history to ManagerMode.HISTORY),
+            Triple("Downloads", "Saved files & APKs", R.drawable.ic_download to ManagerMode.DOWNLOADS)
+        )
+
+        showStyledModal(
+            title = "Tools",
+            buildBody = { body ->
+                tools.forEachIndexed { idx, (title, subtitle, iconAndMode) ->
+                    val (iconRes, mode) = iconAndMode
+                    val row = LinearLayout(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply {
+                            if (idx > 0) topMargin = (8 * density).toInt()
+                        }
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        isClickable = true
+                        isFocusable = true
+                        setPadding((14 * density).toInt(), (12 * density).toInt(), (14 * density).toInt(), (12 * density).toInt())
+                        background = EvoGlassHelper.makeMenuGroupCard(
+                            context = this@BrowserActivity,
+                            isDark = dark,
+                            cornerDp = 16f,
+                            isIncognito = isIncognito
+                        )
+                        setOnClickListener {
+                            closeCustomModal()
+                            openManager(mode)
+                        }
+                    }
+
+                    val iconWrap = FrameLayout(this).apply {
+                        val sz = (36 * density).toInt()
+                        layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                            marginEnd = (12 * density).toInt()
+                        }
+                        background = EvoGlassHelper.makeGlassSurface(
+                            context = this@BrowserActivity,
+                            isDark = dark,
+                            cornerDp = 11f,
+                            accentColor = accent,
+                            borderAlpha = 140,
+                            isIncognito = isIncognito,
+                            fillOverride = Color.argb(34, Color.red(accent), Color.green(accent), Color.blue(accent))
+                        )
+                    }
+                    iconWrap.addView(ImageView(this).apply {
+                        val iconSz = (18 * density).toInt()
+                        layoutParams = FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER)
+                        setImageResource(iconRes)
+                        imageTintList = ColorStateList.valueOf(accent)
+                    })
+
+                    val textCol = LinearLayout(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        orientation = LinearLayout.VERTICAL
+                    }
+                    textCol.addView(TextView(this).apply {
+                        text = title
+                        textSize = 14.5f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(primary)
+                    })
+                    textCol.addView(TextView(this).apply {
+                        text = subtitle
+                        textSize = 12f
+                        setTextColor(secondary)
+                    })
+
+                    val chevron = ImageView(this).apply {
+                        val sz = (14 * density).toInt()
+                        layoutParams = LinearLayout.LayoutParams(sz, sz)
+                        setImageResource(R.drawable.ic_forward)
+                        imageTintList = ColorStateList.valueOf(secondary)
+                    }
+
+                    row.addView(iconWrap)
+                    row.addView(textCol)
+                    row.addView(chevron)
+                    body.addView(row)
+                }
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Close", secondary, secondary) {
+                    closeCustomModal()
+                })
+            }
+        )
+    }
+
     private fun renderBottomSheetMenu() {
         val allItems = mutableListOf(
+            SheetMenuItem("Tools", R.drawable.ic_tools_folder) {
+                closeBottomSheetMenu()
+                openToolsFolderPopup()
+            },
             SheetMenuItem("New Tab", R.drawable.ic_plus) {
                 closeBottomSheetMenu()
                 openNewTab(null, switchTo = true, isIncognito = false)
@@ -5936,18 +6042,6 @@ class BrowserActivity : AppCompatActivity() {
                 closeBottomSheetMenu()
                 openNewTab(null, switchTo = true, isIncognito = true)
                 Toast.makeText(this, "Private tab opened", Toast.LENGTH_SHORT).show()
-            },
-            SheetMenuItem("Bookmarks", R.drawable.ic_bookmark) {
-                closeBottomSheetMenu()
-                openManager(ManagerMode.BOOKMARKS)
-            },
-            SheetMenuItem("History", R.drawable.ic_history) {
-                closeBottomSheetMenu()
-                openManager(ManagerMode.HISTORY)
-            },
-            SheetMenuItem("Downloads", R.drawable.ic_download) {
-                closeBottomSheetMenu()
-                openManager(ManagerMode.DOWNLOADS)
             },
             SheetMenuItem("Privacy & Shields", R.drawable.ic_shield, fixedTint = shieldStateColor()) {
                 closeBottomSheetMenu()
@@ -8481,7 +8575,6 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.evoToolbarInner.apply {
-            visualTarget = binding.evoToolbarContainer
             canHandleSwipe = {
                 val tab = activeTab()
                 binding.evoToolbarContainer.visibility == View.VISIBLE &&
