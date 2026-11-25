@@ -1146,43 +1146,19 @@
         android:layout_marginBottom="18dp"
         android:padding="8dp">
 
-        <LinearLayout
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnBackToBrowser"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnBackToBrowser"
-                android:layout_width="0dp"
-                android:layout_height="46dp"
-                android:layout_weight="1"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/btn_back_to_browser"
-                android:textAllCaps="false"
-                android:textSize="14sp"
-                app:cornerRadius="999dp"
-                app:icon="@drawable/ic_brand_square"
-                app:iconGravity="textStart"
-                app:iconSize="22dp"
-                app:iconTint="@null" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPinShortcut"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_marginStart="4dp"
-                android:contentDescription="@string/btn_pin_shortcut"
-                android:minWidth="46dp"
-                android:paddingStart="11dp"
-                android:paddingEnd="11dp"
-                app:cornerRadius="999dp"
-                app:icon="@drawable/ic_home_pin"
-                app:iconGravity="textStart"
-                app:iconPadding="0dp"
-                app:iconTint="?android:attr/textColorPrimary" />
-        </LinearLayout>
+            android:layout_height="46dp"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/btn_back_to_browser"
+            android:textAllCaps="false"
+            android:textSize="14sp"
+            app:cornerRadius="999dp"
+            app:icon="@drawable/ic_brand_square"
+            app:iconGravity="textStart"
+            app:iconSize="22dp"
+            app:iconTint="@null" />
     </eightbitlab.com.blurview.BlurView>
 
 </FrameLayout>

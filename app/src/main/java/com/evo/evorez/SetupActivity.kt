@@ -20,9 +20,6 @@ import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.pm.ShortcutInfoCompat
-import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -239,7 +236,6 @@ class SetupActivity : AppCompatActivity() {
         binding.btnBackToBrowser.backgroundTintList = ColorStateList.valueOf(btnBg)
         binding.btnBackToBrowser.setTextColor(btnFg)
         binding.btnBackToBrowser.iconTint = null
-        binding.btnPinShortcut.iconTint = ColorStateList.valueOf(primaryText)
         binding.btnCopyDebugLog.strokeColor = toggleStroke
         binding.btnCopyDebugLog.setTextColor(btnBg)
         binding.btnClearDebugLog.strokeColor = toggleStroke
@@ -595,10 +591,6 @@ class SetupActivity : AppCompatActivity() {
             finish()
         }
 
-        binding.btnPinShortcut.setOnClickListener {
-            pinHomeScreenShortcut()
-        }
-
         binding.rowPrivacySearchSettings.setOnClickListener {
             startActivity(Intent(this, PrivacySearchSettingsActivity::class.java))
         }
@@ -842,25 +834,6 @@ class SetupActivity : AppCompatActivity() {
             .show()
         activeZoomPreviewDialog = dialog
         FontManager.applyToDialog(dialog, this, "SetupActivity.PageZoomPreview")
-    }
-
-    private fun pinHomeScreenShortcut() {
-        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
-            Toast.makeText(this, R.string.pin_not_supported, Toast.LENGTH_LONG).show()
-            return
-        }
-        val launchIntent = Intent(this, LauncherActivity::class.java).apply {
-            action = LauncherActivity.ACTION_OPEN_BROWSER
-        }
-        val shortcut = ShortcutInfoCompat.Builder(this, "evo_direct_pin")
-            .setShortLabel(getString(R.string.app_name))
-            .setLongLabel(getString(R.string.shortcut_browser_long))
-            .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
-            .setIntent(launchIntent)
-            .build()
-
-        ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
-        Toast.makeText(this, R.string.pin_requested, Toast.LENGTH_SHORT).show()
     }
 
     private fun openCustomFontPicker() {
