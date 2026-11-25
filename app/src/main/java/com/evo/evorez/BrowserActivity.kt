@@ -1512,7 +1512,7 @@ class BrowserActivity : AppCompatActivity() {
         val edgeMargin = barVerticalGapPx(layoutMode)
         val bottomToolbarMargin = bottomToolbarGapPx()
         val sideChromePad = (14 * density).toInt()
-        val dockSideChromePad = (10 * density).toInt()
+        val dockSideChromePad = (6 * density).toInt()
         val basePillHeightPx = (48 * density).toInt()
 
         dedicatedPillBottomInsetPx = 0
@@ -1619,8 +1619,9 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
                 omniLp?.let {
                     it.height = pillHeight
-                    it.marginStart = (8 * density).toInt()
-                    it.marginEnd = (8 * density).toInt()
+                    val gapPx = if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
+                    it.marginStart = gapPx
+                    it.marginEnd = gapPx
                     binding.blurOmniboxPill.layoutParams = it
                 }
                 binding.blurOmniboxPill.updatePadding(top = 0, bottom = pillBottomPad)
@@ -1742,8 +1743,9 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
                 omniLp?.let {
                     it.height = pillHeight
-                    it.marginStart = (8 * density).toInt()
-                    it.marginEnd = (8 * density).toInt()
+                    val gapPx = if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
+                    it.marginStart = gapPx
+                    it.marginEnd = gapPx
                     binding.blurOmniboxPill.layoutParams = it
                 }
                 binding.blurOmniboxPill.updatePadding(top = pillTopPad, bottom = 0)
@@ -2241,7 +2243,7 @@ class BrowserActivity : AppCompatActivity() {
         )
         EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, if (effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE) 3f else 4f)
 
-        val dockCornerDp = 24f
+        val dockCornerDp = if (layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) 28f else 999f
         val showGlow = searchStyle == PrefsManager.SurfaceStyle.OPAQUE &&
             prefs.bottomSearchBarGlow &&
             !isTopLayout

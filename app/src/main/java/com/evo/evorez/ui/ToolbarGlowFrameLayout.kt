@@ -119,14 +119,17 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                     canvas.drawRect(left, top - radiusPx, right, top, edgeGradPaint)
                 }
             } else {
+                val maxHalf = minOf(dock.width, dock.height) * 0.5f
+                val topPx = if (dockTopCornerDp >= 900f) maxHalf else (dockTopCornerDp * density).coerceAtMost(maxHalf)
+                val bottomPx = if (dockBottomCornerDp >= 900f) maxHalf else (dockBottomCornerDp * density).coerceAtMost(maxHalf)
                 drawRoundedOuterHalo(
                     canvas = canvas,
                     left = left,
                     top = top,
                     right = right,
                     bottom = bottom,
-                    topCornerPx = dockTopCornerDp * density,
-                    bottomCornerPx = dockBottomCornerDp * density,
+                    topCornerPx = topPx,
+                    bottomCornerPx = bottomPx,
                     radiusPx = radiusPx,
                     maxAlpha = 92
                 )

@@ -177,11 +177,17 @@ class FrostedBackdropView @JvmOverloads constructor(
         val bottomR = bottomCornerDp
         when {
             topR > 0f && bottomR > 0f && topR == bottomR -> {
+                val isFullCapsule = topR >= 900f
                 val rPx = (topR * density)
                 outlineProvider = object : ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: Outline) {
                         if (view.width > 0 && view.height > 0) {
-                            outline.setRoundRect(0, 0, view.width, view.height, rPx)
+                            val effectiveR = if (isFullCapsule) {
+                                minOf(view.width, view.height) * 0.5f
+                            } else {
+                                rPx.coerceAtMost(minOf(view.width, view.height) * 0.5f)
+                            }
+                            outline.setRoundRect(0, 0, view.width, view.height, effectiveR)
                         }
                     }
                 }
@@ -254,9 +260,11 @@ class FrostedBackdropView @JvmOverloads constructor(
 
     private fun buildShapePath(rect: RectF, insetPx: Float, outPath: Path) {
         val density = resources.displayMetrics.density
-        val maxR = minOf(rect.width() * 0.5f, rect.height())
-        val tR = (topCornerDp * density - insetPx).coerceIn(0f, maxR)
-        val bR = (bottomCornerDp * density - insetPx).coerceIn(0f, maxR)
+        val maxR = minOf(rect.width() * 0.5f, rect.height() * 0.5f)
+        val tBase = if (topCornerDp >= 900f) maxR else topCornerDp * density
+        val bBase = if (bottomCornerDp >= 900f) maxR else bottomCornerDp * density
+        val tR = (tBase - insetPx).coerceIn(0f, maxR)
+        val bR = (bBase - insetPx).coerceIn(0f, maxR)
         radii[0] = tR; radii[1] = tR
         radii[2] = tR; radii[3] = tR
         radii[4] = bR; radii[5] = bR
