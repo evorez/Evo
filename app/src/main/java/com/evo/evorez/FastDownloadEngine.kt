@@ -1,12 +1,15 @@
 package com.evo.evorez
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.CookieManager
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.evo.evorez.data.db.BrowserDatabase
 import com.evo.evorez.data.db.DownloadEntity
@@ -150,6 +153,7 @@ object FastDownloadEngine {
             .map { it.id }
         keysToRemove.forEach { id ->
             itemsMap.remove(id)
+            stagedApkFileFor(context, id).delete()
             deleteRecordFromRoom(context, id)
         }
         persist(context)
@@ -163,6 +167,7 @@ object FastDownloadEngine {
     fun removeFromHistoryOnly(context: Context, id: String) {
         ensureLoaded(context)
         itemsMap.remove(id)
+        stagedApkFileFor(context, id).delete()
         deleteRecordFromRoom(context, id)
         persist(context)
         notifyListeners()
@@ -178,6 +183,7 @@ object FastDownloadEngine {
         val deleted = deletePhysicalFile(context, item.contentUri)
         tempFileFor(context, id).delete()
         metaFileFor(context, id).delete()
+        stagedApkFileFor(context, id).delete()
         itemsMap.remove(id)
         deleteRecordFromRoom(context, id)
         persist(context)
@@ -729,6 +735,105 @@ object FastDownloadEngine {
         }
     }
 
+    sealed class ApkPrepareResult {
+        data class Ready(val item: DownloadItem, val fileProviderUri: Uri, val fileSizeBytes: Long) : ApkPrepareResult()
+        data class Error(val message: String) : ApkPrepareResult()
+    }
+
+    private fun stagedApkDir(context: Context): File {
+        return File(context.filesDir, "apk_downloads").apply {
+            if (!exists()) mkdirs()
+        }
+    }
+
+    private fun stagedApkFileFor(context: Context, id: String): File {
+        val safeId = id.replace(Regex("[^A-Za-z0-9_\\-]"), "_")
+        return File(stagedApkDir(context), "$safeId.apk")
+    }
+
+    fun isApkDownload(item: DownloadItem): Boolean {
+        return item.category == FileCategory.APK ||
+            item.fileName.lowercase(Locale.US).endsWith(".apk")
+    }
+
+    /**
+     * Validates that [downloadId] belongs to Evo's own completed download records,
+     * still exists in storage, stages it inside Evo's FileProvider directory,
+     * verifies the APK archive header, and returns a FileProvider content:// URI.
+     */
+    fun prepareVerifiedApkForInstall(context: Context, downloadId: String): ApkPrepareResult {
+        ensureLoaded(context)
+        val item = itemsMap[downloadId]
+            ?: return ApkPrepareResult.Error("Download record not found in Evo.")
+        if (item.status != Status.COMPLETED) {
+            return ApkPrepareResult.Error("Download is not complete yet.")
+        }
+        if (!isApkDownload(item)) {
+            return ApkPrepareResult.Error("Selected file is not an APK package.")
+        }
+        if (item.contentUri.isBlank()) {
+            return ApkPrepareResult.Error("APK file record has no location.")
+        }
+
+        val sourceUri = try {
+            Uri.parse(item.contentUri)
+        } catch (_: Exception) {
+            return ApkPrepareResult.Error("Invalid APK location.")
+        }
+
+        val stagedFile = stagedApkFileFor(context, item.id)
+        try {
+            val input = context.contentResolver.openInputStream(sourceUri)
+                ?: run {
+                    stagedFile.delete()
+                    return ApkPrepareResult.Error("APK file was deleted or moved.")
+                }
+            input.use { stream ->
+                FileOutputStream(stagedFile).use { out ->
+                    stream.copyTo(out, BUFFER_SIZE)
+                }
+            }
+        } catch (_: Exception) {
+            stagedFile.delete()
+            return ApkPrepareResult.Error("APK file could not be read (deleted or permission missing).")
+        }
+
+        val actualSize = stagedFile.length()
+        if (actualSize <= 0L) {
+            stagedFile.delete()
+            return ApkPrepareResult.Error("Downloaded APK file is empty or incomplete.")
+        }
+        if (item.totalBytes > 0L && actualSize < item.totalBytes) {
+            stagedFile.delete()
+            return ApkPrepareResult.Error("APK download is incomplete ($actualSize / ${item.totalBytes} bytes).")
+        }
+
+        val pkgInfo = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(
+                    stagedFile.absolutePath,
+                    PackageManager.PackageInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageArchiveInfo(stagedFile.absolutePath, 0)
+            }
+        } catch (_: Exception) {
+            null
+        }
+        if (pkgInfo == null) {
+            stagedFile.delete()
+            return ApkPrepareResult.Error("APK file appears corrupt or invalid.")
+        }
+
+        val providerUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            stagedFile
+        )
+        return ApkPrepareResult.Ready(item, providerUri, actualSize)
+    }
+
     private fun saveTempToDownloads(
         context: Context,
         tempFile: File,
@@ -761,7 +866,15 @@ object FastDownloadEngine {
                 throw e
             }
         } else {
-            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val hasLegacyStorage = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+            val downloadsDir = if (hasLegacyStorage) {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            } else {
+                context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+            }
             if (!downloadsDir.exists()) downloadsDir.mkdirs()
             var target = File(downloadsDir, safeName)
             if (target.exists()) {

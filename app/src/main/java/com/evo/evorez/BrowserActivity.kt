@@ -108,6 +108,7 @@ import com.evo.evorez.browser.BrowserExtrasHelper
 import com.evo.evorez.data.db.BookmarkEntity
 import com.evo.evorez.data.db.HistoryEntity
 import com.evo.evorez.databinding.ActivityBrowserBinding
+import com.evo.evorez.downloads.ApkInstallHelper
 import com.evo.evorez.downloads.DownloadNotificationHelper
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.viewmodel.BrowserViewModel
@@ -355,6 +356,24 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private val unknownSourcesSettingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (::apkInstallHelper.isInitialized) {
+            apkInstallHelper.onUnknownSourcesSettingsReturned()
+        }
+    }
+
+    private val apkInstallerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (::apkInstallHelper.isInitialized) {
+            apkInstallHelper.onInstallerResult(result.resultCode)
+        }
+    }
+
+    private lateinit var apkInstallHelper: ApkInstallHelper
+
     private val qrScanLauncher = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents?.trim().orEmpty()
         if (contents.isNotEmpty()) {
@@ -424,6 +443,12 @@ class BrowserActivity : AppCompatActivity() {
         setupBackNavigation()
 
         FastDownloadEngine.addListener(downloadsListener)
+        apkInstallHelper = ApkInstallHelper(
+            activity = this,
+            prefs = prefs,
+            unknownSourcesLauncher = unknownSourcesSettingsLauncher,
+            installerLauncher = apkInstallerLauncher
+        )
 
         if (!handleIncomingIntent(intent)) {
             val initialUrl = sanitizeExternalHttpUrl(intent.getStringExtra(EXTRA_URL))
@@ -476,6 +501,14 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         return when (action) {
+            ACTION_INSTALL_DOWNLOADED_APK -> {
+                if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                val downloadId = incoming.getStringExtra(EXTRA_DOWNLOAD_ID).orEmpty()
+                if (downloadId.isNotBlank() && ::apkInstallHelper.isInitialized) {
+                    apkInstallHelper.requestInstall(downloadId)
+                }
+                true
+            }
             Intent.ACTION_VIEW -> {
                 val dataUri = incoming.data ?: return false
                 val safeUrl = sanitizeExternalHttpUrl(dataUri.toString())
@@ -5198,6 +5231,12 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun openDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
+        if (FastDownloadEngine.isApkDownload(entry)) {
+            if (::apkInstallHelper.isInitialized) {
+                apkInstallHelper.requestInstall(entry.id)
+            }
+            return
+        }
         if (entry.contentUri.isBlank()) {
             Toast.makeText(this, "File unavailable", Toast.LENGTH_SHORT).show()
             return
@@ -5889,7 +5928,8 @@ class BrowserActivity : AppCompatActivity() {
 
         when (item.status) {
             FastDownloadEngine.Status.COMPLETED -> {
-                actionsRow.addView(makeActionChip("Open", accent) { openDownloadedItem(item) })
+                val primaryActionLabel = if (FastDownloadEngine.isApkDownload(item)) "Install" else "Open"
+                actionsRow.addView(makeActionChip(primaryActionLabel, accent) { openDownloadedItem(item) })
                 actionsRow.addView(makeActionChip("Share", primary) { shareDownloadedItem(item) })
                 actionsRow.addView(makeActionChip("Remove History", secondary) {
                     FastDownloadEngine.removeFromHistoryOnly(this, item.id)
@@ -7184,6 +7224,8 @@ class BrowserActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "extra_url"
+        const val ACTION_INSTALL_DOWNLOADED_APK = "com.evo.evorez.ACTION_INSTALL_DOWNLOADED_APK"
+        const val EXTRA_DOWNLOAD_ID = "extra_download_id"
         private const val DESKTOP_UA =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0"
         private val EXTERNAL_HTTP_URL_REGEX =

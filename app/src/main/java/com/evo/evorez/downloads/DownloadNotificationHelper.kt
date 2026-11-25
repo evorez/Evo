@@ -100,7 +100,13 @@ object DownloadNotificationHelper {
         if (!canNotify(context)) return
         ensureChannel(context)
 
-        val tapIntent = if (item.contentUri.isNotBlank()) {
+        val tapIntent = if (FastDownloadEngine.isApkDownload(item)) {
+            Intent(context, BrowserActivity::class.java).apply {
+                action = BrowserActivity.ACTION_INSTALL_DOWNLOADED_APK
+                putExtra(BrowserActivity.EXTRA_DOWNLOAD_ID, item.id)
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+        } else if (item.contentUri.isNotBlank()) {
             Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(Uri.parse(item.contentUri), item.mimeType.ifBlank { "*/*" })
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
