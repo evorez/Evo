@@ -68,6 +68,7 @@ class FrostedBackdropView @JvmOverloads constructor(
 
     private var sourceLayout: BackdropSourceLayout? = null
     private var blurRequested = false
+    private var blurAutoUpdateEnabled = true
     private var blurRadiusDp = 28f
     private var saturationBoost = 1.70f
     private var tintOverlayColor = Color.TRANSPARENT
@@ -179,21 +180,36 @@ class FrostedBackdropView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun setBlurAutoUpdate(enabled: Boolean) {
+        if (blurAutoUpdateEnabled == enabled) return
+        blurAutoUpdateEnabled = enabled
+        setBackdropBlurPaused(!enabled)
+    }
+
+    fun setCapsuleCornerRadiiDp(cornerDp: Float) {
+        if (topCornerDp == cornerDp && bottomCornerDp == cornerDp) return
+        topCornerDp = cornerDp
+        bottomCornerDp = cornerDp
+        progressDrawable.setCornerRadiiDp(cornerDp, cornerDp)
+        invalidateOutline()
+        invalidate()
+    }
+
     private fun updateOutlineAndClipping() {
         val density = resources.displayMetrics.density
         val topR = topCornerDp
         val bottomR = bottomCornerDp
         when {
             topR > 0f && bottomR > 0f && topR == bottomR -> {
-                val isFullCapsule = topR >= 900f
-                val rPx = (topR * density)
                 outlineProvider = object : ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: Outline) {
                         if (view.width > 0 && view.height > 0) {
+                            val currentTopR = this@FrostedBackdropView.topCornerDp
+                            val isFullCapsule = currentTopR >= 900f
                             val effectiveR = if (isFullCapsule) {
                                 minOf(view.width, view.height) * 0.5f
                             } else {
-                                rPx.coerceAtMost(minOf(view.width, view.height) * 0.5f)
+                                (currentTopR * density).coerceAtMost(minOf(view.width, view.height) * 0.5f)
                             }
                             outline.setRoundRect(0, 0, view.width, view.height, effectiveR)
                         }
@@ -309,18 +325,23 @@ class FrostedBackdropView @JvmOverloads constructor(
                 val effect = renderer.ensureEffect(radiusPx, saturationBoost)
 
                 val bNode = renderer.blurNode
-                bNode.setPosition(0, 0, src.width, src.height)
-                bNode.translationX = -offsetX
-                bNode.translationY = -offsetY
+                if (blurAutoUpdateEnabled || !bNode.hasDisplayList()) {
+                    bNode.setPosition(0, 0, src.width, src.height)
+                    bNode.translationX = -offsetX
+                    bNode.translationY = -offsetY
 
-                val rec = bNode.beginRecording()
-                if (windowClearColor != Color.TRANSPARENT) {
-                    rec.drawColor(windowClearColor)
+                    val rec = bNode.beginRecording()
+                    if (windowClearColor != Color.TRANSPARENT) {
+                        rec.drawColor(windowClearColor)
+                    }
+                    rec.drawRenderNode(srcNode)
+                    bNode.endRecording()
+                    // Re-apply effect after position/translation updates so API 31 HWUI never caches stale offsets.
+                    bNode.setRenderEffect(effect)
+                } else {
+                    bNode.translationX = -offsetX
+                    bNode.translationY = -offsetY
                 }
-                rec.drawRenderNode(srcNode)
-                bNode.endRecording()
-                // Re-apply effect after position/translation updates so API 31 HWUI never caches stale offsets.
-                bNode.setRenderEffect(effect)
 
                 canvas.save()
                 shapeRect.set(0f, 0f, w, h)

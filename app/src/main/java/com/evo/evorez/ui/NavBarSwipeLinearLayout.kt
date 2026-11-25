@@ -23,6 +23,7 @@ class NavBarSwipeLinearLayout @JvmOverloads constructor(
     var canHandleSwipe: () -> Boolean = { false }
     var onSwipeBack: () -> Boolean = { false }
     var onSwipeForward: () -> Boolean = { false }
+    var isMorphing: Boolean = false
 
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
@@ -48,6 +49,10 @@ class NavBarSwipeLinearLayout @JvmOverloads constructor(
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (isMorphing) {
+            resetTracking()
+            return false
+        }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 resetTracking()
