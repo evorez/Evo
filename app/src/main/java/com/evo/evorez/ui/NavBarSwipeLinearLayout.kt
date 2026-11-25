@@ -81,7 +81,7 @@ class NavBarSwipeLinearLayout @JvmOverloads constructor(
                         resetTracking()
                         return false
                     }
-                    if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.3f) {
+                    if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.5f) {
                         intercepted = true
                         parent?.requestDisallowInterceptTouchEvent(true)
                         return true

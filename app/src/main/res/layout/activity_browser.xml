@@ -599,7 +599,7 @@
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
-                <LinearLayout
+                <com.evo.evorez.ui.NavBarSwipeLinearLayout
                     android:id="@+id/evoToolbarInner"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -821,7 +821,7 @@
             android:layout_marginBottom="10dp"
             android:visibility="gone">
 
-            <com.evo.evorez.ui.NavBarSwipeLinearLayout
+            <LinearLayout
                 android:id="@+id/expandedNavRowContent"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -892,10 +892,10 @@
                     android:padding="12dp"
                     android:src="@drawable/ic_more_horiz"
                     app:tint="?android:attr/textColorPrimary" />
-            </com.evo.evorez.ui.NavBarSwipeLinearLayout>
+            </LinearLayout>
         </eightbitlab.com.blurview.BlurView>
 
-                </LinearLayout>
+                </com.evo.evorez.ui.NavBarSwipeLinearLayout>
             </eightbitlab.com.blurview.BlurView>
         </FrameLayout>
 

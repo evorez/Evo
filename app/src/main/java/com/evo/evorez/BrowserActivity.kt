@@ -7579,13 +7579,11 @@ class BrowserActivity : AppCompatActivity() {
             true
         }
 
-        binding.expandedNavRowContent.apply {
-            visualTarget = binding.blurExpandedNavRow
+        binding.evoToolbarInner.apply {
+            visualTarget = binding.evoToolbarContainer
             canHandleSwipe = {
                 val tab = activeTab()
-                prefs.browserBarLayout == PrefsManager.BrowserBarLayout.BOTTOM &&
-                    binding.evoToolbarContainer.visibility == View.VISIBLE &&
-                    binding.blurExpandedNavRow.visibility == View.VISIBLE &&
+                binding.evoToolbarContainer.visibility == View.VISIBLE &&
                     !isBarHiddenByScroll &&
                     !(isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()) &&
                     customVideoView == null &&
