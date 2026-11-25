@@ -623,6 +623,18 @@ class BrowserActivity : AppCompatActivity() {
         binding.punchHoleDownloadIndicator.onCapsuleClick = {
             openManager(ManagerMode.DOWNLOADS)
         }
+        binding.punchHoleDownloadIndicator.onPauseResumeClick = { downloadId, currentlyPaused ->
+            if (currentlyPaused) {
+                FastDownloadEngine.resume(this, downloadId)
+            } else {
+                FastDownloadEngine.pause(this, downloadId)
+            }
+        }
+        binding.punchHoleDownloadIndicator.onCancelClick = { downloadId ->
+            if (!downloadId.isNullOrBlank()) {
+                FastDownloadEngine.cancel(this, downloadId)
+            }
+        }
         apkInstallHelper = ApkInstallHelper(
             activity = this,
             prefs = prefs,
