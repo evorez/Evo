@@ -303,8 +303,10 @@ class PrefsManager(context: Context) {
         val needClearOnExitMigration = !prefs.getBoolean(KEY_CLEAR_ON_EXIT_MIGRATION_DONE, false)
         val needHomePresetMigration = !prefs.getBoolean(KEY_HOME_PRESET_MIGRATION_DONE, false)
         val needGlassModeMigration = !prefs.getBoolean(KEY_GLASS_MODE_MIGRATION_DONE, false)
+        val needKeepScreenOnMigration = !prefs.getBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, false)
         if (!needSearchMigration && !needBarPlacementMigration && !needBarEdgeGapMigration &&
-            !needClearOnExitMigration && !needHomePresetMigration && !needGlassModeMigration
+            !needClearOnExitMigration && !needHomePresetMigration && !needGlassModeMigration &&
+            !needKeepScreenOnMigration
         ) return
 
         val isExistingInstall = hasExistingInstallData(context)
@@ -425,6 +427,14 @@ class PrefsManager(context: Context) {
             }
             edit.apply()
         }
+
+        if (needKeepScreenOnMigration) {
+            val edit = prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, true)
+            if (!isExistingInstall && !prefs.contains(KEY_KEEP_SCREEN_ON)) {
+                edit.putBoolean(KEY_KEEP_SCREEN_ON, false)
+            }
+            edit.apply()
+        }
     }
 
     private fun hasExistingInstallData(context: Context): Boolean {
@@ -437,7 +447,8 @@ class PrefsManager(context: Context) {
             KEY_BAR_EDGE_GAP_MIGRATION_DONE,
             KEY_CLEAR_ON_EXIT_MIGRATION_DONE,
             KEY_HOME_PRESET_MIGRATION_DONE,
-            KEY_GLASS_MODE_MIGRATION_DONE
+            KEY_GLASS_MODE_MIGRATION_DONE,
+            KEY_KEEP_SCREEN_ON_MIGRATION_DONE
         )
         val hasPriorPrefs = prefs.all.keys.any { it !in migrationKeys }
         if (hasPriorPrefs) return true
@@ -1224,6 +1235,7 @@ class PrefsManager(context: Context) {
         private const val PROFILE_AVATAR_FILENAME = "home_profile_avatar.png"
         private const val KEY_IMMERSIVE_MODE = "immersive_mode"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        private const val KEY_KEEP_SCREEN_ON_MIGRATION_DONE = "keep_screen_on_migration_done"
         private const val KEY_GLOSSY_BLUR = "glossy_blur_enabled"
         private const val KEY_GLASS_MODE = "glass_mode"
         private const val KEY_GLASS_MODE_MIGRATION_DONE = "glass_mode_migration_done"

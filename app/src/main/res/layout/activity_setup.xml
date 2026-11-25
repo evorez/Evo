@@ -537,7 +537,7 @@
                 android:padding="16dp">
 
                 <LinearLayout
-                    android:id="@+id/rowSearchEngine"
+                    android:id="@+id/rowPrivacySearchSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="14dp"
@@ -545,6 +545,7 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
+                    android:minHeight="44dp"
                     android:orientation="horizontal"
                     android:paddingTop="4dp"
                     android:paddingBottom="4dp">
@@ -559,16 +560,17 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
-                            android:text="Search Engine"
+                            android:text="@string/privacy_search_title"
                             android:textColor="?android:attr/textColorPrimary"
                             android:textSize="14sp" />
 
                         <TextView
-                            android:id="@+id/tvSearchEngineState"
+                            android:id="@+id/tvPrivacySearchSummary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
                             android:tag="secondary"
-                            android:text="DuckDuckGo"
+                            android:text="DuckDuckGo · Accept All"
                             android:textColor="?android:attr/textColorSecondary"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -577,7 +579,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:tag="secondary"
-                        android:text="Change ›"
+                        android:text="Open ›"
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="12.5sp" />
                 </LinearLayout>
@@ -689,137 +691,6 @@
                 </LinearLayout>
 
                 <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Privacy &amp; Cookies"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
-
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/toggleCookiePolicy"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="14dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCookieAllow"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Accept All"
-                        android:textAllCaps="false"
-                        android:textSize="11.5sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCookieBlock3p"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="No 3rd-Party"
-                        android:textAllCaps="false"
-                        android:textSize="11sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCookieAutoClear"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Auto-Clear"
-                        android:textAllCaps="false"
-                        android:textSize="11.5sp" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Clear on exit"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginBottom="6dp"
-                    android:tag="secondary"
-                    android:text="All options are off by default. Private tabs always clear on close."
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp" />
-
-                <CheckBox
-                    android:id="@+id/cbExitHistory"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Browsing history"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <CheckBox
-                    android:id="@+id/cbExitCache"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Cache"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <CheckBox
-                    android:id="@+id/cbExitCookies"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Cookies and site logins (respects Keep signed in)"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <CheckBox
-                    android:id="@+id/cbExitSiteStorage"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Site storage (localStorage / IndexedDB)"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <CheckBox
-                    android:id="@+id/cbExitPermissions"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Site permissions (geolocation, shields, fullscreen)"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <CheckBox
-                    android:id="@+id/cbExitAutofill"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Autofill / form data"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <CheckBox
-                    android:id="@+id/cbExitHttpAuth"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Saved HTTP auth credentials"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <CheckBox
-                    android:id="@+id/cbExitDownloads"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="14dp"
-                    android:text="Download list (keeps files on device)"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <TextView
                     android:id="@+id/tvFontSizeLabel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -836,34 +707,6 @@
                     android:layout_marginBottom="14dp"
                     android:max="70"
                     android:progress="20" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchHttpsUpgrade"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Automatic HTTPS Upgrade"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchHttpsOnly"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="HTTPS-Only Mode"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="6dp"
-                    android:fontFamily="sans-serif"
-                    android:tag="secondary"
-                    android:text="Blocks cleartext subresources and upgrades main-frame loads"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchDataSaver"

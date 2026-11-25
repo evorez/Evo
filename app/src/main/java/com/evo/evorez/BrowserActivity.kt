@@ -1543,13 +1543,17 @@ class BrowserActivity : AppCompatActivity() {
         binding.ivTabsIcon.imageTintList = toolbarTint
         binding.tvTabCount.setTextColor(primaryText)
         binding.btnBrowserMenu.imageTintList = toolbarTint
-        binding.etBrowserUrl.setTextColor(if (dark) Color.WHITE else Color.parseColor("#111114"))
+        val omniboxTextColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+        binding.etBrowserUrl.setTextColor(omniboxTextColor)
         binding.etBrowserUrl.setHintTextColor(glassBarSecondary)
+        binding.tvBrowserUrlDisplay.setTextColor(omniboxTextColor)
         val density = resources.displayMetrics.density
         if (dark && prefs.glassBarMode != PrefsManager.GlassBarMode.OFF) {
             binding.etBrowserUrl.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
+            binding.tvBrowserUrlDisplay.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
         } else {
             binding.etBrowserUrl.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+            binding.tvBrowserUrlDisplay.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
         binding.btnVoiceSearch.imageTintList = glassBarSecondaryTint
         binding.btnOmniboxShare.imageTintList = glassBarSecondaryTint
@@ -2374,30 +2378,37 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateAddressBarTextForCurrentFocus() {
-        val tab = activeTab() ?: return
-        val focused = binding.etBrowserUrl.hasFocus()
-        if (tab.isHome) {
+    private fun syncOmniboxDisplay(shown: String, focused: Boolean, isPage: Boolean) {
+        if (focused || !isPage || shown.isBlank()) {
+            binding.tvBrowserUrlDisplay.visibility = View.GONE
+            binding.etBrowserUrl.visibility = View.VISIBLE
             binding.etBrowserUrl.gravity = if (focused) {
                 Gravity.START or Gravity.CENTER_VERTICAL
             } else {
                 Gravity.CENTER
             }
-            if (!focused) {
-                binding.etBrowserUrl.setText("")
+            binding.etBrowserUrl.setText(if (isPage) shown else "")
+            if (focused) {
+                binding.etBrowserUrl.selectAll()
             }
+        } else {
+            binding.etBrowserUrl.gravity = Gravity.CENTER
+            binding.etBrowserUrl.setText(shown)
+            binding.etBrowserUrl.visibility = View.INVISIBLE
+            binding.tvBrowserUrlDisplay.text = shown
+            binding.tvBrowserUrlDisplay.visibility = View.VISIBLE
+        }
+    }
+
+    private fun updateAddressBarTextForCurrentFocus() {
+        val tab = activeTab() ?: return
+        val focused = binding.etBrowserUrl.hasFocus()
+        if (tab.isHome) {
+            syncOmniboxDisplay("", focused = focused, isPage = false)
             return
         }
-        binding.etBrowserUrl.gravity = if (focused) {
-            Gravity.START or Gravity.CENTER_VERTICAL
-        } else {
-            Gravity.CENTER
-        }
         val shown = formatAddressDisplay(tab.webView.url, focused)
-        binding.etBrowserUrl.setText(shown)
-        if (focused) {
-            binding.etBrowserUrl.selectAll()
-        }
+        syncOmniboxDisplay(shown, focused = focused, isPage = true)
     }
 
     private fun updateOmniboxSecurityIcon() {
@@ -2706,8 +2717,7 @@ class BrowserActivity : AppCompatActivity() {
                     binding.browserProgress.visibility = View.VISIBLE
                     updateMiniPillContent()
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
-                        binding.etBrowserUrl.gravity = Gravity.CENTER
-                        binding.etBrowserUrl.setText(formatAddressDisplay(url, false))
+                        syncOmniboxDisplay(formatAddressDisplay(url, false), focused = false, isPage = true)
                     }
                     updateOmniboxSecurityIcon()
                     updateNavButtons()
@@ -2737,8 +2747,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 if (view == activeWebView() && !tabRef.isHome) {
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
-                        binding.etBrowserUrl.gravity = Gravity.CENTER
-                        binding.etBrowserUrl.setText(formatAddressDisplay(url, false))
+                        syncOmniboxDisplay(formatAddressDisplay(url, false), focused = false, isPage = true)
                     }
                     updateOmniboxSecurityIcon()
                     evaluateAppModeForTab(tabRef, url, isFirstStartOfLoad = false)
@@ -2760,8 +2769,7 @@ class BrowserActivity : AppCompatActivity() {
                     binding.browserProgress.visibility = View.GONE
                     updateMiniPillContent()
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
-                        binding.etBrowserUrl.gravity = Gravity.CENTER
-                        binding.etBrowserUrl.setText(formatAddressDisplay(url, false))
+                        syncOmniboxDisplay(formatAddressDisplay(url, false), focused = false, isPage = true)
                     }
                     updateOmniboxSecurityIcon()
                     updateNavButtons()
@@ -3231,12 +3239,11 @@ class BrowserActivity : AppCompatActivity() {
             binding.browserHomeView.visibility = View.VISIBLE
             binding.browserHomeView.bringToFront()
             binding.browserProgress.visibility = View.GONE
-            binding.etBrowserUrl.setText("")
+            syncOmniboxDisplay("", focused = false, isPage = false)
             binding.etHomeUrl.setText("")
         } else {
             binding.browserHomeView.visibility = View.GONE
-            binding.etBrowserUrl.gravity = Gravity.CENTER
-            binding.etBrowserUrl.setText(formatAddressDisplay(active.webView.url, false))
+            syncOmniboxDisplay(formatAddressDisplay(active.webView.url, false), focused = false, isPage = true)
         }
 
         applyVisualTheme()
@@ -3259,7 +3266,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.browserHomeView.visibility = View.VISIBLE
         binding.browserHomeView.bringToFront()
         binding.browserProgress.visibility = View.GONE
-        binding.etBrowserUrl.setText("")
+        syncOmniboxDisplay("", focused = false, isPage = false)
         binding.etHomeUrl.setText("")
         hideKeyboard()
         evaluateAppModeForTab(tab, null, isFirstStartOfLoad = false)
@@ -4510,15 +4517,16 @@ class BrowserActivity : AppCompatActivity() {
 
                 val cols = sheetColumnCount.coerceAtLeast(5)
                 val rowCount = ((items.size + cols - 1) / cols).coerceAtLeast(1)
+                val rowMinHeightPx = computeSheetRowHeightPx()
                 for (rowIdx in 0 until rowCount) {
                     val row = LinearLayout(this@BrowserActivity).apply {
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
-                            0,
-                            1f
+                            ViewGroup.LayoutParams.WRAP_CONTENT
                         ).apply {
                             if (rowIdx > 0) topMargin = (4 * density).toInt()
                         }
+                        minimumHeight = rowMinHeightPx
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.TOP
                     }
@@ -4527,7 +4535,7 @@ class BrowserActivity : AppCompatActivity() {
                         val item = items.getOrNull(idx)
                         if (item == null) {
                             row.addView(View(this@BrowserActivity).apply {
-                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                             })
                         } else {
                             row.addView(buildSheetMenuTile(item, dark, isIncognito, primary, accent, density))
@@ -4565,12 +4573,12 @@ class BrowserActivity : AppCompatActivity() {
         val labelColor = if (activeOn) accentColor else primaryText
 
         val tile = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
             isClickable = true
             isFocusable = true
-            setPadding((2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt())
+            setPadding((2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt(), (4 * density).toInt())
             setOnClickListener { item.onClick() }
         }
 
@@ -4835,6 +4843,20 @@ class BrowserActivity : AppCompatActivity() {
         updateSheetPageDots(binding.sheetMenuPager.currentItem)
     }
 
+    private fun computeSheetRowHeightPx(): Int {
+        val density = resources.displayMetrics.density
+        val screenW = binding.browserFrameWrapper.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        val screenH = binding.browserFrameWrapper.height.takeIf { it > 0 }
+            ?: resources.displayMetrics.heightPixels
+        val isShortOrLandscape = screenW > screenH || screenH < (600 * density)
+        val baseRowDp = if (isShortOrLandscape) 68f else 76f
+        val fontScale = resources.configuration.fontScale.coerceAtLeast(1f)
+        // Ensure 2 lines of 10sp text + 42dp icon box + margins + padding never clip at large font sizes.
+        val scaledMinDp = 42f + 12f + (10f * fontScale * 2f * 1.25f) + 8f
+        return (maxOf(baseRowDp, scaledMinDp) * density).toInt()
+    }
+
     private fun updateBottomSheetMetrics() {
         val density = resources.displayMetrics.density
         val screenW = binding.browserFrameWrapper.width.takeIf { it > 0 }
@@ -4852,9 +4874,9 @@ class BrowserActivity : AppCompatActivity() {
 
         val itemCount = sheetPages.maxOfOrNull { it.size } ?: 17
         val rowCount = ((itemCount + sheetColumnCount - 1) / sheetColumnCount).coerceAtLeast(1)
-        val isShortOrLandscape = screenW > screenH || screenH < (600 * density)
-        val rowHeightDp = if (isShortOrLandscape) 64f else 74f
-        val desiredPagerHeightPx = (rowCount * rowHeightDp * density).toInt()
+        val rowHeightPx = computeSheetRowHeightPx()
+        val rowMarginsPx = ((rowCount - 1).coerceAtLeast(0) * 4 * density).toInt()
+        val desiredPagerHeightPx = rowCount * rowHeightPx + rowMarginsPx
 
         val topSafePx = maxOf(lastInsetTopPx, (12 * density).toInt())
         val bottomSafePx = lastInsetBottomPx + (12 * density).toInt()
@@ -6671,6 +6693,14 @@ class BrowserActivity : AppCompatActivity() {
         renderHomeShortcuts()
         setupTabGestureOnFolderButton()
         updateHomePasteButtonVisibility()
+
+        binding.tvBrowserUrlDisplay.setOnClickListener {
+            binding.tvBrowserUrlDisplay.visibility = View.GONE
+            binding.etBrowserUrl.visibility = View.VISIBLE
+            binding.etBrowserUrl.requestFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(binding.etBrowserUrl, InputMethodManager.SHOW_IMPLICIT)
+        }
 
         binding.btnYoutubeToggle.setOnClickListener {
             prefs.youtubeSearchMode = !prefs.youtubeSearchMode

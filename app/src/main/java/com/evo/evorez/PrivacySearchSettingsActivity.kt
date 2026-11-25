@@ -1,0 +1,225 @@
+package com.evo.evorez
+
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Color
+import android.os.Bundle
+import android.view.ViewGroup
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.updatePadding
+import com.evo.evorez.databinding.ActivityPrivacySearchSettingsBinding
+import com.evo.evorez.ui.EvoGlassHelper
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+
+class PrivacySearchSettingsActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityPrivacySearchSettingsBinding
+    private lateinit var prefs: PrefsManager
+    private var isBindingState = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        prefs = PrefsManager(this)
+        prefs.applyTheme()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        binding = ActivityPrivacySearchSettingsBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        applyInsets()
+        bindState()
+        applyVisualTheme()
+        setupListeners()
+    }
+
+    private fun applyInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.privacySearchScroll) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.updatePadding(top = bars.top, bottom = bars.bottom)
+            insets
+        }
+    }
+
+    private fun isNightUi(): Boolean {
+        return when (prefs.themeMode) {
+            PrefsManager.ThemeMode.DARK -> true
+            PrefsManager.ThemeMode.LIGHT -> false
+            PrefsManager.ThemeMode.SYSTEM ->
+                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+
+    private fun applyVisualTheme() {
+        val isNight = isNightUi()
+        val accent = prefs.accentTheme.primaryColor
+        val bgColor = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
+        val primaryText = if (isNight) Color.WHITE else Color.BLACK
+        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+
+        binding.privacySearchRoot.setBackgroundColor(bgColor)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isNight
+            isAppearanceLightNavigationBars = !isNight
+        }
+
+        binding.cardSearch.background = EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
+        binding.cardPrivacy.background = EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
+
+        EvoGlassHelper.applyTextAndIconTheme(
+            root = binding.privacySearchContentColumn,
+            primaryText = primaryText,
+            secondaryText = secondaryText,
+            dividerColor = dividerColor
+        )
+
+        styleToggleGroup(binding.toggleCookiePolicy, isNight, accent)
+        styleCheckboxes(isNight, accent, primaryText)
+    }
+
+    private fun styleToggleGroup(group: MaterialButtonToggleGroup, isNight: Boolean, accent: Int) {
+        val strokeColor = if (isNight) Color.argb(56, 255, 255, 255) else Color.argb(42, 0, 0, 0)
+        val checkedBg = Color.argb(46, Color.red(accent), Color.green(accent), Color.blue(accent))
+        val checkedFg = if (accent == Color.WHITE && !isNight) Color.BLACK else if (isNight) Color.WHITE else accent
+        val uncheckedFg = if (isNight) Color.parseColor("#D1D1D6") else Color.parseColor("#3A3A3C")
+
+        val bgStates = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(checkedBg, Color.TRANSPARENT)
+        )
+        val fgStates = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(checkedFg, uncheckedFg)
+        )
+
+        for (i in 0 until group.childCount) {
+            val btn = group.getChildAt(i) as? MaterialButton ?: continue
+            btn.backgroundTintList = bgStates
+            btn.setTextColor(fgStates)
+            btn.strokeColor = ColorStateList.valueOf(strokeColor)
+        }
+    }
+
+    private fun styleCheckboxes(isNight: Boolean, accent: Int, primaryText: Int) {
+        val checkedColor = if (accent == Color.WHITE && !isNight) Color.BLACK else accent
+        val uncheckedColor = if (isNight) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val tintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(checkedColor, uncheckedColor)
+        )
+        val boxes = listOf(
+            binding.cbExitHistory,
+            binding.cbExitCache,
+            binding.cbExitCookies,
+            binding.cbExitSiteStorage,
+            binding.cbExitPermissions,
+            binding.cbExitAutofill,
+            binding.cbExitHttpAuth,
+            binding.cbExitDownloads
+        )
+        boxes.forEach { cb ->
+            cb.setTextColor(primaryText)
+            cb.buttonTintList = tintList
+        }
+    }
+
+    private fun bindState() {
+        isBindingState = true
+        binding.tvSearchEngineState.text = prefs.searchEngine.label
+
+        when (prefs.cookiePolicy) {
+            PrefsManager.CookiePolicy.ALLOW_ALL -> binding.toggleCookiePolicy.check(R.id.btnCookieAllow)
+            PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY -> binding.toggleCookiePolicy.check(R.id.btnCookieBlock3p)
+            PrefsManager.CookiePolicy.CLEAR_ON_EXIT -> binding.toggleCookiePolicy.check(R.id.btnCookieAutoClear)
+        }
+
+        binding.cbExitHistory.isChecked = prefs.clearOnExitHistory
+        binding.cbExitCache.isChecked = prefs.clearOnExitCache
+        binding.cbExitCookies.isChecked = prefs.clearOnExitCookies
+        binding.cbExitSiteStorage.isChecked = prefs.clearOnExitSiteStorage
+        binding.cbExitPermissions.isChecked = prefs.clearOnExitPermissions
+        binding.cbExitAutofill.isChecked = prefs.clearOnExitAutofill
+        binding.cbExitHttpAuth.isChecked = prefs.clearOnExitHttpAuth
+        binding.cbExitDownloads.isChecked = prefs.clearOnExitDownloadList
+        binding.switchHttpsUpgrade.isChecked = prefs.httpsUpgradeEnabled
+        binding.switchHttpsOnly.isChecked = prefs.httpsOnlyMode
+        isBindingState = false
+    }
+
+    private fun setupListeners() {
+        binding.btnBack.setOnClickListener { finish() }
+
+        binding.rowSearchEngine.setOnClickListener {
+            val engines = PrefsManager.SearchEngine.entries
+            val labels = engines.map { it.label }.toTypedArray()
+            val checked = engines.indexOf(prefs.searchEngine).coerceAtLeast(0)
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Default Search Engine")
+                .setSingleChoiceItems(labels, checked) { dialog, which ->
+                    val chosen = engines[which]
+                    prefs.searchEngine = chosen
+                    binding.tvSearchEngineState.text = chosen.label
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+
+        binding.toggleCookiePolicy.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.cookiePolicy = when (checkedId) {
+                R.id.btnCookieBlock3p -> PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY
+                R.id.btnCookieAutoClear -> PrefsManager.CookiePolicy.CLEAR_ON_EXIT
+                else -> PrefsManager.CookiePolicy.ALLOW_ALL
+            }
+            if (prefs.cookiePolicy == PrefsManager.CookiePolicy.CLEAR_ON_EXIT && !prefs.clearOnExitCookies) {
+                prefs.clearOnExitCookies = true
+                isBindingState = true
+                binding.cbExitCookies.isChecked = true
+                isBindingState = false
+            }
+        }
+
+        binding.cbExitHistory.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitHistory = isChecked
+        }
+        binding.cbExitCache.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitCache = isChecked
+        }
+        binding.cbExitCookies.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitCookies = isChecked
+        }
+        binding.cbExitSiteStorage.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitSiteStorage = isChecked
+        }
+        binding.cbExitPermissions.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitPermissions = isChecked
+        }
+        binding.cbExitAutofill.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitAutofill = isChecked
+        }
+        binding.cbExitHttpAuth.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitHttpAuth = isChecked
+        }
+        binding.cbExitDownloads.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.clearOnExitDownloadList = isChecked
+        }
+
+        binding.switchHttpsUpgrade.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.httpsUpgradeEnabled = isChecked
+        }
+
+        binding.switchHttpsOnly.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.httpsOnlyMode = isChecked
+        }
+    }
+}

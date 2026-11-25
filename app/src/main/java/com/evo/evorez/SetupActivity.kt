@@ -168,8 +168,9 @@ class SetupActivity : AppCompatActivity() {
         listOf<MaterialButtonToggleGroup>(
             binding.toggleAccentTheme,
             binding.toggleTheme,
-            binding.toggleHomeLayout,
-            binding.toggleCookiePolicy
+            binding.toggleGlassMode,
+            binding.toggleGlassTint,
+            binding.toggleHomeLayout
         ).forEach { group ->
             for (i in 0 until group.childCount) {
                 val btn = group.getChildAt(i) as? MaterialButton ?: continue
@@ -184,25 +185,13 @@ class SetupActivity : AppCompatActivity() {
         binding.btnBackToBrowser.setTextColor(btnFg)
         binding.btnBackToBrowser.iconTint = null
         binding.btnPinShortcut.iconTint = ColorStateList.valueOf(primaryText)
-        val exitCheckTint = ColorStateList.valueOf(btnBg)
-        listOf(
-            binding.cbExitHistory,
-            binding.cbExitCache,
-            binding.cbExitCookies,
-            binding.cbExitSiteStorage,
-            binding.cbExitPermissions,
-            binding.cbExitAutofill,
-            binding.cbExitHttpAuth,
-            binding.cbExitDownloads
-        ).forEach { cb ->
-            cb.buttonTintList = exitCheckTint
-        }
     }
 
     override fun onResume() {
         super.onResume()
         updateToolbarSummary()
         updateStartPageSummary()
+        updatePrivacySearchSummary()
         updateWallpaperRowState()
         isBindingState = true
         when (prefs.homepageLayout) {
@@ -213,6 +202,15 @@ class SetupActivity : AppCompatActivity() {
         }
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
         isBindingState = false
+    }
+
+    private fun updatePrivacySearchSummary() {
+        val cookieLabel = when (prefs.cookiePolicy) {
+            PrefsManager.CookiePolicy.ALLOW_ALL -> "Accept All"
+            PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY -> "No 3rd-Party"
+            PrefsManager.CookiePolicy.CLEAR_ON_EXIT -> "Auto-Clear"
+        }
+        binding.tvPrivacySearchSummary.text = "${prefs.searchEngine.label} · $cookieLabel"
     }
 
     private fun updateStartPageSummary() {
@@ -315,7 +313,7 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.ThemeMode.LIGHT -> binding.toggleTheme.check(R.id.btnThemeLight)
         }
 
-        binding.tvSearchEngineState.text = prefs.searchEngine.label
+        updatePrivacySearchSummary()
 
         when (prefs.homepageLayout) {
             PrefsManager.HomepageLayout.STANDARD -> binding.toggleHomeLayout.check(R.id.btnLayoutStandard)
@@ -325,28 +323,12 @@ class SetupActivity : AppCompatActivity() {
         }
         updateStartPageSummary()
 
-        when (prefs.cookiePolicy) {
-            PrefsManager.CookiePolicy.ALLOW_ALL -> binding.toggleCookiePolicy.check(R.id.btnCookieAllow)
-            PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY -> binding.toggleCookiePolicy.check(R.id.btnCookieBlock3p)
-            PrefsManager.CookiePolicy.CLEAR_ON_EXIT -> binding.toggleCookiePolicy.check(R.id.btnCookieAutoClear)
-        }
-
         val pct = prefs.fontSizePercent
         binding.seekFontSize.progress = (pct - 80).coerceIn(0, 70)
         binding.tvFontSizeLabel.text = "Page Zoom: $pct%"
-        binding.switchHttpsUpgrade.isChecked = prefs.httpsUpgradeEnabled
-        binding.switchHttpsOnly.isChecked = prefs.httpsOnlyMode
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
-        binding.cbExitHistory.isChecked = prefs.clearOnExitHistory
-        binding.cbExitCache.isChecked = prefs.clearOnExitCache
-        binding.cbExitCookies.isChecked = prefs.clearOnExitCookies
-        binding.cbExitSiteStorage.isChecked = prefs.clearOnExitSiteStorage
-        binding.cbExitPermissions.isChecked = prefs.clearOnExitPermissions
-        binding.cbExitAutofill.isChecked = prefs.clearOnExitAutofill
-        binding.cbExitHttpAuth.isChecked = prefs.clearOnExitHttpAuth
-        binding.cbExitDownloads.isChecked = prefs.clearOnExitDownloadList
         updateWallpaperRowState()
 
         isBindingState = false
@@ -459,20 +441,8 @@ class SetupActivity : AppCompatActivity() {
             pinHomeScreenShortcut()
         }
 
-        binding.rowSearchEngine.setOnClickListener {
-            val engines = PrefsManager.SearchEngine.entries
-            val labels = engines.map { it.label }.toTypedArray()
-            val checked = engines.indexOf(prefs.searchEngine).coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Default Search Engine")
-                .setSingleChoiceItems(labels, checked) { dialog, which ->
-                    val chosen = engines[which]
-                    prefs.searchEngine = chosen
-                    binding.tvSearchEngineState.text = chosen.label
-                    dialog.dismiss()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+        binding.rowPrivacySearchSettings.setOnClickListener {
+            startActivity(Intent(this, PrivacySearchSettingsActivity::class.java))
         }
 
         binding.toggleHomeLayout.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -494,46 +464,6 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(this, StartPageSettingsActivity::class.java))
         }
 
-        binding.toggleCookiePolicy.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.cookiePolicy = when (checkedId) {
-                R.id.btnCookieBlock3p -> PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY
-                R.id.btnCookieAutoClear -> PrefsManager.CookiePolicy.CLEAR_ON_EXIT
-                else -> PrefsManager.CookiePolicy.ALLOW_ALL
-            }
-            if (prefs.cookiePolicy == PrefsManager.CookiePolicy.CLEAR_ON_EXIT && !prefs.clearOnExitCookies) {
-                prefs.clearOnExitCookies = true
-                isBindingState = true
-                binding.cbExitCookies.isChecked = true
-                isBindingState = false
-            }
-        }
-
-        binding.cbExitHistory.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.clearOnExitHistory = isChecked
-        }
-        binding.cbExitCache.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.clearOnExitCache = isChecked
-        }
-        binding.cbExitCookies.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.clearOnExitCookies = isChecked
-        }
-        binding.cbExitSiteStorage.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.clearOnExitSiteStorage = isChecked
-        }
-        binding.cbExitPermissions.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.clearOnExitPermissions = isChecked
-        }
-        binding.cbExitAutofill.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.clearOnExitAutofill = isChecked
-        }
-        binding.cbExitHttpAuth.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.clearOnExitHttpAuth = isChecked
-        }
-        binding.cbExitDownloads.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.clearOnExitDownloadList = isChecked
-        }
-
         binding.seekFontSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val pct = (80 + progress).coerceIn(80, 150)
@@ -544,14 +474,6 @@ class SetupActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
-
-        binding.switchHttpsUpgrade.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.httpsUpgradeEnabled = isChecked
-        }
-
-        binding.switchHttpsOnly.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.httpsOnlyMode = isChecked
-        }
 
         binding.switchDataSaver.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.dataSaverEnabled = isChecked

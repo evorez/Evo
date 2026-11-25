@@ -2,8 +2,10 @@
 <resources>
     <string name="app_name">Evo</string>
     <string name="intent_search_with_evo">Search with Evo</string>
-    <string name="setup_title">Appearance</string>
-    <string name="setup_subtitle">Customize Evo themes, wallpaper, Start Page, and privacy.</string>
+    <string name="setup_title">Themes &amp; Settings</string>
+    <string name="setup_subtitle">Customize Evo themes, wallpaper, Start Page, toolbar, and display.</string>
+    <string name="privacy_search_title">Privacy &amp; Search</string>
+    <string name="privacy_search_subtitle">Default search engine, cookies, clear on exit, and HTTPS protection.</string>
     <string name="toolbar_settings_title">Toolbar</string>
     <string name="toolbar_settings_subtitle">Position, rows, glass style, edge gap, placement, and scroll behavior.</string>
     <string name="pref_toolbar_row_title">Toolbar</string>
