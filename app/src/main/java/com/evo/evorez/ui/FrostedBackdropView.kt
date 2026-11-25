@@ -90,6 +90,13 @@ class FrostedBackdropView @JvmOverloads constructor(
     private val shapeRect = RectF()
     private val borderRect = RectF()
     private val radii = FloatArray(8)
+    private val progressDrawable = PillProgressBorderDrawable(
+        density = resources.displayMetrics.density,
+        topCornerDp = topCornerDp,
+        bottomCornerDp = bottomCornerDp
+    ).apply {
+        onInvalidateCallback = { invalidate() }
+    }
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
         if (isActiveBlur() && visibility == View.VISIBLE) {
@@ -150,6 +157,7 @@ class FrostedBackdropView @JvmOverloads constructor(
         this.borderMode = borderMode
         this.topCornerDp = topCornerDp
         this.bottomCornerDp = bottomCornerDp
+        progressDrawable.setCornerRadiiDp(topCornerDp, bottomCornerDp)
 
         if (source != null && blurMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             source.registerObserver(this)
@@ -342,48 +350,65 @@ class FrostedBackdropView @JvmOverloads constructor(
         }
     }
 
+    fun setProgressAccentColor(color: Int) {
+        progressDrawable.setAccentColor(color)
+    }
+
+    fun setLoadingProgress(progressPercent: Int) {
+        progressDrawable.setProgress(progressPercent)
+    }
+
+    fun completeLoadingProgress() {
+        progressDrawable.completeAndFadeOut()
+    }
+
+    fun clearLoadingProgress() {
+        progressDrawable.clearImmediately()
+    }
+
     override fun onDrawForeground(canvas: Canvas) {
         super.onDrawForeground(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        if (borderMode == BorderMode.NONE || borderColor == Color.TRANSPARENT) return
+        if (borderMode != BorderMode.NONE && borderColor != Color.TRANSPARENT) {
+            val density = resources.displayMetrics.density
+            val strokePx = (borderWidthDp * density).coerceAtLeast(1f)
+            val half = strokePx * 0.5f
 
-        val density = resources.displayMetrics.density
-        val strokePx = (borderWidthDp * density).coerceAtLeast(1f)
-        val half = strokePx * 0.5f
-
-        when (borderMode) {
-            BorderMode.TOP_EDGE_ONLY -> {
-                fillPaint.color = borderColor
-                canvas.drawRect(0f, 0f, w, strokePx, fillPaint)
+            when (borderMode) {
+                BorderMode.TOP_EDGE_ONLY -> {
+                    fillPaint.color = borderColor
+                    canvas.drawRect(0f, 0f, w, strokePx, fillPaint)
+                }
+                BorderMode.BOTTOM_EDGE_ONLY -> {
+                    fillPaint.color = borderColor
+                    canvas.drawRect(0f, h - strokePx, w, h, fillPaint)
+                }
+                BorderMode.TOP_AND_SIDES -> {
+                    borderPaint.color = borderColor
+                    borderPaint.strokeWidth = strokePx
+                    borderRect.set(half, half, w - half, h + strokePx)
+                    buildShapePath(borderRect, half, shapePath)
+                    canvas.drawPath(shapePath, borderPaint)
+                }
+                BorderMode.BOTTOM_AND_SIDES -> {
+                    borderPaint.color = borderColor
+                    borderPaint.strokeWidth = strokePx
+                    borderRect.set(half, -strokePx, w - half, h - half)
+                    buildShapePath(borderRect, half, shapePath)
+                    canvas.drawPath(shapePath, borderPaint)
+                }
+                BorderMode.ALL -> {
+                    borderPaint.color = borderColor
+                    borderPaint.strokeWidth = strokePx
+                    borderRect.set(half, half, w - half, h - half)
+                    buildShapePath(borderRect, half, shapePath)
+                    canvas.drawPath(shapePath, borderPaint)
+                }
+                BorderMode.NONE -> Unit
             }
-            BorderMode.BOTTOM_EDGE_ONLY -> {
-                fillPaint.color = borderColor
-                canvas.drawRect(0f, h - strokePx, w, h, fillPaint)
-            }
-            BorderMode.TOP_AND_SIDES -> {
-                borderPaint.color = borderColor
-                borderPaint.strokeWidth = strokePx
-                borderRect.set(half, half, w - half, h + strokePx)
-                buildShapePath(borderRect, half, shapePath)
-                canvas.drawPath(shapePath, borderPaint)
-            }
-            BorderMode.BOTTOM_AND_SIDES -> {
-                borderPaint.color = borderColor
-                borderPaint.strokeWidth = strokePx
-                borderRect.set(half, -strokePx, w - half, h - half)
-                buildShapePath(borderRect, half, shapePath)
-                canvas.drawPath(shapePath, borderPaint)
-            }
-            BorderMode.ALL -> {
-                borderPaint.color = borderColor
-                borderPaint.strokeWidth = strokePx
-                borderRect.set(half, half, w - half, h - half)
-                buildShapePath(borderRect, half, shapePath)
-                canvas.drawPath(shapePath, borderPaint)
-            }
-            BorderMode.NONE -> Unit
         }
+        progressDrawable.drawForSize(canvas, width, height)
     }
 }

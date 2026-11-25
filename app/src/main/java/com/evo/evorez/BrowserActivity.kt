@@ -66,6 +66,7 @@ import android.webkit.GeolocationPermissions
 import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.FontManager
+import com.evo.evorez.ui.PillProgressBorderDrawable
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
@@ -169,6 +170,7 @@ class BrowserActivity : AppCompatActivity() {
         @Volatile var hasVideoContent: Boolean = false,
         @Volatile var hasSecurityError: Boolean = false,
         @Volatile var isLoading: Boolean = false,
+        @Volatile var loadProgress: Int = 0,
         @Volatile var hasInnerScrollContainer: Boolean = false,
         var lastAppModeRule: String? = null,
         val blockedOnPage: AtomicInteger = AtomicInteger(0)
@@ -191,6 +193,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var prefs: PrefsManager
     private lateinit var viewModel: BrowserViewModel
+    private var homeSearchProgressDrawable: PillProgressBorderDrawable? = null
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTabIndex = 0
     private val totalBlockedCount = AtomicInteger(0)
@@ -864,6 +867,14 @@ class BrowserActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        homeSearchProgressDrawable = PillProgressBorderDrawable(
+            density = resources.displayMetrics.density,
+            topCornerDp = 23f,
+            bottomCornerDp = 23f
+        ).also { drawable ->
+            binding.homeSearchPill.foreground = drawable
+        }
 
         viewModel = ViewModelProvider(this)[BrowserViewModel::class.java]
         SecureDnsEngine.applyToWebView(this)
@@ -2504,10 +2515,39 @@ class BrowserActivity : AppCompatActivity() {
         EvoGlassHelper.applySoftShadow(view, elevationDp)
     }
 
+    private fun updatePillLoadingProgress(progressPercent: Int) {
+        val clamped = progressPercent.coerceIn(0, 100)
+        val useDock = shouldUseUnifiedDockBarSurface()
+        binding.blurMiniToolbarPill.setLoadingProgress(clamped)
+        if (useDock) {
+            binding.blurOmniboxPill.clearLoadingProgress()
+            binding.blurFlushBarSurface.setLoadingProgress(clamped)
+        } else {
+            binding.blurFlushBarSurface.clearLoadingProgress()
+            binding.blurOmniboxPill.setLoadingProgress(clamped)
+        }
+        if (binding.browserHomeView.visibility == View.VISIBLE) {
+            homeSearchProgressDrawable?.setProgress(clamped)
+        } else {
+            homeSearchProgressDrawable?.clearImmediately()
+        }
+    }
+
+    private fun clearPillLoadingProgressImmediate() {
+        binding.blurMiniToolbarPill.clearLoadingProgress()
+        binding.blurOmniboxPill.clearLoadingProgress()
+        binding.blurFlushBarSurface.clearLoadingProgress()
+        homeSearchProgressDrawable?.clearImmediately()
+    }
+
     private fun applyGlassBarSurfaceForActiveTab() {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
         val accentColor = activeAccentColor()
+        binding.blurMiniToolbarPill.setProgressAccentColor(accentColor)
+        binding.blurOmniboxPill.setProgressAccentColor(accentColor)
+        binding.blurFlushBarSurface.setProgressAccentColor(accentColor)
+        homeSearchProgressDrawable?.setAccentColor(accentColor)
         val searchStyle = prefs.bottomSearchBarStyle
         val legacyMode = prefs.glassBarMode
         val allowLiveBlur = shouldAllowLiveBarBlur() && searchStyle == PrefsManager.SurfaceStyle.BLUR
@@ -2626,10 +2666,18 @@ class BrowserActivity : AppCompatActivity() {
                     elevationDp = 0f
                 )
             }
+            binding.blurOmniboxPill.clearLoadingProgress()
+            activeTab()?.takeIf { !it.isHome && it.isLoading && it.loadProgress in 1..99 }?.let {
+                binding.blurFlushBarSurface.setLoadingProgress(it.loadProgress)
+            }
             return
         }
 
         clearFrostedBackdropToDrawable(binding.blurFlushBarSurface, null, 0f)
+        binding.blurFlushBarSurface.clearLoadingProgress()
+        activeTab()?.takeIf { !it.isHome && it.isLoading && it.loadProgress in 1..99 }?.let {
+            binding.blurOmniboxPill.setLoadingProgress(it.loadProgress)
+        }
 
         val pillElevation = if (showGlow) 0f else 4f
 
@@ -4107,6 +4155,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 view?.settings?.let { applyDesktopModeSettings(it, prefs.browserDesktopMode) }
                 tabRef.isLoading = true
+                tabRef.loadProgress = 10
                 tabRef.hasInnerScrollContainer = false
                 tabRef.blockedOnPage.set(0)
                 tabRef.hasVideoContent = isLikelyVideoPage(url)
@@ -4117,7 +4166,8 @@ class BrowserActivity : AppCompatActivity() {
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     if (isAutofillBarShownForTab) hideAutofillBar()
                     setBarHiddenByScroll(hidden = false, animate = false)
-                    binding.browserProgress.visibility = View.VISIBLE
+                    binding.browserProgress.visibility = View.GONE
+                    updatePillLoadingProgress(10)
                     updateMiniPillContent()
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
                         syncOmniboxDisplay(formatAddressDisplay(url, false), focused = false, isPage = true)
@@ -4176,11 +4226,13 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 tabRef.isLoading = false
+                tabRef.loadProgress = 100
                 if (prefs.browserDesktopMode) {
                     applyDesktopViewportJs(view, desktopEnabled = true)
                 }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     binding.browserProgress.visibility = View.GONE
+                    updatePillLoadingProgress(100)
                     updateMiniPillContent()
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
                         syncOmniboxDisplay(formatAddressDisplay(url, false), focused = false, isPage = true)
@@ -4235,9 +4287,11 @@ class BrowserActivity : AppCompatActivity() {
             ) {
                 handler?.cancel()
                 tabRef.isLoading = false
+                tabRef.loadProgress = 0
                 tabRef.hasSecurityError = true
                 if (view == activeWebView()) {
                     binding.browserProgress.visibility = View.GONE
+                    clearPillLoadingProgressImmediate()
                     setBarHiddenByScroll(hidden = false, animate = false)
                 }
                 evaluateAppModeForTab(tabRef, error?.url ?: view?.url, isFirstStartOfLoad = false)
@@ -4257,9 +4311,11 @@ class BrowserActivity : AppCompatActivity() {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
                     tabRef.isLoading = false
+                    tabRef.loadProgress = 0
                     tabRef.hasSecurityError = true
                     if (view == activeWebView()) {
                         binding.browserProgress.visibility = View.GONE
+                        clearPillLoadingProgressImmediate()
                         setBarHiddenByScroll(hidden = false, animate = false)
                     }
                     evaluateAppModeForTab(tabRef, request.url?.toString(), isFirstStartOfLoad = false)
@@ -4363,12 +4419,11 @@ class BrowserActivity : AppCompatActivity() {
             }
 
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                tabRef.loadProgress = newProgress.coerceIn(0, 100)
                 tabRef.isLoading = newProgress < 100
-                if (view == activeWebView() && activeTab()?.isHome == false) {
-                    binding.browserProgress.progress = newProgress
-                    if (newProgress >= 100) {
-                        binding.browserProgress.visibility = View.GONE
-                    }
+                if (view == activeWebView()) {
+                    binding.browserProgress.visibility = View.GONE
+                    updatePillLoadingProgress(newProgress)
                 }
             }
 
@@ -5341,10 +5396,16 @@ class BrowserActivity : AppCompatActivity() {
             binding.browserHomeView.visibility = View.VISIBLE
             binding.browserHomeView.bringToFront()
             binding.browserProgress.visibility = View.GONE
+            clearPillLoadingProgressImmediate()
             syncOmniboxDisplay("", focused = false, isPage = false)
             binding.etHomeUrl.setText("")
         } else {
             binding.browserHomeView.visibility = View.GONE
+            if (active.isLoading && active.loadProgress in 1..99) {
+                updatePillLoadingProgress(active.loadProgress)
+            } else {
+                clearPillLoadingProgressImmediate()
+            }
             val displayUrl = activeWv.url?.takeIf { it.isNotBlank() } ?: active.savedUrl
             syncOmniboxDisplay(formatAddressDisplay(displayUrl, false), focused = false, isPage = true)
         }
@@ -5365,11 +5426,14 @@ class BrowserActivity : AppCompatActivity() {
         hideAutofillBar()
         if (!tab.isHome) captureTabThumbnail(tab)
         tab.isHome = true
+        tab.isLoading = false
+        tab.loadProgress = 0
         tab.savedUrl = ""
         tab.savedTitle = ""
         tab.pendingStateRestore = false
         tab.lastAppModeRule = null
         tab.webView?.let { wv ->
+            wv.stopLoading()
             wv.visibility = View.INVISIBLE
             wv.isClickable = false
             wv.isFocusable = false
@@ -5377,6 +5441,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.browserHomeView.visibility = View.VISIBLE
         binding.browserHomeView.bringToFront()
         binding.browserProgress.visibility = View.GONE
+        clearPillLoadingProgressImmediate()
         syncOmniboxDisplay("", focused = false, isPage = false)
         binding.etHomeUrl.setText("")
         hideKeyboard()
@@ -5622,6 +5687,11 @@ class BrowserActivity : AppCompatActivity() {
         val wv = ensureTabWebView(targetTab)
         applyDesktopModeSettings(wv.settings, prefs.browserDesktopMode)
         targetTab.savedUrl = cleaned
+        targetTab.isLoading = true
+        targetTab.loadProgress = 8
+        if (targetTab == activeTab() && binding.browserHomeView.visibility == View.VISIBLE) {
+            homeSearchProgressDrawable?.setProgress(8)
+        }
         leaveHomeOnTab(targetTab)
         wv.loadUrl(cleaned)
     }
