@@ -9639,9 +9639,22 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
+        val openPrivateTabOnLongPress: (View) -> Boolean = { v ->
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            closeBottomSheetMenu(immediate = true)
+            openNewTab(url = null, switchTo = true, isIncognito = true)
+            Toast.makeText(this, "Opened Private Tab", Toast.LENGTH_SHORT).show()
+            true
+        }
+
         binding.btnCompactTabs.setOnClickListener {
             openTabSwitcher()
         }
+        binding.btnCompactTabs.setOnLongClickListener(openPrivateTabOnLongPress)
+        binding.blurTabsPill.setOnClickListener {
+            openTabSwitcher()
+        }
+        binding.blurTabsPill.setOnLongClickListener(openPrivateTabOnLongPress)
 
         binding.btnBrowserForward.setOnClickListener {
             closeBottomSheetMenu()
@@ -9667,6 +9680,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnNavBarTabs.setOnClickListener {
             openTabSwitcher()
         }
+        binding.btnNavBarTabs.setOnLongClickListener(openPrivateTabOnLongPress)
         binding.btnShield.setOnClickListener { openShieldsPanel() }
 
         binding.btnBrowserMenu.setOnClickListener {
