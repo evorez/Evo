@@ -1018,11 +1018,10 @@ class BrowserActivity : AppCompatActivity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            val mandatoryGestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val systemBottomPad = maxOf(bars.bottom, mandatoryGestures.bottom)
+            // Use systemBars bottom directly (avoid mandatorySystemGestures 32-48dp inflation).
+            val systemBottomPad = bars.bottom
             val bottomPad = maxOf(systemBottomPad, ime.bottom)
-            val density = resources.displayMetrics.density
             lastInsetTopPx = bars.top
             lastSystemBottomPx = systemBottomPad
             sheetBottomInsetPx = systemBottomPad
@@ -1412,12 +1411,28 @@ class BrowserActivity : AppCompatActivity() {
     private fun barVerticalGapPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
         val density = resources.displayMetrics.density
         return when (prefs.barStyle) {
-            // Docked bar keeps an 8dp margin so it never sits flush against screen edges.
             PrefsManager.BarStyle.DOCK -> (8 * density).toInt()
             PrefsManager.BarStyle.FLOATING -> if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
                 (6 * density).toInt()
             } else {
-                (10 * density).toInt()
+                (8 * density).toInt()
+            }
+        }
+    }
+
+    private fun bottomToolbarGapPx(): Int {
+        val density = resources.displayMetrics.density
+        val minGestureGap = (8 * density).toInt()
+        if (lastImeBottomPx > 0) {
+            return lastImeBottomPx + minGestureGap
+        }
+        return when (prefs.barStyle) {
+            // Strictly equal to lastSystemBottomPx (or 8dp when in gesture/immersive nav with 0 inset).
+            PrefsManager.BarStyle.DOCK -> if (lastSystemBottomPx > 0) lastSystemBottomPx else minGestureGap
+            PrefsManager.BarStyle.FLOATING -> if (lastSystemBottomPx > 0) {
+                lastSystemBottomPx + (6 * density).toInt()
+            } else {
+                minGestureGap
             }
         }
     }
@@ -1448,11 +1463,7 @@ class BrowserActivity : AppCompatActivity() {
         when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT,
             PrefsManager.BrowserBarLayout.BOTTOM -> {
-                val dockBottomOffset = if (useUnifiedSurface) {
-                    maxOf(lastSystemBottomPx, imeBottom) + edgeMargin
-                } else {
-                    imeBottom
-                }
+                val dockBottomOffset = if (useUnifiedSurface) bottomToolbarGapPx() else imeBottom
                 val barTotalBottom = barHeight + dockBottomOffset
                 binding.browserRoot.updatePadding(
                     top = topInset,
@@ -1460,11 +1471,7 @@ class BrowserActivity : AppCompatActivity() {
                 )
             }
             PrefsManager.BrowserBarLayout.TOP -> {
-                val topReserve = if (useUnifiedSurface) {
-                    topInset + edgeMargin + barHeight
-                } else {
-                    topInset + edgeMargin + barHeight
-                }
+                val topReserve = topInset + edgeMargin + barHeight
                 binding.browserRoot.updatePadding(
                     top = topReserve,
                     bottom = imeBottom
@@ -1484,6 +1491,7 @@ class BrowserActivity : AppCompatActivity() {
         val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
         lastUnifiedDockSurfaceApplied = useUnifiedSurface
         val edgeMargin = barVerticalGapPx(layoutMode)
+        val bottomToolbarMargin = bottomToolbarGapPx()
         val sideChromePad = (14 * density).toInt()
         val dockSideChromePad = (10 * density).toInt()
         val basePillHeightPx = (48 * density).toInt()
@@ -1491,20 +1499,17 @@ class BrowserActivity : AppCompatActivity() {
         dedicatedPillBottomInsetPx = 0
         dedicatedPillTopInsetPx = 0
 
-        val effectiveBottomBarPad = bottomPad
         val dockInnerVerticalPad = if (isDockStyle) (6 * density).toInt() else 0
 
         val cornerLeft = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
             horizontalCornerInsetPx(lastCornerTopLeftPx, topInset + edgeMargin)
         } else {
-            val yOffset = if (isDockStyle) effectiveBottomBarPad + edgeMargin else bottomPad + edgeMargin
-            horizontalCornerInsetPx(lastCornerBottomLeftPx, yOffset)
+            horizontalCornerInsetPx(lastCornerBottomLeftPx, bottomToolbarMargin)
         }
         val cornerRight = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
             horizontalCornerInsetPx(lastCornerTopRightPx, topInset + edgeMargin)
         } else {
-            val yOffset = if (isDockStyle) effectiveBottomBarPad + edgeMargin else bottomPad + edgeMargin
-            horizontalCornerInsetPx(lastCornerBottomRightPx, yOffset)
+            horizontalCornerInsetPx(lastCornerBottomRightPx, bottomToolbarMargin)
         }
 
         val innerLeftPad = maxOf(lastInsetLeftPx, cornerLeft)
@@ -1570,11 +1575,7 @@ class BrowserActivity : AppCompatActivity() {
                 toolbarLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
-                    it.bottomMargin = if (isDockStyle) {
-                        effectiveBottomBarPad + edgeMargin
-                    } else {
-                        bottomPad + edgeMargin
-                    }
+                    it.bottomMargin = bottomToolbarMargin
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 binding.evoToolbarInner.updatePadding(
@@ -1588,9 +1589,9 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
                     if (isDockStyle) dockSideChromePad else sideChromePad,
-                    if (isDockStyle) 0 else (6 * density).toInt(),
+                    0,
                     if (isDockStyle) dockSideChromePad else sideChromePad,
-                    if (isDockStyle) 0 else edgeMargin
+                    0
                 )
                 tabsPillLp?.let {
                     it.height = pillHeight
@@ -1616,10 +1617,8 @@ class BrowserActivity : AppCompatActivity() {
                     it.topMargin = 0
                     it.bottomMargin = if (shouldHideBarForIme()) {
                         bottomPad + (10 * density).toInt()
-                    } else if (isDockStyle) {
-                        effectiveBottomBarPad + edgeMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
                     } else {
-                        bottomPad + measuredBarHeightPx(layoutMode) + edgeMargin + (6 * density).toInt()
+                        bottomToolbarMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
                     }
                     binding.blurSuggestionsCard.layoutParams = it
                 }
@@ -1633,7 +1632,7 @@ class BrowserActivity : AppCompatActivity() {
                 toolbarLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
-                    it.bottomMargin = if (isDockStyle) effectiveBottomBarPad + edgeMargin else bottomPad
+                    it.bottomMargin = bottomToolbarMargin
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 binding.evoToolbarInner.updatePadding(
@@ -1659,16 +1658,16 @@ class BrowserActivity : AppCompatActivity() {
                     it.height = basePillHeightPx
                     it.marginStart = if (isDockStyle) dockSideChromePad else sideChromePad
                     it.marginEnd = if (isDockStyle) dockSideChromePad else sideChromePad
-                    it.bottomMargin = if (isDockStyle) 0 else edgeMargin
+                    it.bottomMargin = if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
                     binding.blurExpandedNavRow.layoutParams = it
                 }
                 binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
                 binding.evoBottomChrome.setPadding(
                     if (isDockStyle) dockSideChromePad else sideChromePad,
-                    if (isDockStyle) 0 else (6 * density).toInt(),
+                    0,
                     if (isDockStyle) dockSideChromePad else sideChromePad,
-                    (6 * density).toInt()
+                    0
                 )
                 omniLp?.let {
                     it.height = basePillHeightPx
@@ -1682,10 +1681,8 @@ class BrowserActivity : AppCompatActivity() {
                     it.topMargin = 0
                     it.bottomMargin = if (shouldHideBarForIme()) {
                         bottomPad + (10 * density).toInt()
-                    } else if (isDockStyle) {
-                        effectiveBottomBarPad + edgeMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
                     } else {
-                        bottomPad + measuredBarHeightPx(layoutMode) + (10 * density).toInt()
+                        bottomToolbarMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
                     }
                     binding.blurSuggestionsCard.layoutParams = it
                 }
