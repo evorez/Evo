@@ -834,6 +834,40 @@ object FastDownloadEngine {
         return ApkPrepareResult.Ready(item, providerUri, actualSize)
     }
 
+    /**
+     * Registers an update APK downloaded by EvoUpdateChecker into Evo's download records
+     * and saves it to Downloads so ApkInstallHelper can run the verified install flow.
+     */
+    fun registerCompletedUpdateApk(
+        context: Context,
+        url: String,
+        fileName: String,
+        sourceTempFile: File
+    ): DownloadItem {
+        ensureLoaded(context)
+        val mime = "application/vnd.android.package-archive"
+        val savedUri = saveTempToDownloads(context, sourceTempFile, fileName, mime)
+        val size = sourceTempFile.length()
+        val id = "dl_upd_${System.currentTimeMillis()}_${(100..999).random()}"
+        val item = DownloadItem(
+            id = id,
+            url = url,
+            fileName = fileName,
+            mimeType = mime,
+            userAgent = "Evo-Updater",
+            category = FileCategory.APK,
+            totalBytes = size,
+            downloadedBytes = size,
+            status = Status.COMPLETED,
+            contentUri = savedUri.toString()
+        )
+        itemsMap[id] = item
+        persist(context)
+        syncToRoom(context, item)
+        notifyListeners()
+        return item
+    }
+
     private fun saveTempToDownloads(
         context: Context,
         tempFile: File,

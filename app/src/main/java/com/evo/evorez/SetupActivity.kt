@@ -28,6 +28,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.evo.evorez.databinding.ActivitySetupBinding
+import com.evo.evorez.downloads.ApkInstallHelper
+import com.evo.evorez.downloads.EvoUpdateChecker
 import com.evo.evorez.ui.EvoGlassHelper
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -41,6 +43,24 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySetupBinding
     private lateinit var prefs: PrefsManager
     private var isBindingState = false
+
+    private val updateUnknownSourcesLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (::apkInstallHelper.isInitialized) {
+            apkInstallHelper.onUnknownSourcesSettingsReturned()
+        }
+    }
+
+    private val updateInstallerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (::apkInstallHelper.isInitialized) {
+            apkInstallHelper.onInstallerResult(result.resultCode)
+        }
+    }
+
+    private lateinit var apkInstallHelper: ApkInstallHelper
 
     private val pickBgImageLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -76,6 +96,12 @@ class SetupActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivitySetupBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        apkInstallHelper = ApkInstallHelper(
+            activity = this,
+            prefs = prefs,
+            unknownSourcesLauncher = updateUnknownSourcesLauncher,
+            installerLauncher = updateInstallerLauncher
+        )
 
         applySystemBarInsets()
         bindInitialState()
@@ -330,6 +356,8 @@ class SetupActivity : AppCompatActivity() {
         updateStartPageSummary()
 
         updatePageZoomSummary()
+        binding.tvUpdateVersionState.text =
+            "Installed ${EvoUpdateChecker.currentVersionLabel(this)} · GitHub Releases"
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
@@ -470,6 +498,10 @@ class SetupActivity : AppCompatActivity() {
 
         binding.rowPageZoom.setOnClickListener {
             showPageZoomPreviewDialog()
+        }
+
+        binding.rowCheckUpdates.setOnClickListener {
+            EvoUpdateChecker.checkAndPrompt(this, apkInstallHelper)
         }
 
         binding.switchDataSaver.setOnCheckedChangeListener { _, isChecked ->
