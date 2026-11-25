@@ -82,4 +82,4 @@ jobs:
           gh release create "$TAG" "dist/${APK_NAME}" \
             --target "${{ github.ref_name }}" \
             --title "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE})" \
-            --notes "Evo v${VERSION_NAME} (versionCode: ${VERSION_CODE}, signed with debug.keystore): Desktop Site fixes (Chrome UA, Client Hints metadata, desktop viewport, m. host rewrite, no normal-mode UA spoofing), Start Page settings wallpaper consolidation & safe import-only mode switching, non-overwriting release tags, and earlier BarEdgeGap None / 65% bottom sheet / edge-to-edge Start Page fixes."
+            --notes "Evo v${VERSION_NAME} (versionCode: ${VERSION_CODE}, signed with debug.keystore): BarEdgeGap None edge-flush pills with internal nav/status inset, simplified toolbar navigation (Tabs in slot 1, Back removed from toolbar), horizontal swipe history navigation on expanded bottom nav pill, persistent non-incognito tabs with lazy WebView restore & Close All Tabs, simplified Clear history & cache dialog preserving user/app data, and unified fullscreen collapse."

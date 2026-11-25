@@ -12,13 +12,13 @@ android {
         applicationId = "com.evo.evorez"
         minSdk = 26
         targetSdk = 34
-        val baseVersionCode = 40
+        val baseVersionCode = 41
         val ciVersionCode = (project.findProperty("evoVersionCode")?.toString()?.toIntOrNull()
             ?: System.getenv("EVO_VERSION_CODE")?.toIntOrNull())
             ?.coerceAtLeast(baseVersionCode)
             ?: baseVersionCode
         versionCode = ciVersionCode
-        versionName = "2.4.10"
+        versionName = "2.4.11"
     }
 
     signingConfigs {
