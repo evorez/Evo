@@ -328,6 +328,10 @@ class BrowserActivity : AppCompatActivity() {
     private var addressBarPosPopup: android.widget.PopupWindow? = null
     private var menuQuickPopup: android.widget.PopupWindow? = null
     private var tabCardContextPopup: android.widget.PopupWindow? = null
+    private var groupChipTrashPopup: android.widget.PopupWindow? = null
+    private val dismissGroupChipTrashRunnable = Runnable {
+        dismissGroupChipTrashPopup()
+    }
     private var lastGroupStripActiveTabId: String? = null
     private var activeGroupChipView: GroupTabChipView? = null
     private var pendingSaveUrl: String = ""
@@ -1239,6 +1243,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        dismissGroupChipTrashPopup()
         cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
         CookieManager.getInstance().flush()
@@ -6136,10 +6141,16 @@ class BrowserActivity : AppCompatActivity() {
                 isFocusable = true
                 contentDescription = tabDisplayTitle(tab)
                 setOnClickListener {
+                    dismissGroupChipTrashPopup()
                     val liveIdx = tabs.indexOfFirst { it.id == tab.id }
                     if (liveIdx >= 0 && liveIdx != activeTabIndex) {
                         switchToTab(liveIdx)
                     }
+                }
+                setOnLongClickListener { view ->
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    showGroupChipTrashPopup(view, tab)
+                    true
                 }
             }
 
@@ -6262,6 +6273,115 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun dismissGroupChipTrashPopup() {
+        mainHandler.removeCallbacks(dismissGroupChipTrashRunnable)
+        groupChipTrashPopup?.dismiss()
+        groupChipTrashPopup = null
+    }
+
+    private fun showGroupChipTrashPopup(anchor: View, tab: BrowserTab) {
+        if (!anchor.isAttachedToWindow || isFinishing || isDestroyed) return
+        try {
+            dismissGroupChipTrashPopup()
+
+            val density = resources.displayMetrics.density
+            val dark = isDarkUi()
+            val dangerColor = Color.parseColor("#FF3B30")
+            val isVertical = prefs.tabBarPlacement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+            val isTopBar = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
+
+            val pillSizeW = (44 * density).toInt()
+            val pillSizeH = (40 * density).toInt()
+
+            lateinit var popup: android.widget.PopupWindow
+
+            val pillBtn = FrameLayout(this).apply {
+                layoutParams = ViewGroup.LayoutParams(pillSizeW, pillSizeH)
+                background = EvoGlassHelper.makeGlassSurface(
+                    context = this@BrowserActivity,
+                    isDark = dark,
+                    cornerDp = 20f,
+                    accentColor = dangerColor,
+                    borderAlpha = 140,
+                    isIncognito = tab.isIncognito,
+                    fillOverride = if (dark) Color.argb(242, 34, 24, 28) else Color.argb(246, 255, 245, 246)
+                )
+                elevation = 14f * density
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Close tab"
+                setOnClickListener { view ->
+                    val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        HapticFeedbackConstants.CONFIRM
+                    } else {
+                        HapticFeedbackConstants.CLOCK_TICK
+                    }
+                    view.performHapticFeedback(haptic)
+                    dismissGroupChipTrashPopup()
+                    val liveIdx = tabs.indexOfFirst { it.id == tab.id }
+                    if (liveIdx >= 0) {
+                        closeTab(liveIdx)
+                    }
+                }
+            }
+
+            val trashIcon = ImageView(this).apply {
+                val iconSz = (18 * density).toInt()
+                layoutParams = FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER)
+                setImageResource(R.drawable.ic_delete)
+                imageTintList = ColorStateList.valueOf(dangerColor)
+            }
+            pillBtn.addView(trashIcon)
+
+            popup = android.widget.PopupWindow(pillBtn, pillSizeW, pillSizeH, true).apply {
+                isOutsideTouchable = true
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                elevation = 16f * density
+                setOnDismissListener {
+                    mainHandler.removeCallbacks(dismissGroupChipTrashRunnable)
+                    if (groupChipTrashPopup === this) {
+                        groupChipTrashPopup = null
+                    }
+                }
+            }
+            groupChipTrashPopup = popup
+
+            val loc = IntArray(2)
+            anchor.getLocationInWindow(loc)
+            val screenW = resources.displayMetrics.widthPixels
+            val screenH = resources.displayMetrics.heightPixels
+            val margin = (10 * density).toInt()
+            val gap = (8 * density).toInt()
+
+            val x: Int
+            val y: Int
+            if (isVertical) {
+                x = (loc[0] - pillSizeW - gap).coerceIn(margin, (screenW - pillSizeW - margin).coerceAtLeast(margin))
+                y = (loc[1] + (anchor.height - pillSizeH) / 2).coerceIn(
+                    lastInsetTopPx + margin,
+                    (screenH - lastSystemBottomPx - pillSizeH - margin).coerceAtLeast(lastInsetTopPx + margin)
+                )
+            } else {
+                x = (loc[0] + (anchor.width - pillSizeW) / 2).coerceIn(
+                    margin,
+                    (screenW - pillSizeW - margin).coerceAtLeast(margin)
+                )
+                y = if (isTopBar) {
+                    (loc[1] + anchor.height + gap).coerceAtMost(
+                        (screenH - lastSystemBottomPx - pillSizeH - margin).coerceAtLeast(lastInsetTopPx + margin)
+                    )
+                } else {
+                    (loc[1] - pillSizeH - gap).coerceAtLeast(lastInsetTopPx + margin)
+                }
+            }
+
+            popup.showAtLocation(binding.browserFrameWrapper, Gravity.NO_GRAVITY, x, y)
+            mainHandler.removeCallbacks(dismissGroupChipTrashRunnable)
+            mainHandler.postDelayed(dismissGroupChipTrashRunnable, 3000L)
+        } catch (_: Throwable) {
         }
     }
 
@@ -12153,6 +12273,7 @@ class BrowserActivity : AppCompatActivity() {
         menuQuickPopup = null
         tabCardContextPopup?.dismiss()
         tabCardContextPopup = null
+        dismissGroupChipTrashPopup()
         activeFileUploadDialog?.dismiss()
         activeFileUploadDialog = null
         deliverFileUploadResult(null)
