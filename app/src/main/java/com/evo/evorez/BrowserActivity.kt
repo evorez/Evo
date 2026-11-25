@@ -235,7 +235,6 @@ class BrowserActivity : AppCompatActivity() {
     private var pendingPipAfterFullscreen: Boolean = false
     private var pipSessionActive: Boolean = false
     private var pendingPostVideoUiRefresh: Boolean = false
-    private var preVideoScreenBrightness: Float = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     private var currentVideoBrightness: Float = 0.5f
     private var currentVideoVolumeFloat: Float = 0f
     private val hideVideoGestureHudRunnable = Runnable {
@@ -770,6 +769,14 @@ class BrowserActivity : AppCompatActivity() {
         updateHomePasteButtonVisibility()
     }
 
+    private fun clearWindowBrightnessOverride() {
+        val lp = window.attributes
+        if (lp.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
+            lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            window.attributes = lp
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
@@ -777,16 +784,20 @@ class BrowserActivity : AppCompatActivity() {
             if (prefs.immersiveMode || isAppModeFullscreenActive) {
                 hideSystemBars()
             }
+        } else {
+            clearWindowBrightnessOverride()
         }
     }
 
     override fun onPause() {
         super.onPause()
+        clearWindowBrightnessOverride()
         CookieManager.getInstance().flush()
     }
 
     override fun onStop() {
         super.onStop()
+        clearWindowBrightnessOverride()
         persistTabsNow()
         if (isFinishing) {
             activeFileUploadDialog?.dismiss()
@@ -3789,12 +3800,14 @@ class BrowserActivity : AppCompatActivity() {
         }
         binding.fullscreenVideoContainer.onVerticalDragDelta = { isLeftSide, deltaFraction ->
             if (isLeftSide) {
-                currentVideoBrightness = (currentVideoBrightness + deltaFraction).coerceIn(0.01f, 1.0f)
-                window.attributes = window.attributes.apply {
-                    screenBrightness = currentVideoBrightness
+                if (hasWindowFocus()) {
+                    currentVideoBrightness = (currentVideoBrightness + deltaFraction).coerceIn(0.01f, 1.0f)
+                    val lp = window.attributes
+                    lp.screenBrightness = currentVideoBrightness
+                    window.attributes = lp
+                    val pct = (currentVideoBrightness * 100f).toInt().coerceIn(1, 100)
+                    showVideoGestureHud(R.drawable.ic_brightness, "Brightness $pct%")
                 }
-                val pct = (currentVideoBrightness * 100f).toInt().coerceIn(1, 100)
-                showVideoGestureHud(R.drawable.ic_brightness, "Brightness $pct%")
             } else if (audioManager != null) {
                 val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 currentVideoVolumeFloat = (currentVideoVolumeFloat + deltaFraction * maxVol)
@@ -4128,7 +4141,6 @@ class BrowserActivity : AppCompatActivity() {
         }
         customVideoView = view
         customVideoCallback = callback
-        preVideoScreenBrightness = window.attributes.screenBrightness
 
         // 1. Hardware-accelerate container & custom view and swap immediately before orientation flip
         binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -4195,10 +4207,8 @@ class BrowserActivity : AppCompatActivity() {
         customVideoView = null
         updateBarVisibilityForActiveTab()
 
-        // 2. Restore brightness, keep-screen-on, and system bars directly
-        window.attributes = window.attributes.apply {
-            screenBrightness = preVideoScreenBrightness
-        }
+        // 2. Clear brightness override, restore keep-screen-on, and system bars directly
+        clearWindowBrightnessOverride()
         if (!prefs.keepScreenOn) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
