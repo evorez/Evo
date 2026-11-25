@@ -1261,7 +1261,7 @@ class BrowserActivity : AppCompatActivity() {
         val innerRightPad = maxOf(lastInsetRightPx, cornerRight)
 
         val toolbarLp = binding.evoToolbarContainer.layoutParams as? FrameLayout.LayoutParams
-        val backPillLp = binding.blurBackPill.layoutParams as? LinearLayout.LayoutParams
+        val tabsPillLp = binding.blurTabsPill.layoutParams as? LinearLayout.LayoutParams
         val omniLp = binding.blurOmniboxPill.layoutParams as? LinearLayout.LayoutParams
         val menuPillLp = binding.blurMenuPill.layoutParams as? LinearLayout.LayoutParams
         val expandedNavLp = binding.blurExpandedNavRow.layoutParams as? LinearLayout.LayoutParams
@@ -1326,7 +1326,7 @@ class BrowserActivity : AppCompatActivity() {
                     right = innerRightPad,
                     bottom = innerBottomPadBottomBar
                 )
-                binding.blurBackPill.visibility = View.VISIBLE
+                binding.blurTabsPill.visibility = View.VISIBLE
                 binding.blurMenuPill.visibility = View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
@@ -1335,11 +1335,11 @@ class BrowserActivity : AppCompatActivity() {
                     sideChromePad,
                     if (useUnifiedSurface || isNoneGap) 0 else verticalGap
                 )
-                backPillLp?.let {
+                tabsPillLp?.let {
                     it.height = pillHeight
-                    binding.blurBackPill.layoutParams = it
+                    binding.blurTabsPill.layoutParams = it
                 }
-                binding.blurBackPill.updatePadding(top = 0, bottom = pillBottomPad)
+                binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
                 omniLp?.let {
                     it.height = pillHeight
                     it.marginStart = (8 * density).toInt()
@@ -1385,14 +1385,14 @@ class BrowserActivity : AppCompatActivity() {
                     right = if (isNoneGap) 0 else innerRightPad,
                     bottom = innerBottomPadBottomBar
                 )
-                binding.blurBackPill.visibility = View.GONE
+                binding.blurTabsPill.visibility = View.GONE
                 binding.blurMenuPill.visibility = View.GONE
                 binding.blurExpandedNavRow.visibility = View.VISIBLE
-                backPillLp?.let {
+                tabsPillLp?.let {
                     it.height = basePillHeightPx
-                    binding.blurBackPill.layoutParams = it
+                    binding.blurTabsPill.layoutParams = it
                 }
-                binding.blurBackPill.updatePadding(top = 0, bottom = 0)
+                binding.blurTabsPill.updatePadding(top = 0, bottom = 0)
                 menuPillLp?.let {
                     it.height = basePillHeightPx
                     binding.blurMenuPill.layoutParams = it
@@ -1462,7 +1462,7 @@ class BrowserActivity : AppCompatActivity() {
                     right = innerRightPad,
                     bottom = innerBottomPadTopBar
                 )
-                binding.blurBackPill.visibility = View.VISIBLE
+                binding.blurTabsPill.visibility = View.VISIBLE
                 binding.blurMenuPill.visibility = View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
@@ -1471,11 +1471,11 @@ class BrowserActivity : AppCompatActivity() {
                     sideChromePad,
                     if (useUnifiedSurface) 0 else (6 * density).toInt()
                 )
-                backPillLp?.let {
+                tabsPillLp?.let {
                     it.height = pillHeight
-                    binding.blurBackPill.layoutParams = it
+                    binding.blurTabsPill.layoutParams = it
                 }
-                binding.blurBackPill.updatePadding(top = pillTopPad, bottom = 0)
+                binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
                 omniLp?.let {
                     it.height = pillHeight
                     it.marginStart = (8 * density).toInt()
@@ -1734,7 +1734,8 @@ class BrowserActivity : AppCompatActivity() {
         val glassBarSecondary = EvoGlassHelper.liquidGlassSecondaryColor(dark)
         val glassBarSecondaryTint = ColorStateList.valueOf(glassBarSecondary)
 
-        binding.btnBrowserBack.imageTintList = toolbarTint
+        binding.ivCompactTabsIcon.imageTintList = toolbarTint
+        binding.tvCompactTabCount.setTextColor(primaryText)
         binding.btnBrowserForward.imageTintList = toolbarTint
         binding.btnBrowserHome.imageTintList = toolbarTint
         binding.ivTabsIcon.imageTintList = toolbarTint
@@ -1755,11 +1756,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnVoiceSearch.imageTintList = glassBarSecondaryTint
         binding.btnOmniboxShare.imageTintList = glassBarSecondaryTint
         binding.btnBrowserReload.imageTintList = glassBarSecondaryTint
-        binding.btnNavBarBack.imageTintList = toolbarTint
-        binding.btnNavBarForward.imageTintList = toolbarTint
-        binding.btnNavBarHome.imageTintList = toolbarTint
         binding.ivNavBarTabsIcon.imageTintList = toolbarTint
         binding.tvNavBarTabCount.setTextColor(primaryText)
+        binding.btnNavBarForward.imageTintList = toolbarTint
+        binding.btnNavBarHome.imageTintList = toolbarTint
         binding.btnNavBarMenu.imageTintList = toolbarTint
         applyToolbarLayout()
         binding.btnTabsDone.setTextColor(accentColor)
@@ -1964,7 +1964,7 @@ class BrowserActivity : AppCompatActivity() {
                 isIncognito = isIncognito
             )
             listOf(
-                binding.blurBackPill,
+                binding.blurTabsPill,
                 binding.blurOmniboxPill,
                 binding.blurMenuPill,
                 binding.blurExpandedNavRow
@@ -1995,7 +1995,7 @@ class BrowserActivity : AppCompatActivity() {
         val expandedNavBottomCorner = if (isNoneGap && layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) 0f else 24f
 
         EvoGlassHelper.applyLiquidGlassBarSurface(
-            blurView = binding.blurBackPill,
+            blurView = binding.blurTabsPill,
             target = binding.browserBlurTarget,
             windowBackground = winBg,
             mode = mode,
@@ -3619,18 +3619,15 @@ class BrowserActivity : AppCompatActivity() {
     private fun updateTabCount() {
         val countText = tabs.size.toString()
         binding.tvTabCount.text = countText
+        binding.tvCompactTabCount.text = countText
         binding.tvNavBarTabCount.text = countText
     }
 
     private fun updateNavButtons() {
         val tab = activeTab()
-        val canBack = tab != null && !tab.isHome
         val canFwd = tab?.isHome == false && tab.webView.canGoForward()
-        val backAlpha = if (canBack) 1f else 0.45f
         val fwdAlpha = if (canFwd) 1f else 0.45f
-        binding.btnBrowserBack.alpha = backAlpha
         binding.btnBrowserForward.alpha = fwdAlpha
-        binding.btnNavBarBack.alpha = backAlpha
         binding.btnNavBarForward.alpha = fwdAlpha
     }
 
@@ -7390,21 +7387,8 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnBrowserBack.setOnClickListener {
-            if (activeTab()?.isHome == false || hasAnyOverlayOrFocusOpen()) {
-                handleBackStep()
-            }
-        }
-        binding.btnNavBarBack.setOnClickListener {
-            if (activeTab()?.isHome == false || hasAnyOverlayOrFocusOpen()) {
-                handleBackStep()
-            }
-        }
-        binding.btnBrowserBack.setOnLongClickListener {
-            showTabBackHistoryDialog()
-        }
-        binding.btnNavBarBack.setOnLongClickListener {
-            showTabBackHistoryDialog()
+        binding.btnCompactTabs.setOnClickListener {
+            openTabSwitcher()
         }
 
         binding.btnBrowserForward.setOnClickListener {
@@ -7551,91 +7535,6 @@ class BrowserActivity : AppCompatActivity() {
         }
         binding.blurSuggestionsCard.visibility = View.VISIBLE
         binding.blurSuggestionsCard.bringToFront()
-    }
-
-    private fun hasAnyOverlayOrFocusOpen(): Boolean {
-        return customVideoView != null ||
-            binding.customModalOverlay.visibility == View.VISIBLE ||
-            binding.pageSourceOverlay.visibility == View.VISIBLE ||
-            binding.managerOverlay.visibility == View.VISIBLE ||
-            binding.blurFindInPageBar.visibility == View.VISIBLE ||
-            binding.shieldsOverlay.visibility == View.VISIBLE ||
-            binding.tabSwitcherOverlay.visibility == View.VISIBLE ||
-            binding.bottomSheetMenuOverlay.visibility == View.VISIBLE ||
-            binding.blurSuggestionsCard.visibility == View.VISIBLE ||
-            binding.etBrowserUrl.hasFocus() ||
-            binding.etHomeUrl.hasFocus()
-    }
-
-    private fun showTabBackHistoryDialog(): Boolean {
-        val tab = activeTab()
-        if (tab == null || tab.isHome) return false
-        val historyList = tab.webView.copyBackForwardList()
-        val currentIdx = historyList.currentIndex
-        if (currentIdx <= 0) {
-            Toast.makeText(this, "No previous pages in this tab", Toast.LENGTH_SHORT).show()
-            return true
-        }
-        val dark = isDarkUi() || tab.isIncognito
-        val primary = if (dark) Color.WHITE else Color.BLACK
-        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
-        val accent = activeAccentColor()
-        val density = resources.displayMetrics.density
-
-        showStyledModal(
-            title = "Tab History",
-            buildBody = { body ->
-                val scroll = android.widget.ScrollView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        (260 * density).toInt()
-                    )
-                }
-                val listCol = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                }
-                for (i in (currentIdx - 1) downTo 0) {
-                    val item = historyList.getItemAtIndex(i)
-                    val title = item.title?.takeIf { it.isNotBlank() } ?: formatAddressDisplay(item.url, false)
-                    val row = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        background = makeGlassCardDrawable(dark, accent, 12f, 24)
-                        setPadding((12 * density).toInt(), (9 * density).toInt(), (12 * density).toInt(), (9 * density).toInt())
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply {
-                            bottomMargin = (6 * density).toInt()
-                        }
-                        setOnClickListener {
-                            closeCustomModal()
-                            tab.webView.goBackOrForward(i - currentIdx)
-                        }
-                    }
-                    row.addView(TextView(this).apply {
-                        text = title
-                        textSize = 13.5f
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                        setTextColor(primary)
-                    })
-                    row.addView(TextView(this).apply {
-                        text = item.url
-                        textSize = 11f
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                        setTextColor(secondary)
-                    })
-                    listCol.addView(row)
-                }
-                scroll.addView(listCol)
-                body.addView(scroll)
-            },
-            buildFooter = { footer ->
-                footer.addView(makeModalButton("Close", secondary, secondary) { closeCustomModal() })
-            }
-        )
-        return true
     }
 
     private fun handleBackStep(): Boolean {

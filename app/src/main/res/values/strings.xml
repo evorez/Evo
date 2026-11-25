@@ -87,7 +87,6 @@
     <string name="browser_search_hint">Search or enter URL</string>
     <string name="browser_youtube_search_hint">Search YouTube or enter URL</string>
     <string name="browser_youtube_mode_on">YouTube search active</string>
-    <string name="browser_back">Back</string>
     <string name="browser_forward">Forward</string>
     <string name="browser_home">Start Page</string>
     <string name="browser_tabs">Tabs</string>
