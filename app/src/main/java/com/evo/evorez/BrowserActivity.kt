@@ -226,6 +226,7 @@ class BrowserActivity : AppCompatActivity() {
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
     private var pendingPipAfterFullscreen: Boolean = false
     private var pipSessionActive: Boolean = false
+    private var pendingPostVideoUiRefresh: Boolean = false
     private var preVideoScreenBrightness: Float = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     private var currentVideoBrightness: Float = 0.5f
     private var currentVideoVolumeFloat: Float = 0f
@@ -740,14 +741,20 @@ class BrowserActivity : AppCompatActivity() {
                 binding.btnVideoPip.visibility = if (isPipSupported()) View.VISIBLE else View.GONE
                 binding.btnVideoPip.bringToFront()
                 hideSystemBars()
+                updateBarVisibilityForActiveTab()
+            } else {
+                updateBarVisibilityForActiveTab()
+                flushPendingPostVideoUiRefresh()
             }
-            updateBarVisibilityForActiveTab()
-            applyGlassBarSurfaceForActiveTab()
         }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (customVideoView != null || isInPictureInPictureMode) {
+            pendingPostVideoUiRefresh = true
+            return
+        }
         applyVisualTheme()
         applyHomepageCustomization()
         applyToolbarLayout()
@@ -757,6 +764,16 @@ class BrowserActivity : AppCompatActivity() {
                 renderBottomSheetMenu()
             }
         }
+    }
+
+    private fun flushPendingPostVideoUiRefresh() {
+        if (!pendingPostVideoUiRefresh || customVideoView != null || isInPictureInPictureMode) return
+        pendingPostVideoUiRefresh = false
+        applyVisualTheme()
+        applyToolbarLayout()
+        updateBarVisibilityForActiveTab()
+        applyGlassBarSurfaceForActiveTab()
+        updateBottomSheetMetrics()
     }
 
     private fun recordBlockedRequest(tab: BrowserTab? = activeTab()) {
@@ -848,6 +865,11 @@ class BrowserActivity : AppCompatActivity() {
                 lastCornerBottomRightPx = 0
             }
 
+            if (customVideoView != null || isInPictureInPictureMode) {
+                pendingPostVideoUiRefresh = true
+                return@setOnApplyWindowInsetsListener insets
+            }
+
             applyToolbarLayout()
             updateBarVisibilityForActiveTab()
 
@@ -899,7 +921,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.evoToolbarContainer.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if ((bottom - top) != (oldBottom - oldTop)) {
+            if (customVideoView == null && !isInPictureInPictureMode && (bottom - top) != (oldBottom - oldTop)) {
                 updateWebContainerBounds()
             }
         }
@@ -3793,11 +3815,16 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun enterFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback?) {
         customVideoView?.let { prev ->
+            prev.setLayerType(View.LAYER_TYPE_NONE, null)
             binding.fullscreenVideoContainer.removeView(prev)
         }
         customVideoView = view
         customVideoCallback = callback
         preVideoScreenBrightness = window.attributes.screenBrightness
+
+        // 1. Hardware-accelerate container & custom view and swap immediately before orientation flip
+        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         binding.videoGestureHud.visibility = View.GONE
         binding.videoGestureHud.alpha = 0f
         if (binding.btnVideoPip.background == null) {
@@ -3812,6 +3839,7 @@ class BrowserActivity : AppCompatActivity() {
             enterVideoPictureInPicture(showUnsupportedToast = true)
         }
         binding.btnVideoPip.visibility = if (isPipSupported() && !isInPictureInPictureMode) View.VISIBLE else View.GONE
+
         binding.fullscreenVideoContainer.addView(
             view,
             0,
@@ -3820,15 +3848,18 @@ class BrowserActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-        setupFullscreenVideoGestures()
         binding.fullscreenVideoContainer.visibility = View.VISIBLE
         binding.fullscreenVideoContainer.bringToFront()
         binding.btnVideoPip.bringToFront()
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        hideSystemBars()
+        setupFullscreenVideoGestures()
+
+        // 2. Hide browser chrome & system bars directly without triggering redundant layout/glass rebuilds
         updateBarVisibilityForActiveTab()
-        applyGlassBarSurfaceForActiveTab()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemBars()
+
+        // 3. Trigger orientation switch after video container is already on-screen
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         if (pendingPipAfterFullscreen) {
             pendingPipAfterFullscreen = false
             mainHandler.postDelayed({
@@ -3847,19 +3878,19 @@ class BrowserActivity : AppCompatActivity() {
         binding.videoGestureHud.visibility = View.GONE
         binding.videoGestureHud.alpha = 0f
         binding.btnVideoPip.visibility = View.GONE
-        binding.fullscreenVideoContainer.removeView(view)
+
+        // 1. Restore normal browser UI & hide fullscreen container immediately
         binding.fullscreenVideoContainer.visibility = View.GONE
+        binding.fullscreenVideoContainer.removeView(view)
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
+        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_NONE, null)
         customVideoView = null
-        val cb = customVideoCallback
-        customVideoCallback = null
-        try {
-            cb?.onCustomViewHidden()
-        } catch (_: Exception) {
-        }
+        updateBarVisibilityForActiveTab()
+
+        // 2. Restore brightness, keep-screen-on, and system bars directly
         window.attributes = window.attributes.apply {
             screenBrightness = preVideoScreenBrightness
         }
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         if (!prefs.keepScreenOn) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -3867,8 +3898,20 @@ class BrowserActivity : AppCompatActivity() {
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
         }
-        updateBarVisibilityForActiveTab()
-        applyGlassBarSurfaceForActiveTab()
+
+        // 3. Notify WebView callback and smoothly restore orientation; defer any pending config/insets refresh
+        val cb = customVideoCallback
+        customVideoCallback = null
+        try {
+            cb?.onCustomViewHidden()
+        } catch (_: Exception) {
+        }
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        binding.browserFrameWrapper.post {
+            if (!isFinishing && !isDestroyed && customVideoView == null) {
+                flushPendingPostVideoUiRefresh()
+            }
+        }
     }
 
     private fun captureTabThumbnail(tab: BrowserTab) {
