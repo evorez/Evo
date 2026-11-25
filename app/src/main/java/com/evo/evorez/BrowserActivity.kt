@@ -8069,7 +8069,7 @@ class BrowserActivity : AppCompatActivity() {
                     windowBackground = winBg,
                     isDark = isDark,
                     cornerDp = 0f,
-                    blurEnabled = !isFullscreenVideoActive() && !isActivePageVideo(),
+                    blurEnabled = !isFullscreenVideoActive(),
                     isIncognito = isIncognito,
                     borderAlpha = 0,
                     shadowDp = 0f
