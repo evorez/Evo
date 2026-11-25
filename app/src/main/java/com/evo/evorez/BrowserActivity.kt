@@ -5275,7 +5275,7 @@ class BrowserActivity : AppCompatActivity() {
         val desiredPagerHeightPx = rowCount * rowHeightPx + rowMarginsPx
 
         val bottomSafePx = sheetBottomInsetPx + (12 * density).toInt()
-        val chromeOverheadPx = (122 * density).toInt() + bottomSafePx
+        val chromeOverheadPx = (124 * density).toInt() + bottomSafePx
         val maxSheetHeightPx = (screenH * 0.65f).toInt()
             .coerceAtLeast((220 * density).toInt())
         val maxScrollHeightPx = (maxSheetHeightPx - chromeOverheadPx)
@@ -5294,7 +5294,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.sheetMenuScroll.layoutParams = lp
             }
         }
-        (binding.blurBottomSheetMenu.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+        (binding.bottomSheetContent.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             var changed = false
             if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
                 lp.width = ViewGroup.LayoutParams.MATCH_PARENT
@@ -5304,8 +5304,23 @@ class BrowserActivity : AppCompatActivity() {
                 lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
                 changed = true
             }
-            if (lp.gravity != Gravity.BOTTOM) {
-                lp.gravity = Gravity.BOTTOM
+            if (changed) {
+                binding.bottomSheetContent.layoutParams = lp
+            }
+        }
+        (binding.blurBottomSheetMenu.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            val targetGravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            var changed = false
+            if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                changed = true
+            }
+            if (lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                changed = true
+            }
+            if (lp.gravity != targetGravity) {
+                lp.gravity = targetGravity
                 changed = true
             }
             if (changed) {

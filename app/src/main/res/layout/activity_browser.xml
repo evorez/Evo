@@ -1973,7 +1973,7 @@
                 android:id="@+id/blurBottomSheetMenu"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="bottom"
+                android:layout_gravity="bottom|center_horizontal"
                 android:clickable="true"
                 android:focusable="true">
 
@@ -1981,11 +1981,12 @@
                     android:id="@+id/ivSheetGlassBackdrop"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:adjustViewBounds="false"
                     android:contentDescription="@null"
                     android:scaleType="fitXY"
                     android:visibility="gone" />
 
-                <View
+                <FrameLayout
                     android:id="@+id/sheetGlassTintOverlay"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
@@ -2091,6 +2092,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
+                        android:fillViewport="false"
                         android:overScrollMode="never"
                         android:scrollbars="none">
 
