@@ -6413,7 +6413,7 @@ class BrowserActivity : AppCompatActivity() {
             false
         }
 
-        showCustomModal(
+        showStyledModal(
             title = "Passwords & Autofill",
             buildBody = { body ->
                 val infoTv = TextView(this).apply {
@@ -6501,7 +6501,7 @@ class BrowserActivity : AppCompatActivity() {
         val accent = activeAccentColor()
         val danger = Color.parseColor("#FF3B30")
 
-        showCustomModal(
+        showStyledModal(
             title = "Page Info & Site Settings",
             buildBody = { body ->
                 val titleText = if (isHome) getString(R.string.browser_home_title) else tabDisplayTitle(tab!!)
@@ -6593,10 +6593,9 @@ class BrowserActivity : AppCompatActivity() {
                 if (!host.isNullOrBlank() && !isHome) {
                     footer.addView(makeModalButton("Clear Site Data", danger, danger) {
                         closeCustomModal()
-                        lifecycleScope.launch {
-                            ClearBrowsingDataHelper.clearDataForHost(this@BrowserActivity, host)
-                            Toast.makeText(this@BrowserActivity, "Cleared site data for $host", Toast.LENGTH_SHORT).show()
-                        }
+                        ClearBrowsingDataHelper.clearSiteData(prefs, host, currentUrl)
+                        activeWebView()?.reload()
+                        Toast.makeText(this, "Cleared site data for $host", Toast.LENGTH_SHORT).show()
                     })
                 }
                 footer.addView(makeModalButton("Shields", accent, accent) {
