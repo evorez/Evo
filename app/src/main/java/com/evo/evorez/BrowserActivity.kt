@@ -3507,7 +3507,7 @@ class BrowserActivity : AppCompatActivity() {
                 val initialsBmp = makeProfileInitialsBitmap(
                     prefs.homeProfileName.ifBlank { "E" },
                     accent,
-                    (44 * density).toInt()
+                    (220 * density).toInt()
                 )
                 binding.ivHomeProfileAvatar.imageTintList = null
                 binding.ivHomeProfileAvatar.setImageBitmap(initialsBmp)
@@ -3518,6 +3518,39 @@ class BrowserActivity : AppCompatActivity() {
             }
         } else {
             binding.ivHomeProfileAvatar.visibility = View.GONE
+        }
+
+        if (hasAvatar) {
+            val avatarDim = (220 * density).toInt()
+            (binding.ivHomeProfileAvatar.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                val topGap = (4 * density).toInt()
+                val bottomGap = (4 * density).toInt()
+                if (lp.width != avatarDim || lp.height != avatarDim || lp.topMargin != topGap || lp.bottomMargin != bottomGap) {
+                    lp.width = avatarDim
+                    lp.height = avatarDim
+                    lp.topMargin = topGap
+                    lp.bottomMargin = bottomGap
+                    binding.ivHomeProfileAvatar.layoutParams = lp
+                }
+            }
+            binding.ivHomeProfileAvatar.clipToOutline = true
+            binding.ivHomeProfileAvatar.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            val glassBorderColor = ColorUtils.blendARGB(
+                Color.parseColor("#40FFFFFF"),
+                accent,
+                0.28f
+            )
+            binding.ivHomeProfileAvatar.foreground = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke((1f * density).toInt().coerceAtLeast(1), glassBorderColor)
+            }
+        } else {
+            binding.ivHomeProfileAvatar.foreground = null
         }
 
         val showTitle = prefs.homeTitleVisible
@@ -3540,15 +3573,19 @@ class BrowserActivity : AppCompatActivity() {
             binding.tvHomeProfileTagline.visibility = View.GONE
         }
 
-        val hasLeadingVisual = binding.ivHomeLogo.visibility == View.VISIBLE ||
-            (hasAvatar && !isCenteredProfile)
-        binding.homeHeaderRow.orientation = if (isCenteredProfile) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        binding.homeHeaderRow.gravity = if (isCenteredProfile) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+        val stackVertically = isCenteredProfile || hasAvatar
+        val hasLeadingVisual = !stackVertically && binding.ivHomeLogo.visibility == View.VISIBLE
+        binding.homeHeaderRow.orientation = if (stackVertically) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        binding.homeHeaderRow.gravity = when {
+            isCenteredProfile -> Gravity.CENTER_HORIZONTAL
+            hasAvatar -> Gravity.START
+            else -> Gravity.CENTER_VERTICAL
+        }
         binding.homeHeaderTextCol.gravity = if (isCenteredProfile) Gravity.CENTER_HORIZONTAL else Gravity.START
         (binding.homeHeaderTextCol.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            lp.width = if (isCenteredProfile) ViewGroup.LayoutParams.WRAP_CONTENT else 0
-            lp.weight = if (isCenteredProfile) 0f else 1f
-            lp.topMargin = if (isCenteredProfile && hasAvatar) (8 * density).toInt() else 0
+            lp.width = if (stackVertically) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+            lp.weight = if (stackVertically) 0f else 1f
+            lp.topMargin = if (hasAvatar) (12 * density).toInt() else 0
             binding.homeHeaderTextCol.layoutParams = lp
         }
         (binding.tvHomeTechTitle.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
