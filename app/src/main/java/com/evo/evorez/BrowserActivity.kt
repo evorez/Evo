@@ -102,6 +102,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
+import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -189,7 +190,9 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
-    private var defaultMobileUa: String = ""
+    private var defaultSystemUa: String = ""
+    private var defaultSystemUserAgentMetadata: UserAgentMetadata? = null
+    private var desktopUserAgentCache: String = ""
     private var shieldsDirtyReload = false
     private var isFullscreenWebMode = false
     private var isAppModeFullscreenActive = false
@@ -2475,30 +2478,118 @@ class BrowserActivity : AppCompatActivity() {
         return small
     }
 
-    private fun effectiveUaForUrl(url: String?, globalDesktopMode: Boolean = prefs.browserDesktopMode): String {
-        if (globalDesktopMode) return DESKTOP_UA
-        if (!url.isNullOrBlank()) {
-            try {
-                val uri = Uri.parse(url)
-                if (uri.scheme.equals("https", ignoreCase = true)) {
-                    val host = uri.host?.lowercase(Locale.US)?.trimEnd('.').orEmpty()
-                    if (PrefsManager.hostMatchesRule(host, "web.whatsapp.com")) {
-                        return DESKTOP_UA
-                    }
+    private fun buildDesktopChromeUa(systemUa: String): String {
+        if (desktopUserAgentCache.isNotEmpty()) return desktopUserAgentCache
+        val chromeVer = Regex("""Chrome/([\d.]+)""").find(systemUa)?.groupValues?.getOrNull(1)
+            ?: "130.0.0.0"
+        desktopUserAgentCache =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVer Safari/537.36"
+        return desktopUserAgentCache
+    }
+
+    private fun applyDesktopModeSettings(settings: WebSettings, desktopEnabled: Boolean) {
+        if (defaultSystemUa.isEmpty()) {
+            defaultSystemUa = settings.userAgentString.orEmpty()
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            if (defaultSystemUserAgentMetadata == null) {
+                defaultSystemUserAgentMetadata = try {
+                    WebSettingsCompat.getUserAgentMetadata(settings)
+                } catch (_: Throwable) {
+                    null
                 }
-            } catch (_: Exception) {
+            }
+            try {
+                val targetMeta = if (desktopEnabled) {
+                    UserAgentMetadata.Builder()
+                        .setMobile(false)
+                        .setPlatform("Linux")
+                        .setArchitecture("x86")
+                        .setBitness(64)
+                        .setModel("")
+                        .build()
+                } else {
+                    defaultSystemUserAgentMetadata ?: UserAgentMetadata.Builder().build()
+                }
+                WebSettingsCompat.setUserAgentMetadata(settings, targetMeta)
+            } catch (_: Throwable) {
             }
         }
-        return defaultMobileUa
+        val targetUa = if (desktopEnabled) {
+            buildDesktopChromeUa(defaultSystemUa)
+        } else {
+            defaultSystemUa
+        }
+        if (targetUa.isNotBlank() && settings.userAgentString != targetUa) {
+            settings.userAgentString = targetUa
+        }
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
+    }
+
+    private fun applyDesktopViewportJs(webView: WebView?, desktopEnabled: Boolean) {
+        if (webView == null) return
+        val js = if (desktopEnabled) {
+            """
+            (function(){
+                var meta = document.querySelector('meta[name="viewport"]');
+                if (!meta) {
+                    meta = document.createElement('meta');
+                    meta.name = 'viewport';
+                    meta.dataset.evoInjected = '1';
+                    (document.head || document.documentElement).appendChild(meta);
+                } else if (meta.dataset.evoOrigViewport === undefined) {
+                    meta.dataset.evoOrigViewport = meta.getAttribute('content') || '';
+                }
+                meta.setAttribute('content', 'width=1280, user-scalable=yes');
+            })();
+            """.trimIndent()
+        } else {
+            """
+            (function(){
+                var meta = document.querySelector('meta[name="viewport"]');
+                if (!meta) return;
+                if (meta.dataset.evoInjected === '1') {
+                    meta.remove();
+                } else if (meta.dataset.evoOrigViewport !== undefined) {
+                    meta.setAttribute('content', meta.dataset.evoOrigViewport);
+                    delete meta.dataset.evoOrigViewport;
+                }
+            })();
+            """.trimIndent()
+        }
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun rewriteMobileHostForDesktop(rawUrl: String?): String? {
+        if (rawUrl.isNullOrBlank()) return null
+        return try {
+            val uri = Uri.parse(rawUrl)
+            val host = uri.host?.lowercase(Locale.US)?.trimEnd('.') ?: return null
+            val newHost = when {
+                host == "m.youtube.com" -> "www.youtube.com"
+                host == "m.wikipedia.org" -> "www.wikipedia.org"
+                host.endsWith(".m.wikipedia.org") -> host.replace(".m.wikipedia.org", ".wikipedia.org")
+                host == "mobile.twitter.com" || host == "mobile.x.com" -> "x.com"
+                host == "m.facebook.com" -> "www.facebook.com"
+                host == "m.reddit.com" -> "www.reddit.com"
+                else -> return null
+            }
+            uri.buildUpon().authority(
+                if (uri.port != -1) "$newHost:${uri.port}" else newHost
+            ).build().toString()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun applyBrowserPreferencesToTabs() {
         val block3p = prefs.cookiePolicy == PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY ||
             prefs.adBlockBlockThirdPartyCookies
+        val desktopEnabled = prefs.browserDesktopMode
         tabs.forEach { tab ->
-            val nextUa = effectiveUaForUrl(tab.webView.url, prefs.browserDesktopMode)
             tab.webView.settings.apply {
-                if (nextUa.isNotBlank() && userAgentString != nextUa) userAgentString = nextUa
+                applyDesktopModeSettings(this, desktopEnabled)
                 textZoom = prefs.fontSizePercent
                 blockNetworkImage = prefs.dataSaverEnabled
             }
@@ -2583,17 +2674,6 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildCleanChromeUa(rawUa: String): String {
-        val cleaned = rawUa
-            .replace("; wv)", ")")
-            .replace("Version/4.0 ", "")
-            .trim()
-        if (cleaned.contains("Chrome/")) return cleaned
-        val chromeMatch = Regex("Chrome/([\\d.]+)").find(rawUa)
-        val chromeVer = chromeMatch?.groupValues?.getOrNull(1) ?: "130.0.0.0"
-        return "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVer Mobile"
-    }
-
     private fun activeTab(): BrowserTab? = tabs.getOrNull(activeTabIndex)
 
     private fun activeWebView(): WebView? = activeTab()?.webView
@@ -2653,10 +2733,7 @@ class BrowserActivity : AppCompatActivity() {
                 cacheMode = WebSettings.LOAD_NO_CACHE
             }
 
-            if (defaultMobileUa.isEmpty()) {
-                defaultMobileUa = buildCleanChromeUa(userAgentString)
-            }
-            userAgentString = if (prefs.browserDesktopMode) DESKTOP_UA else defaultMobileUa
+            applyDesktopModeSettings(this, prefs.browserDesktopMode)
         }
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
@@ -2840,10 +2917,7 @@ class BrowserActivity : AppCompatActivity() {
                         null
                     }
                 }
-                val desiredUa = effectiveUaForUrl(url)
-                if (desiredUa.isNotBlank() && view?.settings?.userAgentString != desiredUa) {
-                    view?.settings?.userAgentString = desiredUa
-                }
+                view?.settings?.let { applyDesktopModeSettings(it, prefs.browserDesktopMode) }
                 tabRef.isLoading = true
                 tabRef.hasInnerScrollContainer = false
                 tabRef.blockedOnPage.set(0)
@@ -2896,6 +2970,9 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
+                if (prefs.browserDesktopMode) {
+                    applyDesktopViewportJs(view, desktopEnabled = true)
+                }
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
                     prefs.isSiteShieldsEnabled(tabRef.currentHost)
                 ) {
@@ -2905,6 +2982,9 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 tabRef.isLoading = false
+                if (prefs.browserDesktopMode) {
+                    applyDesktopViewportJs(view, desktopEnabled = true)
+                }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     binding.browserProgress.visibility = View.GONE
                     updateMiniPillContent()
@@ -3045,10 +3125,7 @@ class BrowserActivity : AppCompatActivity() {
                         return true
                     }
                     if (request?.isForMainFrame == true) {
-                        val desiredUa = effectiveUaForUrl(rawUrl)
-                        if (desiredUa.isNotBlank() && view?.settings?.userAgentString != desiredUa) {
-                            view?.settings?.userAgentString = desiredUa
-                        }
+                        view?.settings?.let { applyDesktopModeSettings(it, prefs.browserDesktopMode) }
                     }
                     val cleaned = AdBlockEngine.stripTrackingParams(rawUrl, prefs)
                     if (cleaned != rawUrl) {
@@ -3612,10 +3689,7 @@ class BrowserActivity : AppCompatActivity() {
             else -> prefs.searchEngine.searchUrl + URLEncoder.encode(trimmed, "UTF-8")
         }
         val cleaned = AdBlockEngine.stripTrackingParams(finalUrl, prefs)
-        val desiredUa = effectiveUaForUrl(cleaned)
-        if (desiredUa.isNotBlank() && targetTab.webView.settings.userAgentString != desiredUa) {
-            targetTab.webView.settings.userAgentString = desiredUa
-        }
+        applyDesktopModeSettings(targetTab.webView.settings, prefs.browserDesktopMode)
         leaveHomeOnTab(targetTab)
         targetTab.webView.loadUrl(cleaned)
     }
@@ -4843,10 +4917,20 @@ class BrowserActivity : AppCompatActivity() {
                 isToggle = true,
                 isChecked = prefs.browserDesktopMode
             ) {
-                prefs.browserDesktopMode = !prefs.browserDesktopMode
+                val enableDesktop = !prefs.browserDesktopMode
+                prefs.browserDesktopMode = enableDesktop
                 applyBrowserPreferencesToTabs()
                 applyVisualTheme()
-                if (activeTab()?.isHome == false) activeWebView()?.reload()
+                val wv = activeWebView()
+                if (activeTab()?.isHome == false && wv != null) {
+                    applyDesktopViewportJs(wv, desktopEnabled = enableDesktop)
+                    val rewritten = if (enableDesktop) rewriteMobileHostForDesktop(wv.url) else null
+                    if (rewritten != null && rewritten != wv.url) {
+                        wv.loadUrl(rewritten)
+                    } else {
+                        wv.reload()
+                    }
+                }
                 renderBottomSheetMenu()
                 closeBottomSheetMenu()
             },
@@ -7668,8 +7752,6 @@ class BrowserActivity : AppCompatActivity() {
         const val ACTION_SHORTCUT_PIN_RESULT = "com.evo.evorez.ACTION_SHORTCUT_PIN_RESULT"
         const val ACTION_INSTALL_DOWNLOADED_APK = "com.evo.evorez.ACTION_INSTALL_DOWNLOADED_APK"
         const val EXTRA_DOWNLOAD_ID = "extra_download_id"
-        private const val DESKTOP_UA =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0"
         private val EXTERNAL_HTTP_URL_REGEX =
             Regex("""https?://[^\s<>"'\]]+""", RegexOption.IGNORE_CASE)
         private val DISALLOWED_EXTERNAL_SCHEME_REGEX =
