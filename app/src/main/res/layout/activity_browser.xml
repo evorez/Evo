@@ -2773,6 +2773,53 @@
             </com.evo.evorez.ui.FrostedBackdropView>
         </FrameLayout>
 
+        <!-- Single-Tab Close Undo Bar (3.5s deferred WebView disposal) -->
+        <LinearLayout
+            android:id="@+id/undoCloseTabBanner"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginStart="20dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="86dp"
+            android:clickable="true"
+            android:elevation="22dp"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvUndoCloseTabLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxWidth="210dp"
+                android:maxLines="1"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btnUndoCloseTab"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginStart="10dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:tag="keep"
+                android:text="Undo"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
     </FrameLayout>
 
 <!-- Floating Draggable In-App Miniplayer (Evo Video Pop-up) -->

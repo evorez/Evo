@@ -207,6 +207,22 @@ class BrowserActivity : AppCompatActivity() {
     private val tabs = mutableListOf<BrowserTab>()
     private val tabGroups = mutableListOf<TabGroup>()
     private var activeTabIndex = 0
+
+    private data class PendingClosedTab(
+        val tab: BrowserTab,
+        val originalIndex: Int,
+        val wasActive: Boolean,
+        val previousGroupId: String?,
+        val previousGroupSnapshot: TabGroup?,
+        val groupOrderIndex: Int,
+        val createdReplacementHomeTabId: String?
+    )
+    private var pendingClosedTab: PendingClosedTab? = null
+    private val undoCloseExpireRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            finalizePendingClosedTab()
+        }
+    }
     private val totalBlockedCount = AtomicInteger(0)
     private val pendingLifetimeBlocked = AtomicInteger(0)
     private val blockedUiFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -2410,6 +2426,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnNavBarMenu.imageTintList = toolbarTint
         applyToolbarLayout()
         binding.btnTabsDone.setTextColor(accentColor)
+        binding.undoCloseTabBanner.background = makeGlassCardDrawable(dark, accentColor, 22f)
+        EvoGlassHelper.applySoftShadow(binding.undoCloseTabBanner, 4f)
+        binding.tvUndoCloseTabLabel.setTextColor(primaryText)
+        binding.btnUndoCloseTab.setTextColor(accentColor)
         binding.btnManagerAction1.setTextColor(accentColor)
         binding.btnManagerAction2.setTextColor(accentColor)
         binding.btnCopyPageSource.setTextColor(accentColor)
@@ -5660,42 +5680,180 @@ class BrowserActivity : AppCompatActivity() {
         schedulePersistTabs()
     }
 
-    private fun closeTab(index: Int) {
-        if (index !in tabs.indices) return
-        val wasActive = (index == activeTabIndex)
-        val currentActive = activeTab()
-        val removed = tabs.removeAt(index)
-        if (removed == customVideoOwnerTab && customVideoView != null) {
+    private fun disposeTabResources(tab: BrowserTab) {
+        if (tab == customVideoOwnerTab && customVideoView != null) {
             exitFullscreenVideo()
         }
-        removed.thumbnail?.recycle()
-        removed.thumbnail = null
-        removed.webView?.let { wv ->
+        tab.thumbnail?.recycle()
+        tab.thumbnail = null
+        tab.webView?.let { wv ->
             binding.webContainer.removeView(wv)
-            if (removed.isIncognito) {
+            if (tab.isIncognito) {
                 wv.clearHistory()
                 wv.clearFormData()
                 wv.clearCache(true)
             }
             wv.destroy()
         }
-        removed.webView = null
-        removeTabFromGroup(removed)
+        tab.webView = null
+    }
 
+    private fun updateUndoCloseBannerPosition() {
+        val lp = binding.undoCloseTabBanner.layoutParams as? FrameLayout.LayoutParams ?: return
+        val density = resources.displayMetrics.density
+        val bottomOffset = if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+            lastSystemBottomPx + (74 * density).toInt()
+        } else {
+            val isBottomBarVisible = binding.evoToolbarContainer.visibility == View.VISIBLE &&
+                prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
+            if (isBottomBarVisible) {
+                bottomToolbarGapPx() + measuredBarHeightPx(prefs.browserBarLayout) + (12 * density).toInt()
+            } else {
+                lastSystemBottomPx + (20 * density).toInt()
+            }
+        }
+        if (lp.bottomMargin != bottomOffset) {
+            lp.bottomMargin = bottomOffset
+            binding.undoCloseTabBanner.layoutParams = lp
+        }
+    }
+
+    private fun showUndoCloseTabBanner(tab: BrowserTab) {
+        val title = tabDisplayTitle(tab)
+        binding.tvUndoCloseTabLabel.text = "Closed \"$title\""
+        updateUndoCloseBannerPosition()
+        binding.undoCloseTabBanner.visibility = View.VISIBLE
+        binding.undoCloseTabBanner.bringToFront()
+        mainHandler.removeCallbacks(undoCloseExpireRunnable)
+        mainHandler.postDelayed(undoCloseExpireRunnable, 3500L)
+    }
+
+    private fun finalizePendingClosedTab() {
+        mainHandler.removeCallbacks(undoCloseExpireRunnable)
+        val pending = pendingClosedTab ?: return
+        pendingClosedTab = null
+        binding.undoCloseTabBanner.visibility = View.GONE
+        disposeTabResources(pending.tab)
+        schedulePersistTabs()
+    }
+
+    private fun restorePendingClosedTab() {
+        mainHandler.removeCallbacks(undoCloseExpireRunnable)
+        val pending = pendingClosedTab ?: return
+        pendingClosedTab = null
+        binding.undoCloseTabBanner.visibility = View.GONE
+
+        val replacementId = pending.createdReplacementHomeTabId
+        if (replacementId != null && tabs.size == 1 && tabs[0].id == replacementId && tabs[0].isHome) {
+            val placeholder = tabs.removeAt(0)
+            disposeTabResources(placeholder)
+        }
+
+        val restoreIdx = pending.originalIndex.coerceIn(0, tabs.size)
+        tabs.add(restoreIdx, pending.tab)
+
+        pending.tab.webView?.let { wv ->
+            if (wv.parent == null) {
+                binding.webContainer.addView(
+                    wv,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+            wv.onResume()
+        }
+
+        val groupId = pending.previousGroupId
+        if (groupId != null) {
+            var group = tabGroups.firstOrNull { it.id == groupId }
+            if (group == null && pending.previousGroupSnapshot != null) {
+                group = pending.previousGroupSnapshot.copy(tabIds = mutableListOf())
+                tabGroups.add(group)
+            }
+            if (group != null) {
+                pending.tab.groupId = group.id
+                if (!group.tabIds.contains(pending.tab.id)) {
+                    group.tabIds.add(pending.groupOrderIndex.coerceIn(0, group.tabIds.size), pending.tab.id)
+                }
+            }
+        }
+
+        if (pending.wasActive || replacementId != null) {
+            switchToTab(restoreIdx)
+        } else {
+            if (restoreIdx <= activeTabIndex) {
+                activeTabIndex = (activeTabIndex + 1).coerceAtMost(tabs.lastIndex)
+            }
+            updateTabCount()
+        }
+        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+            renderTabCards()
+        }
+        schedulePersistTabs()
+    }
+
+    private fun closeTab(index: Int, allowUndo: Boolean = true) {
+        if (index !in tabs.indices) return
+        if (allowUndo) {
+            // Single-tab undo policy: closing another tab finalizes/disposes any prior pending tab immediately.
+            finalizePendingClosedTab()
+        }
+        val wasActive = (index == activeTabIndex)
+        val currentActive = activeTab()
+        val prevGroupId = tabs[index].groupId
+        val prevGroup = prevGroupId?.let { gId -> tabGroups.firstOrNull { it.id == gId } }
+        val prevGroupSnapshot = prevGroup?.copy(tabIds = mutableListOf())
+        val prevGroupOrderIdx = prevGroup?.tabIds?.indexOf(tabs[index].id)?.coerceAtLeast(0) ?: 0
+
+        val removed = tabs.removeAt(index)
+        if (removed == customVideoOwnerTab && customVideoView != null) {
+            exitFullscreenVideo()
+        }
+
+        if (allowUndo) {
+            removed.webView?.let { wv ->
+                wv.onPause()
+                wv.visibility = View.INVISIBLE
+                wv.isClickable = false
+                wv.isFocusable = false
+            }
+            removeTabFromGroup(removed)
+        } else {
+            disposeTabResources(removed)
+            removeTabFromGroup(removed)
+        }
+
+        var replacementId: String? = null
         if (tabs.isEmpty()) {
             openNewTab(null, switchTo = true, isIncognito = false)
-            schedulePersistTabs()
-            return
-        }
-        val nextIndex = if (wasActive) {
-            val parentIdx = removed.parentTab?.let { tabs.indexOf(it) } ?: -1
-            if (parentIdx >= 0) parentIdx else index.coerceAtMost(tabs.lastIndex)
+            replacementId = tabs.firstOrNull()?.id
         } else {
-            val keptIdx = currentActive?.let { tabs.indexOf(it) } ?: -1
-            if (keptIdx >= 0) keptIdx else activeTabIndex.coerceAtMost(tabs.lastIndex)
+            val nextIndex = if (wasActive) {
+                val parentIdx = removed.parentTab?.let { tabs.indexOf(it) } ?: -1
+                if (parentIdx >= 0) parentIdx else index.coerceAtMost(tabs.lastIndex)
+            } else {
+                val keptIdx = currentActive?.let { tabs.indexOf(it) } ?: -1
+                if (keptIdx >= 0) keptIdx else activeTabIndex.coerceAtMost(tabs.lastIndex)
+            }
+            switchToTab(nextIndex)
         }
-        switchToTab(nextIndex)
-        schedulePersistTabs()
+
+        if (allowUndo) {
+            pendingClosedTab = PendingClosedTab(
+                tab = removed,
+                originalIndex = index,
+                wasActive = wasActive,
+                previousGroupId = prevGroupId,
+                previousGroupSnapshot = prevGroupSnapshot,
+                groupOrderIndex = prevGroupOrderIdx,
+                createdReplacementHomeTabId = replacementId
+            )
+            showUndoCloseTabBanner(removed)
+        } else {
+            schedulePersistTabs()
+        }
     }
 
     private fun removeTabFromGroup(tab: BrowserTab) {
@@ -5746,6 +5904,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun closeAllIncognitoTabs() {
+        finalizePendingClosedTab()
         val incognitoIndices = tabs.indices.filter { tabs[it].isIncognito }.sortedDescending()
         for (idx in incognitoIndices) {
             val removed = tabs.removeAt(idx)
@@ -5772,6 +5931,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun closeAllTabs() {
+        finalizePendingClosedTab()
         val all = tabs.toList()
         tabs.clear()
         tabGroups.clear()
@@ -8814,6 +8974,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun closeSelectedTabs() {
+        finalizePendingClosedTab()
         val targetIncognito = tabSwitcherFilterIncognito
         val indicesToClose = tabs.indices
             .filter { idx ->
@@ -9425,6 +9586,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun closeTabGroup(groupId: String, targetIncognito: Boolean) {
+        finalizePendingClosedTab()
         val indicesToClose = tabs.indices
             .filter { idx ->
                 val t = tabs[idx]
@@ -10568,6 +10730,9 @@ class BrowserActivity : AppCompatActivity() {
             Toast.makeText(this, "DNS: Custom DoH active", Toast.LENGTH_SHORT).show()
         }
 
+        binding.btnUndoCloseTab.setOnClickListener {
+            restorePendingClosedTab()
+        }
         binding.btnPasswordSaveConfirm.setOnClickListener {
             if (pendingSaveUrl.isNotBlank() && pendingSavePassword.isNotEmpty() && activeTab()?.isIncognito != true) {
                 val outcome = PasswordVault.saveOrUpdateCredential(
@@ -11209,6 +11374,7 @@ class BrowserActivity : AppCompatActivity() {
         FastDownloadEngine.removeListener(downloadsListener)
         prefs.unregisterListener(surfacePrefListener)
         addressBarMorphController.cancelAnimator()
+        finalizePendingClosedTab()
         mainHandler.removeCallbacksAndMessages(null)
         addressBarPosPopup?.dismiss()
         addressBarPosPopup = null
