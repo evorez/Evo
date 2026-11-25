@@ -7435,6 +7435,42 @@ class BrowserActivity : AppCompatActivity() {
             openTabSwitcher()
             true
         }
+
+        binding.expandedNavRowContent.apply {
+            visualTarget = binding.blurExpandedNavRow
+            canHandleSwipe = {
+                val tab = activeTab()
+                prefs.browserBarLayout == PrefsManager.BrowserBarLayout.BOTTOM &&
+                    binding.evoToolbarContainer.visibility == View.VISIBLE &&
+                    binding.blurExpandedNavRow.visibility == View.VISIBLE &&
+                    !isBarHiddenByScroll &&
+                    !(isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()) &&
+                    customVideoView == null &&
+                    !binding.etBrowserUrl.hasFocus() &&
+                    binding.bottomSheetMenuOverlay.visibility != View.VISIBLE &&
+                    binding.tabSwitcherOverlay.visibility != View.VISIBLE &&
+                    tab != null &&
+                    !tab.isHome
+            }
+            onSwipeBack = {
+                val tab = activeTab()
+                if (tab != null && !tab.isHome && tab.webView.canGoBack()) {
+                    tab.webView.goBack()
+                    true
+                } else {
+                    false
+                }
+            }
+            onSwipeForward = {
+                val tab = activeTab()
+                if (tab != null && !tab.isHome && tab.webView.canGoForward()) {
+                    tab.webView.goForward()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
     }
 
     private fun renderUrlSuggestions(items: List<BrowserViewModel.UrlSuggestion>, activeInput: EditText) {

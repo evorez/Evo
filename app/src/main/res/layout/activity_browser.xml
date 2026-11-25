@@ -821,7 +821,7 @@
             android:layout_marginBottom="10dp"
             android:visibility="gone">
 
-            <LinearLayout
+            <com.evo.evorez.ui.NavBarSwipeLinearLayout
                 android:id="@+id/expandedNavRowContent"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -892,7 +892,7 @@
                     android:padding="12dp"
                     android:src="@drawable/ic_more_horiz"
                     app:tint="?android:attr/textColorPrimary" />
-            </LinearLayout>
+            </com.evo.evorez.ui.NavBarSwipeLinearLayout>
         </eightbitlab.com.blurview.BlurView>
 
                 </LinearLayout>
