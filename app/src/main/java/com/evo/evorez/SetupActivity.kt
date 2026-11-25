@@ -182,7 +182,8 @@ class SetupActivity : AppCompatActivity() {
             binding.toggleTheme,
             binding.toggleMenuSheetStyle,
             binding.toggleSearchBarStyle,
-            binding.toggleGlassTint
+            binding.toggleGlassTint,
+            binding.toggleTabSwitcherBg
         ).forEach { group ->
             for (i in 0 until group.childCount) {
                 val btn = group.getChildAt(i) as? MaterialButton ?: continue
@@ -236,6 +237,11 @@ class SetupActivity : AppCompatActivity() {
         when (prefs.bottomSearchBarStyle) {
             PrefsManager.SurfaceStyle.BLUR -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarBlur)
             PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarOpaque)
+        }
+        when (prefs.tabSwitcherBgStyle) {
+            PrefsManager.TabSwitcherBgStyle.BLUR -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherBlur)
+            PrefsManager.TabSwitcherBgStyle.OPAQUE -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherOpaque)
+            PrefsManager.TabSwitcherBgStyle.ACCENT -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherAccent)
         }
         binding.switchSearchBarGlow.isChecked = prefs.bottomSearchBarGlow
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
@@ -309,6 +315,11 @@ class SetupActivity : AppCompatActivity() {
         when (prefs.bottomSearchBarStyle) {
             PrefsManager.SurfaceStyle.BLUR -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarBlur)
             PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarOpaque)
+        }
+        when (prefs.tabSwitcherBgStyle) {
+            PrefsManager.TabSwitcherBgStyle.BLUR -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherBlur)
+            PrefsManager.TabSwitcherBgStyle.OPAQUE -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherOpaque)
+            PrefsManager.TabSwitcherBgStyle.ACCENT -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherAccent)
         }
         binding.switchSearchBarGlow.isChecked = prefs.bottomSearchBarGlow
         updateSurfaceOptionVisibility()
@@ -394,6 +405,16 @@ class SetupActivity : AppCompatActivity() {
             prefs.glassTintMode = when (checkedId) {
                 R.id.btnGlassTintNeutral -> PrefsManager.GlassTintMode.NEUTRAL
                 else -> PrefsManager.GlassTintMode.ACCENT
+            }
+            applyVisualTheme()
+        }
+
+        binding.toggleTabSwitcherBg.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.tabSwitcherBgStyle = when (checkedId) {
+                R.id.btnTabSwitcherOpaque -> PrefsManager.TabSwitcherBgStyle.OPAQUE
+                R.id.btnTabSwitcherAccent -> PrefsManager.TabSwitcherBgStyle.ACCENT
+                else -> PrefsManager.TabSwitcherBgStyle.BLUR
             }
             applyVisualTheme()
         }

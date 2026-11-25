@@ -296,6 +296,7 @@ class BrowserActivity : AppCompatActivity() {
             "glass_bar_mode",
             "glass_tint_mode",
             "glass_mode",
+            PrefsManager.KEY_TAB_SWITCHER_BG,
             "accent_theme",
             "theme_mode" -> {
                 mainHandler.post {
@@ -1908,16 +1909,11 @@ class BrowserActivity : AppCompatActivity() {
             isIncognito = isIncognito,
             shadowDp = 4f
         )
-        EvoGlassHelper.applyBlurSurface(
-            blurView = binding.tabSwitcherOverlay,
-            target = binding.browserBlurTarget,
-            windowBackground = winBg,
-            isDark = dark,
-            cornerDp = 0f,
-            blurEnabled = blurEnabled,
-            isIncognito = isIncognito,
-            borderAlpha = 0,
-            shadowDp = 0f
+        applyTabSwitcherBackdropStyle(
+            winBg = winBg,
+            isDark = dark || tabSwitcherFilterIncognito,
+            isIncognito = isIncognito || tabSwitcherFilterIncognito,
+            accentColor = accentColor
         )
         configureBottomSheetGlassClipAndBase(
             isDark = dark,
@@ -7945,6 +7941,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnTabFilterNormal.setOnClickListener {
             if (tabSwitcherFilterIncognito) {
                 tabSwitcherFilterIncognito = false
+                applyVisualTheme()
                 exitTabSelectionMode(rerender = true)
             }
         }
@@ -7952,6 +7949,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnTabFilterPrivate.setOnClickListener {
             if (!tabSwitcherFilterIncognito) {
                 tabSwitcherFilterIncognito = true
+                applyVisualTheme()
                 exitTabSelectionMode(rerender = true)
             }
         }
@@ -8055,6 +8053,65 @@ class BrowserActivity : AppCompatActivity() {
         renderTabCards()
     }
 
+    private fun applyTabSwitcherBackdropStyle(
+        winBg: android.graphics.drawable.Drawable? = window.decorView.background,
+        isDark: Boolean = isDarkUi() || activeTab()?.isIncognito == true || tabSwitcherFilterIncognito,
+        isIncognito: Boolean = activeTab()?.isIncognito == true || tabSwitcherFilterIncognito,
+        accentColor: Int = activeAccentColor()
+    ) {
+        val baseColor = if (isDark) Color.parseColor("#121212") else Color.parseColor("#F2F2F7")
+        val effectiveAccent = if (isIncognito) Color.parseColor("#AF52DE") else accentColor
+        when (prefs.tabSwitcherBgStyle) {
+            PrefsManager.TabSwitcherBgStyle.BLUR -> {
+                EvoGlassHelper.applyBlurSurface(
+                    blurView = binding.tabSwitcherOverlay,
+                    target = binding.browserBlurTarget,
+                    windowBackground = winBg,
+                    isDark = isDark,
+                    cornerDp = 0f,
+                    blurEnabled = !isFullscreenVideoActive() && !isActivePageVideo(),
+                    isIncognito = isIncognito,
+                    borderAlpha = 0,
+                    shadowDp = 0f
+                )
+                binding.tabSwitcherScrim.setBackgroundColor(
+                    if (isDark) Color.argb(66, 8, 8, 12) else Color.argb(38, 245, 245, 250)
+                )
+            }
+            PrefsManager.TabSwitcherBgStyle.OPAQUE -> {
+                binding.tabSwitcherOverlay.setBlurAutoUpdate(false)
+                binding.tabSwitcherOverlay.setBlurEnabled(false)
+                binding.tabSwitcherOverlay.setBackgroundColor(baseColor)
+                binding.tabSwitcherOverlay.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                binding.tabSwitcherOverlay.elevation = 16f * resources.displayMetrics.density
+                binding.tabSwitcherScrim.setBackgroundColor(Color.TRANSPARENT)
+            }
+            PrefsManager.TabSwitcherBgStyle.ACCENT -> {
+                binding.tabSwitcherOverlay.setBlurAutoUpdate(false)
+                binding.tabSwitcherOverlay.setBlurEnabled(false)
+                binding.tabSwitcherOverlay.setBackgroundColor(baseColor)
+                binding.tabSwitcherOverlay.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                binding.tabSwitcherOverlay.elevation = 16f * resources.displayMetrics.density
+                val washTop = Color.argb(
+                    41, // ~16% alpha
+                    Color.red(effectiveAccent),
+                    Color.green(effectiveAccent),
+                    Color.blue(effectiveAccent)
+                )
+                val washMid = Color.argb(
+                    26, // ~10% alpha
+                    Color.red(effectiveAccent),
+                    Color.green(effectiveAccent),
+                    Color.blue(effectiveAccent)
+                )
+                binding.tabSwitcherScrim.background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(washTop, washMid, Color.TRANSPARENT)
+                )
+            }
+        }
+    }
+
     private fun openTabSwitcher() {
         activeTab()?.let { if (!it.isHome) captureTabThumbnail(it) }
         tabSwitcherFilterIncognito = activeTab()?.isIncognito == true
@@ -8062,6 +8119,7 @@ class BrowserActivity : AppCompatActivity() {
         selectedTabIds.clear()
         binding.tabSortPopupOverlay.visibility = View.GONE
         applyVisualTheme()
+        applyTabSwitcherBackdropStyle()
         renderTabCards()
         binding.tabSwitcherOverlay.apply {
             alpha = 0f

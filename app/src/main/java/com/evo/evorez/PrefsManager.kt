@@ -116,6 +116,12 @@ class PrefsManager(context: Context) {
         OPAQUE
     }
 
+    enum class TabSwitcherBgStyle {
+        BLUR,
+        OPAQUE,
+        ACCENT
+    }
+
     enum class SheetTileId {
         TOOLS,
         NEW_TAB,
@@ -256,6 +262,18 @@ class PrefsManager(context: Context) {
     var bottomSearchBarGlow: Boolean
         get() = prefs.getBoolean(KEY_BOTTOM_SEARCH_BAR_GLOW, true)
         set(value) = prefs.edit().putBoolean(KEY_BOTTOM_SEARCH_BAR_GLOW, value).apply()
+
+    var tabSwitcherBgStyle: TabSwitcherBgStyle
+        get() {
+            val defaultStyle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                TabSwitcherBgStyle.BLUR
+            } else {
+                TabSwitcherBgStyle.OPAQUE
+            }
+            val raw = prefs.getString(KEY_TAB_SWITCHER_BG, defaultStyle.name)
+            return TabSwitcherBgStyle.entries.firstOrNull { it.name == raw } ?: defaultStyle
+        }
+        set(value) = prefs.edit().putString(KEY_TAB_SWITCHER_BG, value.name).apply()
 
     var autofillPasswordsEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTOFILL_PASSWORDS, false)
@@ -1242,6 +1260,7 @@ class PrefsManager(context: Context) {
         )
         private const val KEY_SHEET_MAIN_ORDER = "sheet_main_order_v1"
         private const val KEY_SHEET_TOOLS_ITEMS = "sheet_tools_folder_v1"
+        const val KEY_TAB_SWITCHER_BG = "tab_switcher_bg"
         private const val KEY_BAR_PLACEMENT_MODE = "bar_placement_mode"
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
         private const val KEY_BAR_STYLE = "bar_style"
