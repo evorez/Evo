@@ -1144,8 +1144,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun shouldUseUnifiedDockBarSurface(): Boolean {
         val gap = prefs.barEdgeGap
-        if (gap == PrefsManager.BarEdgeGap.NONE) return false
-        return gap == PrefsManager.BarEdgeGap.FLUSH || isDockedPlacementActive()
+        return gap == PrefsManager.BarEdgeGap.FLUSH ||
+            gap == PrefsManager.BarEdgeGap.NONE ||
+            isDockedPlacementActive()
     }
 
     private fun barVerticalGapPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
@@ -1217,63 +1218,51 @@ class BrowserActivity : AppCompatActivity() {
         val sideChromePad = (14 * density).toInt()
         val basePillHeightPx = (48 * density).toInt()
 
-        // Dedicated pill-internal insets for BarEdgeGap.NONE (keeps WebView/lastInsetBottomPx untouched)
-        dedicatedPillBottomInsetPx = if (isNoneGap && lastImeBottomPx == 0) lastSystemBottomPx else 0
-        dedicatedPillTopInsetPx = if (isNoneGap) topInset else 0
+        // Unified edge dock surface applies nav/status insets as internal padding on evoToolbarInner
+        dedicatedPillBottomInsetPx = 0
+        dedicatedPillTopInsetPx = 0
 
         val effectiveBottomBarPad = if (lastImeBottomPx > 0) 0 else lastSystemBottomPx
         val innerTopPadBottomBar = when {
-            isFlush -> (8 * density).toInt()
-            isNoneGap -> 0
+            isFlush || isNoneGap -> (8 * density).toInt()
             useUnifiedSurface -> (6 * density).toInt()
             else -> 0
         }
         val innerBottomPadBottomBar = when {
-            isFlush -> effectiveBottomBarPad + (8 * density).toInt()
-            isNoneGap -> 0
+            isFlush || isNoneGap -> effectiveBottomBarPad + (8 * density).toInt()
             useUnifiedSurface -> effectiveBottomBarPad + verticalGap
             else -> 0
         }
         val innerTopPadTopBar = when {
-            isFlush -> topInset + (4 * density).toInt()
-            isNoneGap -> 0
+            isFlush || isNoneGap -> topInset + (4 * density).toInt()
             useUnifiedSurface -> topInset + verticalGap
             else -> 0
         }
         val innerBottomPadTopBar = when {
-            isFlush -> (8 * density).toInt()
-            isNoneGap -> 0
+            isFlush || isNoneGap -> (8 * density).toInt()
             useUnifiedSurface -> (6 * density).toInt()
             else -> 0
         }
 
         val cornerLeft = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
-            val yOffset = when {
-                isNoneGap -> dedicatedPillTopInsetPx
-                useUnifiedSurface -> innerTopPadTopBar
-                else -> topInset + verticalGap
-            }
+            val yOffset = if (useUnifiedSurface) innerTopPadTopBar else topInset + verticalGap
             horizontalCornerInsetPx(lastCornerTopLeftPx, yOffset)
         } else {
-            val yOffset = when {
-                isNoneGap -> dedicatedPillBottomInsetPx
-                useUnifiedSurface -> effectiveBottomBarPad + (if (isFlush) (8 * density).toInt() else (4 * density).toInt())
-                else -> bottomPad + verticalGap
+            val yOffset = if (useUnifiedSurface) {
+                effectiveBottomBarPad + (if (isFlush || isNoneGap) (8 * density).toInt() else (4 * density).toInt())
+            } else {
+                bottomPad + verticalGap
             }
             horizontalCornerInsetPx(lastCornerBottomLeftPx, yOffset)
         }
         val cornerRight = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
-            val yOffset = when {
-                isNoneGap -> dedicatedPillTopInsetPx
-                useUnifiedSurface -> innerTopPadTopBar
-                else -> topInset + verticalGap
-            }
+            val yOffset = if (useUnifiedSurface) innerTopPadTopBar else topInset + verticalGap
             horizontalCornerInsetPx(lastCornerTopRightPx, yOffset)
         } else {
-            val yOffset = when {
-                isNoneGap -> dedicatedPillBottomInsetPx
-                useUnifiedSurface -> effectiveBottomBarPad + (if (isFlush) (8 * density).toInt() else (4 * density).toInt())
-                else -> bottomPad + verticalGap
+            val yOffset = if (useUnifiedSurface) {
+                effectiveBottomBarPad + (if (isFlush || isNoneGap) (8 * density).toInt() else (4 * density).toInt())
+            } else {
+                bottomPad + verticalGap
             }
             horizontalCornerInsetPx(lastCornerBottomRightPx, yOffset)
         }
@@ -1331,8 +1320,8 @@ class BrowserActivity : AppCompatActivity() {
 
         when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> {
-                val pillHeight = if (isNoneGap) basePillHeightPx + dedicatedPillBottomInsetPx else basePillHeightPx
-                val pillBottomPad = if (isNoneGap) dedicatedPillBottomInsetPx else 0
+                val pillHeight = basePillHeightPx
+                val pillBottomPad = 0
                 toolbarLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
@@ -1402,9 +1391,9 @@ class BrowserActivity : AppCompatActivity() {
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 binding.evoToolbarInner.updatePadding(
-                    left = if (isNoneGap) 0 else innerLeftPad,
+                    left = innerLeftPad,
                     top = innerTopPadBottomBar,
-                    right = if (isNoneGap) 0 else innerRightPad,
+                    right = innerRightPad,
                     bottom = innerBottomPadBottomBar
                 )
                 binding.blurTabsPill.visibility = View.GONE
@@ -1421,27 +1410,18 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.blurMenuPill.updatePadding(top = 0, bottom = 0)
                 expandedNavLp?.let {
-                    it.height = if (isNoneGap) basePillHeightPx + dedicatedPillBottomInsetPx else basePillHeightPx
-                    it.marginStart = if (isNoneGap) 0 else sideChromePad
-                    it.marginEnd = if (isNoneGap) 0 else sideChromePad
-                    it.bottomMargin = when {
-                        isNoneGap -> 0
-                        useUnifiedSurface -> 0
-                        else -> verticalGap
-                    }
+                    it.height = basePillHeightPx
+                    it.marginStart = sideChromePad
+                    it.marginEnd = sideChromePad
+                    it.bottomMargin = if (useUnifiedSurface || isNoneGap) 0 else verticalGap
                     binding.blurExpandedNavRow.layoutParams = it
                 }
                 binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
-                binding.expandedNavRowContent.updatePadding(
-                    left = if (isNoneGap) innerLeftPad else 0,
-                    top = 0,
-                    right = if (isNoneGap) innerRightPad else 0,
-                    bottom = if (isNoneGap) dedicatedPillBottomInsetPx else 0
-                )
+                binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
                 binding.evoBottomChrome.setPadding(
-                    if (isNoneGap) sideChromePad + innerLeftPad else sideChromePad,
+                    sideChromePad,
                     if (useUnifiedSurface) 0 else (6 * density).toInt(),
-                    if (isNoneGap) sideChromePad + innerRightPad else sideChromePad,
+                    sideChromePad,
                     (6 * density).toInt()
                 )
                 omniLp?.let {
@@ -1470,8 +1450,8 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             PrefsManager.BrowserBarLayout.TOP -> {
-                val pillHeight = if (isNoneGap) basePillHeightPx + dedicatedPillTopInsetPx else basePillHeightPx
-                val pillTopPad = if (isNoneGap) dedicatedPillTopInsetPx else 0
+                val pillHeight = basePillHeightPx
+                val pillTopPad = 0
                 toolbarLp?.let {
                     it.gravity = Gravity.TOP
                     it.topMargin = if (useUnifiedSurface || isNoneGap) 0 else topInset + verticalGap
@@ -1976,6 +1956,8 @@ class BrowserActivity : AppCompatActivity() {
         )
 
         if (useUnifiedSurface) {
+            val dockTopCornerDp = if (isNoneGap && !isTopLayout) 24f else 0f
+            val dockBottomCornerDp = if (isNoneGap && isTopLayout) 24f else 0f
             EvoGlassHelper.applyFlushDockBarSurface(
                 blurView = binding.blurFlushBarSurface,
                 target = binding.browserBlurTarget,
@@ -1984,7 +1966,9 @@ class BrowserActivity : AppCompatActivity() {
                 allowLiveBlur = allowLiveBlur,
                 isDark = dark,
                 isTopEdge = isTopLayout,
-                isIncognito = isIncognito
+                isIncognito = isIncognito,
+                topCornerDp = dockTopCornerDp,
+                bottomCornerDp = dockBottomCornerDp
             )
             listOf(
                 binding.blurTabsPill,
