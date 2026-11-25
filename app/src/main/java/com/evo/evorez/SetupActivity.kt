@@ -60,39 +60,6 @@ class SetupActivity : AppCompatActivity() {
 
     private lateinit var apkInstallHelper: ApkInstallHelper
 
-    private val pickBgImageLauncher = registerForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            lifecycleScope.launch {
-                val result = prefs.saveWallpaperFromUri(this@SetupActivity, uri)
-                if (isDestroyed) return@launch
-                when (result) {
-                    is ImageImporter.ImportResult.Success -> {
-                        prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.WALLPAPER
-                        updateWallpaperRowState()
-                        updateStartPageSummary()
-                        Toast.makeText(
-                            this@SetupActivity,
-                            "Start Page wallpaper saved",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    is ImageImporter.ImportResult.Failure -> {
-                        updateWallpaperRowState()
-                        updateStartPageSummary()
-                        updateAboutDebugLogUi()
-                        Toast.makeText(
-                            this@SetupActivity,
-                            result.message,
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
-            }
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = PrefsManager(this)
         prefs.applyTheme()
@@ -296,40 +263,15 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun updateWallpaperRowState() {
-        val hasWallpaper = prefs.homepageBgUri.isNotBlank()
-        binding.tvAppearanceWallpaperState.text = if (hasWallpaper) {
-            "Custom photo active · Dim ${prefs.wallpaperDimPercent}% · Blur ${prefs.wallpaperBlurRadius}"
-        } else {
-            "Default theme"
-        }
-        binding.layoutWallpaperControls.visibility = if (hasWallpaper) android.view.View.VISIBLE else android.view.View.GONE
-        binding.seekWallpaperDim.progress = prefs.wallpaperDimPercent
-        binding.tvWallpaperDimLabel.text = "Background Dim: ${prefs.wallpaperDimPercent}%"
-        binding.seekWallpaperBlur.progress = prefs.wallpaperBlurRadius
-        binding.tvWallpaperBlurLabel.text = "Background Blur: ${prefs.wallpaperBlurRadius}"
-    }
-
-    private fun showWallpaperDialog() {
-        val builder = MaterialAlertDialogBuilder(this)
-            .setTitle("Start Page Wallpaper")
-            .setMessage("Choose a photo for your Evo Start Page background. It will be saved privately and scaled for your screen.")
-            .setPositiveButton("Choose Photo") { _, _ ->
-                pickBgImageLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
+        binding.tvAppearanceWallpaperState.text = when (prefs.homeBackgroundMode) {
+            PrefsManager.HomeBackgroundMode.WALLPAPER -> if (prefs.homepageBgUri.isNotBlank()) {
+                "Wallpaper active · Dim ${prefs.wallpaperDimPercent}% · Blur ${prefs.wallpaperBlurRadius}"
+            } else {
+                "Open Start Page settings"
             }
-            .setNegativeButton(android.R.string.cancel, null)
-
-        if (prefs.homepageBgUri.isNotBlank()) {
-            builder.setNeutralButton(R.string.pref_wallpaper_remove) { _, _ ->
-                prefs.clearWallpaper(this)
-                prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.SOLID
-                updateWallpaperRowState()
-                updateStartPageSummary()
-                Toast.makeText(this, "Wallpaper removed", Toast.LENGTH_SHORT).show()
-            }
+            PrefsManager.HomeBackgroundMode.AMBIENT -> "Ambient · Open Start Page settings"
+            PrefsManager.HomeBackgroundMode.SOLID -> "Solid · Open Start Page settings"
         }
-        builder.show()
     }
 
     private fun bindInitialState() {
@@ -441,45 +383,7 @@ class SetupActivity : AppCompatActivity() {
         }
 
         binding.rowAppearanceWallpaper.setOnClickListener {
-            showWallpaperDialog()
-        }
-
-        binding.seekWallpaperDim.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val dim = progress.coerceIn(0, 85)
-                binding.tvWallpaperDimLabel.text = "Background Dim: $dim%"
-                if (!isBindingState && fromUser) {
-                    prefs.wallpaperDimPercent = dim
-                    binding.tvAppearanceWallpaperState.text =
-                        "Custom photo active · Dim $dim% · Blur ${prefs.wallpaperBlurRadius}"
-                }
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
-
-        binding.seekWallpaperBlur.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val blur = progress.coerceIn(0, 24)
-                binding.tvWallpaperBlurLabel.text = "Background Blur: $blur"
-                if (!isBindingState && fromUser) {
-                    prefs.wallpaperBlurRadius = blur
-                    binding.tvAppearanceWallpaperState.text =
-                        "Custom photo active · Dim ${prefs.wallpaperDimPercent}% · Blur $blur"
-                }
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
-
-        binding.btnRemoveWallpaper.setOnClickListener {
-            prefs.clearWallpaper(this)
-            prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.SOLID
-            updateWallpaperRowState()
-            updateStartPageSummary()
-            Toast.makeText(this, "Wallpaper removed", Toast.LENGTH_SHORT).show()
+            startActivity(Intent(this, StartPageSettingsActivity::class.java))
         }
 
         binding.btnBackToBrowser.setOnClickListener {

@@ -452,65 +452,6 @@
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
 
-                <LinearLayout
-                    android:id="@+id/layoutWallpaperControls"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingTop="10dp"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:id="@+id/tvWallpaperDimLabel"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Background Dim: 40%"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13sp" />
-
-                    <SeekBar
-                        android:id="@+id/seekWallpaperDim"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:max="85"
-                        android:progress="40" />
-
-                    <TextView
-                        android:id="@+id/tvWallpaperBlurLabel"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Background Blur: 0"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13sp" />
-
-                    <SeekBar
-                        android:id="@+id/seekWallpaperBlur"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:max="24"
-                        android:progress="0" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnRemoveWallpaper"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:tag="keep"
-                        android:text="@string/pref_wallpaper_remove"
-                        android:textAllCaps="false"
-                        android:textColor="#FF453A"
-                        android:textSize="13sp"
-                        app:cornerRadius="14dp"
-                        app:strokeColor="#55FF453A" />
-                </LinearLayout>
-
             </LinearLayout>
 
             <!-- Evo & Start Page Customization -->

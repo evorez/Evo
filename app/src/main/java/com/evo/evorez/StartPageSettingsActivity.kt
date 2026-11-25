@@ -89,20 +89,12 @@ class StartPageSettingsActivity : AppCompatActivity() {
                         Toast.makeText(this@StartPageSettingsActivity, "Start Page wallpaper saved", Toast.LENGTH_SHORT).show()
                     }
                     is ImageImporter.ImportResult.Failure -> {
-                        if (prefs.homepageBgUri.isBlank() &&
-                            prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER
-                        ) {
-                            prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.SOLID
-                        }
                         bindInitialState()
                         Toast.makeText(this@StartPageSettingsActivity, result.message, Toast.LENGTH_LONG).show()
                     }
                 }
             }
-        } else if (prefs.homepageBgUri.isBlank() &&
-            prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER
-        ) {
-            prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.SOLID
+        } else {
             bindInitialState()
         }
     }
@@ -585,14 +577,15 @@ class StartPageSettingsActivity : AppCompatActivity() {
                 R.id.btnBgWallpaper -> PrefsManager.HomeBackgroundMode.WALLPAPER
                 else -> PrefsManager.HomeBackgroundMode.SOLID
             }
-            prefs.homeBackgroundMode = mode
-            binding.layoutBgWallpaperOptions.visibility =
-                if (mode == PrefsManager.HomeBackgroundMode.WALLPAPER) View.VISIBLE else View.GONE
             if (mode == PrefsManager.HomeBackgroundMode.WALLPAPER && prefs.homepageBgUri.isBlank()) {
                 pickWallpaperLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
+                return@addOnButtonCheckedListener
             }
+            prefs.homeBackgroundMode = mode
+            binding.layoutBgWallpaperOptions.visibility =
+                if (mode == PrefsManager.HomeBackgroundMode.WALLPAPER) View.VISIBLE else View.GONE
         }
 
         binding.btnPickWallpaper.setOnClickListener {
