@@ -133,18 +133,23 @@ import java.net.URLEncoder
 import java.util.Calendar
 import java.util.Collections
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 class BrowserActivity : AppCompatActivity() {
 
     private data class BrowserTab(
-        val webView: WebView,
+        val id: String = UUID.randomUUID().toString(),
+        var webView: WebView? = null,
         var isHome: Boolean = true,
         val isIncognito: Boolean = false,
-        val parentTab: BrowserTab? = null,
+        var parentTab: BrowserTab? = null,
         var thumbnail: Bitmap? = null,
         @Volatile var currentHost: String? = null,
+        @Volatile var savedUrl: String = "",
+        @Volatile var savedTitle: String = "",
+        @Volatile var pendingStateRestore: Boolean = false,
         @Volatile var hasVideoContent: Boolean = false,
         @Volatile var hasSecurityError: Boolean = false,
         @Volatile var isLoading: Boolean = false,
@@ -203,7 +208,11 @@ class BrowserActivity : AppCompatActivity() {
     private var suppressScrollEventsUntilMs = 0L
     private var sheetSnapshotBitmap: Bitmap? = null
     private var sheetOpenToken = 0
+    private var isTabSessionReady = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val persistTabsRunnable = Runnable {
+        persistTabsNow()
+    }
     private val appModeHideRunnable = Runnable {
         if (!isFinishing && !isDestroyed && isAppModeFullscreenActive && canAutoHideAppModeBar()) {
             isAppModeBarTemporarilyRevealed = false
@@ -462,9 +471,17 @@ class BrowserActivity : AppCompatActivity() {
             installerLauncher = apkInstallerLauncher
         )
 
+        val restored = restoreTabsFromDisk()
+        isTabSessionReady = true
         if (!handleIncomingIntent(intent)) {
             val initialUrl = sanitizeExternalHttpUrl(intent.getStringExtra(EXTRA_URL))
-            openNewTab(initialUrl, switchTo = true)
+            if (initialUrl != null) {
+                openNewTab(initialUrl, switchTo = true)
+            } else if (!restored || tabs.isEmpty()) {
+                openNewTab(null, switchTo = true)
+            }
+        } else if (tabs.isEmpty()) {
+            openNewTab(null, switchTo = true)
         }
     }
 
@@ -638,7 +655,7 @@ class BrowserActivity : AppCompatActivity() {
         applyVisualTheme()
         applyToolbarLayout()
         activeTab()?.let { tab ->
-            evaluateAppModeForTab(tab, tab.webView.url, isFirstStartOfLoad = false)
+            evaluateAppModeForTab(tab, tab.webView?.url ?: tab.savedUrl, isFirstStartOfLoad = false)
         }
         updateBarVisibilityForActiveTab()
         applyBrowserPreferencesToTabs()
@@ -660,6 +677,11 @@ class BrowserActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         CookieManager.getInstance().flush()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        persistTabsNow()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -839,7 +861,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun isVideoOverlayPageActive(): Boolean {
         val tab = activeTab() ?: return false
         if (tab.isHome) return false
-        return tab.hasVideoContent || isLikelyVideoPage(tab.webView.url)
+        return tab.hasVideoContent || isLikelyVideoPage(tab.webView?.url ?: tab.savedUrl)
     }
 
     private fun isDockedPlacementActive(): Boolean {
@@ -883,7 +905,7 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) return false
         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) return false
         if (binding.blurFindInPageBar.visibility == View.VISIBLE) return false
-        return prefs.isAutoFullscreenAllowedUrl(tab.webView.url)
+        return prefs.isAutoFullscreenAllowedUrl(tab.webView?.url ?: tab.savedUrl)
     }
 
     private fun evaluateAppModeForTab(
@@ -1853,9 +1875,10 @@ class BrowserActivity : AppCompatActivity() {
         applyHomepageCustomization()
 
         tabs.forEach { tab ->
-            tab.webView.setBackgroundColor(bg)
+            val wv = tab.webView ?: return@forEach
+            wv.setBackgroundColor(bg)
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(tab.webView.settings, dark)
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
             }
         }
         updateOmniboxSecurityIcon()
@@ -1900,7 +1923,7 @@ class BrowserActivity : AppCompatActivity() {
         if (customVideoView != null) return false
         val tab = activeTab() ?: return true
         if (tab.isHome) return true
-        return !tab.hasVideoContent && !isLikelyVideoPage(tab.webView.url)
+        return !tab.hasVideoContent && !isLikelyVideoPage(tab.webView?.url ?: tab.savedUrl)
     }
 
     private fun applyGlassBarSurfaceForActiveTab() {
@@ -2642,12 +2665,13 @@ class BrowserActivity : AppCompatActivity() {
             prefs.adBlockBlockThirdPartyCookies
         val desktopEnabled = prefs.browserDesktopMode
         tabs.forEach { tab ->
-            tab.webView.settings.apply {
+            val wv = tab.webView ?: return@forEach
+            wv.settings.apply {
                 applyDesktopModeSettings(this, desktopEnabled)
                 textZoom = prefs.fontSizePercent
                 blockNetworkImage = prefs.dataSaverEnabled
             }
-            CookieManager.getInstance().setAcceptThirdPartyCookies(tab.webView, !block3p)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !block3p)
         }
     }
 
@@ -2692,7 +2716,7 @@ class BrowserActivity : AppCompatActivity() {
             syncOmniboxDisplay("", focused = focused, isPage = false)
             return
         }
-        val shown = formatAddressDisplay(tab.webView.url, focused)
+        val shown = formatAddressDisplay(tab.webView?.url ?: tab.savedUrl, focused)
         syncOmniboxDisplay(shown, focused = focused, isPage = true)
     }
 
@@ -2714,7 +2738,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#AF52DE"))
             return
         }
-        val url = tab?.webView?.url.orEmpty()
+        val url = tab?.webView?.url ?: tab?.savedUrl.orEmpty()
         if (url.startsWith("https://", ignoreCase = true)) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
             binding.ivOmniboxIcon.setColorFilter(EvoGlassHelper.EMERALD_SECURITY)
@@ -2732,12 +2756,162 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun activeWebView(): WebView? = activeTab()?.webView
 
+    private fun schedulePersistTabs(delayMs: Long = 600L) {
+        if (!isTabSessionReady || isFinishing || isDestroyed) return
+        mainHandler.removeCallbacks(persistTabsRunnable)
+        mainHandler.postDelayed(persistTabsRunnable, delayMs)
+    }
+
+    private fun persistTabsNow() {
+        mainHandler.removeCallbacks(persistTabsRunnable)
+        if (!isTabSessionReady) return
+        val nonIncognito = tabs.filter { !it.isIncognito }
+        if (nonIncognito.isEmpty()) {
+            TabSessionStore.clearSessionAsync(this)
+            return
+        }
+        val nonIncognitoIds = nonIncognito.map { it.id }.toHashSet()
+        val currentActive = activeTab()
+        val savedActiveIdx = if (currentActive != null && !currentActive.isIncognito) {
+            nonIncognito.indexOf(currentActive).coerceAtLeast(0)
+        } else {
+            nonIncognito.lastIndex.coerceAtLeast(0)
+        }
+        val entries = nonIncognito.map { tab ->
+            val wv = tab.webView
+            val safeUrl = if (tab.isHome) {
+                ""
+            } else {
+                TabSessionStore.sanitizeRestorableUrl(wv?.url ?: tab.savedUrl)
+            }
+            val effectiveIsHome = tab.isHome || safeUrl.isEmpty()
+            val title = if (effectiveIsHome) {
+                ""
+            } else {
+                wv?.title?.takeIf { it.isNotBlank() } ?: tab.savedTitle
+            }
+            val stateBytes = if (!effectiveIsHome && wv != null) {
+                TabSessionStore.captureWebViewStateBytes(wv)
+            } else {
+                null
+            }
+            val keepExisting = !effectiveIsHome && wv == null && tab.pendingStateRestore
+            val parentId = tab.parentTab?.id?.takeIf { it in nonIncognitoIds }
+            TabSessionStore.TabSaveEntry(
+                id = tab.id,
+                isHome = effectiveIsHome,
+                url = safeUrl,
+                title = title,
+                parentTabId = parentId,
+                marshalledState = stateBytes,
+                keepExistingStateFile = keepExisting
+            )
+        }
+        TabSessionStore.saveSnapshotAsync(
+            this,
+            TabSessionStore.TabSaveSnapshot(
+                activeIndex = savedActiveIdx,
+                entries = entries
+            )
+        )
+    }
+
+    private fun restoreTabsFromDisk(): Boolean {
+        val saved = TabSessionStore.loadSession(this) ?: return false
+        if (saved.tabs.isEmpty()) return false
+
+        val createdById = LinkedHashMap<String, BrowserTab>(saved.tabs.size)
+        val restored = mutableListOf<BrowserTab>()
+        for (rec in saved.tabs) {
+            val host = if (!rec.isHome && rec.url.isNotBlank()) {
+                try { Uri.parse(rec.url).host } catch (_: Exception) { null }
+            } else {
+                null
+            }
+            val tab = BrowserTab(
+                id = rec.id,
+                webView = null,
+                isHome = rec.isHome,
+                isIncognito = false,
+                parentTab = null,
+                currentHost = host,
+                savedUrl = rec.url,
+                savedTitle = rec.title,
+                pendingStateRestore = rec.hasState
+            )
+            createdById[rec.id] = tab
+            restored.add(tab)
+        }
+        for (i in saved.tabs.indices) {
+            val pId = saved.tabs[i].parentTabId ?: continue
+            val parent = createdById[pId]
+            if (parent != null && parent != restored[i]) {
+                restored[i].parentTab = parent
+            }
+        }
+        tabs.clear()
+        tabs.addAll(restored)
+        activeTabIndex = saved.activeIndex.coerceIn(0, tabs.lastIndex)
+        switchToTab(activeTabIndex)
+        return true
+    }
+
+    private fun ensureTabWebView(tab: BrowserTab): WebView {
+        tab.webView?.let { return it }
+        val wv = attachWebViewToTab(tab)
+        binding.webContainer.addView(wv, 0)
+        wv.visibility = View.INVISIBLE
+        wv.isClickable = false
+        wv.isFocusable = false
+
+        if (!tab.isHome) {
+            val shouldRestoreState = tab.pendingStateRestore
+            tab.pendingStateRestore = false
+            val restored = if (shouldRestoreState) {
+                val bundle = TabSessionStore.readTabStateBundle(this, tab.id)
+                if (bundle != null) {
+                    val list = try { wv.restoreState(bundle) } catch (_: Throwable) { null }
+                    list != null && list.size > 0
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+            if (!restored) {
+                val fallbackUrl = TabSessionStore.sanitizeRestorableUrl(tab.savedUrl)
+                if (fallbackUrl.isNotBlank()) {
+                    loadInputOrUrl(fallbackUrl, tab)
+                } else {
+                    tab.isHome = true
+                    tab.savedUrl = ""
+                    tab.savedTitle = ""
+                }
+            }
+        }
+        return wv
+    }
+
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun createTabWebView(
         isIncognito: Boolean,
         isHome: Boolean = true,
         parentTab: BrowserTab? = null
     ): WebView {
+        val tabRef = BrowserTab(
+            webView = null,
+            isHome = isHome,
+            isIncognito = isIncognito,
+            parentTab = parentTab
+        )
+        val wv = attachWebViewToTab(tabRef)
+        tabs.add(tabRef)
+        return wv
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    private fun attachWebViewToTab(tabRef: BrowserTab): WebView {
+        val isIncognito = tabRef.isIncognito
         val wv = WebView(this)
         wv.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2745,13 +2919,7 @@ class BrowserActivity : AppCompatActivity() {
         )
         wv.isFocusable = true
         wv.isFocusableInTouchMode = true
-
-        val tabRef = BrowserTab(
-            webView = wv,
-            isHome = isHome,
-            isIncognito = isIncognito,
-            parentTab = parentTab
-        )
+        tabRef.webView = wv
 
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
@@ -2964,6 +3132,10 @@ class BrowserActivity : AppCompatActivity() {
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 tabRef.hasSecurityError = false
+                if (!url.isNullOrBlank()) {
+                    val sanitized = TabSessionStore.sanitizeRestorableUrl(url)
+                    if (sanitized.isNotEmpty()) tabRef.savedUrl = sanitized
+                }
                 tabRef.currentHost = url?.let {
                     try {
                         Uri.parse(it).host
@@ -2998,6 +3170,10 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                if (!url.isNullOrBlank()) {
+                    val sanitized = TabSessionStore.sanitizeRestorableUrl(url)
+                    if (sanitized.isNotEmpty()) tabRef.savedUrl = sanitized
+                }
                 tabRef.currentHost = url?.let {
                     try {
                         Uri.parse(it).host
@@ -3020,6 +3196,7 @@ class BrowserActivity : AppCompatActivity() {
                     updateOmniboxSecurityIcon()
                     evaluateAppModeForTab(tabRef, url, isFirstStartOfLoad = false)
                 }
+                schedulePersistTabs()
             }
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
@@ -3052,6 +3229,9 @@ class BrowserActivity : AppCompatActivity() {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
                 }
                 if (!url.isNullOrBlank()) {
+                    val sanitized = TabSessionStore.sanitizeRestorableUrl(url)
+                    if (sanitized.isNotEmpty()) tabRef.savedUrl = sanitized
+                    view?.title?.takeIf { it.isNotBlank() }?.let { tabRef.savedTitle = it }
                     if (url.startsWith("https://", ignoreCase = true)) {
                         try {
                             Uri.parse(url).host?.lowercase(Locale.US)?.let {
@@ -3076,6 +3256,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 captureTabThumbnail(tabRef)
                 CookieManager.getInstance().flush()
+                schedulePersistTabs()
             }
 
             override fun onReceivedSslError(
@@ -3204,6 +3385,14 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         wv.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                super.onReceivedTitle(view, title)
+                if (!title.isNullOrBlank()) {
+                    tabRef.savedTitle = title
+                    schedulePersistTabs()
+                }
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 tabRef.isLoading = newProgress < 100
                 if (view == activeWebView() && activeTab()?.isHome == false) {
@@ -3393,7 +3582,6 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        tabs.add(tabRef)
         return wv
     }
 
@@ -3441,18 +3629,19 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun captureTabThumbnail(tab: BrowserTab) {
-        if (tab.isHome || tab.webView.width <= 0 || tab.webView.height <= 0) return
+        val wv = tab.webView ?: return
+        if (tab.isHome || wv.width <= 0 || wv.height <= 0) return
         try {
             val targetW = 300
-            val targetH = ((targetW.toFloat() / tab.webView.width) * tab.webView.height)
+            val targetH = ((targetW.toFloat() / wv.width) * wv.height)
                 .toInt()
                 .coerceIn(180, 420)
             val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.RGB_565)
             val canvas = Canvas(bmp)
-            val scale = targetW.toFloat() / tab.webView.width.toFloat()
+            val scale = targetW.toFloat() / wv.width.toFloat()
             canvas.scale(scale, scale)
-            canvas.translate(-tab.webView.scrollX.toFloat(), -tab.webView.scrollY.toFloat())
-            tab.webView.draw(canvas)
+            canvas.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
+            wv.draw(canvas)
             tab.thumbnail?.recycle()
             tab.thumbnail = bmp
         } catch (_: Exception) {
@@ -3483,6 +3672,7 @@ class BrowserActivity : AppCompatActivity() {
         if (!url.isNullOrBlank()) {
             loadInputOrUrl(url, tabs.last())
         }
+        schedulePersistTabs()
         return wv
     }
 
@@ -3494,15 +3684,17 @@ class BrowserActivity : AppCompatActivity() {
         activeTabIndex = index
         setBarHiddenByScroll(hidden = false, animate = false)
         val active = activeTab() ?: return
+        val activeWv = ensureTabWebView(active)
 
         tabs.forEachIndexed { i, tab ->
+            val wv = tab.webView ?: return@forEachIndexed
             val isActiveWeb = (i == activeTabIndex && !tab.isHome)
-            tab.webView.visibility = if (isActiveWeb) View.VISIBLE else View.INVISIBLE
-            tab.webView.isClickable = isActiveWeb
-            tab.webView.isFocusable = isActiveWeb
-            tab.webView.isFocusableInTouchMode = isActiveWeb
+            wv.visibility = if (isActiveWeb) View.VISIBLE else View.INVISIBLE
+            wv.isClickable = isActiveWeb
+            wv.isFocusable = isActiveWeb
+            wv.isFocusableInTouchMode = isActiveWeb
             if (isActiveWeb) {
-                tab.webView.bringToFront()
+                wv.bringToFront()
             }
         }
 
@@ -3514,26 +3706,33 @@ class BrowserActivity : AppCompatActivity() {
             binding.etHomeUrl.setText("")
         } else {
             binding.browserHomeView.visibility = View.GONE
-            syncOmniboxDisplay(formatAddressDisplay(active.webView.url, false), focused = false, isPage = true)
+            val displayUrl = activeWv.url?.takeIf { it.isNotBlank() } ?: active.savedUrl
+            syncOmniboxDisplay(formatAddressDisplay(displayUrl, false), focused = false, isPage = true)
         }
 
         applyVisualTheme()
-        evaluateAppModeForTab(active, if (active.isHome) null else active.webView.url, isFirstStartOfLoad = false)
+        evaluateAppModeForTab(active, if (active.isHome) null else (activeWv.url ?: active.savedUrl), isFirstStartOfLoad = false)
         renderHomeShortcuts()
         renderFrequentlyVisited()
         updateTabCount()
         updateNavButtons()
         updateShieldUi()
+        schedulePersistTabs()
     }
 
     private fun showHomeOnActiveTab() {
         val tab = activeTab() ?: return
         if (!tab.isHome) captureTabThumbnail(tab)
         tab.isHome = true
+        tab.savedUrl = ""
+        tab.savedTitle = ""
+        tab.pendingStateRestore = false
         tab.lastAppModeRule = null
-        tab.webView.visibility = View.INVISIBLE
-        tab.webView.isClickable = false
-        tab.webView.isFocusable = false
+        tab.webView?.let { wv ->
+            wv.visibility = View.INVISIBLE
+            wv.isClickable = false
+            wv.isFocusable = false
+        }
         binding.browserHomeView.visibility = View.VISIBLE
         binding.browserHomeView.bringToFront()
         binding.browserProgress.visibility = View.GONE
@@ -3547,23 +3746,26 @@ class BrowserActivity : AppCompatActivity() {
         updateNavButtons()
         updateShieldUi()
         renderFrequentlyVisited()
+        schedulePersistTabs()
     }
 
     private fun leaveHomeOnTab(tab: BrowserTab) {
         tab.isHome = false
+        val wv = ensureTabWebView(tab)
         if (tab == activeTab()) {
             binding.browserHomeView.visibility = View.GONE
-            tab.webView.visibility = View.VISIBLE
-            tab.webView.isClickable = true
-            tab.webView.isFocusable = true
-            tab.webView.isFocusableInTouchMode = true
-            tab.webView.bringToFront()
-            evaluateAppModeForTab(tab, tab.webView.url, isFirstStartOfLoad = false)
+            wv.visibility = View.VISIBLE
+            wv.isClickable = true
+            wv.isFocusable = true
+            wv.isFocusableInTouchMode = true
+            wv.bringToFront()
+            evaluateAppModeForTab(tab, wv.url ?: tab.savedUrl, isFirstStartOfLoad = false)
         }
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
         applyGlassBarSurfaceForActiveTab()
         updateNavButtons()
+        schedulePersistTabs()
     }
 
     private fun closeTab(index: Int) {
@@ -3573,16 +3775,20 @@ class BrowserActivity : AppCompatActivity() {
         val removed = tabs.removeAt(index)
         removed.thumbnail?.recycle()
         removed.thumbnail = null
-        binding.webContainer.removeView(removed.webView)
-        if (removed.isIncognito) {
-            removed.webView.clearHistory()
-            removed.webView.clearFormData()
-            removed.webView.clearCache(true)
+        removed.webView?.let { wv ->
+            binding.webContainer.removeView(wv)
+            if (removed.isIncognito) {
+                wv.clearHistory()
+                wv.clearFormData()
+                wv.clearCache(true)
+            }
+            wv.destroy()
         }
-        removed.webView.destroy()
+        removed.webView = null
 
         if (tabs.isEmpty()) {
             openNewTab(null, switchTo = true, isIncognito = false)
+            schedulePersistTabs()
             return
         }
         val nextIndex = if (wasActive) {
@@ -3593,6 +3799,7 @@ class BrowserActivity : AppCompatActivity() {
             if (keptIdx >= 0) keptIdx else activeTabIndex.coerceAtMost(tabs.lastIndex)
         }
         switchToTab(nextIndex)
+        schedulePersistTabs()
     }
 
     private fun closeAllIncognitoTabs() {
@@ -3601,11 +3808,14 @@ class BrowserActivity : AppCompatActivity() {
             val removed = tabs.removeAt(idx)
             removed.thumbnail?.recycle()
             removed.thumbnail = null
-            binding.webContainer.removeView(removed.webView)
-            removed.webView.clearHistory()
-            removed.webView.clearFormData()
-            removed.webView.clearCache(true)
-            removed.webView.destroy()
+            removed.webView?.let { wv ->
+                binding.webContainer.removeView(wv)
+                wv.clearHistory()
+                wv.clearFormData()
+                wv.clearCache(true)
+                wv.destroy()
+            }
+            removed.webView = null
         }
         CookieManager.getInstance().flush()
         if (tabs.isEmpty()) {
@@ -3613,7 +3823,31 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             switchToTab(activeTabIndex.coerceAtMost(tabs.lastIndex))
         }
+        schedulePersistTabs()
         Toast.makeText(this, "Closed Private session", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun closeAllTabs() {
+        val all = tabs.toList()
+        tabs.clear()
+        for (tab in all) {
+            tab.thumbnail?.recycle()
+            tab.thumbnail = null
+            tab.webView?.let { wv ->
+                binding.webContainer.removeView(wv)
+                if (tab.isIncognito) {
+                    wv.clearHistory()
+                    wv.clearFormData()
+                    wv.clearCache(true)
+                }
+                wv.destroy()
+            }
+            tab.webView = null
+        }
+        CookieManager.getInstance().flush()
+        TabSessionStore.clearSessionAsync(this)
+        openNewTab(null, switchTo = true, isIncognito = false)
+        Toast.makeText(this, "Closed all tabs", Toast.LENGTH_SHORT).show()
     }
 
     private fun updateTabCount() {
@@ -3625,7 +3859,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateNavButtons() {
         val tab = activeTab()
-        val canFwd = tab?.isHome == false && tab.webView.canGoForward()
+        val canFwd = tab?.isHome == false && (tab.webView?.canGoForward() == true)
         val fwdAlpha = if (canFwd) 1f else 0.45f
         binding.btnBrowserForward.alpha = fwdAlpha
         binding.btnNavBarForward.alpha = fwdAlpha
@@ -3740,9 +3974,11 @@ class BrowserActivity : AppCompatActivity() {
             else -> prefs.searchEngine.searchUrl + URLEncoder.encode(trimmed, "UTF-8")
         }
         val cleaned = AdBlockEngine.stripTrackingParams(finalUrl, prefs)
-        applyDesktopModeSettings(targetTab.webView.settings, prefs.browserDesktopMode)
+        val wv = ensureTabWebView(targetTab)
+        applyDesktopModeSettings(wv.settings, prefs.browserDesktopMode)
+        targetTab.savedUrl = cleaned
         leaveHomeOnTab(targetTab)
-        targetTab.webView.loadUrl(cleaned)
+        wv.loadUrl(cleaned)
     }
 
     private fun loadCustomShortcuts(): MutableList<HomeShortcut> {
@@ -4401,7 +4637,7 @@ class BrowserActivity : AppCompatActivity() {
                     closeCustomModal()
                     ClearBrowsingDataHelper.executeClear(
                         context = this,
-                        webViews = tabs.map { it.webView },
+                        webViews = tabs.mapNotNull { it.webView },
                         viewModel = viewModel,
                         prefs = prefs,
                         selection = sel
@@ -4952,10 +5188,12 @@ class BrowserActivity : AppCompatActivity() {
             SheetMenuItem("Add Bookmark", R.drawable.ic_bookmark_add) {
                 closeBottomSheetMenu()
                 val tab = activeTab()
-                if (tab == null || tab.isHome || tab.webView.url.isNullOrBlank()) {
+                val currentUrl = tab?.webView?.url ?: tab?.savedUrl
+                if (tab == null || tab.isHome || currentUrl.isNullOrBlank()) {
                     Toast.makeText(this, "Open a webpage first to bookmark", Toast.LENGTH_SHORT).show()
                 } else {
-                    showSaveBookmarkDialog(tab.webView.title.orEmpty(), tab.webView.url.orEmpty())
+                    val title = tab.webView?.title?.takeIf { it.isNotBlank() } ?: tab.savedTitle
+                    showSaveBookmarkDialog(title, currentUrl)
                 }
             },
             SheetMenuItem(getString(R.string.browser_add_to_home_screen), R.drawable.ic_home_pin) {
@@ -5641,7 +5879,10 @@ class BrowserActivity : AppCompatActivity() {
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
-        val defaultTitle = SiteShortcutHelper.defaultLabelForSite(tab.webView.title, safeUrl)
+        val defaultTitle = SiteShortcutHelper.defaultLabelForSite(
+            tab.webView?.title?.takeIf { it.isNotBlank() } ?: tab.savedTitle,
+            safeUrl
+        )
 
         var resolvedBitmap: Bitmap = SiteShortcutHelper.generateAdaptiveLetterIcon(
             defaultTitle,
@@ -5727,7 +5968,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         )
 
-        val wv = tab.webView
+        val wv = tab.webView ?: return
         val webFavicon = wv.favicon?.takeIf { !it.isRecycled }
         val cachedFavicon = loadCachedFavicon(safeUrl)
         lifecycleScope.launch {
@@ -6643,6 +6884,12 @@ class BrowserActivity : AppCompatActivity() {
             binding.tabSortPopupOverlay.visibility = View.GONE
             sortTabsByWebsite()
         }
+
+        binding.btnCloseAllTabs.setOnClickListener {
+            binding.tabSortPopupOverlay.visibility = View.GONE
+            binding.tabSwitcherOverlay.visibility = View.GONE
+            closeAllTabs()
+        }
     }
 
     private fun toggleTabSortPopup(forceShow: Boolean = false) {
@@ -6657,8 +6904,9 @@ class BrowserActivity : AppCompatActivity() {
         return when {
             tab.isHome && tab.isIncognito -> "Private Start Page"
             tab.isHome -> "Start Page"
-            else -> tab.webView.title?.takeIf { it.isNotBlank() }
-                ?: Uri.parse(tab.webView.url ?: "").host?.removePrefix("www.")
+            else -> tab.webView?.title?.takeIf { it.isNotBlank() }
+                ?: tab.savedTitle.takeIf { it.isNotBlank() }
+                ?: Uri.parse(tab.webView?.url ?: tab.savedUrl).host?.removePrefix("www.")
                 ?: "New Tab"
         }
     }
@@ -6666,7 +6914,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun tabDisplayHost(tab: BrowserTab): String {
         if (tab.isHome) return ""
         return try {
-            Uri.parse(tab.webView.url ?: "").host?.removePrefix("www.").orEmpty()
+            Uri.parse(tab.webView?.url ?: tab.savedUrl).host?.removePrefix("www.").orEmpty()
         } catch (_: Exception) {
             ""
         }
@@ -6676,6 +6924,7 @@ class BrowserActivity : AppCompatActivity() {
         val current = activeTab() ?: return
         tabs.sortWith(compareBy<BrowserTab> { it.isHome }.thenBy { tabDisplayTitle(it).lowercase() })
         activeTabIndex = tabs.indexOf(current).coerceAtLeast(0)
+        schedulePersistTabs()
         renderTabCards()
     }
 
@@ -6687,6 +6936,7 @@ class BrowserActivity : AppCompatActivity() {
                 .thenBy { tabDisplayTitle(it).lowercase() }
         )
         activeTabIndex = tabs.indexOf(current).coerceAtLeast(0)
+        schedulePersistTabs()
         renderTabCards()
     }
 
@@ -6850,7 +7100,12 @@ class BrowserActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = (6 * density).toInt() }
-                text = if (tab.isIncognito) "PRIVATE" else if (tab.isHome) "START PAGE" else "LOADING"
+                text = when {
+                    tab.isIncognito -> "PRIVATE"
+                    tab.isHome -> "START PAGE"
+                    tab.webView == null -> "SAVED TAB"
+                    else -> "LOADING"
+                }
                 textSize = 9.5f
                 setTextColor(cardColor)
             }
@@ -6909,9 +7164,9 @@ class BrowserActivity : AppCompatActivity() {
         val faviconSize = (15 * density).toInt()
         val ivFavicon = ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(faviconSize, faviconSize)
-            val urlStr = tab.webView.url.orEmpty()
+            val urlStr = tab.webView?.url ?: tab.savedUrl
             val cached = if (!tab.isHome && urlStr.isNotBlank()) loadCachedFavicon(urlStr) else null
-            val webFav = if (!tab.isHome) tab.webView.favicon else null
+            val webFav = if (!tab.isHome) tab.webView?.favicon else null
             when {
                 tab.isIncognito -> {
                     setImageResource(R.drawable.ic_incognito)
@@ -6960,7 +7215,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnShieldsClearSiteData.setOnClickListener {
             val tab = activeTab() ?: return@setOnClickListener
             val host = tab.currentHost ?: return@setOnClickListener
-            ClearBrowsingDataHelper.clearSiteData(prefs, host, tab.webView.url)
+            ClearBrowsingDataHelper.clearSiteData(prefs, host, tab.webView?.url ?: tab.savedUrl)
             shieldsDirtyReload = true
             closeShieldsPanel()
             Toast.makeText(
@@ -6984,7 +7239,7 @@ class BrowserActivity : AppCompatActivity() {
         val active = activeTab()
         val host = active?.currentHost
         val canPinHome = active != null && !active.isHome &&
-            SiteShortcutHelper.sanitizeHttpUrl(active.webView.url) != null
+            SiteShortcutHelper.sanitizeHttpUrl(active.webView?.url ?: active.savedUrl) != null
         binding.rowSiteShields.visibility = if (host.isNullOrBlank()) View.GONE else View.VISIBLE
         binding.btnShieldsAddToHome.visibility = if (canPinHome) View.VISIBLE else View.GONE
         binding.btnShieldsClearSiteData.visibility = if (host.isNullOrBlank()) View.GONE else View.VISIBLE
@@ -7041,9 +7296,11 @@ class BrowserActivity : AppCompatActivity() {
         }
         binding.swShieldsCookies.setOnCheckedChangeListener { _, isChecked ->
             prefs.adBlockBlockThirdPartyCookies = isChecked
-            tabs.forEach {
-                CookieManager.getInstance()
-                    .setAcceptThirdPartyCookies(it.webView, !prefs.adBlockBlockThirdPartyCookies)
+            tabs.forEach { tab ->
+                tab.webView?.let { wv ->
+                    CookieManager.getInstance()
+                        .setAcceptThirdPartyCookies(wv, !prefs.adBlockBlockThirdPartyCookies)
+                }
             }
             shieldsDirtyReload = true
         }
@@ -7126,7 +7383,7 @@ class BrowserActivity : AppCompatActivity() {
                             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             anchorX = event.rawX
                             val title = activeTab()?.let {
-                                if (it.isHome) "Start Page" else (it.webView.title ?: "Tab ${nextIdx + 1}")
+                                if (it.isHome) "Start Page" else (it.webView?.title?.takeIf { t -> t.isNotBlank() } ?: it.savedTitle.ifBlank { "Tab ${nextIdx + 1}" })
                             } ?: ""
                             binding.tabSwipeHud.text = "← [${nextIdx + 1}/${tabs.size}] ${title.take(18)}"
                         } else if (dx <= -swipeThresholdPx) {
@@ -7135,7 +7392,7 @@ class BrowserActivity : AppCompatActivity() {
                             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             anchorX = event.rawX
                             val title = activeTab()?.let {
-                                if (it.isHome) "Start Page" else (it.webView.title ?: "Tab ${nextIdx + 1}")
+                                if (it.isHome) "Start Page" else (it.webView?.title?.takeIf { t -> t.isNotBlank() } ?: it.savedTitle.ifBlank { "Tab ${nextIdx + 1}" })
                             } ?: ""
                             binding.tabSwipeHud.text = "[${nextIdx + 1}/${tabs.size}] ${title.take(18)} →"
                         }
@@ -7383,7 +7640,7 @@ class BrowserActivity : AppCompatActivity() {
                 renderHomeShortcuts()
                 renderFrequentlyVisited()
             } else {
-                tab.webView.reload()
+                tab.webView?.reload()
             }
         }
 
@@ -7394,14 +7651,14 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnBrowserForward.setOnClickListener {
             closeBottomSheetMenu()
             val tab = activeTab() ?: return@setOnClickListener
-            if (!tab.isHome && tab.webView.canGoForward()) {
-                tab.webView.goForward()
+            if (!tab.isHome && tab.webView?.canGoForward() == true) {
+                tab.webView?.goForward()
             }
         }
         binding.btnNavBarForward.setOnClickListener {
             val tab = activeTab() ?: return@setOnClickListener
-            if (!tab.isHome && tab.webView.canGoForward()) {
-                tab.webView.goForward()
+            if (!tab.isHome && tab.webView?.canGoForward() == true) {
+                tab.webView?.goForward()
             }
         }
 
@@ -7454,8 +7711,8 @@ class BrowserActivity : AppCompatActivity() {
             }
             onSwipeBack = {
                 val tab = activeTab()
-                if (tab != null && !tab.isHome && tab.webView.canGoBack()) {
-                    tab.webView.goBack()
+                if (tab != null && !tab.isHome && tab.webView?.canGoBack() == true) {
+                    tab.webView?.goBack()
                     true
                 } else {
                     false
@@ -7463,8 +7720,8 @@ class BrowserActivity : AppCompatActivity() {
             }
             onSwipeForward = {
                 val tab = activeTab()
-                if (tab != null && !tab.isHome && tab.webView.canGoForward()) {
-                    tab.webView.goForward()
+                if (tab != null && !tab.isHome && tab.webView?.canGoForward() == true) {
+                    tab.webView?.goForward()
                     true
                 } else {
                     false
@@ -7630,8 +7887,8 @@ class BrowserActivity : AppCompatActivity() {
         val tab = activeTab() ?: return false
 
         // 2. Step back one entry in the active WebView's history
-        if (!tab.isHome && tab.webView.canGoBack()) {
-            tab.webView.goBack()
+        if (!tab.isHome && tab.webView?.canGoBack() == true) {
+            tab.webView?.goBack()
             return true
         }
 
@@ -7696,7 +7953,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         ClearBrowsingDataHelper.executeClearOnExit(
             context = this,
-            webViews = tabs.map { it.webView },
+            webViews = tabs.mapNotNull { it.webView },
             prefs = prefs
         )
         FastDownloadEngine.removeListener(downloadsListener)
@@ -7707,7 +7964,8 @@ class BrowserActivity : AppCompatActivity() {
         tabs.forEach {
             it.thumbnail?.recycle()
             it.thumbnail = null
-            it.webView.destroy()
+            it.webView?.destroy()
+            it.webView = null
         }
         tabs.clear()
         super.onDestroy()
