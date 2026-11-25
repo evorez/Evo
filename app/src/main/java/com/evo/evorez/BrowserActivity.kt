@@ -194,7 +194,6 @@ class BrowserActivity : AppCompatActivity() {
     private var defaultSystemUserAgentMetadata: UserAgentMetadata? = null
     private var desktopUserAgentCache: String = ""
     private var shieldsDirtyReload = false
-    private var isFullscreenWebMode = false
     private var isAppModeFullscreenActive = false
     private var isAppModeBarTemporarilyRevealed = false
     private var activePermissionPromptCount = 0
@@ -649,7 +648,7 @@ class BrowserActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             updateHomePasteButtonVisibility()
-            if (prefs.immersiveMode || isFullscreenWebMode || isAppModeFullscreenActive) {
+            if (prefs.immersiveMode || isAppModeFullscreenActive) {
                 hideSystemBars()
             }
         }
@@ -769,11 +768,6 @@ class BrowserActivity : AppCompatActivity() {
                 lp.bottomMargin = bottomPad + (72 * density).toInt()
                 binding.tabSwipeHud.layoutParams = lp
             }
-            (binding.btnExitWebFullscreen.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                lp.bottomMargin = bottomPad + (14 * density).toInt()
-                lp.marginEnd = bars.right + (14 * density).toInt()
-                binding.btnExitWebFullscreen.layoutParams = lp
-            }
             binding.tabSwitcherContent.updatePadding(
                 left = bars.left + (14 * density).toInt(),
                 top = bars.top + (10 * density).toInt(),
@@ -847,7 +841,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun isDockedPlacementActive(): Boolean {
         val tab = activeTab() ?: return false
-        if (tab.isHome || isFullscreenWebMode || isAppModeFullscreenActive || customVideoView != null) return false
+        if (tab.isHome || isAppModeFullscreenActive || customVideoView != null) return false
         return when (prefs.barPlacementMode) {
             PrefsManager.BarPlacementMode.DOCKED -> true
             PrefsManager.BarPlacementMode.FLOATING_OVERLAY -> false
@@ -858,7 +852,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun canAutoHideActiveTab(): Boolean {
         if (prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.OFF) return false
         val tab = activeTab() ?: return false
-        if (tab.isHome || isFullscreenWebMode || isAppModeFullscreenActive || customVideoView != null) return false
+        if (tab.isHome || isAppModeFullscreenActive || customVideoView != null) return false
         if (tab.isLoading || binding.browserProgress.visibility == View.VISIBLE) return false
         if (activePermissionPromptCount > 0) return false
         if (lastImeBottomPx > 0) return false
@@ -874,8 +868,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun canAutoHideAppModeBar(): Boolean {
+        if (prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.OFF) return false
         val tab = activeTab() ?: return false
-        if (tab.isHome || tab.hasSecurityError || customVideoView != null || isFullscreenWebMode) return false
+        if (tab.isHome || tab.hasSecurityError || customVideoView != null) return false
         if (activePermissionPromptCount > 0) return false
         if (lastImeBottomPx > 0 || binding.etBrowserUrl.hasFocus()) return false
         if (binding.customModalOverlay.visibility == View.VISIBLE) return false
@@ -906,7 +901,7 @@ class BrowserActivity : AppCompatActivity() {
                 mainHandler.removeCallbacks(appModeHideRunnable)
                 isAppModeFullscreenActive = false
                 isAppModeBarTemporarilyRevealed = false
-                if (wasActive && !prefs.immersiveMode && !isFullscreenWebMode && customVideoView == null) {
+                if (wasActive && !prefs.immersiveMode && customVideoView == null) {
                     WindowCompat.getInsetsController(window, window.decorView)
                         .show(WindowInsetsCompat.Type.systemBars())
                 }
@@ -957,25 +952,25 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateEdgeHandleVisibility() {
         val tab = activeTab()
+        val scrollMode = prefs.scrollToolbarMode
         val canShowMiniOrHandle = tab != null &&
             !tab.isHome &&
-            !isFullscreenWebMode &&
             customVideoView == null &&
-            lastImeBottomPx == 0
+            lastImeBottomPx == 0 &&
+            scrollMode != PrefsManager.ScrollToolbarMode.OFF
 
-        val showAppModeHandle = canShowMiniOrHandle &&
+        val showAppModeCollapsed = canShowMiniOrHandle &&
             isAppModeFullscreenActive &&
             !isAppModeBarTemporarilyRevealed &&
             canAutoHideAppModeBar()
 
-        val scrollMode = prefs.scrollToolbarMode
         val showScrollHidden = canShowMiniOrHandle &&
             !isAppModeFullscreenActive &&
-            isBarHiddenByScroll &&
-            scrollMode != PrefsManager.ScrollToolbarMode.OFF
+            isBarHiddenByScroll
 
-        val showMiniPill = showScrollHidden && scrollMode == PrefsManager.ScrollToolbarMode.MINIMIZE
-        val showHandle = showAppModeHandle || (showScrollHidden && scrollMode == PrefsManager.ScrollToolbarMode.HIDE)
+        val isCollapsed = showAppModeCollapsed || showScrollHidden
+        val showMiniPill = isCollapsed && scrollMode == PrefsManager.ScrollToolbarMode.MINIMIZE
+        val showHandle = isCollapsed && scrollMode == PrefsManager.ScrollToolbarMode.HIDE
 
         if (showMiniPill) {
             updateMiniPillContent()
@@ -1079,9 +1074,6 @@ class BrowserActivity : AppCompatActivity() {
             binding.btnBarEdgeHandle.visibility = View.GONE
             binding.btnMiniToolbarPill.animate().cancel()
             binding.btnMiniToolbarPill.visibility = View.GONE
-            if (isFullscreenWebMode && activeTab()?.isHome == false) {
-                return
-            }
             binding.evoToolbarContainer.visibility = View.VISIBLE
             if (!animate) {
                 binding.evoToolbarContainer.translationY = 0f
@@ -1553,7 +1545,7 @@ class BrowserActivity : AppCompatActivity() {
         val homeDark = dark || hasWallpaperForeground
         val activeIsHome = activeTab()?.isHome == true
 
-        if (!prefs.immersiveMode && !isFullscreenWebMode && !isAppModeFullscreenActive) {
+        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
             WindowInsetsControllerCompat(window, window.decorView).apply {
                 isAppearanceLightStatusBars = if (activeIsHome) !homeDark else !dark
                 isAppearanceLightNavigationBars = !dark
@@ -1708,10 +1700,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.tabSwipeHud.setTextColor(primaryText)
         EvoGlassHelper.applySoftShadow(binding.tabSwipeHud, 3f)
 
-        binding.btnExitWebFullscreen.background = makeGlassCardDrawable(dark, accentColor, 20f, 120)
-        binding.btnExitWebFullscreen.setTextColor(primaryText)
-        EvoGlassHelper.applySoftShadow(binding.btnExitWebFullscreen, 3f)
-
         binding.homePrivacyReportCard.background = makeGlassCardDrawable(homeDark, reportColor, 22f)
         binding.btnQuickBookmarks.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
         binding.btnQuickHistory.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
@@ -1834,7 +1822,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun shouldAllowLiveBarBlur(): Boolean {
-        if (customVideoView != null || isFullscreenWebMode) return false
+        if (customVideoView != null) return false
         val tab = activeTab() ?: return true
         if (tab.isHome) return true
         return !tab.hasVideoContent && !isLikelyVideoPage(tab.webView.url)
@@ -2024,16 +2012,6 @@ class BrowserActivity : AppCompatActivity() {
             binding.evoToolbarContainer.visibility = View.GONE
             binding.btnBarEdgeHandle.visibility = View.GONE
             binding.btnMiniToolbarPill.visibility = View.GONE
-            binding.btnExitWebFullscreen.visibility = View.GONE
-        } else if (isFullscreenWebMode && !isHome) {
-            binding.evoToolbarContainer.animate().cancel()
-            binding.evoToolbarContainer.translationY = 0f
-            binding.evoToolbarContainer.alpha = 1f
-            binding.evoToolbarContainer.visibility = View.GONE
-            binding.btnBarEdgeHandle.visibility = View.GONE
-            binding.btnMiniToolbarPill.visibility = View.GONE
-            binding.btnExitWebFullscreen.visibility = View.VISIBLE
-            binding.btnExitWebFullscreen.bringToFront()
         } else if (shouldHideBarForIme()) {
             binding.evoToolbarContainer.animate().cancel()
             binding.evoToolbarContainer.translationY = 0f
@@ -2041,13 +2019,11 @@ class BrowserActivity : AppCompatActivity() {
             binding.evoToolbarContainer.visibility = View.GONE
             binding.btnBarEdgeHandle.visibility = View.GONE
             binding.btnMiniToolbarPill.visibility = View.GONE
-            binding.btnExitWebFullscreen.visibility = View.GONE
         } else if (isAppModeFullscreenActive && !isHome && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()) {
             binding.evoToolbarContainer.animate().cancel()
             binding.evoToolbarContainer.translationY = 0f
             binding.evoToolbarContainer.alpha = 1f
             binding.evoToolbarContainer.visibility = View.GONE
-            binding.btnExitWebFullscreen.visibility = View.GONE
             updateEdgeHandleVisibility()
         } else {
             if (isHome || !canAutoHideActiveTab()) {
@@ -2070,20 +2046,8 @@ class BrowserActivity : AppCompatActivity() {
             } else {
                 updateEdgeHandleVisibility()
             }
-            binding.btnExitWebFullscreen.visibility = View.GONE
         }
         updateWebContainerBounds()
-    }
-
-    private fun toggleFullscreenWebMode(enable: Boolean) {
-        isFullscreenWebMode = enable
-        if (enable) {
-            hideSystemBars()
-        } else if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
-            WindowCompat.getInsetsController(window, window.decorView)
-                .show(WindowInsetsCompat.Type.systemBars())
-        }
-        applyVisualTheme()
     }
 
     private fun applyHomepageCustomization() {
@@ -3378,7 +3342,7 @@ class BrowserActivity : AppCompatActivity() {
         if (!prefs.keepScreenOn) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        if (!prefs.immersiveMode && !isFullscreenWebMode && !isAppModeFullscreenActive) {
+        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
         }
@@ -5000,19 +4964,6 @@ class BrowserActivity : AppCompatActivity() {
                         binding.pageSourceOverlay.visibility = View.VISIBLE
                         binding.pageSourceOverlay.bringToFront()
                     }
-                }
-            },
-            SheetMenuItem(
-                title = "Full-Screen Mode",
-                iconRes = R.drawable.ic_fullscreen,
-                isToggle = true,
-                isChecked = isFullscreenWebMode
-            ) {
-                closeBottomSheetMenu()
-                if (activeTab()?.isHome == true && !isFullscreenWebMode) {
-                    Toast.makeText(this, "Open a webpage to use Full-Screen Web Mode", Toast.LENGTH_SHORT).show()
-                } else {
-                    toggleFullscreenWebMode(!isFullscreenWebMode)
                 }
             }
         )
@@ -7271,10 +7222,6 @@ class BrowserActivity : AppCompatActivity() {
             updateYoutubeToggleUi()
         }
 
-        binding.btnExitWebFullscreen.setOnClickListener {
-            toggleFullscreenWebMode(false)
-        }
-
         binding.btnBarEdgeHandle.setOnClickListener {
             if (isAppModeFullscreenActive) {
                 revealAppModeBarTemporarily(3500L)
@@ -7527,8 +7474,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.bottomSheetMenuOverlay.visibility == View.VISIBLE ||
             binding.blurSuggestionsCard.visibility == View.VISIBLE ||
             binding.etBrowserUrl.hasFocus() ||
-            binding.etHomeUrl.hasFocus() ||
-            isFullscreenWebMode
+            binding.etHomeUrl.hasFocus()
     }
 
     private fun showTabBackHistoryDialog(): Boolean {
@@ -7653,10 +7599,6 @@ class BrowserActivity : AppCompatActivity() {
             binding.etHomeUrl.clearFocus()
             hideKeyboard()
             updateBarVisibilityForActiveTab()
-            return true
-        }
-        if (isFullscreenWebMode) {
-            toggleFullscreenWebMode(false)
             return true
         }
 

@@ -964,25 +964,6 @@
             </eightbitlab.com.blurview.BlurView>
         </FrameLayout>
 
-        <!-- Floating Exit Full-Screen Web Mode Pill -->
-        <TextView
-            android:id="@+id/btnExitWebFullscreen"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:layout_gravity="bottom|end"
-            android:layout_marginEnd="14dp"
-            android:layout_marginBottom="14dp"
-            android:clickable="true"
-            android:elevation="12dp"
-            android:focusable="true"
-            android:gravity="center"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/browser_exit_fullscreen"
-            android:textColor="@android:color/white"
-            android:textSize="11.5sp"
-            android:visibility="gone" />
-
         <!-- Auto-Suggestions Floating Glass Popup -->
         <eightbitlab.com.blurview.BlurView
             android:id="@+id/blurSuggestionsCard"
