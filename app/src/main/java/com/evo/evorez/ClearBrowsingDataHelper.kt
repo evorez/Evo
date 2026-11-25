@@ -74,6 +74,7 @@ object ClearBrowsingDataHelper {
             webViews.forEach { wv ->
                 try { wv.clearCache(true) } catch (_: Exception) {}
             }
+            clearSafeAppCacheDir(context)
             cleared.add("cache")
         }
 
@@ -332,5 +333,22 @@ object ClearBrowsingDataHelper {
             selection = sel.copy(history = false),
             onComplete = {}
         )
+    }
+
+    /**
+     * Deletes only safe transient files in cacheDir while preserving:
+     * - fast_downloads/ (active FastDownloadEngine .part/.meta files)
+     * - WebView / org.chromium directories (managed safely by WebView.clearCache(true))
+     * - filesDir (never touched: wallpapers, avatars, favicons, bookmarks, tabs, settings)
+     */
+    private fun clearSafeAppCacheDir(context: Context) {
+        val dir = context.applicationContext.cacheDir ?: return
+        val protectedNames = setOf("fast_downloads", "WebView", "org.chromium.android_webview")
+        dir.listFiles()?.forEach { child ->
+            if (child.name in protectedNames || child.name.startsWith("org.chromium")) {
+                return@forEach
+            }
+            runCatching { child.deleteRecursively() }
+        }
     }
 }

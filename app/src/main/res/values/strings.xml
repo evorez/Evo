@@ -93,7 +93,7 @@
     <string name="browser_new_tab">New Tab</string>
     <string name="browser_desktop_site">Request Desktop Site</string>
     <string name="browser_share">Share</string>
-    <string name="browser_clear_cache">Clear Browsing Data…</string>
+    <string name="browser_clear_cache">Clear history &amp; cache</string>
     <string name="browser_menu_open">More Options</string>
     <string name="browser_show_toolbar">Show navigation bar</string>
     <string name="browser_clear_list">Clear</string>

@@ -4396,60 +4396,32 @@ class BrowserActivity : AppCompatActivity() {
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val danger = Color.parseColor("#FF3B30")
-        val warnColor = if (dark) Color.parseColor("#FF9F0A") else Color.parseColor("#C93400")
         val accent = activeAccentColor()
 
         val ranges = ClearBrowsingDataHelper.HistoryTimeRange.entries
         var selectedRange = ClearBrowsingDataHelper.HistoryTimeRange.ALL_TIME
 
-        lateinit var cbSelectAll: CheckBox
         lateinit var cbHistory: CheckBox
         lateinit var cbCache: CheckBox
-        lateinit var cbCookies: CheckBox
-        lateinit var cbSiteStorage: CheckBox
-        lateinit var cbPermissions: CheckBox
-        lateinit var cbAutofill: CheckBox
-        lateinit var cbHttpAuth: CheckBox
-        lateinit var cbDownloads: CheckBox
-        lateinit var cbKeepSignedIn: CheckBox
-        lateinit var etKeepHosts: EditText
         lateinit var btnConfirm: TextView
-        var syncingSelectAll = false
 
         fun currentSelection(): ClearBrowsingDataHelper.ClearSelection {
-            val keepHosts = if (cbKeepSignedIn.isChecked) {
-                etKeepHosts.text.toString()
-                    .split(',', '\n', ';', ' ')
-                    .mapNotNull { PrefsManager.normalizeHostRule(it) }
-                    .toSet()
-            } else {
-                emptySet()
-            }
             return ClearBrowsingDataHelper.ClearSelection(
                 history = cbHistory.isChecked,
                 cache = cbCache.isChecked,
-                cookies = cbCookies.isChecked,
-                siteStorage = cbSiteStorage.isChecked,
-                sitePermissions = cbPermissions.isChecked,
-                autofillFormData = cbAutofill.isChecked,
-                httpAuth = cbHttpAuth.isChecked,
-                downloadList = cbDownloads.isChecked,
-                historyTimeRange = selectedRange,
-                keepSignedInHosts = keepHosts
+                cookies = false,
+                siteStorage = false,
+                sitePermissions = false,
+                autofillFormData = false,
+                httpAuth = false,
+                downloadList = false,
+                historyTimeRange = selectedRange
             )
         }
 
         fun refreshState() {
-            val allBoxes = listOf(
-                cbHistory, cbCache, cbCookies, cbSiteStorage,
-                cbPermissions, cbAutofill, cbHttpAuth, cbDownloads
-            )
-            syncingSelectAll = true
-            cbSelectAll.isChecked = allBoxes.all { it.isChecked }
-            syncingSelectAll = false
-
-            val count = currentSelection().selectedCount()
-            btnConfirm.text = "Clear data ($count)"
+            val count = (if (cbHistory.isChecked) 1 else 0) + (if (cbCache.isChecked) 1 else 0)
+            btnConfirm.text = if (count > 0) "Clear ($count)" else "Clear"
             btnConfirm.isEnabled = count > 0
             btnConfirm.alpha = if (count > 0) 1f else 0.45f
         }
@@ -4458,33 +4430,23 @@ class BrowserActivity : AppCompatActivity() {
             return CheckBox(this).apply {
                 text = label
                 isChecked = checked
-                textSize = 13.5f
+                textSize = 14f
                 setTextColor(primary)
                 buttonTintList = ColorStateList.valueOf(accent)
-                setPadding((4 * density).toInt(), (4 * density).toInt(), 0, (4 * density).toInt())
-                setOnCheckedChangeListener { _, _ ->
-                    if (!syncingSelectAll) {
-                        refreshState()
-                    }
-                }
+                setPadding((4 * density).toInt(), (6 * density).toInt(), 0, (6 * density).toInt())
+                setOnCheckedChangeListener { _, _ -> refreshState() }
             }
         }
 
         showStyledModal(
-            title = "Clear browsing data",
+            title = "Clear history & cache",
             buildBody = { body ->
-                val scroll = ScrollView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        (resources.displayMetrics.heightPixels * 0.56f).toInt()
-                    )
-                }
                 val content = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                 }
 
                 content.addView(TextView(this).apply {
-                    text = "Time range (browsing history only)"
+                    text = "History time range"
                     textSize = 12f
                     setTextColor(secondary)
                 })
@@ -4519,121 +4481,38 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 content.addView(spinner)
 
-                cbSelectAll = CheckBox(this).apply {
-                    text = "Select all"
-                    textSize = 13.5f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(primary)
-                    buttonTintList = ColorStateList.valueOf(accent)
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        topMargin = (6 * density).toInt()
-                    }
-                    setOnCheckedChangeListener { _, isChecked ->
-                        if (syncingSelectAll) return@setOnCheckedChangeListener
-                        syncingSelectAll = true
-                        listOf(
-                            cbHistory, cbCache, cbCookies, cbSiteStorage,
-                            cbPermissions, cbAutofill, cbHttpAuth, cbDownloads
-                        ).forEach { it.isChecked = isChecked }
-                        syncingSelectAll = false
-                        refreshState()
-                    }
-                }
-                content.addView(cbSelectAll)
-
                 content.addView(View(this).apply {
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         1
                     ).apply {
-                        topMargin = (4 * density).toInt()
-                        bottomMargin = (4 * density).toInt()
+                        topMargin = (6 * density).toInt()
+                        bottomMargin = (6 * density).toInt()
                     }
                     setBackgroundColor(if (dark) Color.argb(40, 255, 255, 255) else Color.argb(26, 0, 0, 0))
                 })
 
-                cbHistory = makeCheck("Browsing history", true)
+                cbHistory = makeCheck("History", true)
                 cbCache = makeCheck("Cache", true)
-                cbCookies = makeCheck("Cookies and site logins", false)
-                val tvCookieWarning = TextView(this).apply {
-                    text = "You will be signed out of most sites."
-                    textSize = 11.5f
-                    setTextColor(warnColor)
-                    setPadding((32 * density).toInt(), 0, 0, (4 * density).toInt())
-                }
-                cbKeepSignedIn = CheckBox(this).apply {
-                    text = "Keep signed in to:"
-                    isChecked = prefs.keepSignedInEnabled
-                    textSize = 12.5f
-                    setTextColor(primary)
-                    buttonTintList = ColorStateList.valueOf(accent)
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        marginStart = (22 * density).toInt()
-                    }
-                    setOnCheckedChangeListener { _, isChecked ->
-                        prefs.keepSignedInEnabled = isChecked
-                        etKeepHosts.isEnabled = isChecked
-                        etKeepHosts.alpha = if (isChecked) 1f else 0.5f
-                    }
-                }
-                etKeepHosts = makeModalInput(
-                    hintText = "google.com, youtube.com",
-                    initialValue = prefs.keepSignedInHosts.joinToString(", ")
-                ).apply {
-                    textSize = 12.5f
-                    isEnabled = cbKeepSignedIn.isChecked
-                    alpha = if (cbKeepSignedIn.isChecked) 1f else 0.5f
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        marginStart = (28 * density).toInt()
-                        bottomMargin = (2 * density).toInt()
-                    }
-                }
-                val tvKeepNote = TextView(this).apply {
-                    text = "Best-effort via CookieManager (Android strips HttpOnly/Secure flags on read; verify if sign-in stays active)."
-                    textSize = 10.5f
-                    setTextColor(secondary)
-                    setPadding((28 * density).toInt(), 0, 0, (6 * density).toInt())
-                }
-                cbSiteStorage = makeCheck("Site storage (localStorage / IndexedDB)", false)
-                cbPermissions = makeCheck("Site permissions (geolocation, shields, fullscreen)", false)
-                cbAutofill = makeCheck("Autofill / form data", true)
-                cbHttpAuth = makeCheck("Saved HTTP auth credentials", false)
-                cbDownloads = makeCheck("Download list (keeps files on device)", false)
-
                 content.addView(cbHistory)
                 content.addView(cbCache)
-                content.addView(cbCookies)
-                content.addView(tvCookieWarning)
-                content.addView(cbKeepSignedIn)
-                content.addView(etKeepHosts)
-                content.addView(tvKeepNote)
-                content.addView(cbSiteStorage)
-                content.addView(cbPermissions)
-                content.addView(cbAutofill)
-                content.addView(cbHttpAuth)
-                content.addView(cbDownloads)
 
-                scroll.addView(content)
-                body.addView(scroll)
+                content.addView(TextView(this).apply {
+                    text = "Keeps cookies, logins, bookmarks, open tabs, wallpaper, and settings."
+                    textSize = 11.5f
+                    setTextColor(secondary)
+                    setPadding((4 * density).toInt(), (8 * density).toInt(), 0, 0)
+                })
+
+                body.addView(content)
             },
             buildFooter = { footer ->
                 footer.addView(makeModalButton("Cancel", secondary, secondary) {
                     closeCustomModal()
                 })
-                btnConfirm = makeModalButton("Clear data (3)", danger, danger) {
-                    prefs.keepSignedInEnabled = cbKeepSignedIn.isChecked
-                    prefs.setKeepSignedInHostsFromText(etKeepHosts.text.toString())
+                btnConfirm = makeModalButton("Clear (2)", danger, danger) {
                     val sel = currentSelection()
-                    if (sel.selectedCount() == 0) return@makeModalButton
+                    if (!sel.history && !sel.cache) return@makeModalButton
                     closeCustomModal()
                     ClearBrowsingDataHelper.executeClear(
                         context = this,
@@ -4643,12 +4522,20 @@ class BrowserActivity : AppCompatActivity() {
                         selection = sel
                     ) { clearedLabels ->
                         runOnUiThread {
+                            if (sel.history) {
+                                if (sel.historyTimeRange == ClearBrowsingDataHelper.HistoryTimeRange.ALL_TIME) {
+                                    latestFrequent = emptyList()
+                                    latestHistory = emptyList()
+                                }
+                                renderFrequentlyVisited()
+                                updateNavButtons()
+                            }
                             val msg = if (clearedLabels.isEmpty()) {
                                 "Nothing selected"
                             } else {
-                                "Cleared: ${clearedLabels.joinToString(", ")}"
+                                "Cleared ${clearedLabels.joinToString(" & ")}"
                             }
-                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
