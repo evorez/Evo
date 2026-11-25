@@ -1572,6 +1572,17 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun restoreToolbar(animated: Boolean = true) {
+        if (isAppModeFullscreenActive) {
+            revealAppModeBarTemporarily(3500L)
+        } else {
+            setBarHiddenByScroll(hidden = false, animate = animated)
+        }
+        exitOmniboxEditState(clearFocus = true)
+        binding.etBrowserUrl.clearFocus()
+        hideKeyboard()
+    }
+
     private fun handleScrollDirectionInput(dyPx: Int, isAtTop: Boolean, allowHide: Boolean) {
         if (!canAutoHideActiveTab()) return
         val now = SystemClock.uptimeMillis()
@@ -1658,6 +1669,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.evoToolbarContainer.visibility = View.VISIBLE
             if (!animate) {
                 binding.evoToolbarContainer.translationY = 0f
+                binding.evoToolbarContainer.scaleX = 1f
+                binding.evoToolbarContainer.scaleY = 1f
                 binding.evoToolbarContainer.alpha = 1f
                 suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
                 updateWebContainerBounds()
@@ -1668,10 +1681,14 @@ class BrowserActivity : AppCompatActivity() {
                 if (binding.evoToolbarContainer.alpha >= 0.99f) {
                     binding.evoToolbarContainer.alpha = 0f
                 }
+                binding.evoToolbarContainer.scaleX = 0.94f
+                binding.evoToolbarContainer.scaleY = 0.96f
                 binding.evoToolbarContainer.animate()
                     .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
                     .alpha(1f)
-                    .setDuration(200L)
+                    .setDuration(220L)
                     .setInterpolator(DecelerateInterpolator())
                     .withEndAction {
                         if (gen != barAnimGeneration) return@withEndAction
@@ -9630,14 +9647,26 @@ class BrowserActivity : AppCompatActivity() {
         updateHomePasteButtonVisibility()
 
         val openOmniboxEditor: (View) -> Unit = {
-            enterOmniboxEditState()
+            val isToolbarExpanded = !isBarHiddenByScroll &&
+                binding.btnMiniToolbarPill.visibility != View.VISIBLE &&
+                binding.evoToolbarContainer.visibility == View.VISIBLE
+            if (isToolbarExpanded) {
+                enterOmniboxEditState()
+            } else {
+                restoreToolbar(animated = true)
+            }
         }
         binding.tvBrowserUrlDisplay.setOnClickListener(openOmniboxEditor)
         binding.blurOmniboxPill.setOnClickListener(openOmniboxEditor)
         binding.omniboxPill.setOnClickListener(openOmniboxEditor)
         binding.ivOmniboxIcon.setOnClickListener(openOmniboxEditor)
         binding.etBrowserUrl.setOnClickListener {
-            if (!isOmniboxEditing || !binding.etBrowserUrl.hasFocus()) {
+            val isToolbarExpanded = !isBarHiddenByScroll &&
+                binding.btnMiniToolbarPill.visibility != View.VISIBLE &&
+                binding.evoToolbarContainer.visibility == View.VISIBLE
+            if (!isToolbarExpanded) {
+                restoreToolbar(animated = true)
+            } else if (!isOmniboxEditing || !binding.etBrowserUrl.hasFocus()) {
                 enterOmniboxEditState()
             }
         }
@@ -9740,19 +9769,10 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.btnBarEdgeHandle.setOnClickListener {
-            if (isAppModeFullscreenActive) {
-                revealAppModeBarTemporarily(3500L)
-            } else {
-                setBarHiddenByScroll(hidden = false, animate = true)
-            }
+            restoreToolbar(animated = true)
         }
         binding.btnMiniToolbarPill.setOnClickListener {
-            if (isAppModeFullscreenActive) {
-                revealAppModeBarTemporarily(3500L)
-            } else {
-                setBarHiddenByScroll(hidden = false, animate = true)
-            }
-            enterOmniboxEditState()
+            restoreToolbar(animated = true)
         }
         var handleDownY = 0f
         var handleSwiped = false
