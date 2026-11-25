@@ -774,6 +774,33 @@ class BrowserActivity : AppCompatActivity() {
                 right = bars.right + (14 * density).toInt(),
                 bottom = bottomPad + (10 * density).toInt()
             )
+            val pad12 = (12 * density).toInt()
+            val pad16 = (16 * density).toInt()
+            val pad20 = (20 * density).toInt()
+            binding.managerOverlay.updatePadding(
+                left = bars.left + pad12,
+                top = bars.top + pad12,
+                right = bars.right + pad12,
+                bottom = bottomPad + pad12
+            )
+            binding.pageSourceOverlay.updatePadding(
+                left = bars.left + pad12,
+                top = bars.top + pad12,
+                right = bars.right + pad12,
+                bottom = bottomPad + pad12
+            )
+            binding.shieldsOverlay.updatePadding(
+                left = bars.left + pad16,
+                top = bars.top + pad16,
+                right = bars.right + pad16,
+                bottom = bottomPad + pad16
+            )
+            binding.customModalOverlay.updatePadding(
+                left = bars.left + pad20,
+                top = bars.top + pad20,
+                right = bars.right + pad20,
+                bottom = bottomPad + pad20
+            )
             binding.bottomSheetContent.updatePadding(
                 left = bars.left + (14 * density).toInt(),
                 top = (10 * density).toInt(),

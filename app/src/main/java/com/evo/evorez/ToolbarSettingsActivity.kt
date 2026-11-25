@@ -41,13 +41,19 @@ class ToolbarSettingsActivity : AppCompatActivity() {
     }
 
     private fun applySystemBarInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.toolbarSettingsScroll) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.toolbarSettingsRoot) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            view.updatePadding(top = bars.top, bottom = bars.bottom)
+            binding.toolbarSettingsRoot.updatePadding(
+                left = bars.left,
+                top = bars.top,
+                right = bars.right
+            )
+            binding.toolbarSettingsScroll.updatePadding(bottom = bars.bottom)
             insets
         }
+        ViewCompat.requestApplyInsets(binding.toolbarSettingsRoot)
     }
 
     private fun applyVisualTheme() {

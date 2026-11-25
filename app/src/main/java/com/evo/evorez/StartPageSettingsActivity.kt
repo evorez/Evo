@@ -123,13 +123,19 @@ class StartPageSettingsActivity : AppCompatActivity() {
     }
 
     private fun applySystemBarInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.startPageSettingsScroll) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.startPageSettingsRoot) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            view.updatePadding(top = bars.top, bottom = bars.bottom)
+            binding.startPageSettingsRoot.updatePadding(
+                left = bars.left,
+                top = bars.top,
+                right = bars.right
+            )
+            binding.startPageSettingsScroll.updatePadding(bottom = bars.bottom)
             insets
         }
+        ViewCompat.requestApplyInsets(binding.startPageSettingsRoot)
     }
 
     private fun isNightUi(): Boolean {

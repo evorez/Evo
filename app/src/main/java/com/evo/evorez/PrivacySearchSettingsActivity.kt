@@ -39,13 +39,19 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
     }
 
     private fun applyInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.privacySearchScroll) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.privacySearchRoot) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            view.updatePadding(top = bars.top, bottom = bars.bottom)
+            binding.privacySearchRoot.updatePadding(
+                left = bars.left,
+                top = bars.top,
+                right = bars.right
+            )
+            binding.privacySearchScroll.updatePadding(bottom = bars.bottom)
             insets
         }
+        ViewCompat.requestApplyInsets(binding.privacySearchRoot)
     }
 
     private fun isNightUi(): Boolean {

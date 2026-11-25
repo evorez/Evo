@@ -115,17 +115,23 @@ class SetupActivity : AppCompatActivity() {
 
     private fun applySystemBarInsets() {
         val baseDockMargin = (18 * resources.displayMetrics.density).toInt()
-        ViewCompat.setOnApplyWindowInsetsListener(binding.setupScroll) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.setupRoot) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            view.updatePadding(top = bars.top, bottom = bars.bottom)
+            binding.setupRoot.updatePadding(
+                left = bars.left,
+                top = bars.top,
+                right = bars.right
+            )
+            binding.setupScroll.updatePadding(bottom = bars.bottom)
 
             val lp = binding.floatingBottomDock.layoutParams as FrameLayout.LayoutParams
             lp.bottomMargin = bars.bottom + baseDockMargin
             binding.floatingBottomDock.layoutParams = lp
             insets
         }
+        ViewCompat.requestApplyInsets(binding.setupRoot)
     }
 
     private fun isNightUi(): Boolean {
