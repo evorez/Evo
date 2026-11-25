@@ -130,7 +130,7 @@ class PrefsManager(context: Context) {
 
     enum class BarEdgeGap {
         FLUSH,
-        SMALL,
+        NONE,
         DEFAULT
     }
 
@@ -295,14 +295,15 @@ class PrefsManager(context: Context) {
         val needSearchMigration = !prefs.getBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, false)
         val needBarPlacementMigration = !prefs.getBoolean(KEY_BAR_PLACEMENT_MIGRATION_DONE, false)
         val needBarEdgeGapMigration = !prefs.getBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, false)
+        val needBarEdgeGapNoneMigration = !prefs.getBoolean(KEY_BAR_EDGE_GAP_NONE_MIGRATION_DONE, false)
         val needClearOnExitMigration = !prefs.getBoolean(KEY_CLEAR_ON_EXIT_MIGRATION_DONE, false)
         val needHomePresetMigration = !prefs.getBoolean(KEY_HOME_PRESET_MIGRATION_DONE, false)
         val needHomeNoStandardMigration = !prefs.getBoolean(KEY_HOME_LAYOUT_NO_STANDARD_DONE, false)
         val needGlassModeMigration = !prefs.getBoolean(KEY_GLASS_MODE_MIGRATION_DONE, false)
         val needKeepScreenOnMigration = !prefs.getBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, false)
         if (!needSearchMigration && !needBarPlacementMigration && !needBarEdgeGapMigration &&
-            !needClearOnExitMigration && !needHomePresetMigration && !needHomeNoStandardMigration &&
-            !needGlassModeMigration && !needKeepScreenOnMigration
+            !needBarEdgeGapNoneMigration && !needClearOnExitMigration && !needHomePresetMigration &&
+            !needHomeNoStandardMigration && !needGlassModeMigration && !needKeepScreenOnMigration
         ) return
 
         val isExistingInstall = hasExistingInstallData(context)
@@ -362,6 +363,14 @@ class PrefsManager(context: Context) {
                     .putBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, true)
                     .apply()
             }
+        }
+
+        if (needBarEdgeGapNoneMigration) {
+            val edit = prefs.edit().putBoolean(KEY_BAR_EDGE_GAP_NONE_MIGRATION_DONE, true)
+            if (prefs.getString(KEY_BAR_EDGE_GAP, null) == "SMALL") {
+                edit.putString(KEY_BAR_EDGE_GAP, BarEdgeGap.NONE.name)
+            }
+            edit.apply()
         }
 
         if (needClearOnExitMigration) {
@@ -450,6 +459,7 @@ class PrefsManager(context: Context) {
             KEY_BAR_PLACEMENT_MIGRATION_DONE,
             KEY_BAR_EDGE_GAP,
             KEY_BAR_EDGE_GAP_MIGRATION_DONE,
+            KEY_BAR_EDGE_GAP_NONE_MIGRATION_DONE,
             KEY_CLEAR_ON_EXIT_MIGRATION_DONE,
             KEY_HOME_PRESET_MIGRATION_DONE,
             KEY_HOME_LAYOUT_NO_STANDARD_DONE,
@@ -1063,6 +1073,7 @@ class PrefsManager(context: Context) {
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
         private const val KEY_BAR_EDGE_GAP = "bar_edge_gap"
         private const val KEY_BAR_EDGE_GAP_MIGRATION_DONE = "bar_edge_gap_migration_done"
+        private const val KEY_BAR_EDGE_GAP_NONE_MIGRATION_DONE = "bar_edge_gap_none_migration_done"
         private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT_THEME = "accent_theme"

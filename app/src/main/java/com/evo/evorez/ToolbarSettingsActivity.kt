@@ -168,7 +168,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
         when (prefs.barEdgeGap) {
             PrefsManager.BarEdgeGap.FLUSH -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapFlush)
-            PrefsManager.BarEdgeGap.SMALL -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapSmall)
+            PrefsManager.BarEdgeGap.NONE -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapNone)
             PrefsManager.BarEdgeGap.DEFAULT -> binding.toggleBarEdgeGap.check(R.id.btnEdgeGapDefault)
         }
 
@@ -216,7 +216,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
             prefs.barEdgeGap = when (checkedId) {
                 R.id.btnEdgeGapFlush -> PrefsManager.BarEdgeGap.FLUSH
-                R.id.btnEdgeGapSmall -> PrefsManager.BarEdgeGap.SMALL
+                R.id.btnEdgeGapNone -> PrefsManager.BarEdgeGap.NONE
                 else -> PrefsManager.BarEdgeGap.DEFAULT
             }
         }

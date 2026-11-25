@@ -241,13 +241,13 @@
                             android:textSize="12sp" />
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnEdgeGapSmall"
+                            android:id="@+id/btnEdgeGapNone"
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
-                            android:text="@string/bar_edge_gap_small"
+                            android:text="@string/bar_edge_gap_none"
                             android:textAllCaps="false"
                             android:textSize="12sp" />
 

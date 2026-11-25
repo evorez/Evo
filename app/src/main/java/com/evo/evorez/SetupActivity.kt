@@ -284,7 +284,7 @@ class SetupActivity : AppCompatActivity() {
         }
         val gapLabel = when (prefs.barEdgeGap) {
             PrefsManager.BarEdgeGap.FLUSH -> getString(R.string.bar_edge_gap_flush)
-            PrefsManager.BarEdgeGap.SMALL -> getString(R.string.bar_edge_gap_small)
+            PrefsManager.BarEdgeGap.NONE -> getString(R.string.bar_edge_gap_none)
             PrefsManager.BarEdgeGap.DEFAULT -> getString(R.string.bar_edge_gap_default)
         }
         val scrollLabel = when (prefs.scrollToolbarMode) {

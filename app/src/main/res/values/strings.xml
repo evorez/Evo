@@ -54,9 +54,9 @@
     <string name="pref_bar_placement_desc">Auto docks on normal pages so controls sit above the bar, and uses floating overlay on video and Shorts pages.</string>
     <string name="pref_bar_edge_gap_title">Bar edge gap</string>
     <string name="bar_edge_gap_flush">Flush</string>
-    <string name="bar_edge_gap_small">Small</string>
+    <string name="bar_edge_gap_none">None</string>
     <string name="bar_edge_gap_default">Default</string>
-    <string name="pref_bar_edge_gap_desc">Flush extends the bar background edge-to-edge behind system bars while keeping buttons safely inside insets.</string>
+    <string name="pref_bar_edge_gap_desc">Flush and None extend the bar surface to the screen edge while keeping buttons above gesture and system bars.</string>
     <string name="theme_system">System</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
