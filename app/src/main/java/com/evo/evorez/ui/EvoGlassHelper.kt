@@ -851,14 +851,37 @@ object EvoGlassHelper {
             blurView.setBlurEnabled(false)
         }
 
-        blurView.background = FlushDockDrawable(
-            density = density,
-            fillColor = fillColor,
-            hairlineColor = hairlineColor,
-            borderAtBottom = isTopEdge,
-            topCornerDp = topCornerDp,
-            bottomCornerDp = bottomCornerDp
-        )
+        if (topCornerDp > 0f || bottomCornerDp > 0f) {
+            blurView.background = when (effectiveMode) {
+                PrefsManager.GlassBarMode.OFF -> makeSolidBarDrawable(
+                    context = context,
+                    isDark = isDark,
+                    cornerDp = maxOf(topCornerDp, bottomCornerDp),
+                    isIncognito = isIncognito,
+                    topCornerDp = topCornerDp,
+                    bottomCornerDp = bottomCornerDp
+                )
+                PrefsManager.GlassBarMode.BLUR,
+                PrefsManager.GlassBarMode.FROSTED -> makeLiquidGlassDrawable(
+                    context = context,
+                    isDark = isDark,
+                    cornerDp = maxOf(topCornerDp, bottomCornerDp),
+                    isIncognito = isIncognito,
+                    isLiveBlur = effectiveMode == PrefsManager.GlassBarMode.BLUR,
+                    topCornerDp = topCornerDp,
+                    bottomCornerDp = bottomCornerDp
+                )
+            }
+        } else {
+            blurView.background = FlushDockDrawable(
+                density = density,
+                fillColor = fillColor,
+                hairlineColor = hairlineColor,
+                borderAtBottom = isTopEdge,
+                topCornerDp = 0f,
+                bottomCornerDp = 0f
+            )
+        }
         if (topCornerDp > 0f && bottomCornerDp == 0f) {
             val radiusPx = (topCornerDp * density).toInt().coerceAtLeast(1)
             blurView.outlineProvider = object : ViewOutlineProvider() {

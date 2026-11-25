@@ -1224,22 +1224,26 @@ class BrowserActivity : AppCompatActivity() {
 
         val effectiveBottomBarPad = if (lastImeBottomPx > 0) 0 else lastSystemBottomPx
         val innerTopPadBottomBar = when {
-            isFlush || isNoneGap -> (8 * density).toInt()
+            isFlush -> (8 * density).toInt()
+            isNoneGap -> (6 * density).toInt()
             useUnifiedSurface -> (6 * density).toInt()
             else -> 0
         }
         val innerBottomPadBottomBar = when {
-            isFlush || isNoneGap -> effectiveBottomBarPad + (8 * density).toInt()
+            isFlush -> effectiveBottomBarPad + (8 * density).toInt()
+            isNoneGap -> effectiveBottomBarPad
             useUnifiedSurface -> effectiveBottomBarPad + verticalGap
             else -> 0
         }
         val innerTopPadTopBar = when {
-            isFlush || isNoneGap -> topInset + (4 * density).toInt()
+            isFlush -> topInset + (4 * density).toInt()
+            isNoneGap -> topInset
             useUnifiedSurface -> topInset + verticalGap
             else -> 0
         }
         val innerBottomPadTopBar = when {
-            isFlush || isNoneGap -> (8 * density).toInt()
+            isFlush -> (8 * density).toInt()
+            isNoneGap -> (6 * density).toInt()
             useUnifiedSurface -> (6 * density).toInt()
             else -> 0
         }
@@ -1249,7 +1253,11 @@ class BrowserActivity : AppCompatActivity() {
             horizontalCornerInsetPx(lastCornerTopLeftPx, yOffset)
         } else {
             val yOffset = if (useUnifiedSurface) {
-                effectiveBottomBarPad + (if (isFlush || isNoneGap) (8 * density).toInt() else (4 * density).toInt())
+                effectiveBottomBarPad + when {
+                    isFlush -> (8 * density).toInt()
+                    isNoneGap -> 0
+                    else -> (4 * density).toInt()
+                }
             } else {
                 bottomPad + verticalGap
             }
@@ -1260,7 +1268,11 @@ class BrowserActivity : AppCompatActivity() {
             horizontalCornerInsetPx(lastCornerTopRightPx, yOffset)
         } else {
             val yOffset = if (useUnifiedSurface) {
-                effectiveBottomBarPad + (if (isFlush || isNoneGap) (8 * density).toInt() else (4 * density).toInt())
+                effectiveBottomBarPad + when {
+                    isFlush -> (8 * density).toInt()
+                    isNoneGap -> 0
+                    else -> (4 * density).toInt()
+                }
             } else {
                 bottomPad + verticalGap
             }
