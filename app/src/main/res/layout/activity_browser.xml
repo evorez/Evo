@@ -1931,12 +1931,11 @@
             android:elevation="23dp"
             android:visibility="gone">
 
-            <View
+            <eightbitlab.com.blurview.BlurView
                 android:id="@+id/bottomSheetDimScrim"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:alpha="0"
-                android:background="#40000000"
                 android:clickable="true"
                 android:focusable="true" />
 

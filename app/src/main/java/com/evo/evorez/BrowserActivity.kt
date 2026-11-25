@@ -220,6 +220,7 @@ class BrowserActivity : AppCompatActivity() {
     private var lastCornerTopRightPx: Int = 0
     private var lastCornerBottomLeftPx: Int = 0
     private var lastCornerBottomRightPx: Int = 0
+    private var sheetBottomInsetPx: Int = 0
     private var sheetColumnCount: Int = 5
     private var lastUnifiedDockSurfaceApplied: Boolean? = null
 
@@ -740,6 +741,7 @@ class BrowserActivity : AppCompatActivity() {
             val density = resources.displayMetrics.density
             lastInsetTopPx = bars.top
             lastSystemBottomPx = systemBottomPad
+            sheetBottomInsetPx = systemBottomPad
             lastImeBottomPx = ime.bottom
             lastInsetBottomPx = bottomPad
             lastInsetLeftPx = bars.left
@@ -806,7 +808,7 @@ class BrowserActivity : AppCompatActivity() {
                 left = bars.left + (14 * density).toInt(),
                 top = (10 * density).toInt(),
                 right = bars.right + (14 * density).toInt(),
-                bottom = systemBottomPad + (12 * density).toInt()
+                bottom = sheetBottomInsetPx + (12 * density).toInt()
             )
             updateBottomSheetMetrics()
             insets
@@ -1827,7 +1829,8 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurFindInPageBar,
                 binding.blurSuggestionsCard,
                 binding.tabSwitcherOverlay,
-                binding.blurBottomSheetMenu
+                binding.blurBottomSheetMenu,
+                binding.bottomSheetDimScrim
             ).forEach { overlayBlur ->
                 if (overlayBlur.visibility != View.VISIBLE) {
                     overlayBlur.setBlurAutoUpdate(false)
@@ -5009,10 +5012,9 @@ class BrowserActivity : AppCompatActivity() {
         val rowMarginsPx = ((rowCount - 1).coerceAtLeast(0) * 4 * density).toInt()
         val desiredPagerHeightPx = rowCount * rowHeightPx + rowMarginsPx
 
-        val topSafePx = maxOf(lastInsetTopPx, (12 * density).toInt())
-        val bottomSafePx = lastSystemBottomPx + (12 * density).toInt()
+        val bottomSafePx = sheetBottomInsetPx + (12 * density).toInt()
         val chromeOverheadPx = (122 * density).toInt() + bottomSafePx
-        val maxSheetHeightPx = (screenH - topSafePx - (12 * density).toInt())
+        val maxSheetHeightPx = (screenH * 0.65f).toInt()
             .coerceAtLeast((220 * density).toInt())
         val maxScrollHeightPx = (maxSheetHeightPx - chromeOverheadPx)
             .coerceAtLeast((96 * density).toInt())
@@ -5030,9 +5032,21 @@ class BrowserActivity : AppCompatActivity() {
                 binding.sheetMenuScroll.layoutParams = lp
             }
         }
-        binding.blurBottomSheetMenu.layoutParams?.let { lp ->
+        (binding.blurBottomSheetMenu.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            var changed = false
+            if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                changed = true
+            }
             if (lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
                 lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                changed = true
+            }
+            if (lp.gravity != Gravity.BOTTOM) {
+                lp.gravity = Gravity.BOTTOM
+                changed = true
+            }
+            if (changed) {
                 binding.blurBottomSheetMenu.layoutParams = lp
             }
         }
@@ -5106,6 +5120,39 @@ class BrowserActivity : AppCompatActivity() {
         return true
     }
 
+    private fun configureBottomSheetBackdropScrim() {
+        val dimColor = Color.argb(24, 0, 0, 0) // ~9.4% dim (<= 10%)
+        val allowScrimBlur = prefs.glassMode != PrefsManager.GlassMode.OFF &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !EvoGlassHelper.isLowRamDevice(this) &&
+            !EvoGlassHelper.isPowerSaveMode(this)
+
+        if (allowScrimBlur) {
+            val winBg = window.decorView.background
+            val alreadySetup = binding.bottomSheetDimScrim.getTag(R.id.tag_blur_initialized) == true
+            if (!alreadySetup) {
+                val facade = binding.bottomSheetDimScrim.setupWith(binding.browserBlurTarget)
+                    .setBlurRadius(12f)
+                    .setBlurAutoUpdate(false)
+                if (winBg != null) {
+                    facade.setFrameClearDrawable(winBg)
+                }
+                binding.bottomSheetDimScrim.setTag(R.id.tag_blur_initialized, true)
+            }
+            binding.bottomSheetDimScrim.setBlurRadius(12f)
+            binding.bottomSheetDimScrim.setBlurAutoUpdate(false)
+            binding.bottomSheetDimScrim.setBlurEnabled(true)
+            binding.bottomSheetDimScrim.setOverlayColor(dimColor)
+            binding.bottomSheetDimScrim.setBackgroundColor(Color.TRANSPARENT)
+        } else {
+            if (binding.bottomSheetDimScrim.getTag(R.id.tag_blur_initialized) == true) {
+                binding.bottomSheetDimScrim.setBlurAutoUpdate(false)
+            }
+            binding.bottomSheetDimScrim.setBlurEnabled(false)
+            binding.bottomSheetDimScrim.setBackgroundColor(dimColor)
+        }
+    }
+
     private fun applySheetFallbackSurface(
         dark: Boolean,
         isIncognito: Boolean,
@@ -5113,13 +5160,12 @@ class BrowserActivity : AppCompatActivity() {
     ) {
         releaseSheetSnapshot()
         val glassMode = prefs.glassMode
-        val allowCrossWindowBlur = glassMode != PrefsManager.GlassMode.OFF &&
+        val allowSheetBlur = glassMode != PrefsManager.GlassMode.OFF &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !EvoGlassHelper.isLowRamDevice(this) &&
-            !EvoGlassHelper.isPowerSaveMode(this) &&
-            EvoGlassHelper.isCrossWindowBlurEnabled(this)
+            !EvoGlassHelper.isPowerSaveMode(this)
 
-        if (allowCrossWindowBlur) {
+        if (allowSheetBlur) {
             val winBg = window.decorView.background
             val alreadySetup = binding.blurBottomSheetMenu.getTag(R.id.tag_blur_initialized) == true
             if (!alreadySetup) {
@@ -5162,6 +5208,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun animateBottomSheetOpen(measuredSheetHeight: Int) {
+        configureBottomSheetBackdropScrim()
         binding.bottomSheetMenuOverlay.visibility = View.VISIBLE
         binding.bottomSheetMenuOverlay.bringToFront()
 
@@ -5195,7 +5242,7 @@ class BrowserActivity : AppCompatActivity() {
             left = lastInsetLeftPx + (14 * density).toInt(),
             top = (10 * density).toInt(),
             right = lastInsetRightPx + (14 * density).toInt(),
-            bottom = lastSystemBottomPx + (12 * density).toInt()
+            bottom = sheetBottomInsetPx + (12 * density).toInt()
         )
         applyVisualTheme()
         renderBottomSheetMenu()
@@ -5208,16 +5255,21 @@ class BrowserActivity : AppCompatActivity() {
         val decor = window.decorView
         val rootW = binding.bottomSheetMenuOverlay.width.takeIf { it > 0 } ?: decor.width
         val rootH = binding.bottomSheetMenuOverlay.height.takeIf { it > 0 } ?: decor.height
+        val maxSheetHeightPx = if (rootH > 0) {
+            (rootH * 0.65f).toInt().coerceAtLeast((220 * density).toInt())
+        } else {
+            (360 * density).toInt()
+        }
 
-        var measuredSheetH = (360 * density).toInt()
+        var measuredSheetH = (360 * density).toInt().coerceAtMost(maxSheetHeightPx)
         if (rootW > 0 && rootH > 0) {
             binding.bottomSheetContent.measure(
                 View.MeasureSpec.makeMeasureSpec(rootW, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(rootH, View.MeasureSpec.AT_MOST)
+                View.MeasureSpec.makeMeasureSpec(maxSheetHeightPx, View.MeasureSpec.AT_MOST)
             )
             val contentH = binding.bottomSheetContent.measuredHeight
             if (contentH > 0) {
-                measuredSheetH = contentH.coerceAtMost(rootH)
+                measuredSheetH = contentH.coerceAtMost(maxSheetHeightPx)
             }
         }
 
@@ -5312,6 +5364,8 @@ class BrowserActivity : AppCompatActivity() {
 
         if (immediate) {
             binding.bottomSheetDimScrim.alpha = 0f
+            binding.bottomSheetDimScrim.setBlurAutoUpdate(false)
+            binding.bottomSheetDimScrim.setBlurEnabled(false)
             binding.blurBottomSheetMenu.translationY = 0f
             binding.bottomSheetMenuOverlay.visibility = View.GONE
             releaseSheetSnapshot()
@@ -5332,6 +5386,8 @@ class BrowserActivity : AppCompatActivity() {
             .withEndAction {
                 binding.blurBottomSheetMenu.translationY = 0f
                 binding.bottomSheetMenuOverlay.visibility = View.GONE
+                binding.bottomSheetDimScrim.setBlurAutoUpdate(false)
+                binding.bottomSheetDimScrim.setBlurEnabled(false)
                 releaseSheetSnapshot()
                 updateBarVisibilityForActiveTab()
                 if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {

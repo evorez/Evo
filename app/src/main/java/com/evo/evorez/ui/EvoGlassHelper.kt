@@ -199,7 +199,7 @@ object EvoGlassHelper {
         val fill = when {
             isIncognito -> Color.argb(74, 48, 34, 72)
             isDark -> Color.argb(68, 44, 44, 48)
-            else -> Color.argb(132, 255, 255, 255)
+            else -> Color.argb(54, 255, 255, 255)
         }
         val effectiveBorderAlpha = if (borderAlpha >= 0) borderAlpha else if (isDark) 34 else 24
         return makeGlassSurface(
@@ -214,9 +214,10 @@ object EvoGlassHelper {
     }
 
     /**
-     * Clean sheet glass tint + subtle top-to-bottom specular border (no grey/white washout scrim).
-     * - Blurred mode: <= 14% neutral + 16% accent tint (when ACCENT), plus white 30% top -> 5% bottom border.
-     * - Fallback / OFF mode: clean translucent or solid tinted surface using the same accent + border.
+     * Clean sheet glass tint + subtle top-to-bottom specular border.
+     * - Blurred/glass mode: single tint layer capped at 12-18% (accent or neutral) so backdrop
+     *   colors stay clearly visible in both Light and Dark themes.
+     * - OFF / non-blur fallback mode: translucent or solid surface using the same accent + border.
      */
     fun makeSheetGlassOverlayDrawable(
         context: Context,
@@ -233,29 +234,30 @@ object EvoGlassHelper {
         val neutralBase = when {
             isIncognito -> Color.rgb(24, 18, 38)
             isDark -> Color.rgb(16, 16, 20)
-            else -> Color.rgb(248, 250, 255)
+            else -> Color.rgb(242, 244, 248)
         }
 
-        val fillColor = if (isFallbackSurface) {
-            val baseAlpha = when {
-                glassMode == PrefsManager.GlassMode.OFF -> 248
-                else -> 220
-            }
+        val fillColor = if (glassMode == PrefsManager.GlassMode.OFF) {
             val blended = if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
-                ColorUtils.blendARGB(neutralBase, effectiveAccent, 0.16f)
+                ColorUtils.blendARGB(neutralBase, effectiveAccent, 0.14f)
             } else {
                 neutralBase
             }
-            ColorUtils.setAlphaComponent(blended, baseAlpha)
-        } else {
-            // Live/snapshot blur active: <= 14% neutral + 16% accent tint (no grey/white scrim)
-            val neutralAlpha = if (tintMode == PrefsManager.GlassTintMode.NEUTRAL) 46 else 34 // ~13% neutral
-            val neutralLayer = ColorUtils.setAlphaComponent(neutralBase, neutralAlpha)
-            if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
-                val accentLayer = ColorUtils.setAlphaComponent(effectiveAccent, 41) // ~16% accent
-                ColorUtils.compositeColors(accentLayer, neutralLayer)
+            ColorUtils.setAlphaComponent(blended, 246)
+        } else if (isFallbackSurface) {
+            val fallbackAlpha = if (isDark || isIncognito) 168 else 148
+            val blended = if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
+                ColorUtils.blendARGB(neutralBase, effectiveAccent, 0.18f)
             } else {
-                neutralLayer
+                neutralBase
+            }
+            ColorUtils.setAlphaComponent(blended, fallbackAlpha)
+        } else {
+            // Single tint layer capped at 12-18% (alpha 38..44 / 255 = 14.9%..17.3%)
+            if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
+                ColorUtils.setAlphaComponent(effectiveAccent, if (isDark || isIncognito) 44 else 40)
+            } else {
+                ColorUtils.setAlphaComponent(neutralBase, if (isDark || isIncognito) 44 else 38)
             }
         }
 
