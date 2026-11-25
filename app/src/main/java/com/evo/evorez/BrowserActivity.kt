@@ -281,6 +281,8 @@ class BrowserActivity : AppCompatActivity() {
     private val selectedTabIds = linkedSetOf<String>()
     private var isSheetEditMode: Boolean = false
     private var isToolsFolderOpen: Boolean = false
+    private var lastBottomBarLayout: PrefsManager.BrowserBarLayout = PrefsManager.BrowserBarLayout.COMPACT
+    private var addressBarPosPopup: android.widget.PopupWindow? = null
     private val sheetMainTiles = mutableListOf<PrefsManager.SheetTileId>()
     private val sheetToolsTiles = mutableListOf<PrefsManager.SheetTileId>()
     private var sheetMainAdapter: SheetTileGridAdapter? = null
@@ -8893,6 +8895,115 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun showAddressBarPositionMenu(anchor: View) {
+        if (isFinishing || isDestroyed) return
+        addressBarPosPopup?.let { existing ->
+            if (existing.isShowing) existing.dismiss()
+        }
+        anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+
+        val density = resources.displayMetrics.density
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        val accent = activeAccentColor()
+        val textColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+        val isTop = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(
+                (14 * density).toInt(),
+                (11 * density).toInt(),
+                (16 * density).toInt(),
+                (11 * density).toInt()
+            )
+            background = EvoGlassHelper.makeGlassSurface(
+                context = this@BrowserActivity,
+                isDark = dark,
+                cornerDp = 18f,
+                accentColor = accent,
+                borderAlpha = 110,
+                isIncognito = isIncognito,
+                fillOverride = if (dark) Color.argb(242, 30, 30, 36) else Color.argb(245, 248, 248, 252)
+            )
+            elevation = 14f * density
+        }
+
+        val iconView = ImageView(this).apply {
+            val sz = (18 * density).toInt()
+            layoutParams = LinearLayout.LayoutParams(sz, sz)
+            setImageResource(if (isTop) R.drawable.ic_arrow_down else R.drawable.ic_arrow_up)
+            imageTintList = ColorStateList.valueOf(accent)
+        }
+        val labelView = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = (10 * density).toInt() }
+            text = getString(if (isTop) R.string.move_address_bar_to_bottom else R.string.move_address_bar_to_top)
+            textSize = 13.5f
+            setTextColor(textColor)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        card.addView(iconView)
+        card.addView(labelView)
+
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val popupW = card.measuredWidth.coerceAtLeast((190 * density).toInt())
+        val popupH = card.measuredHeight.coerceAtLeast((44 * density).toInt())
+
+        val popup = android.widget.PopupWindow(card, popupW, popupH, true).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            elevation = 16f * density
+            setOnDismissListener {
+                if (addressBarPosPopup === this) {
+                    addressBarPosPopup = null
+                }
+            }
+        }
+        addressBarPosPopup = popup
+
+        card.setOnClickListener {
+            anchor.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            popup.dismiss()
+            if (isTop) {
+                prefs.browserBarLayout = lastBottomBarLayout
+            } else {
+                lastBottomBarLayout = prefs.browserBarLayout
+                prefs.browserBarLayout = PrefsManager.BrowserBarLayout.TOP
+            }
+            applyToolbarLayout()
+            updateWebContainerBounds()
+            applyGlassBarSurfaceForActiveTab()
+            updateBarVisibilityForActiveTab()
+            if (isAppModeFullscreenActive) {
+                revealAppModeBarTemporarily(3500L)
+            }
+        }
+
+        val loc = IntArray(2)
+        anchor.getLocationInWindow(loc)
+        val screenW = resources.displayMetrics.widthPixels
+        val x = (loc[0] + (anchor.width - popupW) / 2).coerceIn(
+            (12 * density).toInt(),
+            (screenW - popupW - (12 * density).toInt()).coerceAtLeast((12 * density).toInt())
+        )
+        val gap = (8 * density).toInt()
+        val y = if (isTop) {
+            loc[1] + anchor.height + gap
+        } else {
+            (loc[1] - popupH - gap).coerceAtLeast(lastInsetTopPx + (8 * density).toInt())
+        }
+        popup.showAtLocation(binding.browserFrameWrapper, Gravity.NO_GRAVITY, x, y)
+    }
+
     private fun setupControls() {
         updateShieldUi()
         renderHomeShortcuts()
@@ -8906,6 +9017,26 @@ class BrowserActivity : AppCompatActivity() {
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.showSoftInput(binding.etBrowserUrl, InputMethodManager.SHOW_IMPLICIT)
         }
+        if (prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP) {
+            lastBottomBarLayout = prefs.browserBarLayout
+        }
+        val showBarPosAction: (View) -> Boolean = { anchor ->
+            showAddressBarPositionMenu(anchor)
+            true
+        }
+        binding.tvBrowserUrlDisplay.setOnLongClickListener(showBarPosAction)
+        binding.blurOmniboxPill.setOnLongClickListener(showBarPosAction)
+        binding.omniboxPill.setOnLongClickListener(showBarPosAction)
+        binding.etBrowserUrl.setOnLongClickListener { v ->
+            if (!binding.etBrowserUrl.hasFocus()) {
+                showAddressBarPositionMenu(binding.blurOmniboxPill)
+                true
+            } else {
+                false
+            }
+        }
+        binding.btnMiniToolbarPill.setOnLongClickListener(showBarPosAction)
+        binding.blurMiniToolbarPill.setOnLongClickListener(showBarPosAction)
 
         binding.btnYoutubeToggle.setOnClickListener {
             prefs.youtubeSearchMode = !prefs.youtubeSearchMode
@@ -9310,6 +9441,8 @@ class BrowserActivity : AppCompatActivity() {
         FastDownloadEngine.removeListener(downloadsListener)
         prefs.unregisterListener(surfacePrefListener)
         mainHandler.removeCallbacksAndMessages(null)
+        addressBarPosPopup?.dismiss()
+        addressBarPosPopup = null
         activeFileUploadDialog?.dismiss()
         activeFileUploadDialog = null
         deliverFileUploadResult(null)
