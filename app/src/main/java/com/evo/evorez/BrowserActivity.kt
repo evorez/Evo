@@ -162,6 +162,7 @@ class BrowserActivity : AppCompatActivity() {
         var isHome: Boolean = true,
         val isIncognito: Boolean = false,
         var parentTab: BrowserTab? = null,
+        var groupId: String? = null,
         var thumbnail: Bitmap? = null,
         @Volatile var currentHost: String? = null,
         @Volatile var savedUrl: String = "",
@@ -174,6 +175,14 @@ class BrowserActivity : AppCompatActivity() {
         @Volatile var hasInnerScrollContainer: Boolean = false,
         var lastAppModeRule: String? = null,
         val blockedOnPage: AtomicInteger = AtomicInteger(0)
+    )
+
+    private data class TabGroup(
+        val id: String = UUID.randomUUID().toString(),
+        var name: String,
+        var color: Int,
+        val tabIds: MutableList<String> = mutableListOf(),
+        var isCollapsed: Boolean = false
     )
 
     private data class HomeShortcut(
@@ -195,6 +204,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var viewModel: BrowserViewModel
     private var homeSearchProgressDrawable: PillProgressBorderDrawable? = null
     private val tabs = mutableListOf<BrowserTab>()
+    private val tabGroups = mutableListOf<TabGroup>()
     private var activeTabIndex = 0
     private val totalBlockedCount = AtomicInteger(0)
     private val pendingLifetimeBlocked = AtomicInteger(0)
@@ -969,12 +979,12 @@ class BrowserActivity : AppCompatActivity() {
         if (incoming == null) return false
         val action = incoming.action ?: return false
 
-        fun openUrlInNewTabCleanly(url: String) {
+        fun openUrlInNewTabCleanly(url: String, targetGroupId: String? = null) {
             if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) closeBottomSheetMenu(immediate = true)
             if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) binding.tabSwitcherOverlay.visibility = View.GONE
             if (binding.shieldsOverlay.visibility == View.VISIBLE) closeShieldsPanel()
             if (binding.managerOverlay.visibility == View.VISIBLE) binding.managerOverlay.visibility = View.GONE
-            openNewTab(url, switchTo = true)
+            openNewTab(url, switchTo = true, isIncognito = false, groupId = targetGroupId)
         }
 
         return when (action) {
@@ -1008,7 +1018,8 @@ class BrowserActivity : AppCompatActivity() {
                     if (tabs.isEmpty()) openNewTab(null, switchTo = true)
                     return true
                 }
-                openUrlInNewTabCleanly(safeUrl)
+                val activeNormalGroupId = activeTab()?.takeIf { !it.isIncognito }?.groupId
+                openUrlInNewTabCleanly(safeUrl, targetGroupId = activeNormalGroupId)
                 true
             }
             Intent.ACTION_SEND -> {
@@ -2390,6 +2401,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnTabsDone.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnTabsSelect.background = makeGlassCardDrawable(dark, accentColor, 16f)
         binding.btnTabsSelectAll.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsGroupSelected.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnTabsCloseSelected.background = makeGlassCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 120)
         binding.btnCopyPageSource.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnManagerAction1.background = makeGlassCardDrawable(dark, accentColor, 20f)
@@ -3805,14 +3817,30 @@ class BrowserActivity : AppCompatActivity() {
                 title = title,
                 parentTabId = parentId,
                 marshalledState = stateBytes,
-                keepExistingStateFile = keepExisting
+                keepExistingStateFile = keepExisting,
+                groupId = tab.groupId?.takeIf { gId -> tabGroups.any { it.id == gId } }
             )
+        }
+        val persistedGroups = tabGroups.mapNotNull { g ->
+            val normalIds = g.tabIds.filter { it in nonIncognitoIds }
+            if (normalIds.isEmpty()) {
+                null
+            } else {
+                TabSessionStore.SavedGroupRecord(
+                    id = g.id,
+                    name = g.name,
+                    color = g.color,
+                    isCollapsed = g.isCollapsed,
+                    tabIds = normalIds
+                )
+            }
         }
         TabSessionStore.saveSnapshotAsync(
             this,
             TabSessionStore.TabSaveSnapshot(
                 activeIndex = savedActiveIdx,
-                entries = entries
+                entries = entries,
+                groups = persistedGroups
             )
         )
     }
@@ -3835,6 +3863,7 @@ class BrowserActivity : AppCompatActivity() {
                 isHome = rec.isHome,
                 isIncognito = false,
                 parentTab = null,
+                groupId = rec.groupId,
                 currentHost = host,
                 savedUrl = rec.url,
                 savedTitle = rec.title,
@@ -3848,6 +3877,24 @@ class BrowserActivity : AppCompatActivity() {
             val parent = createdById[pId]
             if (parent != null && parent != restored[i]) {
                 restored[i].parentTab = parent
+            }
+        }
+        tabGroups.clear()
+        for (g in saved.groups) {
+            val validIds = g.tabIds.filter { it in createdById }.toMutableList()
+            if (validIds.isNotEmpty()) {
+                tabGroups.add(
+                    TabGroup(
+                        id = g.id,
+                        name = g.name,
+                        color = g.color,
+                        tabIds = validIds,
+                        isCollapsed = g.isCollapsed
+                    )
+                )
+                for (tId in validIds) {
+                    createdById[tId]?.groupId = g.id
+                }
             }
         }
         tabs.clear()
@@ -3897,14 +3944,24 @@ class BrowserActivity : AppCompatActivity() {
     private fun createTabWebView(
         isIncognito: Boolean,
         isHome: Boolean = true,
-        parentTab: BrowserTab? = null
+        parentTab: BrowserTab? = null,
+        groupId: String? = null
     ): WebView {
+        val resolvedGroupId = groupId
+            ?: parentTab?.takeIf { it.isIncognito == isIncognito }?.groupId
+        val validGroup = resolvedGroupId?.let { id -> tabGroups.firstOrNull { it.id == id } }
         val tabRef = BrowserTab(
             webView = null,
             isHome = isHome,
             isIncognito = isIncognito,
-            parentTab = parentTab
+            parentTab = parentTab,
+            groupId = validGroup?.id
         )
+        validGroup?.let { group ->
+            if (tabRef.id !in group.tabIds) {
+                group.tabIds.add(tabRef.id)
+            }
+        }
         val wv = attachWebViewToTab(tabRef)
         tabs.add(tabRef)
         return wv
@@ -5344,12 +5401,14 @@ class BrowserActivity : AppCompatActivity() {
         switchTo: Boolean,
         openAsWebPage: Boolean = !url.isNullOrBlank(),
         isIncognito: Boolean = activeTab()?.isIncognito == true && url == null && !openAsWebPage,
-        parentTab: BrowserTab? = null
+        parentTab: BrowserTab? = null,
+        groupId: String? = null
     ): WebView {
         val wv = createTabWebView(
             isIncognito = isIncognito,
             isHome = !openAsWebPage,
-            parentTab = parentTab
+            parentTab = parentTab,
+            groupId = groupId
         )
         binding.webContainer.addView(wv, 0)
         if (switchTo) {
@@ -5494,6 +5553,7 @@ class BrowserActivity : AppCompatActivity() {
             wv.destroy()
         }
         removed.webView = null
+        removeTabFromGroup(removed)
 
         if (tabs.isEmpty()) {
             openNewTab(null, switchTo = true, isIncognito = false)
@@ -5511,6 +5571,53 @@ class BrowserActivity : AppCompatActivity() {
         schedulePersistTabs()
     }
 
+    private fun removeTabFromGroup(tab: BrowserTab) {
+        val gId = tab.groupId ?: return
+        tab.groupId = null
+        val group = tabGroups.firstOrNull { it.id == gId } ?: return
+        group.tabIds.remove(tab.id)
+        cleanupEmptyGroups()
+    }
+
+    private fun assignTabToGroup(tab: BrowserTab, targetGroupId: String?) {
+        if (tab.groupId == targetGroupId) return
+        removeTabFromGroup(tab)
+        if (targetGroupId != null) {
+            val group = tabGroups.firstOrNull { it.id == targetGroupId } ?: return
+            tab.groupId = group.id
+            if (tab.id !in group.tabIds) {
+                group.tabIds.add(tab.id)
+            }
+        }
+        schedulePersistTabs()
+    }
+
+    private fun cleanupEmptyGroups() {
+        val liveIds = tabs.mapTo(HashSet()) { it.id }
+        val iter = tabGroups.iterator()
+        while (iter.hasNext()) {
+            val g = iter.next()
+            g.tabIds.retainAll(liveIds)
+            if (g.tabIds.isEmpty()) {
+                iter.remove()
+            }
+        }
+    }
+
+    private fun groupPaletteColors(): IntArray = intArrayOf(
+        Color.parseColor("#0A84FF"),
+        Color.parseColor("#30D158"),
+        Color.parseColor("#FF9F0A"),
+        Color.parseColor("#FF453A"),
+        Color.parseColor("#BF5AF2"),
+        Color.parseColor("#64D2FF")
+    )
+
+    private fun nextDefaultGroupColor(): Int {
+        val palette = groupPaletteColors()
+        return palette[tabGroups.size % palette.size]
+    }
+
     private fun closeAllIncognitoTabs() {
         val incognitoIndices = tabs.indices.filter { tabs[it].isIncognito }.sortedDescending()
         for (idx in incognitoIndices) {
@@ -5525,6 +5632,7 @@ class BrowserActivity : AppCompatActivity() {
                 wv.destroy()
             }
             removed.webView = null
+            removeTabFromGroup(removed)
         }
         CookieManager.getInstance().flush()
         if (tabs.isEmpty()) {
@@ -5539,6 +5647,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun closeAllTabs() {
         val all = tabs.toList()
         tabs.clear()
+        tabGroups.clear()
         for (tab in all) {
             tab.thumbnail?.recycle()
             tab.thumbnail = null
@@ -8600,6 +8709,7 @@ class BrowserActivity : AppCompatActivity() {
                 wv.destroy()
             }
             removed.webView = null
+            removeTabFromGroup(removed)
             if (removed.isIncognito) closedIncognito = true
         }
 
@@ -8694,6 +8804,21 @@ class BrowserActivity : AppCompatActivity() {
 
         binding.btnTabsSelectAll.setOnClickListener {
             selectAllVisibleTabs()
+        }
+
+        binding.btnTabsGroupSelected.setOnClickListener {
+            val targetIncognito = tabSwitcherFilterIncognito
+            val selectedTabs = tabs.filter { it.isIncognito == targetIncognito && it.id in selectedTabIds }
+            if (selectedTabs.isEmpty()) return@setOnClickListener
+            showGroupPickerDialog(
+                targetIncognito = targetIncognito,
+                includeUngroupOption = selectedTabs.any { it.groupId != null }
+            ) { chosenGroupId ->
+                for (t in selectedTabs) {
+                    assignTabToGroup(t, chosenGroupId)
+                }
+                exitTabSelectionMode(rerender = true)
+            }
         }
 
         binding.btnTabsCloseSelected.setOnClickListener {
@@ -8914,6 +9039,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.btnTabsSelectAll.setText(
                 if (allVisibleSelected) R.string.browser_tabs_deselect_all else R.string.browser_tabs_select_all
             )
+            binding.btnTabsGroupSelected.alpha = if (selectedCount > 0) 1f else 0.45f
+            binding.btnTabsGroupSelected.isEnabled = selectedCount > 0
             binding.btnTabsCloseSelected.text = if (selectedCount > 0) {
                 "${getString(R.string.browser_tabs_close_selected)} ($selectedCount)"
             } else {
@@ -8964,8 +9091,70 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
 
+        cleanupEmptyGroups()
+        val indexedById = visibleTabs.associateBy { it.value.id }
+        val groupedEntries = mutableListOf<Pair<TabGroup, List<IndexedValue<BrowserTab>>>>()
+        val assignedToRenderedGroup = HashSet<String>()
+
+        for (group in tabGroups) {
+            val members = group.tabIds.mapNotNull { id -> indexedById[id] }
+            if (members.isNotEmpty()) {
+                groupedEntries.add(group to members)
+                members.forEach { assignedToRenderedGroup.add(it.value.id) }
+            }
+        }
+        val ungroupedTabs = visibleTabs.filter { it.value.id !in assignedToRenderedGroup }
+
         val gap = (12 * density).toInt()
-        val pairs = visibleTabs.chunked(2)
+        groupedEntries.forEachIndexed { sectionIdx, (group, members) ->
+            val header = buildTabGroupHeader(
+                group = group,
+                memberCount = members.size,
+                dark = dark,
+                primaryText = primaryText,
+                secondaryText = secondaryText,
+                density = density
+            ).apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                    if (sectionIdx > 0) lp.topMargin = (14 * density).toInt()
+                }
+            }
+            container.addView(header)
+            if (!group.isCollapsed) {
+                renderTabGridRows(container, members, dark, accent, density, gap)
+            }
+        }
+
+        if (ungroupedTabs.isNotEmpty()) {
+            if (groupedEntries.isNotEmpty()) {
+                val ungroupedHeader = TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topMargin = (16 * density).toInt()
+                        bottomMargin = (8 * density).toInt()
+                    }
+                    text = "Ungrouped (${ungroupedTabs.size})"
+                    textSize = 12.5f
+                    typeface = FontManager.getActiveTypeface(this@BrowserActivity, android.graphics.Typeface.BOLD)
+                    setTextColor(secondaryText)
+                }
+                container.addView(ungroupedHeader)
+            }
+            renderTabGridRows(container, ungroupedTabs, dark, accent, density, gap)
+        }
+    }
+
+    private fun renderTabGridRows(
+        container: LinearLayout,
+        items: List<IndexedValue<BrowserTab>>,
+        dark: Boolean,
+        accent: Int,
+        density: Float,
+        gap: Int
+    ) {
+        val pairs = items.chunked(2)
         pairs.forEachIndexed { rowIdx, rowTabs ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -9002,6 +9191,316 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildTabGroupHeader(
+        group: TabGroup,
+        memberCount: Int,
+        dark: Boolean,
+        primaryText: Int,
+        secondaryText: Int,
+        density: Float
+    ): View {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (8 * density).toInt()
+            }
+            setPadding(
+                (12 * density).toInt(),
+                (8 * density).toInt(),
+                (8 * density).toInt(),
+                (8 * density).toInt()
+            )
+            background = makeGlassCardDrawable(
+                dark = dark,
+                accentColor = group.color,
+                cornerDp = 16f,
+                borderAlpha = 110
+            )
+            setOnClickListener {
+                group.isCollapsed = !group.isCollapsed
+                schedulePersistTabs()
+                renderTabCards()
+            }
+        }
+
+        val dotSize = (10 * density).toInt()
+        val dot = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dotSize, dotSize).apply {
+                marginEnd = (8 * density).toInt()
+            }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(group.color)
+            }
+        }
+        val titleView = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            text = "${group.name} ($memberCount)"
+            textSize = 13.5f
+            setTypeface(FontManager.getActiveTypeface(this@BrowserActivity, android.graphics.Typeface.BOLD), android.graphics.Typeface.BOLD)
+            setTextColor(primaryText)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val collapseLabel = TextView(this).apply {
+            text = if (group.isCollapsed) "▸" else "▾"
+            textSize = 14f
+            setTextColor(secondaryText)
+            setPadding((6 * density).toInt(), 0, (6 * density).toInt(), 0)
+        }
+        val btnAddInGroup = TextView(this).apply {
+            text = "+"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(group.color)
+            setPadding((8 * density).toInt(), (2 * density).toInt(), (8 * density).toInt(), (2 * density).toInt())
+            contentDescription = "New Tab in Group"
+            setOnClickListener {
+                exitTabSelectionMode(rerender = false)
+                binding.tabSortPopupOverlay.visibility = View.GONE
+                binding.tabSwitcherOverlay.visibility = View.GONE
+                openNewTab(
+                    url = null,
+                    switchTo = true,
+                    isIncognito = tabSwitcherFilterIncognito,
+                    groupId = group.id
+                )
+            }
+        }
+        val btnGroupMenu = TextView(this).apply {
+            text = "⋯"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(secondaryText)
+            setPadding((8 * density).toInt(), (2 * density).toInt(), (8 * density).toInt(), (2 * density).toInt())
+            contentDescription = "Group options"
+            setOnClickListener {
+                showGroupOptionsDialog(group, tabSwitcherFilterIncognito)
+            }
+        }
+
+        header.addView(dot)
+        header.addView(titleView)
+        header.addView(collapseLabel)
+        header.addView(btnAddInGroup)
+        header.addView(btnGroupMenu)
+        return header
+    }
+
+    private fun closeTabGroup(groupId: String, targetIncognito: Boolean) {
+        val indicesToClose = tabs.indices
+            .filter { idx ->
+                val t = tabs[idx]
+                t.groupId == groupId && t.isIncognito == targetIncognito
+            }
+            .sortedDescending()
+        if (indicesToClose.isEmpty()) return
+
+        val currentActive = activeTab()
+        var closedIncognito = false
+        for (idx in indicesToClose) {
+            val removed = tabs.removeAt(idx)
+            if (removed == customVideoOwnerTab && customVideoView != null) {
+                exitFullscreenVideo()
+            }
+            removed.thumbnail?.recycle()
+            removed.thumbnail = null
+            removed.webView?.let { wv ->
+                binding.webContainer.removeView(wv)
+                if (removed.isIncognito) {
+                    wv.clearHistory()
+                    wv.clearFormData()
+                    wv.clearCache(true)
+                }
+                wv.destroy()
+            }
+            removed.webView = null
+            removeTabFromGroup(removed)
+            if (removed.isIncognito) closedIncognito = true
+        }
+        if (closedIncognito) {
+            CookieManager.getInstance().flush()
+        }
+        selectedTabIds.clear()
+        isTabSelectionMode = false
+
+        if (tabs.isEmpty()) {
+            tabSwitcherFilterIncognito = false
+            openNewTab(null, switchTo = true, isIncognito = false)
+        } else {
+            val keptIdx = currentActive?.let { tabs.indexOf(it) } ?: -1
+            val sameModeIdx = tabs.indexOfFirst { it.isIncognito == targetIncognito }
+            val nextIdx = when {
+                keptIdx >= 0 -> keptIdx
+                sameModeIdx >= 0 -> sameModeIdx
+                else -> activeTabIndex.coerceIn(0, tabs.lastIndex)
+            }
+            switchToTab(nextIdx)
+        }
+        schedulePersistTabs()
+        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+            renderTabCards()
+        }
+    }
+
+    private fun openNewTabInActiveOrSelectedGroup() {
+        val current = activeTab()
+        val isIncognito = current?.isIncognito == true
+        val activeGroupId = current?.groupId?.takeIf { id -> tabGroups.any { it.id == id } }
+        if (activeGroupId != null) {
+            openNewTab(url = null, switchTo = true, isIncognito = isIncognito, groupId = activeGroupId)
+            return
+        }
+        showGroupPickerDialog(targetIncognito = isIncognito, includeUngroupOption = false) { chosenGroupId ->
+            if (chosenGroupId != null) {
+                openNewTab(url = null, switchTo = true, isIncognito = isIncognito, groupId = chosenGroupId)
+            }
+        }
+    }
+
+    private fun showGroupPickerDialog(
+        targetIncognito: Boolean,
+        includeUngroupOption: Boolean,
+        onPicked: (String?) -> Unit
+    ) {
+        val matchingGroups = tabGroups.filter { group ->
+            tabs.any { it.id in group.tabIds && it.isIncognito == targetIncognito }
+        }
+        val labels = mutableListOf<String>()
+        val actionIds = mutableListOf<String?>()
+        for (g in matchingGroups) {
+            val cnt = tabs.count { it.id in g.tabIds && it.isIncognito == targetIncognito }
+            labels.add("${g.name} ($cnt)")
+            actionIds.add(g.id)
+        }
+        labels.add("+ New Group")
+        actionIds.add("__CREATE__")
+        if (includeUngroupOption) {
+            labels.add("Remove from group")
+            actionIds.add(null)
+        }
+
+        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(if (targetIncognito) "Private Tab Groups" else "Tab Groups")
+            .setItems(labels.toTypedArray()) { _, which ->
+                val action = actionIds[which]
+                if (action == "__CREATE__") {
+                    showCreateOrEditGroupDialog(existingGroup = null) { name, color ->
+                        val created = TabGroup(name = name, color = color)
+                        tabGroups.add(created)
+                        onPicked(created.id)
+                    }
+                } else {
+                    onPicked(action)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        FontManager.applyToDialog(dlg, this, "BrowserActivity.GroupPicker")
+    }
+
+    private fun showGroupOptionsDialog(group: TabGroup, targetIncognito: Boolean) {
+        val options = arrayOf("Rename & Color", "Ungroup tabs", "Close group")
+        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(group.name)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> showCreateOrEditGroupDialog(existingGroup = group) { newName, newColor ->
+                        group.name = newName
+                        group.color = newColor
+                        schedulePersistTabs()
+                        renderTabCards()
+                    }
+                    1 -> {
+                        val members = tabs.filter { it.groupId == group.id && it.isIncognito == targetIncognito }
+                        members.forEach { removeTabFromGroup(it) }
+                        schedulePersistTabs()
+                        renderTabCards()
+                    }
+                    2 -> closeTabGroup(group.id, targetIncognito)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        FontManager.applyToDialog(dlg, this, "BrowserActivity.GroupOptions")
+    }
+
+    private fun showCreateOrEditGroupDialog(
+        existingGroup: TabGroup?,
+        onSaved: (String, Int) -> Unit
+    ) {
+        val density = resources.displayMetrics.density
+        val palette = groupPaletteColors()
+        var chosenColor = existingGroup?.color ?: nextDefaultGroupColor()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20 * density).toInt()
+            setPadding(pad, (12 * density).toInt(), pad, (4 * density).toInt())
+        }
+        val input = EditText(this).apply {
+            hint = "Group name"
+            setSingleLine(true)
+            setText(existingGroup?.name ?: "Group ${tabGroups.size + 1}")
+            selectAll()
+        }
+        container.addView(input)
+
+        val swatchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (14 * density).toInt() }
+        }
+        val swatchViews = mutableListOf<View>()
+        fun refreshSwatches() {
+            swatchViews.forEachIndexed { idx, v ->
+                val c = palette[idx]
+                val selected = (c == chosenColor)
+                v.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(c)
+                    if (selected) {
+                        setStroke((2.5f * density).toInt().coerceAtLeast(2), if (isDarkUi()) Color.WHITE else Color.BLACK)
+                    }
+                }
+            }
+        }
+        val swatchSize = (30 * density).toInt()
+        palette.forEach { colorValue ->
+            val swatch = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(swatchSize, swatchSize).apply {
+                    marginEnd = (10 * density).toInt()
+                }
+                setOnClickListener {
+                    chosenColor = colorValue
+                    refreshSwatches()
+                }
+            }
+            swatchViews.add(swatch)
+            swatchRow.addView(swatch)
+        }
+        refreshSwatches()
+        container.addView(swatchRow)
+
+        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(if (existingGroup == null) "New Tab Group" else "Edit Tab Group")
+            .setView(container)
+            .setPositiveButton(if (existingGroup == null) "Create" else "Save") { _, _ ->
+                val cleanName = input.text?.toString()?.trim()?.ifEmpty { "Group" } ?: "Group"
+                onSaved(cleanName, chosenColor)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        FontManager.applyToDialog(dlg, this, "BrowserActivity.EditGroup")
+    }
+
     private fun buildTabCard(
         index: Int,
         tab: BrowserTab,
@@ -9011,7 +9510,8 @@ class BrowserActivity : AppCompatActivity() {
     ): View {
         val isActive = index == activeTabIndex
         val isSelected = isTabSelectionMode && tab.id in selectedTabIds
-        val cardColor = if (tab.isIncognito) privateAccentColor(dark) else accent
+        val groupColor = tab.groupId?.let { id -> tabGroups.firstOrNull { it.id == id }?.color }
+        val cardColor = groupColor ?: if (tab.isIncognito) privateAccentColor(dark) else accent
 
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
