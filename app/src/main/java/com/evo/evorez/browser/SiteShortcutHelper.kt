@@ -21,6 +21,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.IconCompat
 import com.evo.evorez.BrowserActivity
+import com.evo.evorez.net.SecureDnsEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -341,7 +342,7 @@ object SiteShortcutHelper {
 
     private fun fetchBytesBounded(urlStr: String, maxBytes: Int, timeoutMs: Int): ByteArray? {
         return try {
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(urlStr).apply {
                 instanceFollowRedirects = true
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs

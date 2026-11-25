@@ -255,7 +255,12 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY -> "No 3rd-Party"
             PrefsManager.CookiePolicy.CLEAR_ON_EXIT -> "Auto-Clear"
         }
-        binding.tvPrivacySearchSummary.text = "${prefs.searchEngine.label} · $cookieLabel"
+        val dnsSuffix = if (prefs.activeSecureDnsEndpoint() != null) {
+            " · DoH: ${prefs.activeSecureDnsShortName()}"
+        } else {
+            ""
+        }
+        binding.tvPrivacySearchSummary.text = "${prefs.searchEngine.label} · $cookieLabel$dnsSuffix"
     }
 
     private fun updateStartPageSummary() {

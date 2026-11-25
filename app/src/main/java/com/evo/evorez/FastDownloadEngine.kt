@@ -15,6 +15,7 @@ import com.evo.evorez.data.db.BrowserDatabase
 import com.evo.evorez.data.db.DownloadEntity
 import com.evo.evorez.downloads.DownloadNotificationHelper
 import com.evo.evorez.downloads.DownloadWorker
+import com.evo.evorez.net.SecureDnsEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -369,7 +370,7 @@ object FastDownloadEngine {
         var currentUrl = url
         var redirects = 0
         while (redirects < 6) {
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(currentUrl).apply {
                 instanceFollowRedirects = false
                 connectTimeout = 12_000
                 readTimeout = 20_000
@@ -401,7 +402,7 @@ object FastDownloadEngine {
                 return conn
             }
         }
-        return (URL(currentUrl).openConnection() as HttpURLConnection)
+        return SecureDnsEngine.openConnection(currentUrl)
     }
 
     private fun probeUrl(url: String, userAgent: String): ProbeResult {

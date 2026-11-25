@@ -12,6 +12,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivityPrivacySearchSettingsBinding
+import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.ui.EvoGlassHelper
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -89,6 +90,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         }
 
         binding.cardSearch.background = EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
+        binding.cardSecureDns.background = EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
         binding.cardPrivacy.background = EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
 
         EvoGlassHelper.applyTextAndIconTheme(
@@ -97,6 +99,8 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
             secondaryText = secondaryText,
             dividerColor = dividerColor
         )
+        binding.btnApplyCustomDoh.setTextColor(accent)
+        binding.btnApplyCustomDoh.strokeColor = ColorStateList.valueOf(dividerColor)
 
         styleToggleGroup(binding.toggleCookiePolicy, isNight, accent)
         styleCheckboxes(isNight, accent, primaryText)
@@ -168,11 +172,67 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         binding.cbExitDownloads.isChecked = prefs.clearOnExitDownloadList
         binding.switchHttpsUpgrade.isChecked = prefs.httpsUpgradeEnabled
         binding.switchHttpsOnly.isChecked = prefs.httpsOnlyMode
+        bindSecureDnsUi()
         isBindingState = false
+    }
+
+    private fun bindSecureDnsUi() {
+        val provider = prefs.secureDnsProvider
+        val customUrl = prefs.secureDnsCustomUrl
+        binding.tvSecureDnsState.text = when (provider) {
+            PrefsManager.SecureDnsProvider.CUSTOM ->
+                if (prefs.isValidCustomDohUrl(customUrl)) "Custom · $customUrl"
+                else "Custom DoH (enter https://…/dns-query)"
+            else -> "${provider.label} · ${provider.subtitle}"
+        }
+        binding.layoutCustomDohInput.visibility =
+            if (provider == PrefsManager.SecureDnsProvider.CUSTOM) android.view.View.VISIBLE else android.view.View.GONE
+        if (binding.etCustomDohUrl.text.toString() != customUrl) {
+            binding.etCustomDohUrl.setText(customUrl)
+        }
     }
 
     private fun setupListeners() {
         binding.btnBack.setOnClickListener { finish() }
+
+        binding.rowSecureDnsProvider.setOnClickListener {
+            val providers = PrefsManager.SecureDnsProvider.entries
+            val labels = providers.map { "${it.label}\n${it.subtitle}" }.toTypedArray()
+            val checked = providers.indexOf(prefs.secureDnsProvider).coerceAtLeast(0)
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Secure DNS (DoH)")
+                .setSingleChoiceItems(labels, checked) { dialog, which ->
+                    val chosen = providers[which]
+                    prefs.secureDnsProvider = chosen
+                    bindSecureDnsUi()
+                    if (chosen != PrefsManager.SecureDnsProvider.CUSTOM || prefs.isValidCustomDohUrl(prefs.secureDnsCustomUrl)) {
+                        SecureDnsEngine.apply(this)
+                    }
+                    dialog.dismiss()
+                    if (chosen == PrefsManager.SecureDnsProvider.CUSTOM) {
+                        binding.etCustomDohUrl.requestFocus()
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+
+        binding.btnApplyCustomDoh.setOnClickListener {
+            val raw = binding.etCustomDohUrl.text?.toString()?.trim().orEmpty()
+            if (!prefs.isValidCustomDohUrl(raw)) {
+                android.widget.Toast.makeText(
+                    this,
+                    "Enter a valid https://.../dns-query URL",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                return@setOnClickListener
+            }
+            prefs.secureDnsCustomUrl = raw
+            prefs.secureDnsProvider = PrefsManager.SecureDnsProvider.CUSTOM
+            SecureDnsEngine.apply(this)
+            bindSecureDnsUi()
+            android.widget.Toast.makeText(this, "Custom DoH active", android.widget.Toast.LENGTH_SHORT).show()
+        }
 
         binding.rowSearchEngine.setOnClickListener {
             val engines = PrefsManager.SearchEngine.entries

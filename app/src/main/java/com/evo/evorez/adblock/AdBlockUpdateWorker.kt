@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.evo.evorez.AdBlockEngine
 import com.evo.evorez.PrefsManager
+import com.evo.evorez.net.SecureDnsEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -40,7 +41,7 @@ class AdBlockUpdateWorker(
         var anySuccess = false
         for (src in sources) {
             try {
-                val conn = (URL(src).openConnection() as HttpURLConnection).apply {
+                val conn = SecureDnsEngine.openConnection(src, applicationContext).apply {
                     connectTimeout = 10_000
                     readTimeout = 15_000
                     setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14)")

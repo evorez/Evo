@@ -3,6 +3,7 @@ package com.evo.evorez
 import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.webkit.WebView
+import com.evo.evorez.net.SecureDnsEngine
 
 class EvoApplication : Application() {
     override fun onCreate() {
@@ -14,5 +15,6 @@ class EvoApplication : Application() {
         val prefs = PrefsManager(this)
         prefs.runStartupMigrations(this)
         prefs.applyTheme()
+        SecureDnsEngine.init(this)
     }
 }

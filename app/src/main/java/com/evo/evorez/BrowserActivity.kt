@@ -63,6 +63,7 @@ import android.view.inputmethod.InputMethodManager
 import android.view.textclassifier.TextClassifier
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.security.PasswordVault
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
@@ -326,6 +327,10 @@ class BrowserActivity : AppCompatActivity() {
                         }
                     }
                 }
+            }
+            PrefsManager.KEY_SECURE_DNS_PROVIDER,
+            PrefsManager.KEY_SECURE_DNS_CUSTOM_URL -> {
+                SecureDnsEngine.apply(this@BrowserActivity)
             }
         }
     }
@@ -830,6 +835,7 @@ class BrowserActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         viewModel = ViewModelProvider(this)[BrowserViewModel::class.java]
+        SecureDnsEngine.applyToWebView(this)
         AdBlockEngine.init(this)
         AdBlockUpdateWorker.scheduleWeekly(this)
         DownloadNotificationHelper.ensureChannel(this)
@@ -5448,7 +5454,7 @@ class BrowserActivity : AppCompatActivity() {
                 var savedBmp: Bitmap? = null
                 for (iconUrl in candidates) {
                     try {
-                        val conn = (URL(iconUrl).openConnection() as HttpURLConnection).apply {
+                        val conn = SecureDnsEngine.openConnection(iconUrl, this@BrowserActivity).apply {
                             connectTimeout = 4000
                             readTimeout = 4000
                             setRequestProperty("User-Agent", "Mozilla/5.0")

@@ -180,6 +180,50 @@ class PrefsManager(context: Context) {
         SYSTEM_PIP_ON_EXIT
     }
 
+    enum class SecureDnsProvider(
+        val label: String,
+        val shortLabel: String,
+        val dohUrl: String,
+        val subtitle: String
+    ) {
+        SYSTEM(
+            "Off / System Default",
+            "System",
+            "",
+            "Uses Android system or network DNS"
+        ),
+        ADGUARD(
+            "AdGuard DNS",
+            "AdGuard",
+            "https://dns.adguard-dns.com/dns-query",
+            "dns.adguard-dns.com · Ad & tracker blocking"
+        ),
+        CLOUDFLARE(
+            "Cloudflare",
+            "Cloudflare",
+            "https://cloudflare-dns.com/dns-query",
+            "1.1.1.1 / cloudflare-dns.com · Fast & private"
+        ),
+        GOOGLE(
+            "Google Public DNS",
+            "Google",
+            "https://dns.google/dns-query",
+            "8.8.8.8 / dns.google · Reliable global DNS"
+        ),
+        QUAD9(
+            "Quad9",
+            "Quad9",
+            "https://dns.quad9.net/dns-query",
+            "dns.quad9.net · Malware & phishing blocking"
+        ),
+        CUSTOM(
+            "Custom DoH",
+            "Custom",
+            "",
+            "Use your own https://.../dns-query resolver"
+        )
+    }
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences("evo_prefs", Context.MODE_PRIVATE)
 
@@ -680,6 +724,45 @@ class PrefsManager(context: Context) {
     var httpsOnlyMode: Boolean
         get() = prefs.getBoolean(KEY_HTTPS_ONLY, false)
         set(value) = prefs.edit().putBoolean(KEY_HTTPS_ONLY, value).apply()
+
+    var secureDnsProvider: SecureDnsProvider
+        get() {
+            val raw = prefs.getString(KEY_SECURE_DNS_PROVIDER, SecureDnsProvider.SYSTEM.name)
+            return SecureDnsProvider.entries.firstOrNull { it.name == raw } ?: SecureDnsProvider.SYSTEM
+        }
+        set(value) = prefs.edit().putString(KEY_SECURE_DNS_PROVIDER, value.name).apply()
+
+    var secureDnsCustomUrl: String
+        get() = prefs.getString(KEY_SECURE_DNS_CUSTOM_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SECURE_DNS_CUSTOM_URL, value.trim()).apply()
+
+    fun isValidCustomDohUrl(raw: String): Boolean {
+        val candidate = raw.trim()
+        if (!candidate.startsWith("https://", ignoreCase = true)) return false
+        return try {
+            val uri = Uri.parse(candidate)
+            val host = uri.host?.trim().orEmpty()
+            host.isNotEmpty() && host.contains('.') && !host.contains(' ')
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun activeSecureDnsEndpoint(): String? {
+        return when (val p = secureDnsProvider) {
+            SecureDnsProvider.SYSTEM -> null
+            SecureDnsProvider.CUSTOM -> secureDnsCustomUrl.takeIf { isValidCustomDohUrl(it) }
+            else -> p.dohUrl
+        }
+    }
+
+    fun activeSecureDnsShortName(): String {
+        val p = secureDnsProvider
+        if (p == SecureDnsProvider.CUSTOM && !isValidCustomDohUrl(secureDnsCustomUrl)) {
+            return SecureDnsProvider.SYSTEM.shortLabel
+        }
+        return p.shortLabel
+    }
 
     var dataSaverEnabled: Boolean
         get() = prefs.getBoolean(KEY_DATA_SAVER, false)
@@ -1304,6 +1387,8 @@ class PrefsManager(context: Context) {
         private const val KEY_COOKIE_POLICY = "cookie_policy"
         private const val KEY_HTTPS_UPGRADE = "https_upgrade"
         private const val KEY_HTTPS_ONLY = "https_only_mode"
+        const val KEY_SECURE_DNS_PROVIDER = "secure_dns_provider"
+        const val KEY_SECURE_DNS_CUSTOM_URL = "secure_dns_custom_url"
         private const val KEY_DATA_SAVER = "data_saver"
         private const val KEY_SWIPE_NAV = "swipe_nav_enabled"
         private const val KEY_FONT_SIZE_PERCENT = "font_size_percent"

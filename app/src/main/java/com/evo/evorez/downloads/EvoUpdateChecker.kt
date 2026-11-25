@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.evo.evorez.FastDownloadEngine
+import com.evo.evorez.net.SecureDnsEngine
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -147,7 +148,7 @@ object EvoUpdateChecker {
 
     private fun fetchLatestRelease(): Result<ReleaseInfo> {
         return try {
-            val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(LATEST_RELEASE_API).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
                 setRequestProperty("Accept", "application/vnd.github+json")
@@ -224,7 +225,7 @@ object EvoUpdateChecker {
 
     private fun fetchSha256Text(url: String): String? {
         return try {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(url).apply {
                 connectTimeout = 5000
                 readTimeout = 5000
                 setRequestProperty("User-Agent", "Evo-Browser")
@@ -244,7 +245,7 @@ object EvoUpdateChecker {
     private fun downloadAndVerify(context: Context, release: ReleaseInfo): Result<FastDownloadEngine.DownloadItem> {
         val tempFile = File(context.cacheDir, "evo_update_${System.currentTimeMillis()}.apk")
         return try {
-            val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(release.apkUrl, context).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 10000
                 readTimeout = 20000
