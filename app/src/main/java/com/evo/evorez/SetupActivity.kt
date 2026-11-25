@@ -4,10 +4,16 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -323,9 +329,7 @@ class SetupActivity : AppCompatActivity() {
         }
         updateStartPageSummary()
 
-        val pct = prefs.fontSizePercent
-        binding.seekFontSize.progress = (pct - 80).coerceIn(0, 70)
-        binding.tvFontSizeLabel.text = "Page Zoom: $pct%"
+        updatePageZoomSummary()
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
@@ -464,16 +468,9 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(this, StartPageSettingsActivity::class.java))
         }
 
-        binding.seekFontSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val pct = (80 + progress).coerceIn(80, 150)
-                binding.tvFontSizeLabel.text = "Page Zoom: $pct%"
-                if (!isBindingState) prefs.fontSizePercent = pct
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
+        binding.rowPageZoom.setOnClickListener {
+            showPageZoomPreviewDialog()
+        }
 
         binding.switchDataSaver.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.dataSaverEnabled = isChecked
@@ -492,6 +489,185 @@ class SetupActivity : AppCompatActivity() {
                 isBindingState = false
             }
         }
+    }
+
+    private fun updatePageZoomSummary() {
+        binding.tvPageZoomState.text = "${prefs.fontSizePercent}% · Preview & adjust"
+    }
+
+    private fun showPageZoomPreviewDialog() {
+        val originalPct = prefs.fontSizePercent
+        var draftPct = originalPct
+        val isNight = isNightUi()
+        val density = resources.displayMetrics.density
+        val primaryText = if (isNight) Color.WHITE else Color.BLACK
+        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val accent = when (prefs.accentTheme) {
+            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
+            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
+            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
+            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
+            PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val hPad = (20 * density).toInt()
+            val vPad = (12 * density).toInt()
+            setPadding(hPad, vPad, hPad, (4 * density).toInt())
+        }
+
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10 * density).toInt() }
+        }
+        val tvPct = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(primaryText)
+        }
+        val btnReset = MaterialButton(
+            this,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
+            text = "Reset to 100%"
+            isAllCaps = false
+            textSize = 12f
+        }
+        headerRow.addView(tvPct)
+        headerRow.addView(btnReset)
+        container.addView(headerRow)
+
+        val previewCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = EvoGlassHelper.makeGlassSurface(
+                context = this@SetupActivity,
+                isDark = isNight,
+                cornerDp = 16f,
+                fillOverride = if (isNight) Color.argb(170, 28, 28, 32) else Color.argb(235, 248, 248, 252)
+            )
+            val pad = (14 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (14 * density).toInt() }
+        }
+
+        val tvPreviewMeta = TextView(this).apply {
+            text = "example.org · Reading preview"
+            setTextColor(accent)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val tvPreviewTitle = TextView(this).apply {
+            text = "How web pages scale with Evo"
+            setTextColor(primaryText)
+            typeface = Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (4 * density).toInt() }
+        }
+        val tvPreviewBody = TextView(this).apply {
+            text = "Adjusting Page Zoom changes article and body text size across websites while keeping controls crisp and readable."
+            setTextColor(secondaryText)
+            setLineSpacing(0f, 1.25f)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (6 * density).toInt() }
+        }
+        val miniChip = TextView(this).apply {
+            text = "Sample card · 4 min read"
+            setTextColor(primaryText)
+            background = EvoGlassHelper.makeGlassSurface(this@SetupActivity, isNight, 10f)
+            setPadding((10 * density).toInt(), (5 * density).toInt(), (10 * density).toInt(), (5 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (10 * density).toInt() }
+        }
+        previewCard.addView(tvPreviewMeta)
+        previewCard.addView(tvPreviewTitle)
+        previewCard.addView(tvPreviewBody)
+        previewCard.addView(miniChip)
+        container.addView(previewCard)
+
+        val seekBar = SeekBar(this).apply {
+            max = 70
+            progress = (originalPct - 80).coerceIn(0, 70)
+        }
+        container.addView(seekBar)
+
+        val rangeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (2 * density).toInt() }
+        }
+        rangeRow.addView(TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            text = "80%"
+            textSize = 11.5f
+            setTextColor(secondaryText)
+        })
+        rangeRow.addView(TextView(this).apply {
+            text = "150%"
+            textSize = 11.5f
+            setTextColor(secondaryText)
+        })
+        container.addView(rangeRow)
+
+        fun renderDraft(pct: Int) {
+            draftPct = pct.coerceIn(80, 150)
+            val scale = draftPct / 100f
+            tvPct.text = "Zoom: $draftPct%"
+            tvPreviewMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f * scale)
+            tvPreviewTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f * scale)
+            tvPreviewBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * scale)
+            miniChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f * scale)
+            btnReset.isEnabled = draftPct != 100
+        }
+
+        renderDraft(originalPct)
+
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                renderDraft(80 + progress)
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        btnReset.setOnClickListener {
+            seekBar.progress = 20 // 80 + 20 = 100%
+            renderDraft(100)
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Page Zoom")
+            .setView(container)
+            .setPositiveButton("Apply") { _, _ ->
+                prefs.fontSizePercent = draftPct
+                updatePageZoomSummary()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                prefs.fontSizePercent = originalPct
+                updatePageZoomSummary()
+            }
+            .setOnCancelListener {
+                prefs.fontSizePercent = originalPct
+                updatePageZoomSummary()
+            }
+            .show()
     }
 
     private fun pinHomeScreenShortcut() {
