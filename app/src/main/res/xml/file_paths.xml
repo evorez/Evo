@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path name="downloads" path="Download/" />
+    <external-files-path name="ext_downloads" path="Download/" />
+    <files-path name="apk_downloads" path="apk_downloads/" />
+    <cache-path name="cache" path="." />
+</paths>

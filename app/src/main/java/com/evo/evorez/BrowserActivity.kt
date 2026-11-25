@@ -1,0 +1,8741 @@
+package com.evo.evorez
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.DownloadManager
+import android.app.PictureInPictureParams
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Outline
+import android.graphics.Rect
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.media.AudioManager
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.os.SystemClock
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.text.Editable
+import android.text.TextUtils
+import android.text.TextWatcher
+import android.text.format.DateUtils
+import android.util.Patterns
+import android.util.Rational
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.PixelCopy
+import android.view.RoundedCorner
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.view.textclassifier.TextClassifier
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
+import android.webkit.PermissionRequest
+import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.updatePadding
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.evo.evorez.adblock.AdBlockUpdateWorker
+import com.evo.evorez.browser.BrowserExtrasHelper
+import com.evo.evorez.browser.SiteShortcutHelper
+import com.evo.evorez.data.db.BookmarkEntity
+import com.evo.evorez.data.db.HistoryEntity
+import com.evo.evorez.databinding.ActivityBrowserBinding
+import com.evo.evorez.downloads.ApkInstallHelper
+import com.evo.evorez.downloads.DownloadNotificationHelper
+import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.FrostedBackdropView
+import com.evo.evorez.ui.SheetTileDragController
+import com.evo.evorez.ui.SheetTileGridAdapter
+import com.evo.evorez.ui.SheetTileSpec
+import com.evo.evorez.viewmodel.BrowserViewModel
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Calendar
+import java.util.Collections
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+class BrowserActivity : AppCompatActivity() {
+
+    private data class BrowserTab(
+        val id: String = UUID.randomUUID().toString(),
+        var webView: WebView? = null,
+        var isHome: Boolean = true,
+        val isIncognito: Boolean = false,
+        var parentTab: BrowserTab? = null,
+        var thumbnail: Bitmap? = null,
+        @Volatile var currentHost: String? = null,
+        @Volatile var savedUrl: String = "",
+        @Volatile var savedTitle: String = "",
+        @Volatile var pendingStateRestore: Boolean = false,
+        @Volatile var hasVideoContent: Boolean = false,
+        @Volatile var hasSecurityError: Boolean = false,
+        @Volatile var isLoading: Boolean = false,
+        @Volatile var hasInnerScrollContainer: Boolean = false,
+        var lastAppModeRule: String? = null,
+        val blockedOnPage: AtomicInteger = AtomicInteger(0)
+    )
+
+    private data class HomeShortcut(
+        val id: String,
+        val title: String,
+        val url: String,
+        val isAddButton: Boolean = false
+    )
+
+    private enum class ManagerMode {
+        NONE,
+        BOOKMARKS,
+        HISTORY,
+        DOWNLOADS
+    }
+
+    private lateinit var binding: ActivityBrowserBinding
+    private lateinit var prefs: PrefsManager
+    private lateinit var viewModel: BrowserViewModel
+    private val tabs = mutableListOf<BrowserTab>()
+    private var activeTabIndex = 0
+    private val totalBlockedCount = AtomicInteger(0)
+    private val pendingLifetimeBlocked = AtomicInteger(0)
+    private val blockedUiFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val flushBlockedStatsRunnable = Runnable {
+        blockedUiFlushScheduled.set(false)
+        val delta = pendingLifetimeBlocked.getAndSet(0)
+        if (delta > 0) {
+            prefs.incrementTotalBlockedLifetimeBy(delta)
+        }
+        if (isFinishing || isDestroyed) return@Runnable
+        val count = totalBlockedCount.get()
+        updateShieldUi(count)
+        updatePrivacyReportCard()
+        if (binding.shieldsOverlay.visibility == View.VISIBLE) {
+            updateShieldsTelemetryText()
+        }
+    }
+    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCameraCaptureUri: Uri? = null
+    private var pendingCameraCaptureTempFile: File? = null
+    private var activeFileUploadDialog: AlertDialog? = null
+    private var defaultSystemUa: String = ""
+    private var defaultSystemUserAgentMetadata: UserAgentMetadata? = null
+    private var desktopUserAgentCache: String = ""
+    private var shieldsDirtyReload = false
+    private var isAppModeFullscreenActive = false
+    private var isAppModeBarTemporarilyRevealed = false
+    private var activePermissionPromptCount = 0
+    private var isBarHiddenByScroll = false
+    private var barAnimGeneration = 0
+    private var scrollAccumulatedDy = 0
+    private var suppressScrollEventsUntilMs = 0L
+    private var isTabSessionReady = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val persistTabsRunnable = Runnable {
+        persistTabsNow()
+    }
+    private val appModeHideRunnable = Runnable {
+        if (!isFinishing && !isDestroyed && isAppModeFullscreenActive && canAutoHideAppModeBar()) {
+            isAppModeBarTemporarilyRevealed = false
+            updateBarVisibilityForActiveTab()
+        }
+    }
+    private var customVideoView: View? = null
+    private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
+    private var customVideoOwnerTab: BrowserTab? = null
+    private var isInAppMiniplayerActive: Boolean = false
+    private var pendingPopupModeAfterFullscreen: PrefsManager.PopupVideoMode? = null
+    private var pipSessionActive: Boolean = false
+    private var pendingPostVideoUiRefresh: Boolean = false
+    private var pendingVideoExitRestore: Boolean = false
+    private val finishVideoExitFallbackRunnable = Runnable {
+        if (!isFinishing && !isDestroyed && pendingVideoExitRestore) {
+            finishFullscreenExitUiRestore()
+        }
+    }
+    private var currentVideoBrightness: Float = 0.5f
+    private var currentVideoVolumeFloat: Float = 0f
+    private val hideVideoGestureHudRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            binding.videoGestureHud.animate().cancel()
+            binding.videoGestureHud.animate()
+                .alpha(0f)
+                .setDuration(200L)
+                .withEndAction {
+                    binding.videoGestureHud.visibility = View.GONE
+                }
+                .start()
+        }
+    }
+    private var lastInsetTopPx: Int = 0
+    private var lastInsetBottomPx: Int = 0
+    private var lastSystemBottomPx: Int = 0
+    private var lastImeBottomPx: Int = 0
+    private var lastInsetLeftPx: Int = 0
+    private var lastInsetRightPx: Int = 0
+    private var lastCornerTopLeftPx: Int = 0
+    private var lastCornerTopRightPx: Int = 0
+    private var lastCornerBottomLeftPx: Int = 0
+    private var lastCornerBottomRightPx: Int = 0
+    private var dedicatedPillBottomInsetPx: Int = 0
+    private var dedicatedPillTopInsetPx: Int = 0
+    private var sheetBottomInsetPx: Int = 0
+    private var sheetColumnCount: Int = 5
+    private var lastUnifiedDockSurfaceApplied: Boolean? = null
+    private var lastEdgeGapApplied: PrefsManager.BarEdgeGap? = null
+    private var isSheetEditMode: Boolean = false
+    private var isToolsFolderOpen: Boolean = false
+    private val sheetMainTiles = mutableListOf<PrefsManager.SheetTileId>()
+    private val sheetToolsTiles = mutableListOf<PrefsManager.SheetTileId>()
+    private var sheetMainAdapter: SheetTileGridAdapter? = null
+    private var sheetToolsAdapter: SheetTileGridAdapter? = null
+    private var sheetDragController: SheetTileDragController? = null
+    private val surfacePrefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
+        when (key) {
+            "menu_sheet_surface_style",
+            "bottom_search_bar_surface_style",
+            "bottom_search_bar_glow",
+            "glass_bar_mode",
+            "glass_tint_mode",
+            "glass_mode",
+            "accent_theme",
+            "theme_mode" -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        applyVisualTheme()
+                        applyToolbarLayout()
+                        if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+                            configureBottomSheetGlassClipAndBase(
+                                isDark = isDarkUi() || activeTab()?.isIncognito == true,
+                                isIncognito = activeTab()?.isIncognito == true,
+                                accentColor = activeAccentColor()
+                            )
+                            renderBottomSheetMenu()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var suggestionJob: Job? = null
+    private var managerMode: ManagerMode = ManagerMode.NONE
+    private var selectedBookmarkFolder: String = "All"
+    private var selectedDownloadFilter: String = "ALL"
+    private var isDownloadSelectDeleteMode: Boolean = false
+    private val selectedDownloadIds = linkedSetOf<String>()
+    private var sniffedMediaCache: List<BrowserExtrasHelper.SniffedMedia> = emptyList()
+    private var latestBookmarks: List<BookmarkEntity> = emptyList()
+    private var latestFolders: List<String> = emptyList()
+    private var latestHistory: List<HistoryEntity> = emptyList()
+    private var latestFrequent: List<HistoryEntity> = emptyList()
+    private val faviconInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val sessionAllowedHttpHosts = ConcurrentHashMap.newKeySet<String>()
+    private val recentlyUpgradedHttpsHosts = ConcurrentHashMap.newKeySet<String>()
+
+    private val downloadsListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                if (managerMode == ManagerMode.DOWNLOADS && binding.managerOverlay.visibility == View.VISIBLE) {
+                    renderManagerContent()
+                }
+            }
+        }
+    }
+
+    private inner class AdBlockJsBridge(private val ownerTab: BrowserTab) {
+        @JavascriptInterface
+        fun shouldBlock(url: String?): Boolean {
+            if (url.isNullOrBlank()) return false
+            val t0 = if (DebugPerfMonitor.isEnabled) System.nanoTime() else 0L
+            val blocked = AdBlockEngine.shouldBlockRequest(
+                requestUrl = url,
+                isMainFrame = false,
+                prefs = prefs,
+                documentHost = ownerTab.currentHost
+            )
+            if (DebugPerfMonitor.isEnabled) {
+                DebugPerfMonitor.recordJsBridgeBlock(System.nanoTime() - t0, blocked)
+            }
+            if (blocked) {
+                recordBlockedRequest(ownerTab)
+            }
+            return blocked
+        }
+
+        @JavascriptInterface
+        fun cosmeticEnabled(): Boolean {
+            if (DebugPerfMonitor.isEnabled) {
+                DebugPerfMonitor.recordJsBridgeCosmetic()
+            }
+            return prefs.adBlockEnabled &&
+                prefs.adBlockCosmeticEnabled &&
+                prefs.isSiteShieldsEnabled(ownerTab.currentHost)
+        }
+    }
+
+    private var cachedWallpaperKey: String? = null
+    private var cachedWallpaperBitmap: Bitmap? = null
+    private var cachedAvatarKey: String? = null
+    private var cachedAvatarBitmap: Bitmap? = null
+    private var lastFailedWallpaperPath: String? = null
+    private var wallpaperLoadGeneration: Int = 0
+
+    private val documentStartScript by lazy { AdBlockEngine.buildDocumentStartScript() }
+
+    private inner class EvoScrollJsBridge(private val ownerTab: BrowserTab) {
+        @JavascriptInterface
+        fun onInnerScroll(dyCssPx: Int, scrollTopCssPx: Int, isAtTop: Boolean) {
+            if (dyCssPx == 0 && !isAtTop) return
+            ownerTab.hasInnerScrollContainer = true
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (ownerTab != activeTab()) return@post
+                val density = resources.displayMetrics.density
+                val dyPx = (dyCssPx * density).toInt()
+                handleScrollDirectionInput(
+                    dyPx = dyPx,
+                    isAtTop = isAtTop,
+                    allowHide = scrollTopCssPx > 36
+                )
+            }
+        }
+    }
+
+    private val scrollCaptureScript: String = """
+        (function() {
+            if (window.__evoScrollCaptureInit) return;
+            window.__evoScrollCaptureInit = true;
+            var lastMap = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+            var lastSentMs = 0;
+            document.addEventListener('scroll', function(e) {
+                if (!window.__evoScrollBridge) return;
+                var t = e && e.target;
+                if (!t || t === document || t === document.documentElement || t === document.body) return;
+                if (typeof t.scrollTop !== 'number') return;
+                if ((t.scrollHeight || 0) <= (t.clientHeight || 0) + 48) return;
+                var curTop = t.scrollTop;
+                var prevTop = lastMap ? (lastMap.get(t) || 0) : 0;
+                if (lastMap) lastMap.set(t, curTop);
+                var dy = curTop - prevTop;
+                var now = Date.now();
+                if (curTop <= 8) {
+                    lastSentMs = now;
+                    window.__evoScrollBridge.onInnerScroll(Math.round(dy), Math.round(curTop), true);
+                    return;
+                }
+                if (Math.abs(dy) < 6) return;
+                if (now - lastSentMs < 80) return;
+                lastSentMs = now;
+                window.__evoScrollBridge.onInnerScroll(Math.round(dy), Math.round(curTop), false);
+            }, { passive: true, capture: true });
+        })();
+    """.trimIndent()
+
+    private fun deliverFileUploadResult(uris: Array<Uri>?) {
+        val cb = fileUploadCallback
+        fileUploadCallback = null
+        val filtered = uris?.takeIf { it.isNotEmpty() }
+        if (filtered == null) {
+            pendingCameraCaptureTempFile?.let { tmp ->
+                try {
+                    if (tmp.exists()) tmp.delete()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        pendingCameraCaptureTempFile = null
+        pendingCameraCaptureUri = null
+        try {
+            cb?.onReceiveValue(filtered)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun extractUrisFromIntent(resultCode: Int, data: Intent?): Array<Uri>? {
+        if (resultCode != Activity.RESULT_OK || data == null) return null
+        val collected = LinkedHashSet<Uri>()
+        data.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { collected.add(it) }
+            }
+        }
+        data.data?.let { collected.add(it) }
+        if (collected.isEmpty()) {
+            WebChromeClient.FileChooserParams.parseResult(resultCode, data)?.forEach {
+                collected.add(it)
+            }
+        }
+        return if (collected.isNotEmpty()) collected.toTypedArray() else null
+    }
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        deliverFileUploadResult(extractUrisFromIntent(result.resultCode, result.data))
+    }
+
+    private val pickSingleVisualMediaLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        deliverFileUploadResult(uri?.let { arrayOf(it) })
+    }
+
+    private val pickMultipleVisualMediaLauncher = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        deliverFileUploadResult(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
+
+    private val openSingleDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        deliverFileUploadResult(uri?.let { arrayOf(it) })
+    }
+
+    private val openMultipleDocumentsLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        deliverFileUploadResult(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
+
+    private val takePictureUploadLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCameraCaptureUri
+        if (success && uri != null) {
+            deliverFileUploadResult(arrayOf(uri))
+        } else {
+            deliverFileUploadResult(null)
+        }
+    }
+
+    private val requestCameraForUploadLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchCameraCaptureForUpload()
+        } else {
+            Toast.makeText(this, "Camera permission is required to take a photo", Toast.LENGTH_SHORT).show()
+            deliverFileUploadResult(null)
+        }
+    }
+
+    private val voiceSearchLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isNotEmpty()) {
+                loadInputOrUrl(spoken)
+            }
+        }
+    }
+
+    private val unknownSourcesSettingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (::apkInstallHelper.isInitialized) {
+            apkInstallHelper.onUnknownSourcesSettingsReturned()
+        }
+    }
+
+    private val apkInstallerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (::apkInstallHelper.isInitialized) {
+            apkInstallHelper.onInstallerResult(result.resultCode)
+        }
+    }
+
+    private lateinit var apkInstallHelper: ApkInstallHelper
+
+    private val qrScanLauncher = registerForActivityResult(ScanContract()) { result ->
+        val contents = result.contents?.trim().orEmpty()
+        if (contents.isNotEmpty()) {
+            loadInputOrUrl(contents)
+        }
+    }
+
+    private val exportBookmarksLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/html")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val html = viewModel.exportBookmarksHtml()
+            try {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(html.toByteArray(Charsets.UTF_8))
+                }
+                Toast.makeText(this@BrowserActivity, "Bookmarks exported", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(this@BrowserActivity, "Export failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private val importBookmarksLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val html = contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
+            viewModel.importBookmarksHtml(html) { count ->
+                Toast.makeText(this, "Imported $count bookmarks", Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not read HTML file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val requestNotifPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        prefs = PrefsManager(this)
+        prefs.applyTheme()
+        prefs.registerListener(surfacePrefListener)
+        super.onCreate(savedInstanceState)
+        binding = ActivityBrowserBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        viewModel = ViewModelProvider(this)[BrowserViewModel::class.java]
+        AdBlockEngine.init(this)
+        AdBlockUpdateWorker.scheduleWeekly(this)
+        DownloadNotificationHelper.ensureChannel(this)
+        requestNotificationPermissionIfNeeded()
+        configureServiceWorkerAdBlock()
+        configureWindow()
+        applyVisualTheme()
+        observeViewModel()
+        setupControls()
+        setupBottomSheetMenu()
+        setupTabSwitcherOverlay()
+        setupShieldsOverlay()
+        setupManagerOverlay()
+        setupPageSourceOverlay()
+        setupCustomModalOverlay()
+        setupFindInPage()
+        setupBackNavigation()
+
+        FastDownloadEngine.addListener(downloadsListener)
+        apkInstallHelper = ApkInstallHelper(
+            activity = this,
+            prefs = prefs,
+            unknownSourcesLauncher = unknownSourcesSettingsLauncher,
+            installerLauncher = apkInstallerLauncher
+        )
+
+        val restored = restoreTabsFromDisk()
+        isTabSessionReady = true
+        if (!handleIncomingIntent(intent)) {
+            val initialUrl = sanitizeExternalHttpUrl(intent.getStringExtra(EXTRA_URL))
+            if (initialUrl != null) {
+                openNewTab(initialUrl, switchTo = true)
+            } else if (!restored || tabs.isEmpty()) {
+                openNewTab(null, switchTo = true)
+            }
+        } else if (tabs.isEmpty()) {
+            openNewTab(null, switchTo = true)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun isDisallowedSchemeText(raw: String): Boolean {
+        return DISALLOWED_EXTERNAL_SCHEME_REGEX.containsMatchIn(raw.trim())
+    }
+
+    private fun sanitizeExternalHttpUrl(raw: String?): String? {
+        val candidate = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return try {
+            val uri = Uri.parse(candidate)
+            val scheme = uri.scheme?.lowercase(Locale.US)
+            val host = uri.host
+            if ((scheme == "http" || scheme == "https") && !host.isNullOrBlank()) {
+                candidate
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun extractFirstHttpUrl(text: String): String? {
+        val match = EXTERNAL_HTTP_URL_REGEX.find(text) ?: return null
+        val trimmed = match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']')
+        return sanitizeExternalHttpUrl(trimmed)
+    }
+
+    private fun handleIncomingIntent(incoming: Intent?): Boolean {
+        if (incoming == null) return false
+        val action = incoming.action ?: return false
+
+        fun openUrlInNewTabCleanly(url: String) {
+            if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) closeBottomSheetMenu(immediate = true)
+            if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) binding.tabSwitcherOverlay.visibility = View.GONE
+            if (binding.shieldsOverlay.visibility == View.VISIBLE) closeShieldsPanel()
+            if (binding.managerOverlay.visibility == View.VISIBLE) binding.managerOverlay.visibility = View.GONE
+            openNewTab(url, switchTo = true)
+        }
+
+        return when (action) {
+            ACTION_OPEN_SHORTCUT_SITE -> {
+                val safeUrl = sanitizeExternalHttpUrl(incoming.getStringExtra(EXTRA_URL))
+                if (safeUrl == null) {
+                    Toast.makeText(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT).show()
+                    if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                    return true
+                }
+                openUrlInNewTabCleanly(safeUrl)
+                true
+            }
+            ACTION_SHORTCUT_PIN_RESULT -> {
+                Toast.makeText(this, "Shortcut added to Home screen", Toast.LENGTH_SHORT).show()
+                true
+            }
+            ACTION_INSTALL_DOWNLOADED_APK -> {
+                if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                val downloadId = incoming.getStringExtra(EXTRA_DOWNLOAD_ID).orEmpty()
+                if (downloadId.isNotBlank() && ::apkInstallHelper.isInitialized) {
+                    apkInstallHelper.requestInstall(downloadId)
+                }
+                true
+            }
+            Intent.ACTION_VIEW -> {
+                val dataUri = incoming.data ?: return false
+                val safeUrl = sanitizeExternalHttpUrl(dataUri.toString())
+                if (safeUrl == null) {
+                    Toast.makeText(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT).show()
+                    if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                    return true
+                }
+                openUrlInNewTabCleanly(safeUrl)
+                true
+            }
+            Intent.ACTION_SEND -> {
+                val mime = incoming.type?.lowercase(Locale.US).orEmpty()
+                if (mime.isNotEmpty() && mime != "text/plain" && !mime.startsWith("text/plain;")) {
+                    return false
+                }
+                val sharedText = incoming.getStringExtra(Intent.EXTRA_TEXT)
+                    ?.trim()
+                    ?.take(4096)
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: return false
+
+                val extractedUrl = extractFirstHttpUrl(sharedText)
+                if (extractedUrl != null) {
+                    openUrlInNewTabCleanly(extractedUrl)
+                    return true
+                }
+                if (isDisallowedSchemeText(sharedText)) {
+                    Toast.makeText(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT).show()
+                    if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                    return true
+                }
+                val searchUrl = prefs.searchEngine.searchUrl + URLEncoder.encode(sharedText, "UTF-8")
+                openUrlInNewTabCleanly(searchUrl)
+                true
+            }
+            Intent.ACTION_PROCESS_TEXT -> {
+                val selected = incoming.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
+                    ?.toString()
+                    ?.trim()
+                    ?.take(1024)
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: return false
+                if (isDisallowedSchemeText(selected)) {
+                    Toast.makeText(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT).show()
+                    if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                    return true
+                }
+                val searchUrl = prefs.searchEngine.searchUrl + URLEncoder.encode(selected, "UTF-8")
+                openUrlInNewTabCleanly(searchUrl)
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun observeViewModel() {
+        lifecycleScope.launch {
+            viewModel.bookmarks.collect { list ->
+                latestBookmarks = list
+                if (managerMode == ManagerMode.BOOKMARKS && binding.managerOverlay.visibility == View.VISIBLE) {
+                    renderManagerContent()
+                }
+            }
+        }
+        lifecycleScope.launch {
+            viewModel.bookmarkFolders.collect { folders ->
+                latestFolders = folders
+                if (managerMode == ManagerMode.BOOKMARKS && binding.managerOverlay.visibility == View.VISIBLE) {
+                    renderManagerChips()
+                }
+            }
+        }
+        lifecycleScope.launch {
+            viewModel.history.collect { list ->
+                latestHistory = list
+                if (managerMode == ManagerMode.HISTORY && binding.managerOverlay.visibility == View.VISIBLE) {
+                    renderManagerContent()
+                }
+            }
+        }
+        lifecycleScope.launch {
+            viewModel.frequentlyVisited.collect { list ->
+                latestFrequent = list
+                renderFrequentlyVisited()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        pipSessionActive = false
+        applyVisualTheme()
+        applyToolbarLayout()
+        activeTab()?.let { tab ->
+            evaluateAppModeForTab(tab, tab.webView?.url ?: tab.savedUrl, isFirstStartOfLoad = false)
+        }
+        updateBarVisibilityForActiveTab()
+        applyBrowserPreferencesToTabs()
+        renderHomeShortcuts()
+        renderFrequentlyVisited()
+        updateHomePasteButtonVisibility()
+    }
+
+    private fun clearWindowBrightnessOverride() {
+        val lp = window.attributes
+        if (lp.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
+            lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            window.attributes = lp
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            updateHomePasteButtonVisibility()
+            if (prefs.immersiveMode || isAppModeFullscreenActive) {
+                hideSystemBars()
+            }
+        } else {
+            clearWindowBrightnessOverride()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        clearWindowBrightnessOverride()
+        CookieManager.getInstance().flush()
+    }
+
+    private fun isFullscreenVideoActive(): Boolean {
+        return customVideoView != null && !isInAppMiniplayerActive
+    }
+
+    override fun onStop() {
+        super.onStop()
+        clearWindowBrightnessOverride()
+        persistTabsNow()
+        if (isFinishing) {
+            activeFileUploadDialog?.dismiss()
+            activeFileUploadDialog = null
+            deliverFileUploadResult(null)
+        }
+        if (pipSessionActive && !isInPictureInPictureMode) {
+            pipSessionActive = false
+            activeWebView()?.evaluateJavascript(
+                "try{document.querySelectorAll('video').forEach(function(v){v.pause();});}catch(e){}",
+                null
+            )
+            if (customVideoView != null) {
+                exitFullscreenVideo()
+            }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (customVideoView != null &&
+            !isInPictureInPictureMode &&
+            prefs.popupVideoMode == PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT
+        ) {
+            enterVideoPictureInPicture(showUnsupportedToast = false)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) {
+            pipSessionActive = true
+            mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
+            binding.videoGestureHud.animate().cancel()
+            binding.videoGestureHud.visibility = View.GONE
+            binding.btnVideoPip.visibility = View.GONE
+            binding.inAppMiniPlayerCard.visibility = View.GONE
+            binding.bottomSheetMenuOverlay.visibility = View.GONE
+            binding.browserFrameWrapper.visibility = View.GONE
+            binding.fullscreenVideoContainer.visibility = View.VISIBLE
+            binding.fullscreenVideoContainer.bringToFront()
+        } else {
+            binding.browserFrameWrapper.visibility = View.VISIBLE
+            if (customVideoView != null) {
+                if (isInAppMiniplayerActive) {
+                    binding.fullscreenVideoContainer.visibility = View.GONE
+                    binding.inAppMiniPlayerCard.visibility = View.VISIBLE
+                    binding.inAppMiniPlayerCard.bringToFront()
+                    updateBarVisibilityForActiveTab()
+                } else {
+                    binding.btnVideoPip.visibility = if (isPipSupported() || prefs.popupVideoMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) {
+                        View.VISIBLE
+                    } else {
+                        View.GONE
+                    }
+                    binding.btnVideoPip.bringToFront()
+                    hideSystemBars()
+                    updateBarVisibilityForActiveTab()
+                }
+            } else {
+                binding.webContainer.visibility = View.VISIBLE
+                updateBarVisibilityForActiveTab()
+                flushPendingPostVideoUiRefresh()
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (pendingVideoExitRestore && newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) {
+            finishFullscreenExitUiRestore()
+            return
+        }
+        if (isFullscreenVideoActive() || isInPictureInPictureMode) {
+            pendingPostVideoUiRefresh = true
+            return
+        }
+        applyVisualTheme()
+        applyHomepageCustomization()
+        applyToolbarLayout()
+        binding.browserFrameWrapper.post {
+            updateBottomSheetMetrics()
+            if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+                renderBottomSheetMenu()
+            }
+        }
+    }
+
+    private fun flushPendingPostVideoUiRefresh() {
+        if (!pendingPostVideoUiRefresh || isFullscreenVideoActive() || isInPictureInPictureMode) return
+        pendingPostVideoUiRefresh = false
+        applyVisualTheme()
+        applyToolbarLayout()
+        updateBarVisibilityForActiveTab()
+        applyGlassBarSurfaceForActiveTab()
+        updateBottomSheetMetrics()
+    }
+
+    private fun recordBlockedRequest(tab: BrowserTab? = activeTab()) {
+        totalBlockedCount.incrementAndGet()
+        tab?.blockedOnPage?.incrementAndGet()
+        val isIncognito = tab?.isIncognito == true
+        if (!isIncognito) {
+            pendingLifetimeBlocked.incrementAndGet()
+        }
+        if (blockedUiFlushScheduled.compareAndSet(false, true)) {
+            mainHandler.postDelayed(flushBlockedStatsRunnable, 400L)
+        }
+    }
+
+    private fun configureServiceWorkerAdBlock() {
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
+            ) {
+                ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(
+                    object : ServiceWorkerClientCompat() {
+                        override fun shouldInterceptRequest(
+                            request: WebResourceRequest
+                        ): WebResourceResponse? {
+                            val t0 = if (DebugPerfMonitor.isEnabled) System.nanoTime() else 0L
+                            val reqUrl = request.url?.toString()
+                            val isMain = request.isForMainFrame
+                            val blocked = AdBlockEngine.shouldBlockRequest(reqUrl, isMain, prefs)
+                            if (DebugPerfMonitor.isEnabled) {
+                                DebugPerfMonitor.recordSwIntercept(System.nanoTime() - t0, blocked)
+                            }
+                            if (blocked) {
+                                recordBlockedRequest(null)
+                                return AdBlockEngine.emptyBlockedResponse()
+                            }
+                            return null
+                        }
+                    }
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun configureWindow() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
+        if (prefs.keepScreenOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.browserFrameWrapper) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val mandatoryGestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val systemBottomPad = maxOf(bars.bottom, mandatoryGestures.bottom)
+            val bottomPad = maxOf(systemBottomPad, ime.bottom)
+            val density = resources.displayMetrics.density
+            lastInsetTopPx = bars.top
+            lastSystemBottomPx = systemBottomPad
+            sheetBottomInsetPx = systemBottomPad
+            lastImeBottomPx = ime.bottom
+            lastInsetBottomPx = bottomPad
+            lastInsetLeftPx = bars.left
+            lastInsetRightPx = bars.right
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val rawInsets = insets.toWindowInsets()
+                lastCornerTopLeftPx = rawInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+                lastCornerTopRightPx = rawInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT)?.radius ?: 0
+                lastCornerBottomLeftPx = rawInsets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0
+                lastCornerBottomRightPx = rawInsets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
+            } else {
+                lastCornerTopLeftPx = 0
+                lastCornerTopRightPx = 0
+                lastCornerBottomLeftPx = 0
+                lastCornerBottomRightPx = 0
+            }
+
+            if (isFullscreenVideoActive() || isInPictureInPictureMode) {
+                pendingPostVideoUiRefresh = true
+                return@setOnApplyWindowInsetsListener insets
+            }
+
+            applyToolbarLayout()
+            updateBarVisibilityForActiveTab()
+
+            (binding.tabSwipeHud.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                lp.bottomMargin = bottomPad + (72 * density).toInt()
+                binding.tabSwipeHud.layoutParams = lp
+            }
+            binding.tabSwitcherContent.updatePadding(
+                left = bars.left + (14 * density).toInt(),
+                top = bars.top + (10 * density).toInt(),
+                right = bars.right + (14 * density).toInt(),
+                bottom = bottomPad + (10 * density).toInt()
+            )
+            val pad12 = (12 * density).toInt()
+            val pad16 = (16 * density).toInt()
+            val pad20 = (20 * density).toInt()
+            binding.managerOverlay.updatePadding(
+                left = bars.left + pad12,
+                top = bars.top + pad12,
+                right = bars.right + pad12,
+                bottom = bottomPad + pad12
+            )
+            binding.pageSourceOverlay.updatePadding(
+                left = bars.left + pad12,
+                top = bars.top + pad12,
+                right = bars.right + pad12,
+                bottom = bottomPad + pad12
+            )
+            binding.shieldsOverlay.updatePadding(
+                left = bars.left + pad16,
+                top = bars.top + pad16,
+                right = bars.right + pad16,
+                bottom = bottomPad + pad16
+            )
+            binding.customModalOverlay.updatePadding(
+                left = bars.left + pad20,
+                top = bars.top + pad20,
+                right = bars.right + pad20,
+                bottom = bottomPad + pad20
+            )
+            binding.bottomSheetContent.updatePadding(
+                left = bars.left + (14 * density).toInt(),
+                top = (10 * density).toInt(),
+                right = bars.right + (14 * density).toInt(),
+                bottom = sheetBottomInsetPx + (12 * density).toInt()
+            )
+            updateBottomSheetMetrics()
+            insets
+        }
+
+        binding.evoToolbarContainer.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (!isFullscreenVideoActive() && !isInPictureInPictureMode && (bottom - top) != (oldBottom - oldTop)) {
+                updateWebContainerBounds()
+            }
+        }
+
+        if (prefs.immersiveMode) {
+            hideSystemBars()
+        }
+    }
+
+    private fun measuredBarHeightPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
+        val measured = binding.evoToolbarContainer.height
+        if (measured > 0) return measured
+        val density = resources.displayMetrics.density
+        return when (layoutMode) {
+            PrefsManager.BrowserBarLayout.COMPACT -> (64 * density).toInt()
+            PrefsManager.BrowserBarLayout.BOTTOM -> (118 * density).toInt()
+            PrefsManager.BrowserBarLayout.TOP -> (60 * density).toInt()
+        }
+    }
+
+    private fun isVideoOverlayPageActive(): Boolean {
+        val tab = activeTab() ?: return false
+        if (tab.isHome) return false
+        return tab.hasVideoContent || isLikelyVideoPage(tab.webView?.url ?: tab.savedUrl)
+    }
+
+    private fun isDockedPlacementActive(): Boolean {
+        val tab = activeTab() ?: return false
+        if (tab.isHome || isAppModeFullscreenActive || isFullscreenVideoActive()) return false
+        if (prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP &&
+            prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR
+        ) {
+            return false
+        }
+        return !isVideoOverlayPageActive()
+    }
+
+    private fun canAutoHideActiveTab(): Boolean {
+        if (prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.OFF) return false
+        val tab = activeTab() ?: return false
+        if (tab.isHome || isAppModeFullscreenActive || isFullscreenVideoActive()) return false
+        if (tab.isLoading || binding.browserProgress.visibility == View.VISIBLE) return false
+        if (activePermissionPromptCount > 0) return false
+        if (lastImeBottomPx > 0) return false
+        if (binding.etBrowserUrl.hasFocus()) return false
+        if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) return false
+        if (binding.blurFindInPageBar.visibility == View.VISIBLE) return false
+        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) return false
+        if (binding.customModalOverlay.visibility == View.VISIBLE) return false
+        if (binding.shieldsOverlay.visibility == View.VISIBLE) return false
+        if (binding.managerOverlay.visibility == View.VISIBLE) return false
+        if (binding.pageSourceOverlay.visibility == View.VISIBLE) return false
+        return true
+    }
+
+    private fun canAutoHideAppModeBar(): Boolean {
+        if (prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.OFF) return false
+        val tab = activeTab() ?: return false
+        if (tab.isHome || tab.hasSecurityError || isFullscreenVideoActive()) return false
+        if (activePermissionPromptCount > 0) return false
+        if (lastImeBottomPx > 0 || binding.etBrowserUrl.hasFocus()) return false
+        if (binding.customModalOverlay.visibility == View.VISIBLE) return false
+        if (binding.shieldsOverlay.visibility == View.VISIBLE) return false
+        if (binding.managerOverlay.visibility == View.VISIBLE) return false
+        if (binding.pageSourceOverlay.visibility == View.VISIBLE) return false
+        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) return false
+        if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) return false
+        if (binding.blurFindInPageBar.visibility == View.VISIBLE) return false
+        return prefs.isAutoFullscreenAllowedUrl(tab.webView?.url ?: tab.savedUrl)
+    }
+
+    private fun evaluateAppModeForTab(
+        tab: BrowserTab,
+        url: String?,
+        isFirstStartOfLoad: Boolean
+    ) {
+        val matchedRule = if (!tab.isHome && !tab.hasSecurityError) {
+            prefs.matchedAutoFullscreenRule(url)
+        } else {
+            null
+        }
+
+        if (matchedRule == null) {
+            tab.lastAppModeRule = null
+            if (tab == activeTab()) {
+                val wasActive = isAppModeFullscreenActive
+                mainHandler.removeCallbacks(appModeHideRunnable)
+                isAppModeFullscreenActive = false
+                isAppModeBarTemporarilyRevealed = false
+                if (wasActive && !prefs.immersiveMode && customVideoView == null) {
+                    WindowCompat.getInsetsController(window, window.decorView)
+                        .show(WindowInsetsCompat.Type.systemBars())
+                }
+                updateBarVisibilityForActiveTab()
+            }
+            return
+        }
+
+        val isNewHostEntry = tab.lastAppModeRule != matchedRule
+        tab.lastAppModeRule = matchedRule
+        if (tab != activeTab()) return
+
+        val wasActive = isAppModeFullscreenActive
+        isAppModeFullscreenActive = true
+        isBarHiddenByScroll = false
+        hideSystemBars()
+
+        if (!canAutoHideAppModeBar()) {
+            mainHandler.removeCallbacks(appModeHideRunnable)
+            updateBarVisibilityForActiveTab()
+            return
+        }
+
+        if ((isFirstStartOfLoad && isNewHostEntry) || (!wasActive && isNewHostEntry)) {
+            revealAppModeBarTemporarily(2000L)
+        } else if (!isAppModeBarTemporarilyRevealed) {
+            updateBarVisibilityForActiveTab()
+        }
+    }
+
+    private fun revealAppModeBarTemporarily(durationMs: Long = 3500L) {
+        mainHandler.removeCallbacks(appModeHideRunnable)
+        isAppModeBarTemporarilyRevealed = true
+        isBarHiddenByScroll = false
+        updateBarVisibilityForActiveTab()
+        mainHandler.postDelayed(appModeHideRunnable, durationMs)
+    }
+
+    private fun updateMiniPillContent() {
+        val tab = activeTab()
+        val url = tab?.webView?.url
+        val hostLabel = tab?.currentHost?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+            ?: formatAddressDisplay(url, false).ifBlank { "evo" }
+        binding.tvMiniDomain.text = hostLabel
+        val stateColor = shieldStateColor(currentShieldState(tab?.currentHost))
+        binding.ivMiniShield.setColorFilter(stateColor)
+    }
+
+    private fun updateEdgeHandleVisibility() {
+        val tab = activeTab()
+        val scrollMode = prefs.scrollToolbarMode
+        val canShowMiniOrHandle = tab != null &&
+            !tab.isHome &&
+            customVideoView == null &&
+            lastImeBottomPx == 0 &&
+            scrollMode != PrefsManager.ScrollToolbarMode.OFF
+
+        val showAppModeCollapsed = canShowMiniOrHandle &&
+            isAppModeFullscreenActive &&
+            !isAppModeBarTemporarilyRevealed &&
+            canAutoHideAppModeBar()
+
+        val showScrollHidden = canShowMiniOrHandle &&
+            !isAppModeFullscreenActive &&
+            isBarHiddenByScroll
+
+        val isCollapsed = showAppModeCollapsed || showScrollHidden
+        val showMiniPill = isCollapsed && scrollMode == PrefsManager.ScrollToolbarMode.MINIMIZE
+        val showHandle = isCollapsed && scrollMode == PrefsManager.ScrollToolbarMode.HIDE
+
+        if (showMiniPill) {
+            updateMiniPillContent()
+            if (binding.btnMiniToolbarPill.visibility != View.VISIBLE) {
+                binding.btnMiniToolbarPill.alpha = 0f
+                binding.btnMiniToolbarPill.visibility = View.VISIBLE
+                binding.btnMiniToolbarPill.animate().alpha(1f).setDuration(160L).start()
+            }
+            binding.btnMiniToolbarPill.bringToFront()
+        } else {
+            binding.btnMiniToolbarPill.animate().cancel()
+            binding.btnMiniToolbarPill.visibility = View.GONE
+        }
+
+        binding.btnBarEdgeHandle.visibility = if (showHandle) View.VISIBLE else View.GONE
+        if (showHandle) {
+            binding.btnBarEdgeHandle.bringToFront()
+        }
+    }
+
+    private fun handleScrollDirectionInput(dyPx: Int, isAtTop: Boolean, allowHide: Boolean) {
+        if (!canAutoHideActiveTab()) return
+        val now = SystemClock.uptimeMillis()
+        if (now < suppressScrollEventsUntilMs) return
+
+        val density = resources.displayMetrics.density
+        val triggerPx = (14 * density).toInt()
+
+        if (isAtTop) {
+            scrollAccumulatedDy = 0
+            if (isBarHiddenByScroll) {
+                setBarHiddenByScroll(hidden = false, animate = true)
+            }
+            return
+        }
+
+        if ((dyPx > 0 && scrollAccumulatedDy < 0) || (dyPx < 0 && scrollAccumulatedDy > 0)) {
+            scrollAccumulatedDy = 0
+        }
+        scrollAccumulatedDy += dyPx
+
+        if (scrollAccumulatedDy >= triggerPx && allowHide && !isBarHiddenByScroll) {
+            setBarHiddenByScroll(hidden = true, animate = true)
+        } else if (scrollAccumulatedDy <= -triggerPx && isBarHiddenByScroll) {
+            setBarHiddenByScroll(hidden = false, animate = true)
+        }
+    }
+
+    private fun setBarHiddenByScroll(hidden: Boolean, animate: Boolean = true) {
+        if (hidden && !canAutoHideActiveTab()) return
+        if (isBarHiddenByScroll == hidden &&
+            ((hidden && binding.evoToolbarContainer.visibility != View.VISIBLE) ||
+                (!hidden && binding.evoToolbarContainer.visibility == View.VISIBLE &&
+                    binding.evoToolbarContainer.translationY == 0f &&
+                    binding.evoToolbarContainer.alpha >= 0.99f))
+        ) {
+            updateEdgeHandleVisibility()
+            return
+        }
+        isBarHiddenByScroll = hidden
+        if (DebugPerfMonitor.isEnabled) {
+            DebugPerfMonitor.barHiddenHint = hidden || (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
+        }
+        scrollAccumulatedDy = 0
+        val gen = ++barAnimGeneration
+        val density = resources.displayMetrics.density
+        val layoutMode = prefs.browserBarLayout
+        val offscreenY = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+            -(measuredBarHeightPx(layoutMode) + lastInsetTopPx + (24 * density))
+        } else {
+            measuredBarHeightPx(layoutMode) + lastSystemBottomPx + (24 * density)
+        }
+
+        binding.evoToolbarContainer.animate().cancel()
+
+        if (hidden) {
+            if (!animate) {
+                binding.evoToolbarContainer.translationY = offscreenY
+                binding.evoToolbarContainer.alpha = 0f
+                binding.evoToolbarContainer.visibility = View.GONE
+                suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
+                updateWebContainerBounds()
+                updateEdgeHandleVisibility()
+            } else {
+                binding.evoToolbarContainer.visibility = View.VISIBLE
+                binding.evoToolbarContainer.animate()
+                    .translationY(offscreenY)
+                    .alpha(0f)
+                    .setDuration(200L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction {
+                        if (gen != barAnimGeneration) return@withEndAction
+                        binding.evoToolbarContainer.visibility = View.GONE
+                        suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
+                        updateWebContainerBounds()
+                        updateEdgeHandleVisibility()
+                    }
+                    .start()
+            }
+        } else {
+            binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnMiniToolbarPill.animate().cancel()
+            binding.btnMiniToolbarPill.visibility = View.GONE
+            binding.evoToolbarContainer.visibility = View.VISIBLE
+            if (!animate) {
+                binding.evoToolbarContainer.translationY = 0f
+                binding.evoToolbarContainer.alpha = 1f
+                suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
+                updateWebContainerBounds()
+            } else {
+                if (binding.evoToolbarContainer.translationY == 0f) {
+                    binding.evoToolbarContainer.translationY = offscreenY
+                }
+                if (binding.evoToolbarContainer.alpha >= 0.99f) {
+                    binding.evoToolbarContainer.alpha = 0f
+                }
+                binding.evoToolbarContainer.animate()
+                    .translationY(0f)
+                    .alpha(1f)
+                    .setDuration(200L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction {
+                        if (gen != barAnimGeneration) return@withEndAction
+                        suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
+                        updateWebContainerBounds()
+                    }
+                    .start()
+            }
+        }
+    }
+
+    private fun shouldHideBarForIme(): Boolean {
+        if (lastImeBottomPx <= 0) return false
+        if (binding.etBrowserUrl.hasFocus()) return false
+        return prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP || binding.etHomeUrl.hasFocus()
+    }
+
+    private fun horizontalCornerInsetPx(radiusPx: Int, verticalOffsetPx: Int): Int {
+        if (radiusPx <= 0 || verticalOffsetPx >= radiusPx) return 0
+        val dy = (radiusPx - verticalOffsetPx).toDouble()
+        val r = radiusPx.toDouble()
+        val dx = kotlin.math.ceil(r - kotlin.math.sqrt((r * r - dy * dy).coerceAtLeast(0.0))).toInt()
+        val maxSafe = (36 * resources.displayMetrics.density).toInt()
+        return dx.coerceIn(0, maxSafe)
+    }
+
+    private fun shouldUseUnifiedDockBarSurface(): Boolean {
+        val gap = prefs.barEdgeGap
+        return gap == PrefsManager.BarEdgeGap.FLUSH ||
+            gap == PrefsManager.BarEdgeGap.NONE ||
+            isDockedPlacementActive()
+    }
+
+    private fun barVerticalGapPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
+        val density = resources.displayMetrics.density
+        return when (prefs.barEdgeGap) {
+            PrefsManager.BarEdgeGap.FLUSH,
+            PrefsManager.BarEdgeGap.NONE -> 0
+            PrefsManager.BarEdgeGap.DEFAULT -> if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+                (6 * density).toInt()
+            } else {
+                (10 * density).toInt()
+            }
+        }
+    }
+
+    private fun updateWebContainerBounds() {
+        val topInset = lastInsetTopPx
+        val imeBottom = lastImeBottomPx
+        val layoutMode = prefs.browserBarLayout
+        val isNoneGap = prefs.barEdgeGap == PrefsManager.BarEdgeGap.NONE
+        val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
+        val barVisible = binding.evoToolbarContainer.visibility != View.GONE
+
+        if (!isDockedPlacementActive() || !barVisible) {
+            val isHome = activeTab()?.isHome == true
+            val topPad = if (isHome) {
+                0
+            } else if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
+                val barHeight = measuredBarHeightPx(layoutMode)
+                if (useUnifiedSurface || isNoneGap) barHeight else topInset + barHeight + barVerticalGapPx(layoutMode)
+            } else {
+                topInset
+            }
+            binding.browserRoot.updatePadding(top = topPad, bottom = imeBottom)
+            return
+        }
+
+        val barHeight = measuredBarHeightPx(layoutMode)
+        when (layoutMode) {
+            PrefsManager.BrowserBarLayout.COMPACT,
+            PrefsManager.BrowserBarLayout.BOTTOM -> {
+                val barTotalBottom = if (imeBottom > 0) barHeight + imeBottom else barHeight
+                binding.browserRoot.updatePadding(
+                    top = topInset,
+                    bottom = maxOf(barTotalBottom, imeBottom)
+                )
+            }
+            PrefsManager.BrowserBarLayout.TOP -> {
+                binding.browserRoot.updatePadding(
+                    top = barHeight,
+                    bottom = imeBottom
+                )
+            }
+        }
+    }
+
+    private fun applyToolbarLayout() {
+        val density = resources.displayMetrics.density
+        val topInset = lastInsetTopPx
+        val bottomPad = lastInsetBottomPx
+        val layoutMode = prefs.browserBarLayout
+        val edgeGap = prefs.barEdgeGap
+        lastEdgeGapApplied = edgeGap
+        val isFlush = edgeGap == PrefsManager.BarEdgeGap.FLUSH
+        val isNoneGap = edgeGap == PrefsManager.BarEdgeGap.NONE
+        val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
+        lastUnifiedDockSurfaceApplied = useUnifiedSurface
+        val verticalGap = barVerticalGapPx(layoutMode)
+        val sideChromePad = (14 * density).toInt()
+        val basePillHeightPx = (48 * density).toInt()
+
+        // Unified edge dock surface applies nav/status insets as internal padding on evoToolbarInner
+        dedicatedPillBottomInsetPx = 0
+        dedicatedPillTopInsetPx = 0
+
+        val effectiveBottomBarPad = if (lastImeBottomPx > 0) 0 else lastSystemBottomPx
+        val innerTopPadBottomBar = when {
+            isFlush -> (8 * density).toInt()
+            isNoneGap -> (6 * density).toInt()
+            useUnifiedSurface -> (6 * density).toInt()
+            else -> 0
+        }
+        val innerBottomPadBottomBar = when {
+            isFlush -> effectiveBottomBarPad + (8 * density).toInt()
+            isNoneGap -> effectiveBottomBarPad
+            useUnifiedSurface -> effectiveBottomBarPad + verticalGap
+            else -> 0
+        }
+        val innerTopPadTopBar = when {
+            isFlush -> topInset + (4 * density).toInt()
+            isNoneGap -> topInset
+            useUnifiedSurface -> topInset + verticalGap
+            else -> 0
+        }
+        val innerBottomPadTopBar = when {
+            isFlush -> (8 * density).toInt()
+            isNoneGap -> (6 * density).toInt()
+            useUnifiedSurface -> (6 * density).toInt()
+            else -> 0
+        }
+
+        val cornerLeft = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+            val yOffset = if (useUnifiedSurface) innerTopPadTopBar else topInset + verticalGap
+            horizontalCornerInsetPx(lastCornerTopLeftPx, yOffset)
+        } else {
+            val yOffset = if (useUnifiedSurface) {
+                effectiveBottomBarPad + when {
+                    isFlush -> (8 * density).toInt()
+                    isNoneGap -> 0
+                    else -> (4 * density).toInt()
+                }
+            } else {
+                bottomPad + verticalGap
+            }
+            horizontalCornerInsetPx(lastCornerBottomLeftPx, yOffset)
+        }
+        val cornerRight = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+            val yOffset = if (useUnifiedSurface) innerTopPadTopBar else topInset + verticalGap
+            horizontalCornerInsetPx(lastCornerTopRightPx, yOffset)
+        } else {
+            val yOffset = if (useUnifiedSurface) {
+                effectiveBottomBarPad + when {
+                    isFlush -> (8 * density).toInt()
+                    isNoneGap -> 0
+                    else -> (4 * density).toInt()
+                }
+            } else {
+                bottomPad + verticalGap
+            }
+            horizontalCornerInsetPx(lastCornerBottomRightPx, yOffset)
+        }
+
+        binding.evoToolbarContainer.updatePadding(left = 0, right = 0)
+        val innerLeftPad = maxOf(lastInsetLeftPx, cornerLeft)
+        val innerRightPad = maxOf(lastInsetRightPx, cornerRight)
+
+        val toolbarLp = binding.evoToolbarContainer.layoutParams as? FrameLayout.LayoutParams
+        val tabsPillLp = binding.blurTabsPill.layoutParams as? LinearLayout.LayoutParams
+        val omniLp = binding.blurOmniboxPill.layoutParams as? LinearLayout.LayoutParams
+        val menuPillLp = binding.blurMenuPill.layoutParams as? LinearLayout.LayoutParams
+        val expandedNavLp = binding.blurExpandedNavRow.layoutParams as? LinearLayout.LayoutParams
+        val suggestionsLp = binding.blurSuggestionsCard.layoutParams as? FrameLayout.LayoutParams
+        val findLp = binding.blurFindInPageBar.layoutParams as? FrameLayout.LayoutParams
+        val edgeHandleLp = binding.btnBarEdgeHandle.layoutParams as? FrameLayout.LayoutParams
+        val pillLp = binding.edgeHandlePill.layoutParams as? FrameLayout.LayoutParams
+
+        edgeHandleLp?.let { lp ->
+            if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = topInset
+                lp.bottomMargin = 0
+                pillLp?.let { p ->
+                    p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    p.topMargin = (6 * density).toInt()
+                    p.bottomMargin = 0
+                    binding.edgeHandlePill.layoutParams = p
+                }
+            } else {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = 0
+                lp.bottomMargin = lastSystemBottomPx
+                pillLp?.let { p ->
+                    p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    p.topMargin = 0
+                    p.bottomMargin = (6 * density).toInt()
+                    binding.edgeHandlePill.layoutParams = p
+                }
+            }
+            binding.btnBarEdgeHandle.layoutParams = lp
+        }
+        (binding.btnMiniToolbarPill.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = topInset + (4 * density).toInt()
+                lp.bottomMargin = 0
+            } else {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = 0
+                lp.bottomMargin = lastSystemBottomPx + (4 * density).toInt()
+            }
+            binding.btnMiniToolbarPill.layoutParams = lp
+        }
+
+        when (layoutMode) {
+            PrefsManager.BrowserBarLayout.COMPACT -> {
+                val pillHeight = basePillHeightPx
+                val pillBottomPad = 0
+                toolbarLp?.let {
+                    it.gravity = Gravity.BOTTOM
+                    it.topMargin = 0
+                    it.bottomMargin = when {
+                        useUnifiedSurface || isNoneGap -> lastImeBottomPx
+                        else -> bottomPad + verticalGap
+                    }
+                    binding.evoToolbarContainer.layoutParams = it
+                }
+                binding.evoToolbarInner.updatePadding(
+                    left = innerLeftPad,
+                    top = innerTopPadBottomBar,
+                    right = innerRightPad,
+                    bottom = innerBottomPadBottomBar
+                )
+                binding.blurTabsPill.visibility = View.VISIBLE
+                binding.blurMenuPill.visibility = View.VISIBLE
+                binding.blurExpandedNavRow.visibility = View.GONE
+                binding.evoBottomChrome.setPadding(
+                    sideChromePad,
+                    if (useUnifiedSurface) 0 else (6 * density).toInt(),
+                    sideChromePad,
+                    if (useUnifiedSurface || isNoneGap) 0 else verticalGap
+                )
+                tabsPillLp?.let {
+                    it.height = pillHeight
+                    binding.blurTabsPill.layoutParams = it
+                }
+                binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
+                omniLp?.let {
+                    it.height = pillHeight
+                    it.marginStart = (8 * density).toInt()
+                    it.marginEnd = (8 * density).toInt()
+                    binding.blurOmniboxPill.layoutParams = it
+                }
+                binding.blurOmniboxPill.updatePadding(top = 0, bottom = pillBottomPad)
+                menuPillLp?.let {
+                    it.height = pillHeight
+                    binding.blurMenuPill.layoutParams = it
+                }
+                binding.blurMenuPill.updatePadding(top = 0, bottom = pillBottomPad)
+                binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
+                binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
+                suggestionsLp?.let {
+                    it.gravity = Gravity.BOTTOM
+                    it.topMargin = 0
+                    it.bottomMargin = if (shouldHideBarForIme()) {
+                        bottomPad + (10 * density).toInt()
+                    } else if (useUnifiedSurface || isNoneGap) {
+                        lastImeBottomPx + measuredBarHeightPx(layoutMode) + (8 * density).toInt()
+                    } else {
+                        bottomPad + measuredBarHeightPx(layoutMode) + verticalGap + (6 * density).toInt()
+                    }
+                    binding.blurSuggestionsCard.layoutParams = it
+                }
+                findLp?.let {
+                    it.gravity = Gravity.TOP
+                    it.topMargin = topInset + (10 * density).toInt()
+                    binding.blurFindInPageBar.layoutParams = it
+                }
+            }
+            PrefsManager.BrowserBarLayout.BOTTOM -> {
+                toolbarLp?.let {
+                    it.gravity = Gravity.BOTTOM
+                    it.topMargin = 0
+                    it.bottomMargin = if (useUnifiedSurface || isNoneGap) lastImeBottomPx else bottomPad
+                    binding.evoToolbarContainer.layoutParams = it
+                }
+                binding.evoToolbarInner.updatePadding(
+                    left = innerLeftPad,
+                    top = innerTopPadBottomBar,
+                    right = innerRightPad,
+                    bottom = innerBottomPadBottomBar
+                )
+                binding.blurTabsPill.visibility = View.GONE
+                binding.blurMenuPill.visibility = View.GONE
+                binding.blurExpandedNavRow.visibility = View.VISIBLE
+                tabsPillLp?.let {
+                    it.height = basePillHeightPx
+                    binding.blurTabsPill.layoutParams = it
+                }
+                binding.blurTabsPill.updatePadding(top = 0, bottom = 0)
+                menuPillLp?.let {
+                    it.height = basePillHeightPx
+                    binding.blurMenuPill.layoutParams = it
+                }
+                binding.blurMenuPill.updatePadding(top = 0, bottom = 0)
+                expandedNavLp?.let {
+                    it.height = basePillHeightPx
+                    it.marginStart = sideChromePad
+                    it.marginEnd = sideChromePad
+                    it.bottomMargin = if (useUnifiedSurface || isNoneGap) 0 else verticalGap
+                    binding.blurExpandedNavRow.layoutParams = it
+                }
+                binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
+                binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
+                binding.evoBottomChrome.setPadding(
+                    sideChromePad,
+                    if (useUnifiedSurface) 0 else (6 * density).toInt(),
+                    sideChromePad,
+                    (6 * density).toInt()
+                )
+                omniLp?.let {
+                    it.height = basePillHeightPx
+                    it.marginStart = 0
+                    it.marginEnd = 0
+                    binding.blurOmniboxPill.layoutParams = it
+                }
+                binding.blurOmniboxPill.updatePadding(top = 0, bottom = 0)
+                suggestionsLp?.let {
+                    it.gravity = Gravity.BOTTOM
+                    it.topMargin = 0
+                    it.bottomMargin = if (shouldHideBarForIme()) {
+                        bottomPad + (10 * density).toInt()
+                    } else if (useUnifiedSurface || isNoneGap) {
+                        lastImeBottomPx + measuredBarHeightPx(layoutMode) + (8 * density).toInt()
+                    } else {
+                        bottomPad + measuredBarHeightPx(layoutMode) + (10 * density).toInt()
+                    }
+                    binding.blurSuggestionsCard.layoutParams = it
+                }
+                findLp?.let {
+                    it.gravity = Gravity.TOP
+                    it.topMargin = topInset + (10 * density).toInt()
+                    binding.blurFindInPageBar.layoutParams = it
+                }
+            }
+            PrefsManager.BrowserBarLayout.TOP -> {
+                val pillHeight = basePillHeightPx
+                val pillTopPad = 0
+                toolbarLp?.let {
+                    it.gravity = Gravity.TOP
+                    it.topMargin = if (useUnifiedSurface || isNoneGap) 0 else topInset + verticalGap
+                    it.bottomMargin = 0
+                    binding.evoToolbarContainer.layoutParams = it
+                }
+                binding.evoToolbarInner.updatePadding(
+                    left = innerLeftPad,
+                    top = innerTopPadTopBar,
+                    right = innerRightPad,
+                    bottom = innerBottomPadTopBar
+                )
+                binding.blurTabsPill.visibility = View.VISIBLE
+                binding.blurMenuPill.visibility = View.VISIBLE
+                binding.blurExpandedNavRow.visibility = View.GONE
+                binding.evoBottomChrome.setPadding(
+                    sideChromePad,
+                    if (useUnifiedSurface || isNoneGap) 0 else (6 * density).toInt(),
+                    sideChromePad,
+                    if (useUnifiedSurface) 0 else (6 * density).toInt()
+                )
+                tabsPillLp?.let {
+                    it.height = pillHeight
+                    binding.blurTabsPill.layoutParams = it
+                }
+                binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
+                omniLp?.let {
+                    it.height = pillHeight
+                    it.marginStart = (8 * density).toInt()
+                    it.marginEnd = (8 * density).toInt()
+                    binding.blurOmniboxPill.layoutParams = it
+                }
+                binding.blurOmniboxPill.updatePadding(top = pillTopPad, bottom = 0)
+                menuPillLp?.let {
+                    it.height = pillHeight
+                    binding.blurMenuPill.layoutParams = it
+                }
+                binding.blurMenuPill.updatePadding(top = pillTopPad, bottom = 0)
+                binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
+                binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
+                suggestionsLp?.let {
+                    it.gravity = Gravity.TOP
+                    it.topMargin = if (useUnifiedSurface || isNoneGap) {
+                        measuredBarHeightPx(layoutMode) + (8 * density).toInt()
+                    } else {
+                        topInset + measuredBarHeightPx(layoutMode) + verticalGap + (4 * density).toInt()
+                    }
+                    it.bottomMargin = 0
+                    binding.blurSuggestionsCard.layoutParams = it
+                }
+                findLp?.let {
+                    it.gravity = Gravity.TOP
+                    it.topMargin = if (useUnifiedSurface || isNoneGap) {
+                        measuredBarHeightPx(layoutMode) + (8 * density).toInt()
+                    } else {
+                        topInset + measuredBarHeightPx(layoutMode) + verticalGap + (4 * density).toInt()
+                    }
+                    binding.blurFindInPageBar.layoutParams = it
+                }
+            }
+        }
+        applyHomeContentPadding()
+        updateWebContainerBounds()
+    }
+
+    private fun applyHomeContentPadding() {
+        val density = resources.displayMetrics.density
+        val sidePad = (20 * density).toInt()
+        val bottomPad = lastInsetBottomPx
+        val layoutMode = prefs.browserBarLayout
+        val isNoneGap = prefs.barEdgeGap == PrefsManager.BarEdgeGap.NONE
+        val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
+        val barVisible = binding.evoToolbarContainer.visibility != View.GONE
+
+        val baseTopDp = when (prefs.homepageLayout) {
+            PrefsManager.HomepageLayout.COMPACT -> 16
+            PrefsManager.HomepageLayout.MINIMAL -> 44
+            PrefsManager.HomepageLayout.CUSTOM -> 24
+        }
+        val safeTopPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
+            val barHeight = measuredBarHeightPx(layoutMode)
+            if (useUnifiedSurface || isNoneGap) barHeight else lastInsetTopPx + barHeight + barVerticalGapPx(layoutMode)
+        } else {
+            lastInsetTopPx
+        }
+        val bottomChromePadDp = when (layoutMode) {
+            PrefsManager.BrowserBarLayout.COMPACT -> 84
+            PrefsManager.BrowserBarLayout.BOTTOM -> 130
+            PrefsManager.BrowserBarLayout.TOP -> 32
+        }
+        binding.homeContentColumn.updatePadding(
+            left = lastInsetLeftPx + sidePad,
+            top = safeTopPx + (baseTopDp * density).toInt(),
+            right = lastInsetRightPx + sidePad,
+            bottom = bottomPad + (bottomChromePadDp * density).toInt()
+        )
+    }
+
+    private fun hideSystemBars() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun isDarkUi(): Boolean {
+        return when (prefs.themeMode) {
+            PrefsManager.ThemeMode.DARK -> true
+            PrefsManager.ThemeMode.LIGHT -> false
+            PrefsManager.ThemeMode.SYSTEM ->
+                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+
+    private fun activeAccentColor(): Int {
+        if (activeTab()?.isIncognito == true) {
+            return Color.parseColor("#AF52DE")
+        }
+        val dark = isDarkUi()
+        return when (prefs.accentTheme) {
+            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor(if (dark) "#0A84FF" else "#007AFF")
+            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor(if (dark) "#FF453A" else "#FF3B30")
+            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor(if (dark) "#30D158" else "#34C759")
+            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor(if (dark) "#BF5AF2" else "#AF52DE")
+            PrefsManager.AccentTheme.BLACK_WHITE -> Color.parseColor(if (dark) "#FFFFFF" else "#1C1C1E")
+        }
+    }
+
+    private fun makeGlassCardDrawable(
+        dark: Boolean,
+        accentColor: Int,
+        cornerDp: Float = 22f,
+        borderAlpha: Int = -1,
+        fillColor: Int? = null
+    ): Drawable {
+        return EvoGlassHelper.makeGlassSurface(
+            context = this,
+            isDark = dark,
+            cornerDp = cornerDp,
+            accentColor = accentColor,
+            borderAlpha = borderAlpha,
+            isIncognito = activeTab()?.isIncognito == true,
+            fillOverride = fillColor
+        )
+    }
+
+    private fun applyVisualTheme() {
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        val blurEnabled = EvoGlassHelper.canUseRealBlur(this, prefs)
+        val winBg = window.decorView.background
+
+        val bg = when {
+            isIncognito -> Color.parseColor("#0A0812")
+            dark -> Color.parseColor("#000000")
+            else -> Color.parseColor("#F2F2F7")
+        }
+
+        binding.browserOuterRoot.setBackgroundColor(bg)
+        binding.browserRoot.setBackgroundColor(bg)
+        binding.browserHomeView.setBackgroundColor(bg)
+
+        val hasWallpaperForeground = prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+            prefs.homepageBgUri.isNotBlank() &&
+            !isIncognito &&
+            prefs.wallpaperDimPercent >= 20
+        val homeDark = dark || hasWallpaperForeground
+        val activeIsHome = activeTab()?.isHome == true
+
+        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                isAppearanceLightStatusBars = if (activeIsHome) !homeDark else !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+
+        val accentColor = activeAccentColor()
+        val primaryText = if (dark) Color.WHITE else Color.BLACK
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val dividerColor = if (dark) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+        val toolbarTint = ColorStateList.valueOf(primaryText)
+        val accentTint = ColorStateList.valueOf(accentColor)
+
+        // Stage 2 floating bar: Off / Frosted / Blur (API 31+ RenderEffect, auto-fallback on video)
+        applyGlassBarSurfaceForActiveTab()
+        EvoGlassHelper.applyBlurSurface(
+            blurView = binding.blurFindInPageBar,
+            target = binding.browserBlurTarget,
+            windowBackground = winBg,
+            isDark = dark,
+            cornerDp = 23f,
+            blurEnabled = blurEnabled,
+            isIncognito = isIncognito,
+            shadowDp = 3f
+        )
+        EvoGlassHelper.applyBlurSurface(
+            blurView = binding.blurSuggestionsCard,
+            target = binding.browserBlurTarget,
+            windowBackground = winBg,
+            isDark = dark,
+            cornerDp = 22f,
+            blurEnabled = blurEnabled,
+            isIncognito = isIncognito,
+            shadowDp = 4f
+        )
+        EvoGlassHelper.applyBlurSurface(
+            blurView = binding.tabSwitcherOverlay,
+            target = binding.browserBlurTarget,
+            windowBackground = winBg,
+            isDark = dark,
+            cornerDp = 0f,
+            blurEnabled = blurEnabled,
+            isIncognito = isIncognito,
+            borderAlpha = 0,
+            shadowDp = 0f
+        )
+        configureBottomSheetGlassClipAndBase(
+            isDark = dark,
+            isIncognito = isIncognito,
+            accentColor = accentColor
+        )
+
+        binding.omniboxPill.setBackgroundColor(Color.TRANSPARENT)
+        binding.expandedNavRowContent.setBackgroundColor(Color.TRANSPARENT)
+        binding.findInPageBar.setBackgroundColor(Color.TRANSPARENT)
+        binding.urlSuggestionsCard.setBackgroundColor(Color.TRANSPARENT)
+
+        val homePrimaryText = if (homeDark) Color.WHITE else primaryText
+        val homeSecondaryText = if (homeDark) Color.parseColor("#E5E5EA") else secondaryText
+        val homeDividerColor = if (homeDark) Color.argb(56, 255, 255, 255) else dividerColor
+
+        binding.homeSearchPill.background = makeGlassCardDrawable(homeDark, accentColor, 23f)
+        EvoGlassHelper.applySoftShadow(binding.homeSearchPill, 2f)
+
+        val skipDynamicTrees = setOf(
+            R.id.homeShortcutsContainer,
+            R.id.homeFrequentContainer,
+            R.id.tabCardsContainer,
+            R.id.managerChipsRow,
+            R.id.managerListContainer,
+            R.id.customModalBody,
+            R.id.customModalFooter,
+            R.id.sheetMenuRecycler,
+            R.id.toolsFolderRecycler,
+            R.id.sheetDragHandle
+        )
+        EvoGlassHelper.applyTextAndIconTheme(
+            root = binding.browserHomeView,
+            primaryText = homePrimaryText,
+            secondaryText = homeSecondaryText,
+            dividerColor = homeDividerColor,
+            skipIds = skipDynamicTrees
+        )
+        listOf(
+            binding.evoToolbarContainer,
+            binding.blurFindInPageBar,
+            binding.tabSwitcherOverlay,
+            binding.shieldsOverlay,
+            binding.managerOverlay,
+            binding.pageSourceOverlay,
+            binding.customModalOverlay,
+            binding.bottomSheetContent,
+            binding.toolsFolderCard
+        ).forEach { rootView ->
+            EvoGlassHelper.applyTextAndIconTheme(
+                root = rootView,
+                primaryText = primaryText,
+                secondaryText = secondaryText,
+                dividerColor = dividerColor,
+                skipIds = skipDynamicTrees
+            )
+        }
+
+        binding.ivHomeCustomBg.imageTintList = null
+        binding.ivHomeProfileAvatar.imageTintList = null
+        binding.ivHomeLogo.imageTintList = null
+        binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
+        binding.ivQuickBookmarks.imageTintList = accentTint
+        binding.ivQuickHistory.imageTintList = accentTint
+        binding.ivQuickDownloads.imageTintList = accentTint
+
+        val glassBarSecondary = EvoGlassHelper.liquidGlassSecondaryColor(dark)
+        val glassBarSecondaryTint = ColorStateList.valueOf(glassBarSecondary)
+
+        binding.ivCompactTabsIcon.imageTintList = toolbarTint
+        binding.tvCompactTabCount.setTextColor(primaryText)
+        binding.btnBrowserForward.imageTintList = toolbarTint
+        binding.btnBrowserHome.imageTintList = toolbarTint
+        binding.ivTabsIcon.imageTintList = toolbarTint
+        binding.tvTabCount.setTextColor(primaryText)
+        binding.btnBrowserMenu.imageTintList = toolbarTint
+        val omniboxTextColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+        binding.etBrowserUrl.setTextColor(omniboxTextColor)
+        binding.etBrowserUrl.setHintTextColor(glassBarSecondary)
+        binding.tvBrowserUrlDisplay.setTextColor(omniboxTextColor)
+        val density = resources.displayMetrics.density
+        if (dark && prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR) {
+            binding.etBrowserUrl.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
+            binding.tvBrowserUrlDisplay.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
+        } else {
+            binding.etBrowserUrl.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+            binding.tvBrowserUrlDisplay.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+        }
+        binding.btnVoiceSearch.imageTintList = glassBarSecondaryTint
+        binding.btnOmniboxShare.imageTintList = glassBarSecondaryTint
+        binding.btnBrowserReload.imageTintList = glassBarSecondaryTint
+        binding.ivNavBarTabsIcon.imageTintList = toolbarTint
+        binding.tvNavBarTabCount.setTextColor(primaryText)
+        binding.btnNavBarForward.imageTintList = toolbarTint
+        binding.btnNavBarHome.imageTintList = toolbarTint
+        binding.btnNavBarMenu.imageTintList = toolbarTint
+        applyToolbarLayout()
+        binding.btnTabsDone.setTextColor(accentColor)
+        binding.btnManagerAction1.setTextColor(accentColor)
+        binding.btnManagerAction2.setTextColor(accentColor)
+        binding.btnCopyPageSource.setTextColor(accentColor)
+        val reportColor = shieldStateColor(currentShieldState(null))
+        binding.btnShieldsUpdateLists.setTextColor(EvoGlassHelper.EMERALD_SECURITY)
+        binding.ivShieldsPanelIcon.imageTintList = ColorStateList.valueOf(shieldStateColor())
+        binding.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(reportColor)
+
+        binding.tabSwipeHud.background = makeGlassCardDrawable(dark, accentColor, 22f, 120)
+        binding.tabSwipeHud.setTextColor(primaryText)
+        EvoGlassHelper.applySoftShadow(binding.tabSwipeHud, 3f)
+
+        binding.homePrivacyReportCard.background = makeGlassCardDrawable(homeDark, reportColor, 22f)
+        binding.btnQuickBookmarks.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
+        binding.btnQuickHistory.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
+        binding.btnQuickDownloads.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
+
+        binding.sheetDragHandle.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 99f * resources.displayMetrics.density
+            setColor(if (dark) Color.argb(95, 255, 255, 255) else Color.argb(65, 0, 0, 0))
+        }
+        binding.edgeHandlePill.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 99f * resources.displayMetrics.density
+            setColor(if (dark) Color.argb(145, 255, 255, 255) else Color.argb(115, 20, 20, 24))
+        }
+        binding.cardSheetQuickNav.background = EvoGlassHelper.makeMenuGroupCard(
+            context = this, isDark = dark, cornerDp = 22f, isIncognito = isIncognito
+        )
+        binding.cardSheetQuickNav.clipToOutline = true
+        binding.cardSheetQuickNav.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        binding.toolsFolderCard.background = makeGlassCardDrawable(dark, accentColor, 26f)
+        binding.btnSheetEditToggle.setTextColor(accentColor)
+        binding.btnSheetResetDefault.setTextColor(Color.parseColor("#FF453A"))
+        binding.btnToolsFolderEdit.setTextColor(accentColor)
+        if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+            renderBottomSheetMenu()
+        }
+
+        binding.shieldsCard.background = makeGlassCardDrawable(dark, shieldStateColor(), 24f)
+        binding.managerCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
+        binding.pageSourceCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
+        binding.customModalCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
+        binding.tabSortPopupCard.background = makeGlassCardDrawable(dark, accentColor, 22f)
+        EvoGlassHelper.applySoftShadow(binding.tabSortPopupCard, 4f)
+
+        binding.btnShieldsCustomRules.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnShieldsAddToHome.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnShieldsClearSiteData.background = makeGlassCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 110)
+        binding.btnShieldsUpdateLists.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 20f, 110)
+        binding.btnTabsAddNormal.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsAddIncognito.background = makeGlassCardDrawable(dark, Color.parseColor("#AF52DE"), 20f, 110)
+        binding.btnTabsCountPill.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsDone.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnCopyPageSource.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnManagerAction1.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnManagerAction2.background = makeGlassCardDrawable(dark, accentColor, 20f)
+
+        val switchThumbTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Color.WHITE, Color.parseColor("#E5E5EA"))
+        )
+        val switchTrackTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(accentColor, Color.argb(90, 142, 142, 147))
+        )
+        listOf(
+            binding.swShieldsSite,
+            binding.swShieldsMaster,
+            binding.swShieldsCosmetic,
+            binding.swShieldsPopups,
+            binding.swShieldsTracking,
+            binding.swShieldsCookies
+        ).forEach { sw ->
+            sw.thumbTintList = switchThumbTint
+            sw.trackTintList = switchTrackTint
+        }
+
+        binding.browserProgress.setIndicatorColor(accentColor)
+
+        binding.tvHomeTechTitle.text = if (isIncognito) {
+            getString(R.string.browser_incognito_title)
+        } else {
+            getString(R.string.browser_home_title)
+        }
+        binding.etBrowserUrl.hint = getString(R.string.browser_search_hint)
+
+        updateAddressBarTextForCurrentFocus()
+        updatePrivacyReportCard()
+        updateYoutubeToggleUi()
+        applyHomepageCustomization()
+
+        tabs.forEach { tab ->
+            val wv = tab.webView ?: return@forEach
+            wv.setBackgroundColor(bg)
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
+            }
+        }
+        updateOmniboxSecurityIcon()
+        updateBarVisibilityForActiveTab()
+        updateNavButtons()
+    }
+
+    private fun isLikelyVideoPage(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return try {
+            val uri = Uri.parse(url)
+            val host = uri.host?.lowercase(Locale.US)
+                ?.removePrefix("www.")
+                ?.removePrefix("m.")
+                .orEmpty()
+            val path = uri.path?.lowercase(Locale.US).orEmpty()
+            host == "youtube.com" ||
+                host == "youtu.be" ||
+                host == "youtube-nocookie.com" ||
+                host == "instagram.com" ||
+                host == "vimeo.com" ||
+                host == "twitch.tv" ||
+                host == "tiktok.com" ||
+                host == "dailymotion.com" ||
+                host == "rumble.com" ||
+                host == "kick.com" ||
+                host == "bilibili.com" ||
+                host == "netflix.com" ||
+                path.contains("/shorts") ||
+                path.contains("/reels") ||
+                path.contains("/reel/") ||
+                path.endsWith(".mp4") ||
+                path.endsWith(".webm") ||
+                path.endsWith(".m3u8") ||
+                path.endsWith(".mpd")
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun shouldAllowLiveBarBlur(): Boolean {
+        if (isFullscreenVideoActive()) return false
+        val tab = activeTab() ?: return true
+        if (tab.isHome) return true
+        return !tab.hasVideoContent && !isLikelyVideoPage(tab.webView?.url ?: tab.savedUrl)
+    }
+
+    private fun opaqueSurfaceColorForTheme(isDark: Boolean, isIncognito: Boolean): Int {
+        return when {
+            isIncognito -> Color.parseColor("#1A1428")
+            isDark -> Color.parseColor("#1C1C1E")
+            else -> Color.WHITE
+        }
+    }
+
+    private fun clearFrostedBackdropToDrawable(
+        view: FrostedBackdropView,
+        drawable: Drawable?,
+        elevationDp: Float = 0f
+    ) {
+        view.configureSurface(
+            source = null,
+            blurMode = false,
+            tintOverlayColor = Color.TRANSPARENT,
+            fallbackFillColor = Color.TRANSPARENT,
+            windowClearColor = Color.TRANSPARENT,
+            borderColor = Color.TRANSPARENT,
+            borderMode = FrostedBackdropView.BorderMode.NONE,
+            topCornerDp = 0f,
+            bottomCornerDp = 0f
+        )
+        view.background = drawable
+        EvoGlassHelper.applySoftShadow(view, elevationDp)
+    }
+
+    private fun applyGlassBarSurfaceForActiveTab() {
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        val accentColor = activeAccentColor()
+        val searchStyle = prefs.bottomSearchBarStyle
+        val legacyMode = prefs.glassBarMode
+        val allowLiveBlur = shouldAllowLiveBarBlur() && searchStyle == PrefsManager.SurfaceStyle.BLUR
+        val effectiveStyle = if (allowLiveBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
+        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+
+        if (!allowLiveBlur) {
+            listOf(
+                binding.blurFindInPageBar,
+                binding.blurSuggestionsCard,
+                binding.tabSwitcherOverlay
+            ).forEach { overlayBlur ->
+                if (overlayBlur.visibility != View.VISIBLE) {
+                    overlayBlur.setBlurAutoUpdate(false)
+                    overlayBlur.setBlurEnabled(false)
+                }
+            }
+        }
+        if (DebugPerfMonitor.isEnabled) {
+            DebugPerfMonitor.activeHostHint = activeTab()?.currentHost ?: "-"
+            DebugPerfMonitor.blurActiveHint = allowLiveBlur
+            DebugPerfMonitor.barHiddenHint = isBarHiddenByScroll || (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
+        }
+        val edgeGap = prefs.barEdgeGap
+        val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
+        if (lastUnifiedDockSurfaceApplied != useUnifiedSurface || lastEdgeGapApplied != edgeGap) {
+            applyToolbarLayout()
+        }
+        val layoutMode = prefs.browserBarLayout
+        val isTopLayout = layoutMode == PrefsManager.BrowserBarLayout.TOP
+        val isNoneGap = edgeGap == PrefsManager.BarEdgeGap.NONE
+        val backdropSource = binding.browserBackdropSource
+
+        EvoGlassHelper.applyFrostedBackdropSurface(
+            view = binding.blurMiniToolbarPill,
+            backdropSource = backdropSource,
+            style = effectiveStyle,
+            isDark = dark,
+            isIncognito = isIncognito,
+            opaqueSurfaceColor = opaqueColor,
+            blurRadiusDp = 28f,
+            topCornerRadiusDp = 17f,
+            bottomCornerRadiusDp = 17f,
+            borderMode = FrostedBackdropView.BorderMode.ALL,
+            accentTintColor = accentTint
+        )
+        EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, if (effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE) 3f else 4f)
+
+        val dockTopCornerDp = if (isNoneGap && !isTopLayout) 24f else 0f
+        val dockBottomCornerDp = if (isNoneGap && isTopLayout) 24f else 0f
+        val showGlow = searchStyle == PrefsManager.SurfaceStyle.OPAQUE &&
+            prefs.bottomSearchBarGlow &&
+            !isTopLayout
+        binding.evoToolbarContainer.configureGlow(
+            enabled = showGlow,
+            accentColor = accentColor,
+            unifiedDock = useUnifiedSurface,
+            topLayout = isTopLayout,
+            dockTopCornerDp = dockTopCornerDp,
+            dockBottomCornerDp = dockBottomCornerDp,
+            radiusDp = 14f
+        )
+
+        if (useUnifiedSurface) {
+            val dockBorderMode = when {
+                isNoneGap && !isTopLayout -> FrostedBackdropView.BorderMode.TOP_AND_SIDES
+                isNoneGap && isTopLayout -> FrostedBackdropView.BorderMode.BOTTOM_AND_SIDES
+                isTopLayout -> FrostedBackdropView.BorderMode.BOTTOM_EDGE_ONLY
+                else -> FrostedBackdropView.BorderMode.TOP_EDGE_ONLY
+            }
+            binding.blurFlushBarSurface.background = null
+            EvoGlassHelper.applyFrostedBackdropSurface(
+                view = binding.blurFlushBarSurface,
+                backdropSource = backdropSource,
+                style = effectiveStyle,
+                isDark = dark,
+                isIncognito = isIncognito,
+                opaqueSurfaceColor = opaqueColor,
+                blurRadiusDp = 28f,
+                topCornerRadiusDp = dockTopCornerDp,
+                bottomCornerRadiusDp = dockBottomCornerDp,
+                borderMode = dockBorderMode,
+                accentTintColor = accentTint
+            )
+            EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, if (isNoneGap) 4f else 0f)
+
+            val innerCapsuleMode = if (effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE) {
+                PrefsManager.GlassBarMode.OFF
+            } else {
+                legacyMode.takeIf { it != PrefsManager.GlassBarMode.OFF } ?: PrefsManager.GlassBarMode.BLUR
+            }
+            listOf(
+                binding.blurTabsPill,
+                binding.blurOmniboxPill,
+                binding.blurMenuPill,
+                binding.blurExpandedNavRow
+            ).forEach { pill ->
+                clearFrostedBackdropToDrawable(
+                    view = pill,
+                    drawable = EvoGlassHelper.makeFlushInnerCapsuleDrawable(
+                        context = this,
+                        mode = innerCapsuleMode,
+                        isDark = dark,
+                        cornerDp = 24f,
+                        isIncognito = isIncognito
+                    ),
+                    elevationDp = 0f
+                )
+            }
+            return
+        }
+
+        clearFrostedBackdropToDrawable(binding.blurFlushBarSurface, null, 0f)
+
+        val singleRowTopCorner = if (isNoneGap && layoutMode == PrefsManager.BrowserBarLayout.TOP) 0f else 24f
+        val singleRowBottomCorner = if (isNoneGap && layoutMode == PrefsManager.BrowserBarLayout.COMPACT) 0f else 24f
+        val expandedNavBottomCorner = if (isNoneGap && layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) 0f else 24f
+        val pillElevation = if (showGlow) 0f else 4f
+
+        listOf(
+            binding.blurTabsPill to singleRowBottomCorner,
+            binding.blurOmniboxPill to singleRowBottomCorner,
+            binding.blurMenuPill to singleRowBottomCorner,
+            binding.blurExpandedNavRow to expandedNavBottomCorner
+        ).forEach { (pill, bottomCorner) ->
+            val topCorner = if (pill === binding.blurExpandedNavRow) 24f else singleRowTopCorner
+            pill.background = null
+            EvoGlassHelper.applyFrostedBackdropSurface(
+                view = pill,
+                backdropSource = backdropSource,
+                style = effectiveStyle,
+                isDark = dark,
+                isIncognito = isIncognito,
+                opaqueSurfaceColor = opaqueColor,
+                blurRadiusDp = 28f,
+                topCornerRadiusDp = topCorner,
+                bottomCornerRadiusDp = bottomCorner,
+                borderMode = FrostedBackdropView.BorderMode.ALL,
+                accentTintColor = accentTint
+            )
+            EvoGlassHelper.applySoftShadow(pill, pillElevation)
+        }
+    }
+
+    private fun updatePrivacyReportCard() {
+        val count = prefs.totalBlockedLifetime + totalBlockedCount.get()
+        binding.tvPrivacyReportSummary.text = if (count == 1L) {
+            "Evo prevented 1 tracker from profiling you."
+        } else {
+            "Evo prevented $count trackers from profiling you."
+        }
+    }
+
+    private fun updateYoutubeToggleUi() {
+        if (!prefs.showYoutubeSearchChip) {
+            if (prefs.youtubeSearchMode) prefs.youtubeSearchMode = false
+            binding.btnYoutubeToggle.visibility = View.GONE
+            binding.etHomeUrl.hint = getString(R.string.browser_search_hint)
+            return
+        }
+        binding.btnYoutubeToggle.visibility = View.VISIBLE
+        val active = prefs.youtubeSearchMode
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val ytRed = Color.parseColor("#FF3B30")
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+
+        if (active) {
+            binding.btnYoutubeToggle.background = makeGlassCardDrawable(dark, ytRed, 14f, 160)
+            binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(ytRed)
+            binding.tvYoutubeToggleLabel.setTextColor(ytRed)
+            binding.tvYoutubeToggleLabel.text = getString(R.string.browser_youtube_mode_on)
+            binding.etHomeUrl.hint = getString(R.string.browser_youtube_search_hint)
+        } else {
+            binding.btnYoutubeToggle.background = makeGlassCardDrawable(dark, secondary, 14f, 28)
+            binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(secondary)
+            binding.tvYoutubeToggleLabel.setTextColor(secondary)
+            binding.tvYoutubeToggleLabel.text = "YouTube"
+            binding.etHomeUrl.hint = getString(R.string.browser_search_hint)
+        }
+    }
+
+    private fun updateBarVisibilityForActiveTab() {
+        val isHome = activeTab()?.isHome != false
+        val isSheetShowing = binding.bottomSheetMenuOverlay.visibility == View.VISIBLE
+        if (isFullscreenVideoActive() || isInPictureInPictureMode) {
+            binding.evoToolbarContainer.animate().cancel()
+            binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.alpha = 1f
+            binding.evoToolbarContainer.visibility = View.GONE
+            binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnMiniToolbarPill.visibility = View.GONE
+        } else if (shouldHideBarForIme()) {
+            binding.evoToolbarContainer.animate().cancel()
+            binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.alpha = 1f
+            binding.evoToolbarContainer.visibility = View.GONE
+            binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnMiniToolbarPill.visibility = View.GONE
+        } else if (isAppModeFullscreenActive && !isHome && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()) {
+            binding.evoToolbarContainer.animate().cancel()
+            binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.alpha = 1f
+            binding.evoToolbarContainer.visibility = View.GONE
+            updateEdgeHandleVisibility()
+        } else {
+            if (isHome || !canAutoHideActiveTab()) {
+                isBarHiddenByScroll = false
+                if (isHome) {
+                    isAppModeFullscreenActive = false
+                    isAppModeBarTemporarilyRevealed = false
+                    mainHandler.removeCallbacks(appModeHideRunnable)
+                }
+                binding.evoToolbarContainer.animate().cancel()
+                binding.evoToolbarContainer.translationY = 0f
+                binding.evoToolbarContainer.alpha = 1f
+            }
+            if (!isBarHiddenByScroll || (isAppModeFullscreenActive && (!canAutoHideAppModeBar() || isAppModeBarTemporarilyRevealed))) {
+                binding.evoToolbarContainer.visibility = if (isSheetShowing) View.INVISIBLE else View.VISIBLE
+                binding.evoToolbarContainer.translationY = 0f
+                binding.evoToolbarContainer.alpha = 1f
+                binding.btnBarEdgeHandle.visibility = View.GONE
+                binding.btnMiniToolbarPill.visibility = View.GONE
+            } else {
+                updateEdgeHandleVisibility()
+            }
+        }
+        if (isSheetShowing) {
+            if (binding.evoToolbarContainer.visibility == View.VISIBLE) {
+                binding.evoToolbarContainer.visibility = View.INVISIBLE
+            }
+            binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnMiniToolbarPill.visibility = View.GONE
+        }
+        updateWebContainerBounds()
+    }
+
+    private fun applyHomepageCustomization() {
+        val density = resources.displayMetrics.density
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        val accent = activeAccentColor()
+
+        // 1. Background: Solid / Ambient / Wallpaper
+        val bgMode = if (isIncognito) PrefsManager.HomeBackgroundMode.SOLID else prefs.homeBackgroundMode
+        if (bgMode == PrefsManager.HomeBackgroundMode.AMBIENT) {
+            val baseColor = if (dark) Color.BLACK else Color.parseColor("#F2F2F7")
+            val topGlow = ColorUtils.blendARGB(baseColor, accent, if (dark) 0.44f else 0.28f)
+            val midGlow = ColorUtils.blendARGB(baseColor, accent, if (dark) 0.18f else 0.12f)
+            binding.homeAmbientBgView.background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(topGlow, midGlow, baseColor)
+            )
+            binding.homeAmbientBgView.visibility = View.VISIBLE
+        } else {
+            binding.homeAmbientBgView.visibility = View.GONE
+        }
+
+        val bgPath = prefs.homepageBgUri
+        if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank() && !isIncognito) {
+            val dimPercent = prefs.wallpaperDimPercent
+            val blurRadiusDp = prefs.wallpaperBlurRadius
+            val bgVersion = prefs.homepageBgVersion
+            val softwareBlurKey = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) blurRadiusDp else 0
+            val cacheKey = "$bgPath|$bgVersion|$softwareBlurKey"
+            val dm = resources.displayMetrics
+            val maxEdge = maxOf(dm.widthPixels, dm.heightPixels)
+
+            val applyWallpaperUi: (Bitmap?) -> Unit = { bmp ->
+                if (bmp != null) {
+                    binding.ivHomeCustomBg.imageTintList = null
+                    binding.ivHomeCustomBg.setImageBitmap(bmp)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (blurRadiusDp > 0) {
+                            val px = (blurRadiusDp * density).coerceAtLeast(1f)
+                            binding.ivHomeCustomBg.setRenderEffect(
+                                RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP)
+                            )
+                        } else {
+                            binding.ivHomeCustomBg.setRenderEffect(null)
+                        }
+                    }
+                    binding.ivHomeCustomBg.visibility = View.VISIBLE
+                    if (dimPercent > 0) {
+                        binding.homeCustomBgScrim.setBackgroundColor(
+                            Color.argb((dimPercent * 255 / 100).coerceIn(0, 225), 0, 0, 0)
+                        )
+                        binding.homeCustomBgScrim.visibility = View.VISIBLE
+                    } else {
+                        binding.homeCustomBgScrim.visibility = View.GONE
+                    }
+                    lastFailedWallpaperPath = null
+                } else {
+                    binding.ivHomeCustomBg.setImageDrawable(null)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        binding.ivHomeCustomBg.setRenderEffect(null)
+                    }
+                    binding.ivHomeCustomBg.visibility = View.GONE
+                    binding.homeCustomBgScrim.visibility = View.GONE
+                    if (lastFailedWallpaperPath != bgPath) {
+                        lastFailedWallpaperPath = bgPath
+                        Toast.makeText(
+                            this,
+                            "Couldn't load Start Page wallpaper",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+
+            val cached = cachedWallpaperBitmap
+            if (cachedWallpaperKey == cacheKey && cached != null && !cached.isRecycled) {
+                applyWallpaperUi(cached)
+            } else {
+                val gen = ++wallpaperLoadGeneration
+                lifecycleScope.launch(Dispatchers.IO) {
+                    var loaded = prefs.loadWallpaperBitmap(this@BrowserActivity, maxEdge)
+                    if (loaded != null && softwareBlurKey > 0) {
+                        val blurred = fastSoftwareBlur(loaded, softwareBlurKey)
+                        if (blurred !== loaded) {
+                            loaded.recycle()
+                            loaded = blurred
+                        }
+                    }
+                    withContext(Dispatchers.Main) {
+                        if (gen != wallpaperLoadGeneration || isDestroyed) return@withContext
+                        if (loaded != null) {
+                            cachedWallpaperKey = cacheKey
+                            cachedWallpaperBitmap = loaded
+                        } else {
+                            cachedWallpaperKey = null
+                            cachedWallpaperBitmap = null
+                        }
+                        if (prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+                            prefs.homepageBgUri == bgPath &&
+                            activeTab()?.isIncognito != true
+                        ) {
+                            applyWallpaperUi(loaded)
+                        }
+                    }
+                }
+            }
+        } else {
+            wallpaperLoadGeneration++
+            cachedWallpaperKey = null
+            cachedWallpaperBitmap = null
+            binding.ivHomeCustomBg.setImageDrawable(null)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                binding.ivHomeCustomBg.setRenderEffect(null)
+            }
+            binding.ivHomeCustomBg.visibility = View.GONE
+            binding.homeCustomBgScrim.visibility = View.GONE
+        }
+
+        // 2. Header: Evo Logo / Profile / None + Title + Greeting + Tagline (no leftover left padding)
+        val headerMode = prefs.homeHeaderMode
+        val isCenteredProfile = headerMode == PrefsManager.HomeHeaderMode.PROFILE &&
+            prefs.homeProfilePosition == PrefsManager.ProfilePosition.CENTER
+
+        binding.ivHomeLogo.visibility = if (headerMode == PrefsManager.HomeHeaderMode.LOGO) View.VISIBLE else View.GONE
+
+        var hasAvatar = false
+        if (headerMode == PrefsManager.HomeHeaderMode.PROFILE) {
+            val avatarPath = prefs.homeProfileAvatarPath
+            val avatarKey = "$avatarPath|${prefs.homeProfileAvatarVersion}"
+            val avatarBmp = if (avatarPath.isNotBlank() && avatarPath.startsWith("/") && File(avatarPath).exists()) {
+                val existing = cachedAvatarBitmap
+                if (cachedAvatarKey == avatarKey && existing != null && !existing.isRecycled) {
+                    existing
+                } else {
+                    try {
+                        BitmapFactory.decodeFile(avatarPath)?.also {
+                            cachedAvatarKey = avatarKey
+                            cachedAvatarBitmap = it
+                        }
+                    } catch (oom: OutOfMemoryError) {
+                        LocalDebugLog.record(this, "Avatar.decode", oom)
+                        null
+                    } catch (e: Exception) {
+                        LocalDebugLog.record(this, "Avatar.decode", e)
+                        null
+                    }
+                }
+            } else {
+                cachedAvatarKey = null
+                cachedAvatarBitmap = null
+                null
+            }
+            if (avatarBmp != null) {
+                binding.ivHomeProfileAvatar.imageTintList = null
+                binding.ivHomeProfileAvatar.setImageBitmap(avatarBmp)
+                binding.ivHomeProfileAvatar.visibility = View.VISIBLE
+                hasAvatar = true
+            } else if (prefs.hasProfileConfigured()) {
+                val initialsBmp = makeProfileInitialsBitmap(
+                    prefs.homeProfileName.ifBlank { "E" },
+                    accent,
+                    (44 * density).toInt()
+                )
+                binding.ivHomeProfileAvatar.imageTintList = null
+                binding.ivHomeProfileAvatar.setImageBitmap(initialsBmp)
+                binding.ivHomeProfileAvatar.visibility = View.VISIBLE
+                hasAvatar = true
+            } else {
+                binding.ivHomeProfileAvatar.visibility = View.GONE
+            }
+        } else {
+            binding.ivHomeProfileAvatar.visibility = View.GONE
+        }
+
+        val showTitle = prefs.homeTitleVisible
+        binding.tvHomeTechTitle.visibility = if (showTitle) View.VISIBLE else View.GONE
+        binding.tvHomeTechTitle.text = prefs.homeCustomTitle.ifBlank { getString(R.string.browser_home_title) }
+
+        val showProfileMeta = headerMode == PrefsManager.HomeHeaderMode.PROFILE
+        val profileName = prefs.homeProfileName
+        if (showProfileMeta && prefs.homeProfileGreetingEnabled && (profileName.isNotBlank() || !showTitle)) {
+            binding.tvHomeProfileGreeting.text = buildTimeGreeting(profileName)
+            binding.tvHomeProfileGreeting.visibility = View.VISIBLE
+        } else {
+            binding.tvHomeProfileGreeting.visibility = View.GONE
+        }
+        val tagline = prefs.homeProfileTagline
+        if (showProfileMeta && tagline.isNotBlank()) {
+            binding.tvHomeProfileTagline.text = tagline
+            binding.tvHomeProfileTagline.visibility = View.VISIBLE
+        } else {
+            binding.tvHomeProfileTagline.visibility = View.GONE
+        }
+
+        val hasLeadingVisual = binding.ivHomeLogo.visibility == View.VISIBLE ||
+            (hasAvatar && !isCenteredProfile)
+        binding.homeHeaderRow.orientation = if (isCenteredProfile) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        binding.homeHeaderRow.gravity = if (isCenteredProfile) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+        binding.homeHeaderTextCol.gravity = if (isCenteredProfile) Gravity.CENTER_HORIZONTAL else Gravity.START
+        (binding.homeHeaderTextCol.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            lp.width = if (isCenteredProfile) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+            lp.weight = if (isCenteredProfile) 0f else 1f
+            lp.topMargin = if (isCenteredProfile && hasAvatar) (8 * density).toInt() else 0
+            binding.homeHeaderTextCol.layoutParams = lp
+        }
+        (binding.tvHomeTechTitle.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.marginStart = if (hasLeadingVisual) (10 * density).toInt() else 0
+            binding.tvHomeTechTitle.layoutParams = lp
+        }
+        binding.tvHomeProfileGreeting.gravity = if (isCenteredProfile) Gravity.CENTER_HORIZONTAL else Gravity.START
+        binding.tvHomeProfileTagline.gravity = if (isCenteredProfile) Gravity.CENTER_HORIZONTAL else Gravity.START
+        (binding.tvHomeProfileGreeting.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.marginStart = if (hasLeadingVisual && !showTitle) (10 * density).toInt() else 0
+            binding.tvHomeProfileGreeting.layoutParams = lp
+        }
+        (binding.tvHomeProfileTagline.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.marginStart = if (hasLeadingVisual && !showTitle) (10 * density).toInt() else 0
+            binding.tvHomeProfileTagline.layoutParams = lp
+        }
+        val headerVisible = binding.ivHomeLogo.visibility == View.VISIBLE ||
+            binding.ivHomeProfileAvatar.visibility == View.VISIBLE ||
+            binding.tvHomeTechTitle.visibility == View.VISIBLE ||
+            binding.tvHomeProfileGreeting.visibility == View.VISIBLE ||
+            binding.tvHomeProfileTagline.visibility == View.VISIBLE
+        binding.homeHeaderRow.visibility = if (headerVisible) View.VISIBLE else View.GONE
+
+        // 3. Top padding by preset (includes status bar / top bar inset so background stays edge-to-edge)
+        applyHomeContentPadding()
+
+        // 4. Section visibility & ordering + Search Bar Position (TOP / CENTER / BOTTOM)
+        val searchEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.SEARCH)
+        val ytEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.YOUTUBE_CHIP)
+        val favEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.FAVORITES)
+        val privacyEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.PRIVACY_REPORT)
+        val quickEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.QUICK_BUTTONS)
+
+        binding.homeSearchPill.visibility = if (searchEnabled) View.VISIBLE else View.GONE
+        binding.btnYoutubeToggle.visibility = if (ytEnabled) View.VISIBLE else View.GONE
+        binding.homeFavoritesSection.visibility = if (favEnabled) View.VISIBLE else View.GONE
+        binding.homePrivacySection.visibility = if (privacyEnabled) View.VISIBLE else View.GONE
+        binding.homeQuickAccessRow.visibility = if (quickEnabled) View.VISIBLE else View.GONE
+
+        val sectionMap = mapOf(
+            PrefsManager.HomeSectionId.SEARCH to binding.homeSearchPill,
+            PrefsManager.HomeSectionId.YOUTUBE_CHIP to binding.btnYoutubeToggle,
+            PrefsManager.HomeSectionId.FAVORITES to binding.homeFavoritesSection,
+            PrefsManager.HomeSectionId.PRIVACY_REPORT to binding.homePrivacySection,
+            PrefsManager.HomeSectionId.QUICK_BUTTONS to binding.homeQuickAccessRow,
+            PrefsManager.HomeSectionId.FREQUENTLY_VISITED to binding.homeFrequentSection
+        )
+
+        val order = prefs.homeSectionOrder
+        val searchPos = prefs.homeSearchPosition
+        val nonSearchViews = order
+            .filter { it != PrefsManager.HomeSectionId.SEARCH && it != PrefsManager.HomeSectionId.YOUTUBE_CHIP }
+            .mapNotNull { sectionMap[it] }
+
+        val desiredChildren = mutableListOf<View>(binding.homeHeaderRow, binding.tvHomeIncognitoNote)
+        when (searchPos) {
+            PrefsManager.HomeSearchPosition.TOP -> {
+                binding.homeTopSpacer.visibility = View.GONE
+                binding.homeBottomSpacer.visibility = View.GONE
+                order.forEach { id -> sectionMap[id]?.let { desiredChildren.add(it) } }
+            }
+            PrefsManager.HomeSearchPosition.CENTER -> {
+                binding.homeTopSpacer.visibility = View.VISIBLE
+                binding.homeBottomSpacer.visibility = View.VISIBLE
+                desiredChildren.add(binding.homeTopSpacer)
+                desiredChildren.add(binding.homeSearchPill)
+                desiredChildren.add(binding.btnYoutubeToggle)
+                desiredChildren.add(binding.homeBottomSpacer)
+                desiredChildren.addAll(nonSearchViews)
+            }
+            PrefsManager.HomeSearchPosition.BOTTOM -> {
+                binding.homeTopSpacer.visibility = View.VISIBLE
+                binding.homeBottomSpacer.visibility = View.GONE
+                desiredChildren.addAll(nonSearchViews)
+                desiredChildren.add(binding.homeTopSpacer)
+                desiredChildren.add(binding.homeSearchPill)
+                desiredChildren.add(binding.btnYoutubeToggle)
+            }
+        }
+        desiredChildren.add(binding.homeBottomSpacer)
+        val uniqueDesired = desiredChildren.distinct()
+        val currentChildren = (0 until binding.homeContentColumn.childCount).map {
+            binding.homeContentColumn.getChildAt(it)
+        }
+        if (currentChildren != uniqueDesired) {
+            binding.homeContentColumn.removeAllViews()
+            uniqueDesired.forEach { binding.homeContentColumn.addView(it) }
+        }
+        updateYoutubeToggleUi()
+        renderFrequentlyVisited()
+    }
+
+    private fun buildTimeGreeting(name: String): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val base = when (hour) {
+            in 5..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            in 17..21 -> "Good evening"
+            else -> "Good night"
+        }
+        return if (name.isNotBlank()) "$base, $name" else base
+    }
+
+    private fun makeProfileInitialsBitmap(name: String, accent: Int, sizePx: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bgPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+        }
+        val r = sizePx / 2f
+        canvas.drawCircle(r, r, r, bgPaint)
+        val letter = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "E"
+        val txtPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (ColorUtils.calculateLuminance(accent) > 0.6) Color.BLACK else Color.WHITE
+            textSize = sizePx * 0.44f
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val yPos = r - (txtPaint.descent() + txtPaint.ascent()) / 2f
+        canvas.drawText(letter, r, yPos, txtPaint)
+        return bmp
+    }
+
+    private fun fastSoftwareBlur(source: Bitmap, radius: Int): Bitmap {
+        val r = radius.coerceIn(1, 24)
+        val scale = (320f / maxOf(source.width, source.height)).coerceAtMost(1f)
+        val w = (source.width * scale).toInt().coerceAtLeast(16)
+        val h = (source.height * scale).toInt().coerceAtLeast(16)
+        val small = Bitmap.createScaledBitmap(source, w, h, true)
+        val pix = IntArray(w * h)
+        small.getPixels(pix, 0, w, 0, 0, w, h)
+        val tmp = IntArray(w * h)
+        val box = (r / 2).coerceIn(1, 12)
+        val div = box * 2 + 1
+
+        repeat(2) {
+            for (y in 0 until h) {
+                val rowOff = y * w
+                var rSum = 0
+                var gSum = 0
+                var bSum = 0
+                for (i in -box..box) {
+                    val c = pix[rowOff + i.coerceIn(0, w - 1)]
+                    rSum += (c ushr 16) and 0xFF
+                    gSum += (c ushr 8) and 0xFF
+                    bSum += c and 0xFF
+                }
+                for (x in 0 until w) {
+                    tmp[rowOff + x] = (0xFF shl 24) or
+                        ((rSum / div) shl 16) or
+                        ((gSum / div) shl 8) or
+                        (bSum / div)
+                    val outIdx = (x - box).coerceIn(0, w - 1)
+                    val inIdx = (x + box + 1).coerceIn(0, w - 1)
+                    val cOut = pix[rowOff + outIdx]
+                    val cIn = pix[rowOff + inIdx]
+                    rSum += ((cIn ushr 16) and 0xFF) - ((cOut ushr 16) and 0xFF)
+                    gSum += ((cIn ushr 8) and 0xFF) - ((cOut ushr 8) and 0xFF)
+                    bSum += (cIn and 0xFF) - (cOut and 0xFF)
+                }
+            }
+            for (x in 0 until w) {
+                var rSum = 0
+                var gSum = 0
+                var bSum = 0
+                for (i in -box..box) {
+                    val c = tmp[i.coerceIn(0, h - 1) * w + x]
+                    rSum += (c ushr 16) and 0xFF
+                    gSum += (c ushr 8) and 0xFF
+                    bSum += c and 0xFF
+                }
+                for (y in 0 until h) {
+                    pix[y * w + x] = (0xFF shl 24) or
+                        ((rSum / div) shl 16) or
+                        ((gSum / div) shl 8) or
+                        (bSum / div)
+                    val outIdx = (y - box).coerceIn(0, h - 1)
+                    val inIdx = (y + box + 1).coerceIn(0, h - 1)
+                    val cOut = tmp[outIdx * w + x]
+                    val cIn = tmp[inIdx * w + x]
+                    rSum += ((cIn ushr 16) and 0xFF) - ((cOut ushr 16) and 0xFF)
+                    gSum += ((cIn ushr 8) and 0xFF) - ((cOut ushr 8) and 0xFF)
+                    bSum += (cIn and 0xFF) - (cOut and 0xFF)
+                }
+            }
+        }
+        small.setPixels(pix, 0, w, 0, 0, w, h)
+        return small
+    }
+
+    private fun buildDesktopChromeUa(systemUa: String): String {
+        if (desktopUserAgentCache.isNotEmpty()) return desktopUserAgentCache
+        val chromeVer = Regex("""Chrome/([\d.]+)""").find(systemUa)?.groupValues?.getOrNull(1)
+            ?: "130.0.0.0"
+        desktopUserAgentCache =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVer Safari/537.36"
+        return desktopUserAgentCache
+    }
+
+    private fun applyDesktopModeSettings(settings: WebSettings, desktopEnabled: Boolean) {
+        if (defaultSystemUa.isEmpty()) {
+            defaultSystemUa = settings.userAgentString.orEmpty()
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            if (defaultSystemUserAgentMetadata == null) {
+                defaultSystemUserAgentMetadata = try {
+                    WebSettingsCompat.getUserAgentMetadata(settings)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            try {
+                val targetMeta = if (desktopEnabled) {
+                    UserAgentMetadata.Builder()
+                        .setMobile(false)
+                        .setPlatform("Linux")
+                        .setArchitecture("x86")
+                        .setBitness(64)
+                        .setModel("")
+                        .build()
+                } else {
+                    defaultSystemUserAgentMetadata ?: UserAgentMetadata.Builder().build()
+                }
+                WebSettingsCompat.setUserAgentMetadata(settings, targetMeta)
+            } catch (_: Throwable) {
+            }
+        }
+        val targetUa = if (desktopEnabled) {
+            buildDesktopChromeUa(defaultSystemUa)
+        } else {
+            defaultSystemUa
+        }
+        if (targetUa.isNotBlank() && settings.userAgentString != targetUa) {
+            settings.userAgentString = targetUa
+        }
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
+    }
+
+    private fun applyDesktopViewportJs(webView: WebView?, desktopEnabled: Boolean) {
+        if (webView == null) return
+        val js = if (desktopEnabled) {
+            """
+            (function(){
+                var meta = document.querySelector('meta[name="viewport"]');
+                if (!meta) {
+                    meta = document.createElement('meta');
+                    meta.name = 'viewport';
+                    meta.dataset.evoInjected = '1';
+                    (document.head || document.documentElement).appendChild(meta);
+                } else if (meta.dataset.evoOrigViewport === undefined) {
+                    meta.dataset.evoOrigViewport = meta.getAttribute('content') || '';
+                }
+                meta.setAttribute('content', 'width=1280, user-scalable=yes');
+            })();
+            """.trimIndent()
+        } else {
+            """
+            (function(){
+                var meta = document.querySelector('meta[name="viewport"]');
+                if (!meta) return;
+                if (meta.dataset.evoInjected === '1') {
+                    meta.remove();
+                } else if (meta.dataset.evoOrigViewport !== undefined) {
+                    meta.setAttribute('content', meta.dataset.evoOrigViewport);
+                    delete meta.dataset.evoOrigViewport;
+                }
+            })();
+            """.trimIndent()
+        }
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun rewriteMobileHostForDesktop(rawUrl: String?): String? {
+        if (rawUrl.isNullOrBlank()) return null
+        return try {
+            val uri = Uri.parse(rawUrl)
+            val host = uri.host?.lowercase(Locale.US)?.trimEnd('.') ?: return null
+            val newHost = when {
+                host == "m.youtube.com" -> "www.youtube.com"
+                host == "m.wikipedia.org" -> "www.wikipedia.org"
+                host.endsWith(".m.wikipedia.org") -> host.replace(".m.wikipedia.org", ".wikipedia.org")
+                host == "mobile.twitter.com" || host == "mobile.x.com" -> "x.com"
+                host == "m.facebook.com" -> "www.facebook.com"
+                host == "m.reddit.com" -> "www.reddit.com"
+                else -> return null
+            }
+            uri.buildUpon().authority(
+                if (uri.port != -1) "$newHost:${uri.port}" else newHost
+            ).build().toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun applyBrowserPreferencesToTabs() {
+        val block3p = prefs.cookiePolicy == PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY ||
+            prefs.adBlockBlockThirdPartyCookies
+        val desktopEnabled = prefs.browserDesktopMode
+        tabs.forEach { tab ->
+            val wv = tab.webView ?: return@forEach
+            wv.settings.apply {
+                applyDesktopModeSettings(this, desktopEnabled)
+                textZoom = prefs.fontSizePercent
+                blockNetworkImage = prefs.dataSaverEnabled
+            }
+            CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !block3p)
+        }
+    }
+
+    private fun formatAddressDisplay(url: String?, focused: Boolean): String {
+        val raw = url.orEmpty()
+        if (raw.isBlank()) return ""
+        if (focused) return raw
+        return try {
+            val host = Uri.parse(raw).host?.removePrefix("www.")
+            host?.takeIf { it.isNotBlank() } ?: raw
+        } catch (_: Exception) {
+            raw
+        }
+    }
+
+    private fun syncOmniboxDisplay(shown: String, focused: Boolean, isPage: Boolean) {
+        if (focused || !isPage || shown.isBlank()) {
+            binding.tvBrowserUrlDisplay.visibility = View.GONE
+            binding.etBrowserUrl.visibility = View.VISIBLE
+            binding.etBrowserUrl.gravity = if (focused) {
+                Gravity.START or Gravity.CENTER_VERTICAL
+            } else {
+                Gravity.CENTER
+            }
+            binding.etBrowserUrl.setText(if (isPage) shown else "")
+            if (focused) {
+                binding.etBrowserUrl.selectAll()
+            }
+        } else {
+            binding.etBrowserUrl.gravity = Gravity.CENTER
+            binding.etBrowserUrl.setText(shown)
+            binding.etBrowserUrl.visibility = View.INVISIBLE
+            binding.tvBrowserUrlDisplay.text = shown
+            binding.tvBrowserUrlDisplay.visibility = View.VISIBLE
+        }
+    }
+
+    private fun updateAddressBarTextForCurrentFocus() {
+        val tab = activeTab() ?: return
+        val focused = binding.etBrowserUrl.hasFocus()
+        if (tab.isHome) {
+            syncOmniboxDisplay("", focused = focused, isPage = false)
+            return
+        }
+        val shown = formatAddressDisplay(tab.webView?.url ?: tab.savedUrl, focused)
+        syncOmniboxDisplay(shown, focused = focused, isPage = true)
+    }
+
+    private fun updateOmniboxSecurityIcon() {
+        val tab = activeTab()
+        val isPage = tab?.isHome == false
+        binding.btnOmniboxShare.visibility = if (isPage) View.VISIBLE else View.GONE
+        binding.btnBrowserReload.visibility = if (isPage) View.VISIBLE else View.GONE
+        binding.btnVoiceSearch.visibility = View.GONE
+        binding.btnShield.visibility = if (isPage) View.VISIBLE else View.GONE
+        binding.ivOmniboxIcon.visibility = if (isPage) View.VISIBLE else View.GONE
+
+        if (!isPage) {
+            return
+        }
+
+        if (tab?.isIncognito == true) {
+            binding.ivOmniboxIcon.setImageResource(R.drawable.ic_incognito)
+            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#AF52DE"))
+            return
+        }
+        val url = tab?.webView?.url ?: tab?.savedUrl.orEmpty()
+        if (url.startsWith("https://", ignoreCase = true)) {
+            binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
+            binding.ivOmniboxIcon.setColorFilter(EvoGlassHelper.EMERALD_SECURITY)
+        } else if (url.startsWith("http://", ignoreCase = true)) {
+            binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
+            binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#FF9500"))
+        } else {
+            val dark = isDarkUi()
+            binding.ivOmniboxIcon.setImageResource(R.drawable.ic_search)
+            binding.ivOmniboxIcon.setColorFilter(EvoGlassHelper.liquidGlassSecondaryColor(dark))
+        }
+    }
+
+    private fun activeTab(): BrowserTab? = tabs.getOrNull(activeTabIndex)
+
+    private fun activeWebView(): WebView? = activeTab()?.webView
+
+    private fun schedulePersistTabs(delayMs: Long = 600L) {
+        if (!isTabSessionReady || isFinishing || isDestroyed) return
+        mainHandler.removeCallbacks(persistTabsRunnable)
+        mainHandler.postDelayed(persistTabsRunnable, delayMs)
+    }
+
+    private fun persistTabsNow() {
+        mainHandler.removeCallbacks(persistTabsRunnable)
+        if (!isTabSessionReady) return
+        val nonIncognito = tabs.filter { !it.isIncognito }
+        if (nonIncognito.isEmpty()) {
+            TabSessionStore.clearSessionAsync(this)
+            return
+        }
+        val nonIncognitoIds = nonIncognito.map { it.id }.toHashSet()
+        val currentActive = activeTab()
+        val savedActiveIdx = if (currentActive != null && !currentActive.isIncognito) {
+            nonIncognito.indexOf(currentActive).coerceAtLeast(0)
+        } else {
+            nonIncognito.lastIndex.coerceAtLeast(0)
+        }
+        val entries = nonIncognito.map { tab ->
+            val wv = tab.webView
+            val safeUrl = if (tab.isHome) {
+                ""
+            } else {
+                TabSessionStore.sanitizeRestorableUrl(wv?.url ?: tab.savedUrl)
+            }
+            val effectiveIsHome = tab.isHome || safeUrl.isEmpty()
+            val title = if (effectiveIsHome) {
+                ""
+            } else {
+                wv?.title?.takeIf { it.isNotBlank() } ?: tab.savedTitle
+            }
+            val stateBytes = if (!effectiveIsHome && wv != null) {
+                TabSessionStore.captureWebViewStateBytes(wv)
+            } else {
+                null
+            }
+            val keepExisting = !effectiveIsHome && wv == null && tab.pendingStateRestore
+            val parentId = tab.parentTab?.id?.takeIf { it in nonIncognitoIds }
+            TabSessionStore.TabSaveEntry(
+                id = tab.id,
+                isHome = effectiveIsHome,
+                url = safeUrl,
+                title = title,
+                parentTabId = parentId,
+                marshalledState = stateBytes,
+                keepExistingStateFile = keepExisting
+            )
+        }
+        TabSessionStore.saveSnapshotAsync(
+            this,
+            TabSessionStore.TabSaveSnapshot(
+                activeIndex = savedActiveIdx,
+                entries = entries
+            )
+        )
+    }
+
+    private fun restoreTabsFromDisk(): Boolean {
+        val saved = TabSessionStore.loadSession(this) ?: return false
+        if (saved.tabs.isEmpty()) return false
+
+        val createdById = LinkedHashMap<String, BrowserTab>(saved.tabs.size)
+        val restored = mutableListOf<BrowserTab>()
+        for (rec in saved.tabs) {
+            val host = if (!rec.isHome && rec.url.isNotBlank()) {
+                try { Uri.parse(rec.url).host } catch (_: Exception) { null }
+            } else {
+                null
+            }
+            val tab = BrowserTab(
+                id = rec.id,
+                webView = null,
+                isHome = rec.isHome,
+                isIncognito = false,
+                parentTab = null,
+                currentHost = host,
+                savedUrl = rec.url,
+                savedTitle = rec.title,
+                pendingStateRestore = rec.hasState
+            )
+            createdById[rec.id] = tab
+            restored.add(tab)
+        }
+        for (i in saved.tabs.indices) {
+            val pId = saved.tabs[i].parentTabId ?: continue
+            val parent = createdById[pId]
+            if (parent != null && parent != restored[i]) {
+                restored[i].parentTab = parent
+            }
+        }
+        tabs.clear()
+        tabs.addAll(restored)
+        activeTabIndex = saved.activeIndex.coerceIn(0, tabs.lastIndex)
+        switchToTab(activeTabIndex)
+        return true
+    }
+
+    private fun ensureTabWebView(tab: BrowserTab): WebView {
+        tab.webView?.let { return it }
+        val wv = attachWebViewToTab(tab)
+        binding.webContainer.addView(wv, 0)
+        wv.visibility = View.INVISIBLE
+        wv.isClickable = false
+        wv.isFocusable = false
+
+        if (!tab.isHome) {
+            val shouldRestoreState = tab.pendingStateRestore
+            tab.pendingStateRestore = false
+            val restored = if (shouldRestoreState) {
+                val bundle = TabSessionStore.readTabStateBundle(this, tab.id)
+                if (bundle != null) {
+                    val list = try { wv.restoreState(bundle) } catch (_: Throwable) { null }
+                    list != null && list.size > 0
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+            if (!restored) {
+                val fallbackUrl = TabSessionStore.sanitizeRestorableUrl(tab.savedUrl)
+                if (fallbackUrl.isNotBlank()) {
+                    loadInputOrUrl(fallbackUrl, tab)
+                } else {
+                    tab.isHome = true
+                    tab.savedUrl = ""
+                    tab.savedTitle = ""
+                }
+            }
+        }
+        return wv
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    private fun createTabWebView(
+        isIncognito: Boolean,
+        isHome: Boolean = true,
+        parentTab: BrowserTab? = null
+    ): WebView {
+        val tabRef = BrowserTab(
+            webView = null,
+            isHome = isHome,
+            isIncognito = isIncognito,
+            parentTab = parentTab
+        )
+        val wv = attachWebViewToTab(tabRef)
+        tabs.add(tabRef)
+        return wv
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    private fun attachWebViewToTab(tabRef: BrowserTab): WebView {
+        val isIncognito = tabRef.isIncognito
+        val wv = WebView(this)
+        wv.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        wv.isFocusable = true
+        wv.isFocusableInTouchMode = true
+        tabRef.webView = wv
+
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(true)
+        val block3p = prefs.cookiePolicy == PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY ||
+            prefs.adBlockBlockThirdPartyCookies
+        cm.setAcceptThirdPartyCookies(wv, !block3p)
+
+        wv.addJavascriptInterface(AdBlockJsBridge(tabRef), "__evoAdBlock")
+        wv.addJavascriptInterface(EvoScrollJsBridge(tabRef), "__evoScrollBridge")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(wv, documentStartScript, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(wv, scrollCaptureScript, setOf("*"))
+        }
+
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = !isIncognito
+            allowContentAccess = true
+            allowFileAccess = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            mediaPlaybackRequiresUserGesture = false
+            textZoom = prefs.fontSizePercent
+            blockNetworkImage = prefs.dataSaverEnabled
+            if (isIncognito) {
+                cacheMode = WebSettings.LOAD_NO_CACHE
+            }
+
+            applyDesktopModeSettings(this, prefs.browserDesktopMode)
+        }
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(wv.settings, emptySet())
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
+            WebSettingsCompat.setSafeBrowsingEnabled(wv.settings, true)
+        }
+
+        val dark = isDarkUi() || isIncognito
+        wv.setBackgroundColor(if (dark) Color.BLACK else Color.parseColor("#F2F2F7"))
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, dark)
+        }
+
+        // Preserve WebView IME / contenteditable touch focus + hybrid scroll detection (a) WebView, (b) touch, (c) JS bridge
+        var edgeStartX = 0f
+        var edgeStartY = 0f
+        var trackingEdge = 0
+        var touchStartRawX = 0f
+        var touchStartRawY = 0f
+        var touchLastRawY = 0f
+        var touchDirectionDecided = false
+        var touchVelocityTracker: VelocityTracker? = null
+        wv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            if (wv != activeWebView()) return@setOnScrollChangeListener
+            val density = resources.displayMetrics.density
+            val topSnapPx = (8 * density).toInt()
+            val minHideScrollY = (48 * density).toInt()
+            val dy = scrollY - oldScrollY
+            handleScrollDirectionInput(
+                dyPx = dy,
+                isAtTop = scrollY <= topSnapPx,
+                allowHide = scrollY > minHideScrollY
+            )
+        }
+        wv.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                if (binding.etBrowserUrl.hasFocus()) binding.etBrowserUrl.clearFocus()
+                if (binding.etHomeUrl.hasFocus()) binding.etHomeUrl.clearFocus()
+                binding.blurSuggestionsCard.visibility = View.GONE
+                if (!wv.hasFocus()) {
+                    wv.requestFocus()
+                }
+            }
+            val density = resources.displayMetrics.density
+            val edgePx = 26f * density
+            val swipePx = 84f * density
+            val appModeEdgeRevealPx = 28f * density
+            val appModeSwipeThresholdPx = 32f * density
+            val touchScrollTriggerPx = 14f * density
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    edgeStartX = event.x
+                    edgeStartY = event.y
+                    touchStartRawX = event.rawX
+                    touchStartRawY = event.rawY
+                    touchLastRawY = event.rawY
+                    touchDirectionDecided = false
+                    touchVelocityTracker?.recycle()
+                    touchVelocityTracker = VelocityTracker.obtain()?.apply { addMovement(event) }
+                    trackingEdge = when {
+                        isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed &&
+                            prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP &&
+                            edgeStartY <= appModeEdgeRevealPx -> 3
+                        isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed &&
+                            prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP &&
+                            edgeStartY >= wv.height - appModeEdgeRevealPx -> 4
+                        !prefs.swipeNavigationEnabled -> 0
+                        edgeStartX <= edgePx -> 1
+                        edgeStartX >= wv.width - edgePx -> 2
+                        else -> 0
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    touchVelocityTracker?.addMovement(event)
+                    if (trackingEdge == 3 && (event.y - edgeStartY) >= appModeSwipeThresholdPx) {
+                        trackingEdge = 0
+                        revealAppModeBarTemporarily(3500L)
+                    } else if (trackingEdge == 4 && (edgeStartY - event.y) >= appModeSwipeThresholdPx) {
+                        trackingEdge = 0
+                        revealAppModeBarTemporarily(3500L)
+                    } else if (trackingEdge == 0 && !touchDirectionDecided && event.pointerCount == 1 &&
+                        wv == activeWebView() && !wv.canScrollVertically(1) && !wv.canScrollVertically(-1)
+                    ) {
+                        val totalDx = kotlin.math.abs(event.rawX - touchStartRawX)
+                        val totalDy = touchStartRawY - event.rawY // >0 means scrolling down
+                        if (kotlin.math.abs(totalDy) >= touchScrollTriggerPx &&
+                            kotlin.math.abs(totalDy) > totalDx * 1.4f
+                        ) {
+                            touchDirectionDecided = true
+                            val stepDy = (touchLastRawY - event.rawY).toInt()
+                            handleScrollDirectionInput(
+                                dyPx = if (stepDy != 0) stepDy else totalDy.toInt(),
+                                isAtTop = false,
+                                allowHide = true
+                            )
+                        }
+                    }
+                    touchLastRawY = event.rawY
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (trackingEdge == 1 || trackingEdge == 2) {
+                        val dx = event.x - edgeStartX
+                        val dy = kotlin.math.abs(event.y - edgeStartY)
+                        if (dy < 80f * density) {
+                            if (trackingEdge == 1 && dx > swipePx && wv.canGoBack()) {
+                                wv.goBack()
+                            } else if (trackingEdge == 2 && dx < -swipePx && wv.canGoForward()) {
+                                wv.goForward()
+                            }
+                        }
+                    } else if (trackingEdge == 0 && !touchDirectionDecided && wv == activeWebView() &&
+                        !wv.canScrollVertically(1) && !wv.canScrollVertically(-1)
+                    ) {
+                        touchVelocityTracker?.let { vt ->
+                            vt.addMovement(event)
+                            vt.computeCurrentVelocity(1000)
+                            val vy = -vt.yVelocity // >0 means fling scroll down
+                            val minFlingPxPerSec = 260f * density
+                            if (kotlin.math.abs(vy) >= minFlingPxPerSec) {
+                                handleScrollDirectionInput(
+                                    dyPx = if (vy > 0) (16 * density).toInt() else -(16 * density).toInt(),
+                                    isAtTop = false,
+                                    allowHide = true
+                                )
+                            }
+                        }
+                    }
+                    touchVelocityTracker?.recycle()
+                    touchVelocityTracker = null
+                    trackingEdge = 0
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    touchVelocityTracker?.recycle()
+                    touchVelocityTracker = null
+                    trackingEdge = 0
+                }
+            }
+            false
+        }
+
+        wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            if (tabRef == activeTab() && isAppModeFullscreenActive) {
+                revealAppModeBarTemporarily(3500L)
+            }
+            val resolvedMime = mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+            val fileName = URLUtil.guessFileName(url, contentDisposition, resolvedMime)
+            if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
+                val item = FastDownloadEngine.enqueue(
+                    context = this,
+                    url = url,
+                    fileName = fileName,
+                    mimeType = resolvedMime,
+                    userAgent = userAgent
+                )
+                Toast.makeText(this, "Downloading ${item.fileName}", Toast.LENGTH_SHORT).show()
+            } else {
+                try {
+                    val request = DownloadManager.Request(Uri.parse(url))
+                    request.setMimeType(resolvedMime)
+                    request.setTitle(fileName)
+                    request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    dm.enqueue(request)
+                    Toast.makeText(this, "Downloading $fileName", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Unsupported download URL", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        wv.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                tabRef.hasSecurityError = false
+                if (!url.isNullOrBlank()) {
+                    val sanitized = TabSessionStore.sanitizeRestorableUrl(url)
+                    if (sanitized.isNotEmpty()) tabRef.savedUrl = sanitized
+                }
+                tabRef.currentHost = url?.let {
+                    try {
+                        Uri.parse(it).host
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                view?.settings?.let { applyDesktopModeSettings(it, prefs.browserDesktopMode) }
+                tabRef.isLoading = true
+                tabRef.hasInnerScrollContainer = false
+                tabRef.blockedOnPage.set(0)
+                tabRef.hasVideoContent = isLikelyVideoPage(url)
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    view?.evaluateJavascript(documentStartScript, null)
+                    view?.evaluateJavascript(scrollCaptureScript, null)
+                }
+                if (view == activeWebView() && activeTab()?.isHome == false) {
+                    setBarHiddenByScroll(hidden = false, animate = false)
+                    binding.browserProgress.visibility = View.VISIBLE
+                    updateMiniPillContent()
+                    if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
+                        syncOmniboxDisplay(formatAddressDisplay(url, false), focused = false, isPage = true)
+                    }
+                    updateOmniboxSecurityIcon()
+                    updateNavButtons()
+                    updateShieldUi()
+                    applyGlassBarSurfaceForActiveTab()
+                    evaluateAppModeForTab(tabRef, url, isFirstStartOfLoad = true)
+                    updateWebContainerBounds()
+                }
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (!url.isNullOrBlank()) {
+                    val sanitized = TabSessionStore.sanitizeRestorableUrl(url)
+                    if (sanitized.isNotEmpty()) tabRef.savedUrl = sanitized
+                }
+                tabRef.currentHost = url?.let {
+                    try {
+                        Uri.parse(it).host
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                val videoByUrl = isLikelyVideoPage(url)
+                if (tabRef.hasVideoContent != videoByUrl) {
+                    tabRef.hasVideoContent = videoByUrl
+                    if (view == activeWebView()) {
+                        applyGlassBarSurfaceForActiveTab()
+                        updateBarVisibilityForActiveTab()
+                    }
+                }
+                if (view == activeWebView() && !tabRef.isHome) {
+                    if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
+                        syncOmniboxDisplay(formatAddressDisplay(url, false), focused = false, isPage = true)
+                    }
+                    updateOmniboxSecurityIcon()
+                    evaluateAppModeForTab(tabRef, url, isFirstStartOfLoad = false)
+                }
+                schedulePersistTabs()
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                if (prefs.browserDesktopMode) {
+                    applyDesktopViewportJs(view, desktopEnabled = true)
+                }
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+                    prefs.isSiteShieldsEnabled(tabRef.currentHost)
+                ) {
+                    AdBlockEngine.injectCosmeticRules(view, url, prefs)
+                }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                tabRef.isLoading = false
+                if (prefs.browserDesktopMode) {
+                    applyDesktopViewportJs(view, desktopEnabled = true)
+                }
+                if (view == activeWebView() && activeTab()?.isHome == false) {
+                    binding.browserProgress.visibility = View.GONE
+                    updateMiniPillContent()
+                    if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
+                        syncOmniboxDisplay(formatAddressDisplay(url, false), focused = false, isPage = true)
+                    }
+                    updateOmniboxSecurityIcon()
+                    updateNavButtons()
+                }
+                if (prefs.isSiteShieldsEnabled(tabRef.currentHost)) {
+                    AdBlockEngine.injectCosmeticRules(view, url, prefs)
+                }
+                if (!url.isNullOrBlank()) {
+                    val sanitized = TabSessionStore.sanitizeRestorableUrl(url)
+                    if (sanitized.isNotEmpty()) tabRef.savedUrl = sanitized
+                    view?.title?.takeIf { it.isNotBlank() }?.let { tabRef.savedTitle = it }
+                    if (url.startsWith("https://", ignoreCase = true)) {
+                        try {
+                            Uri.parse(url).host?.lowercase(Locale.US)?.let {
+                                recentlyUpgradedHttpsHosts.remove(it)
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
+                    viewModel.recordVisit(view?.title.orEmpty(), url, tabRef.isIncognito)
+                }
+                if (!tabRef.hasVideoContent && !tabRef.isHome) {
+                    view?.evaluateJavascript("(function(){return Boolean(document.querySelector('video'));})()") { res ->
+                        val hasVideo = res == "true"
+                        if (tabRef.hasVideoContent != hasVideo) {
+                            tabRef.hasVideoContent = hasVideo
+                            if (view == activeWebView()) {
+                                applyGlassBarSurfaceForActiveTab()
+                                updateBarVisibilityForActiveTab()
+                            }
+                        }
+                    }
+                }
+                captureTabThumbnail(tabRef)
+                CookieManager.getInstance().flush()
+                schedulePersistTabs()
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                handler?.cancel()
+                tabRef.isLoading = false
+                tabRef.hasSecurityError = true
+                if (view == activeWebView()) {
+                    binding.browserProgress.visibility = View.GONE
+                    setBarHiddenByScroll(hidden = false, animate = false)
+                }
+                evaluateAppModeForTab(tabRef, error?.url ?: view?.url, isFirstStartOfLoad = false)
+                val host = error?.url?.let { Uri.parse(it).host } ?: "this site"
+                Toast.makeText(
+                    this@BrowserActivity,
+                    "Blocked unsafe SSL certificate on $host",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    tabRef.isLoading = false
+                    tabRef.hasSecurityError = true
+                    if (view == activeWebView()) {
+                        binding.browserProgress.visibility = View.GONE
+                        setBarHiddenByScroll(hidden = false, animate = false)
+                    }
+                    evaluateAppModeForTab(tabRef, request.url?.toString(), isFirstStartOfLoad = false)
+                }
+            }
+
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val t0 = if (DebugPerfMonitor.isEnabled) System.nanoTime() else 0L
+                val reqUrl = request?.url?.toString()
+                val isMain = request?.isForMainFrame == true
+                if (prefs.httpsOnlyMode && !isMain && reqUrl?.startsWith("http://", ignoreCase = true) == true) {
+                    val reqHost = request.url?.host?.lowercase(Locale.US).orEmpty()
+                    val docHost = tabRef.currentHost?.lowercase(Locale.US).orEmpty()
+                    if (reqHost !in sessionAllowedHttpHosts && docHost !in sessionAllowedHttpHosts) {
+                        if (DebugPerfMonitor.isEnabled) {
+                            DebugPerfMonitor.recordWebViewIntercept(System.nanoTime() - t0, true)
+                        }
+                        return AdBlockEngine.emptyBlockedResponse()
+                    }
+                }
+                val blocked = AdBlockEngine.shouldBlockRequest(reqUrl, isMain, prefs, tabRef.currentHost)
+                if (DebugPerfMonitor.isEnabled) {
+                    DebugPerfMonitor.recordWebViewIntercept(System.nanoTime() - t0, blocked)
+                }
+                if (blocked) {
+                    recordBlockedRequest(tabRef)
+                    return AdBlockEngine.emptyBlockedResponse()
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val uri = request?.url ?: return false
+                val rawUrl = uri.toString()
+                val scheme = uri.scheme?.lowercase().orEmpty()
+
+                if (scheme == "http" && request?.isForMainFrame == true) {
+                    val host = uri.host?.lowercase(Locale.US).orEmpty()
+                    if (prefs.httpsOnlyMode) {
+                        if (host !in sessionAllowedHttpHosts) {
+                            if (host.isNotBlank() && !recentlyUpgradedHttpsHosts.add(host)) {
+                                promptAllowInsecureHttpOnce(view, host, rawUrl)
+                                return true
+                            }
+                            val upgraded = rawUrl.replaceFirst("http://", "https://", ignoreCase = true)
+                            view?.loadUrl(upgraded)
+                            return true
+                        }
+                    } else if (prefs.httpsUpgradeEnabled) {
+                        val upgraded = rawUrl.replaceFirst("http://", "https://", ignoreCase = true)
+                        view?.loadUrl(upgraded)
+                        return true
+                    }
+                }
+
+                if (scheme == "http" || scheme == "https") {
+                    if (prefs.isSiteShieldsEnabled(tabRef.currentHost) &&
+                        AdBlockEngine.isHostBlocked(uri.host, prefs.customAdBlockRules)
+                    ) {
+                        recordBlockedRequest(tabRef)
+                        return true
+                    }
+                    if (request?.isForMainFrame == true) {
+                        view?.settings?.let { applyDesktopModeSettings(it, prefs.browserDesktopMode) }
+                    }
+                    val cleaned = AdBlockEngine.stripTrackingParams(rawUrl, prefs)
+                    if (cleaned != rawUrl) {
+                        view?.loadUrl(cleaned)
+                        return true
+                    }
+                    return false
+                }
+
+                if (prefs.adBlockEnabled && prefs.adBlockPopupEnabled && request?.hasGesture() == false) {
+                    recordBlockedRequest(tabRef)
+                    return true
+                }
+
+                return try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    true
+                } catch (_: Exception) {
+                    true
+                }
+            }
+        }
+
+        wv.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                super.onReceivedTitle(view, title)
+                if (!title.isNullOrBlank()) {
+                    tabRef.savedTitle = title
+                    schedulePersistTabs()
+                }
+            }
+
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                tabRef.isLoading = newProgress < 100
+                if (view == activeWebView() && activeTab()?.isHome == false) {
+                    binding.browserProgress.progress = newProgress
+                    if (newProgress >= 100) {
+                        binding.browserProgress.visibility = View.GONE
+                    }
+                }
+            }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                if (prefs.adBlockEnabled && prefs.adBlockPopupEnabled && !isUserGesture) {
+                    recordBlockedRequest(tabRef)
+                    return false
+                }
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val sourceTab = tabs.firstOrNull { it.webView == view }
+                val newTab = openNewTab(
+                    url = null,
+                    switchTo = true,
+                    openAsWebPage = true,
+                    isIncognito = sourceTab?.isIncognito == true,
+                    parentTab = sourceTab
+                )
+                transport.webView = newTab
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                val idx = tabs.indexOfFirst { it.webView == window }
+                if (idx >= 0) {
+                    val parent = tabs[idx].parentTab
+                    closeTab(idx)
+                    if (parent != null) {
+                        val parentIdx = tabs.indexOf(parent)
+                        if (parentIdx >= 0) {
+                            switchToTab(parentIdx)
+                        }
+                    }
+                }
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                // Always release any stale upload callback before starting a new request
+                deliverFileUploadResult(null)
+                if (filePathCallback == null) return false
+                fileUploadCallback = filePathCallback
+                return launchWebFileChooser(fileChooserParams)
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val host = try {
+                    request.origin?.host?.takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                    null
+                } ?: activeTab()?.currentHost ?: "This site"
+                val resourcesList = request.resources.mapNotNull { res ->
+                    when (res) {
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> "Camera"
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> "Microphone"
+                        PermissionRequest.RESOURCE_MIDI_SYSEX -> "MIDI"
+                        PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> "Protected Media"
+                        else -> null
+                    }
+                }.distinct().ifEmpty { listOf("Device permissions") }.joinToString(", ")
+
+                activePermissionPromptCount++
+                updateBarVisibilityForActiveTab()
+                val dark = isDarkUi() || activeTab()?.isIncognito == true
+                val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+                val accent = activeAccentColor()
+                var handled = false
+                showStyledModal(
+                    title = "Site Permission Request",
+                    buildBody = { body ->
+                        body.addView(TextView(this@BrowserActivity).apply {
+                            text = "$host wants access to: $resourcesList"
+                            textSize = 13.5f
+                            setTextColor(if (dark) Color.WHITE else Color.BLACK)
+                        })
+                    },
+                    buildFooter = { footer ->
+                        footer.addView(makeModalButton("Deny", secondary, secondary) {
+                            handled = true
+                            activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                            try { request.deny() } catch (_: Exception) {}
+                            closeCustomModal()
+                        })
+                        footer.addView(makeModalButton("Allow", accent, accent) {
+                            handled = true
+                            activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                            try { request.grant(request.resources) } catch (_: Exception) {}
+                            closeCustomModal()
+                        })
+                    }
+                )
+                binding.btnCustomModalClose.setOnClickListener {
+                    if (!handled) {
+                        handled = true
+                        activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                        try { request.deny() } catch (_: Exception) {}
+                    }
+                    closeCustomModal()
+                }
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?
+            ) {
+                if (callback == null) return
+                val host = try {
+                    origin?.let { Uri.parse(it).host }?.takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                    null
+                } ?: origin ?: "This site"
+                activePermissionPromptCount++
+                updateBarVisibilityForActiveTab()
+                val dark = isDarkUi() || activeTab()?.isIncognito == true
+                val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+                val accent = activeAccentColor()
+                var handled = false
+                showStyledModal(
+                    title = "Location Request",
+                    buildBody = { body ->
+                        body.addView(TextView(this@BrowserActivity).apply {
+                            text = "$host wants to know your location."
+                            textSize = 13.5f
+                            setTextColor(if (dark) Color.WHITE else Color.BLACK)
+                        })
+                    },
+                    buildFooter = { footer ->
+                        footer.addView(makeModalButton("Deny", secondary, secondary) {
+                            handled = true
+                            activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                            callback.invoke(origin, false, false)
+                            closeCustomModal()
+                        })
+                        footer.addView(makeModalButton("Allow", accent, accent) {
+                            handled = true
+                            activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                            callback.invoke(origin, true, false)
+                            closeCustomModal()
+                        })
+                    }
+                )
+                binding.btnCustomModalClose.setOnClickListener {
+                    if (!handled) {
+                        handled = true
+                        activePermissionPromptCount = (activePermissionPromptCount - 1).coerceAtLeast(0)
+                        callback.invoke(origin, false, false)
+                    }
+                    closeCustomModal()
+                }
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                if (customVideoView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                enterFullscreenVideo(view, callback)
+            }
+
+            override fun onHideCustomView() {
+                exitFullscreenVideo()
+            }
+        }
+
+        return wv
+    }
+
+    private fun showVideoGestureHud(iconRes: Int, label: String) {
+        mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
+        binding.ivVideoGestureIcon.setImageResource(iconRes)
+        binding.tvVideoGestureText.text = label
+        if (binding.videoGestureHud.background == null) {
+            val density = resources.displayMetrics.density
+            binding.videoGestureHud.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = 24f * density
+                setColor(Color.argb(190, 20, 20, 24))
+                setStroke((0.75f * density).toInt().coerceAtLeast(1), Color.argb(60, 255, 255, 255))
+            }
+        }
+        binding.videoGestureHud.animate().cancel()
+        binding.videoGestureHud.visibility = View.VISIBLE
+        binding.videoGestureHud.alpha = 1f
+        binding.videoGestureHud.bringToFront()
+        mainHandler.postDelayed(hideVideoGestureHudRunnable, 1200L)
+    }
+
+    private fun setupFullscreenVideoGestures() {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        binding.fullscreenVideoContainer.gesturesEnabled = {
+            isFullscreenVideoActive()
+        }
+        binding.fullscreenVideoContainer.onGestureBegin = { isLeftSide ->
+            if (isLeftSide) {
+                val winBright = window.attributes.screenBrightness
+                currentVideoBrightness = if (winBright >= 0f) {
+                    winBright.coerceIn(0.01f, 1.0f)
+                } else {
+                    val sys = try {
+                        Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+                    } catch (_: Exception) {
+                        128
+                    }
+                    (sys / 255f).coerceIn(0.01f, 1.0f)
+                }
+            } else if (audioManager != null) {
+                currentVideoVolumeFloat = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+            }
+        }
+        binding.fullscreenVideoContainer.onVerticalDragDelta = { isLeftSide, deltaFraction ->
+            if (isLeftSide) {
+                if (hasWindowFocus()) {
+                    currentVideoBrightness = (currentVideoBrightness + deltaFraction).coerceIn(0.01f, 1.0f)
+                    val lp = window.attributes
+                    lp.screenBrightness = currentVideoBrightness
+                    window.attributes = lp
+                    val pct = (currentVideoBrightness * 100f).toInt().coerceIn(1, 100)
+                    showVideoGestureHud(R.drawable.ic_brightness, "Brightness $pct%")
+                }
+            } else if (audioManager != null) {
+                val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                currentVideoVolumeFloat = (currentVideoVolumeFloat + deltaFraction * maxVol)
+                    .coerceIn(0f, maxVol.toFloat())
+                val targetVol = kotlin.math.round(currentVideoVolumeFloat).toInt().coerceIn(0, maxVol)
+                val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                if (targetVol != curVol) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+                }
+                val pct = ((targetVol.toFloat() / maxVol.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                showVideoGestureHud(R.drawable.ic_volume, "Volume $pct%")
+            }
+        }
+        binding.fullscreenVideoContainer.onGestureEnd = {
+            mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
+            mainHandler.postDelayed(hideVideoGestureHudRunnable, 1200L)
+        }
+    }
+
+    private fun parseNormalizedAcceptMimeTypes(acceptTypes: Array<String>?): Pair<List<String>, Boolean> {
+        if (acceptTypes.isNullOrEmpty()) return emptyList<String>() to true
+        val mimes = LinkedHashSet<String>()
+        var hasWildcard = false
+        val mimeMap = MimeTypeMap.getSingleton()
+        for (rawEntry in acceptTypes) {
+            for (rawToken in rawEntry.split(',')) {
+                val token = rawToken.trim().lowercase(Locale.US)
+                if (token.isEmpty()) continue
+                if (token == "*/*" || token == "*") {
+                    hasWildcard = true
+                    continue
+                }
+                if (token.startsWith(".")) {
+                    val ext = token.removePrefix(".").trim()
+                    val resolved = mimeMap.getMimeTypeFromExtension(ext) ?: when (ext) {
+                        "webp" -> "image/webp"
+                        "avif" -> "image/avif"
+                        "heic" -> "image/heic"
+                        "heif" -> "image/heif"
+                        "pdf" -> "application/pdf"
+                        "json" -> "application/json"
+                        "csv" -> "text/csv"
+                        "md", "markdown" -> "text/markdown"
+                        "txt", "log", "kt", "java", "ts", "tsx", "js", "py" -> "text/plain"
+                        else -> null
+                    }
+                    if (resolved != null) {
+                        mimes.add(resolved)
+                    } else {
+                        hasWildcard = true
+                    }
+                } else if (token.contains("/")) {
+                    mimes.add(token)
+                } else {
+                    hasWildcard = true
+                }
+            }
+        }
+        if (mimes.isEmpty()) hasWildcard = true
+        return mimes.toList() to hasWildcard
+    }
+
+    private fun launchWebFileChooser(fileChooserParams: WebChromeClient.FileChooserParams?): Boolean {
+        val allowMultiple =
+            fileChooserParams?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+        val isCaptureEnabled = fileChooserParams?.isCaptureEnabled == true
+        val (mimes, isWildcard) = parseNormalizedAcceptMimeTypes(fileChooserParams?.acceptTypes)
+
+        val hasImage = isWildcard || mimes.any { it.startsWith("image/") }
+        val hasVideo = isWildcard || mimes.any { it.startsWith("video/") }
+        val isPureVisual = !isWildcard && mimes.isNotEmpty() &&
+            mimes.all { it.startsWith("image/") || it.startsWith("video/") }
+        val isPureImages = isPureVisual && mimes.all { it.startsWith("image/") }
+        val isPureVideos = isPureVisual && mimes.all { it.startsWith("video/") }
+
+        if (isCaptureEnabled && hasImage) {
+            return startCameraCaptureForUpload()
+        }
+
+        if (isPureVisual) {
+            val mediaType = when {
+                isPureImages -> ActivityResultContracts.PickVisualMedia.ImageOnly
+                isPureVideos -> ActivityResultContracts.PickVisualMedia.VideoOnly
+                else -> ActivityResultContracts.PickVisualMedia.ImageAndVideo
+            }
+            return launchPhotoPickerForUpload(
+                mediaType = mediaType,
+                allowMultiple = allowMultiple,
+                fallbackMimes = mimes.toTypedArray()
+            )
+        }
+
+        if (!hasImage && !hasVideo) {
+            val docMimes = if (isWildcard || mimes.isEmpty()) arrayOf("*/*") else mimes.toTypedArray()
+            return launchDocumentOrGetContentPicker(docMimes, allowMultiple)
+        }
+
+        val docMimes = if (isWildcard || mimes.isEmpty()) arrayOf("*/*") else mimes.toTypedArray()
+        val options = arrayOf(
+            "Photo & Video Library",
+            "Browse Files & Documents",
+            "Take Photo"
+        )
+        var actionChosen = false
+        activeFileUploadDialog?.dismiss()
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(fileChooserParams?.title?.takeIf { it.isNotBlank() } ?: "Choose file to upload")
+            .setItems(options) { d, which ->
+                actionChosen = true
+                activeFileUploadDialog = null
+                d.dismiss()
+                when (which) {
+                    0 -> {
+                        val visualType = if (hasImage && hasVideo) {
+                            ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                        } else if (hasVideo) {
+                            ActivityResultContracts.PickVisualMedia.VideoOnly
+                        } else {
+                            ActivityResultContracts.PickVisualMedia.ImageOnly
+                        }
+                        launchPhotoPickerForUpload(
+                            mediaType = visualType,
+                            allowMultiple = allowMultiple,
+                            fallbackMimes = arrayOf("image/*", "video/*")
+                        )
+                    }
+                    1 -> launchDocumentOrGetContentPicker(docMimes, allowMultiple)
+                    else -> startCameraCaptureForUpload()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel) { d, _ ->
+                d.cancel()
+            }
+            .setOnCancelListener {
+                activeFileUploadDialog = null
+                if (!actionChosen) {
+                    deliverFileUploadResult(null)
+                }
+            }
+            .setOnDismissListener {
+                activeFileUploadDialog = null
+                if (!actionChosen) {
+                    deliverFileUploadResult(null)
+                }
+            }
+            .create()
+        activeFileUploadDialog = dialog
+        dialog.show()
+        return true
+    }
+
+    private fun launchPhotoPickerForUpload(
+        mediaType: ActivityResultContracts.PickVisualMedia.VisualMediaType,
+        allowMultiple: Boolean,
+        fallbackMimes: Array<String>
+    ): Boolean {
+        return try {
+            val request = PickVisualMediaRequest(mediaType)
+            if (allowMultiple) {
+                pickMultipleVisualMediaLauncher.launch(request)
+            } else {
+                pickSingleVisualMediaLauncher.launch(request)
+            }
+            true
+        } catch (_: Exception) {
+            launchDocumentOrGetContentPicker(
+                mimeTypes = if (fallbackMimes.isNotEmpty()) fallbackMimes else arrayOf("image/*", "video/*"),
+                allowMultiple = allowMultiple
+            )
+        }
+    }
+
+    private fun launchDocumentOrGetContentPicker(
+        mimeTypes: Array<String>,
+        allowMultiple: Boolean
+    ): Boolean {
+        val safeMimes = if (mimeTypes.isNotEmpty()) mimeTypes else arrayOf("*/*")
+        try {
+            if (allowMultiple) {
+                openMultipleDocumentsLauncher.launch(safeMimes)
+            } else {
+                openSingleDocumentLauncher.launch(safeMimes)
+            }
+            return true
+        } catch (_: Exception) {
+        }
+
+        return try {
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = if (safeMimes.size == 1) safeMimes[0] else "*/*"
+                if (safeMimes.size > 1) {
+                    putExtra(Intent.EXTRA_MIME_TYPES, safeMimes)
+                }
+                if (allowMultiple) {
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+            }
+            fileChooserLauncher.launch(Intent.createChooser(intent, "Select file"))
+            true
+        } catch (_: Exception) {
+            Toast.makeText(this, "No file picker found on this device", Toast.LENGTH_SHORT).show()
+            deliverFileUploadResult(null)
+            true
+        }
+    }
+
+    private fun startCameraCaptureForUpload(): Boolean {
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            return launchCameraCaptureForUpload()
+        }
+        return try {
+            requestCameraForUploadLauncher.launch(Manifest.permission.CAMERA)
+            true
+        } catch (_: Exception) {
+            deliverFileUploadResult(null)
+            true
+        }
+    }
+
+    private fun launchCameraCaptureForUpload(): Boolean {
+        return try {
+            val photoFile = File.createTempFile("evo_upload_", ".jpg", cacheDir)
+            val photoUri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                photoFile
+            )
+            pendingCameraCaptureTempFile = photoFile
+            pendingCameraCaptureUri = photoUri
+            takePictureUploadLauncher.launch(photoUri)
+            true
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not open camera", Toast.LENGTH_SHORT).show()
+            deliverFileUploadResult(null)
+            true
+        }
+    }
+
+    private fun isPipSupported(): Boolean {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    }
+
+    private fun computePipAspectRatio(): Rational {
+        val v = customVideoView ?: binding.fullscreenVideoContainer
+        val w = v.width
+        val h = v.height
+        if (w > 0 && h > 0) {
+            val ratio = w.toFloat() / h.toFloat()
+            val clamped = ratio.coerceIn(0.45f, 2.39f)
+            return Rational((clamped * 1000f).toInt(), 1000)
+        }
+        return Rational(16, 9)
+    }
+
+    private fun setupInAppMiniPlayerUi() {
+        val card = binding.inAppMiniPlayerCard
+        val density = resources.displayMetrics.density
+        if (card.getTag(R.id.tag_blur_initialized) != true) {
+            card.setTag(R.id.tag_blur_initialized, true)
+            val radiusPx = 16f * density
+            card.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    if (view.width > 0 && view.height > 0) {
+                        outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                    }
+                }
+            }
+            card.clipToOutline = true
+            binding.inAppMiniPlayerControls.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = 14f * density
+                setColor(Color.argb(150, 14, 14, 18))
+            }
+
+            val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+            var downRawX = 0f
+            var downRawY = 0f
+            var startTx = 0f
+            var startTy = 0f
+            var dragging = false
+            card.setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = ev.rawX
+                        downRawY = ev.rawY
+                        startTx = v.translationX
+                        startTy = v.translationY
+                        dragging = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = ev.rawX - downRawX
+                        val dy = ev.rawY - downRawY
+                        if (!dragging && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
+                            dragging = true
+                        }
+                        if (dragging) {
+                            val parentW = binding.browserOuterRoot.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+                            val parentH = binding.browserOuterRoot.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+                            val minTx = -(parentW - v.width - (14f * density)).coerceAtLeast(0f)
+                            val maxTx = (14f * density)
+                            val minTy = -(parentH - v.height - (110f * density)).coerceAtLeast(0f)
+                            val maxTy = (76f * density)
+                            v.translationX = (startTx + dx).coerceIn(minTx, maxTx)
+                            v.translationY = (startTy + dy).coerceIn(minTy, maxTy)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                    else -> false
+                }
+            }
+
+            binding.btnMiniPlayerExpand.setOnClickListener {
+                expandInAppMiniplayerToFullscreen()
+            }
+            binding.btnMiniPlayerPip.visibility = if (isPipSupported()) View.VISIBLE else View.GONE
+            binding.btnMiniPlayerPip.setOnClickListener {
+                enterVideoPictureInPicture(showUnsupportedToast = true)
+            }
+            binding.btnMiniPlayerClose.setOnClickListener {
+                customVideoOwnerTab?.webView?.evaluateJavascript(
+                    "try{document.querySelectorAll('video').forEach(function(v){v.pause();});}catch(e){}",
+                    null
+                )
+                exitFullscreenVideo()
+            }
+        }
+    }
+
+    private fun dockVideoIntoInAppMiniplayer(): Boolean {
+        val view = customVideoView ?: return false
+        setupInAppMiniPlayerUi()
+        mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
+        binding.videoGestureHud.animate().cancel()
+        binding.videoGestureHud.visibility = View.GONE
+        binding.videoGestureHud.alpha = 0f
+        binding.btnVideoPip.visibility = View.GONE
+
+        isInAppMiniplayerActive = true
+        (view.parent as? ViewGroup)?.removeView(view)
+        binding.fullscreenVideoContainer.visibility = View.GONE
+        binding.inAppMiniPlayerHost.removeAllViews()
+        binding.inAppMiniPlayerHost.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        binding.inAppMiniPlayerCard.translationX = 0f
+        binding.inAppMiniPlayerCard.translationY = 0f
+        binding.inAppMiniPlayerCard.visibility = View.VISIBLE
+        binding.inAppMiniPlayerCard.bringToFront()
+        binding.inAppMiniPlayerControls.bringToFront()
+
+        clearWindowBrightnessOverride()
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
+            WindowCompat.getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
+        binding.webContainer.visibility = View.VISIBLE
+        binding.browserFrameWrapper.visibility = View.VISIBLE
+        updateBarVisibilityForActiveTab()
+        binding.browserFrameWrapper.post {
+            flushPendingPostVideoUiRefresh()
+        }
+        return true
+    }
+
+    private fun expandInAppMiniplayerToFullscreen() {
+        val view = customVideoView ?: return
+        pendingVideoExitRestore = false
+        mainHandler.removeCallbacks(finishVideoExitFallbackRunnable)
+        isInAppMiniplayerActive = false
+        (view.parent as? ViewGroup)?.removeView(view)
+        binding.inAppMiniPlayerHost.removeAllViews()
+        binding.inAppMiniPlayerCard.visibility = View.GONE
+
+        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        binding.fullscreenVideoContainer.addView(
+            view,
+            0,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        binding.btnVideoPip.visibility = if (isPipSupported() || prefs.popupVideoMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        binding.fullscreenVideoContainer.visibility = View.VISIBLE
+        binding.fullscreenVideoContainer.bringToFront()
+        binding.btnVideoPip.bringToFront()
+        binding.webContainer.visibility = View.INVISIBLE
+        updateBarVisibilityForActiveTab()
+        hideSystemBars()
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    private fun enterVideoPictureInPicture(showUnsupportedToast: Boolean = true): Boolean {
+        val videoView = customVideoView
+        if (videoView == null) {
+            if (showUnsupportedToast) {
+                Toast.makeText(this, "Tap the video fullscreen button first for PiP", Toast.LENGTH_SHORT).show()
+            }
+            return false
+        }
+        if (!isPipSupported()) {
+            if (showUnsupportedToast) {
+                Toast.makeText(this, "Picture-in-Picture is not supported on this device", Toast.LENGTH_SHORT).show()
+            }
+            return false
+        }
+        return try {
+            // Isolate ONLY the active video view inside fullscreenVideoContainer before entering PiP
+            if (isInAppMiniplayerActive) {
+                isInAppMiniplayerActive = false
+                (videoView.parent as? ViewGroup)?.removeView(videoView)
+                binding.inAppMiniPlayerHost.removeAllViews()
+                binding.inAppMiniPlayerCard.visibility = View.GONE
+                binding.fullscreenVideoContainer.addView(
+                    videoView,
+                    0,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+            binding.videoGestureHud.visibility = View.GONE
+            binding.btnVideoPip.visibility = View.GONE
+            binding.bottomSheetMenuOverlay.visibility = View.GONE
+            binding.browserFrameWrapper.visibility = View.GONE
+            binding.fullscreenVideoContainer.visibility = View.VISIBLE
+            binding.fullscreenVideoContainer.bringToFront()
+
+            val sourceRect = Rect()
+            if (!binding.fullscreenVideoContainer.getGlobalVisibleRect(sourceRect) || sourceRect.isEmpty) {
+                val dm = resources.displayMetrics
+                val w = dm.widthPixels.coerceAtLeast(1)
+                val h = (w * 9f / 16f).toInt().coerceAtLeast(1)
+                sourceRect.set(0, 0, w, h)
+            }
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(computePipAspectRatio())
+                .setSourceRectHint(sourceRect)
+                .build()
+            enterPictureInPictureMode(params)
+        } catch (_: Exception) {
+            binding.browserFrameWrapper.visibility = View.VISIBLE
+            if (showUnsupportedToast) {
+                Toast.makeText(this, "Could not start Picture-in-Picture", Toast.LENGTH_SHORT).show()
+            }
+            false
+        }
+    }
+
+    private fun triggerPopupVideoPipFromMenu() {
+        val targetMode = prefs.popupVideoMode
+        if (targetMode == PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT && !isPipSupported()) {
+            Toast.makeText(this, "Picture-in-Picture is not supported on this device", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (customVideoView != null) {
+            if (targetMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER && !isInAppMiniplayerActive) {
+                dockVideoIntoInAppMiniplayer()
+            } else {
+                enterVideoPictureInPicture(showUnsupportedToast = true)
+            }
+            return
+        }
+        val wv = activeWebView()
+        if (activeTab()?.isHome != false || wv == null) {
+            Toast.makeText(this, "Open a video page first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingPopupModeAfterFullscreen = targetMode
+        val js = """
+            (function() {
+                var ytBtn = document.querySelector('.ytp-fullscreen-button, button[aria-label*="Full screen" i], button[aria-label*="Fullscreen" i]');
+                var vids = Array.prototype.slice.call(document.querySelectorAll('video'));
+                var target = vids.find(function(v){ return !v.paused && v.readyState > 0; }) || vids[0];
+                if (!target && !ytBtn) return 'none';
+                try {
+                    if (ytBtn) { ytBtn.click(); return 'clicked'; }
+                    if (target.requestFullscreen) { target.requestFullscreen(); return 'fs'; }
+                    if (target.webkitRequestFullscreen) { target.webkitRequestFullscreen(); return 'fs'; }
+                    if (target.webkitEnterFullscreen) { target.webkitEnterFullscreen(); return 'fs'; }
+                } catch(e) {}
+                return 'none';
+            })();
+        """.trimIndent()
+        wv.evaluateJavascript(js) { res ->
+            val clean = res?.trim('"') ?: "none"
+            if (clean == "none") {
+                pendingPopupModeAfterFullscreen = null
+                Toast.makeText(this, "Tap the video fullscreen button first for Pop-up Video", Toast.LENGTH_SHORT).show()
+            } else {
+                mainHandler.postDelayed({
+                    if (pendingPopupModeAfterFullscreen != null && customVideoView == null) {
+                        pendingPopupModeAfterFullscreen = null
+                        Toast.makeText(this, "Tap the video fullscreen button first for Pop-up Video", Toast.LENGTH_SHORT).show()
+                    }
+                }, 700L)
+            }
+        }
+    }
+
+    private fun enterFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback?) {
+        pendingVideoExitRestore = false
+        mainHandler.removeCallbacks(finishVideoExitFallbackRunnable)
+        customVideoView?.let { prev ->
+            prev.setLayerType(View.LAYER_TYPE_NONE, null)
+            (prev.parent as? ViewGroup)?.removeView(prev)
+        }
+        isInAppMiniplayerActive = false
+        binding.inAppMiniPlayerHost.removeAllViews()
+        binding.inAppMiniPlayerCard.visibility = View.GONE
+        customVideoView = view
+        customVideoCallback = callback
+        customVideoOwnerTab = activeTab()
+
+        // 1. Hardware-accelerate container & custom view and swap immediately before orientation flip
+        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        binding.videoGestureHud.visibility = View.GONE
+        binding.videoGestureHud.alpha = 0f
+        if (binding.btnVideoPip.background == null) {
+            val density = resources.displayMetrics.density
+            binding.btnVideoPip.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.argb(165, 20, 20, 24))
+                setStroke((0.75f * density).toInt().coerceAtLeast(1), Color.argb(70, 255, 255, 255))
+            }
+        }
+        binding.btnVideoPip.setOnClickListener {
+            if (prefs.popupVideoMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) {
+                dockVideoIntoInAppMiniplayer()
+            } else {
+                enterVideoPictureInPicture(showUnsupportedToast = true)
+            }
+        }
+        binding.btnVideoPip.visibility = if ((isPipSupported() || prefs.popupVideoMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) && !isInPictureInPictureMode) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+
+        binding.fullscreenVideoContainer.addView(
+            view,
+            0,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        binding.fullscreenVideoContainer.visibility = View.VISIBLE
+        binding.fullscreenVideoContainer.bringToFront()
+        binding.btnVideoPip.bringToFront()
+        setupFullscreenVideoGestures()
+
+        // 2. Hide webView container & chrome BEFORE rotation so WebView does not redraw mid-rotation
+        binding.webContainer.visibility = View.INVISIBLE
+        updateBarVisibilityForActiveTab()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemBars()
+
+        // 3. Trigger orientation switch immediately after video surface & hidden webContainer are locked in
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val requestedPopup = pendingPopupModeAfterFullscreen
+        if (requestedPopup != null) {
+            pendingPopupModeAfterFullscreen = null
+            mainHandler.postDelayed({
+                if (customVideoView != null && !isInPictureInPictureMode && !isFinishing && !isDestroyed) {
+                    if (requestedPopup == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) {
+                        dockVideoIntoInAppMiniplayer()
+                    } else {
+                        enterVideoPictureInPicture(showUnsupportedToast = false)
+                    }
+                }
+            }, 120L)
+        }
+    }
+
+    private fun finishFullscreenExitUiRestore() {
+        pendingVideoExitRestore = false
+        mainHandler.removeCallbacks(finishVideoExitFallbackRunnable)
+        binding.fullscreenVideoContainer.visibility = View.GONE
+        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_NONE, null)
+        binding.browserFrameWrapper.visibility = View.VISIBLE
+        binding.webContainer.visibility = View.VISIBLE
+        updateBarVisibilityForActiveTab()
+        applyVisualTheme()
+        applyHomepageCustomization()
+        applyToolbarLayout()
+        applyGlassBarSurfaceForActiveTab()
+        updateBottomSheetMetrics()
+        pendingPostVideoUiRefresh = false
+    }
+
+    private fun exitFullscreenVideo() {
+        val view = customVideoView ?: return
+        pendingPopupModeAfterFullscreen = null
+        val wasMiniplayer = isInAppMiniplayerActive
+        isInAppMiniplayerActive = false
+        customVideoOwnerTab = null
+        mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
+        binding.videoGestureHud.animate().cancel()
+        binding.videoGestureHud.visibility = View.GONE
+        binding.videoGestureHud.alpha = 0f
+        binding.btnVideoPip.visibility = View.GONE
+
+        // 1. Detach video view cleanly while keeping webContainer hidden during rotation back to portrait
+        binding.inAppMiniPlayerHost.removeAllViews()
+        binding.inAppMiniPlayerCard.visibility = View.GONE
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
+        customVideoView = null
+
+        // 2. Clear brightness override, restore keep-screen-on, and system bars directly
+        clearWindowBrightnessOverride()
+        if (!prefs.keepScreenOn) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
+            WindowCompat.getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
+
+        // 3. Notify WebView callback & restore orientation
+        val cb = customVideoCallback
+        customVideoCallback = null
+        try {
+            cb?.onCustomViewHidden()
+        } catch (_: Exception) {
+        }
+
+        if (wasMiniplayer || resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+            if (!wasMiniplayer) {
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+            finishFullscreenExitUiRestore()
+        } else {
+            // Wait for portrait configuration change (with 250ms safety fallback) before revealing webView
+            pendingVideoExitRestore = true
+            binding.fullscreenVideoContainer.visibility = View.VISIBLE
+            binding.fullscreenVideoContainer.bringToFront()
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            mainHandler.postDelayed(finishVideoExitFallbackRunnable, 250L)
+        }
+    }
+
+    private fun captureTabThumbnail(tab: BrowserTab) {
+        val wv = tab.webView ?: return
+        if (tab.isHome || wv.width <= 0 || wv.height <= 0) return
+        try {
+            val targetW = 300
+            val targetH = ((targetW.toFloat() / wv.width) * wv.height)
+                .toInt()
+                .coerceIn(180, 420)
+            val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.RGB_565)
+            val canvas = Canvas(bmp)
+            val scale = targetW.toFloat() / wv.width.toFloat()
+            canvas.scale(scale, scale)
+            canvas.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
+            wv.draw(canvas)
+            tab.thumbnail?.recycle()
+            tab.thumbnail = bmp
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun openNewTab(
+        url: String?,
+        switchTo: Boolean,
+        openAsWebPage: Boolean = !url.isNullOrBlank(),
+        isIncognito: Boolean = activeTab()?.isIncognito == true && url == null && !openAsWebPage,
+        parentTab: BrowserTab? = null
+    ): WebView {
+        val wv = createTabWebView(
+            isIncognito = isIncognito,
+            isHome = !openAsWebPage,
+            parentTab = parentTab
+        )
+        binding.webContainer.addView(wv, 0)
+        if (switchTo) {
+            switchToTab(tabs.lastIndex)
+        } else {
+            wv.visibility = View.INVISIBLE
+            wv.isClickable = false
+            wv.isFocusable = false
+            updateTabCount()
+        }
+        if (!url.isNullOrBlank()) {
+            loadInputOrUrl(url, tabs.last())
+        }
+        schedulePersistTabs()
+        return wv
+    }
+
+    private fun switchToTab(index: Int) {
+        if (index !in tabs.indices) return
+        activeTab()?.let { prev ->
+            if (!prev.isHome) captureTabThumbnail(prev)
+        }
+        activeTabIndex = index
+        setBarHiddenByScroll(hidden = false, animate = false)
+        val active = activeTab() ?: return
+        val activeWv = ensureTabWebView(active)
+
+        tabs.forEachIndexed { i, tab ->
+            val wv = tab.webView ?: return@forEachIndexed
+            val isActiveWeb = (i == activeTabIndex && !tab.isHome)
+            wv.visibility = if (isActiveWeb) View.VISIBLE else View.INVISIBLE
+            wv.isClickable = isActiveWeb
+            wv.isFocusable = isActiveWeb
+            wv.isFocusableInTouchMode = isActiveWeb
+            if (isActiveWeb) {
+                wv.bringToFront()
+            }
+        }
+
+        if (active.isHome) {
+            binding.browserHomeView.visibility = View.VISIBLE
+            binding.browserHomeView.bringToFront()
+            binding.browserProgress.visibility = View.GONE
+            syncOmniboxDisplay("", focused = false, isPage = false)
+            binding.etHomeUrl.setText("")
+        } else {
+            binding.browserHomeView.visibility = View.GONE
+            val displayUrl = activeWv.url?.takeIf { it.isNotBlank() } ?: active.savedUrl
+            syncOmniboxDisplay(formatAddressDisplay(displayUrl, false), focused = false, isPage = true)
+        }
+
+        applyVisualTheme()
+        evaluateAppModeForTab(active, if (active.isHome) null else (activeWv.url ?: active.savedUrl), isFirstStartOfLoad = false)
+        renderHomeShortcuts()
+        renderFrequentlyVisited()
+        updateTabCount()
+        updateNavButtons()
+        updateShieldUi()
+        schedulePersistTabs()
+    }
+
+    private fun showHomeOnActiveTab() {
+        val tab = activeTab() ?: return
+        if (!tab.isHome) captureTabThumbnail(tab)
+        tab.isHome = true
+        tab.savedUrl = ""
+        tab.savedTitle = ""
+        tab.pendingStateRestore = false
+        tab.lastAppModeRule = null
+        tab.webView?.let { wv ->
+            wv.visibility = View.INVISIBLE
+            wv.isClickable = false
+            wv.isFocusable = false
+        }
+        binding.browserHomeView.visibility = View.VISIBLE
+        binding.browserHomeView.bringToFront()
+        binding.browserProgress.visibility = View.GONE
+        syncOmniboxDisplay("", focused = false, isPage = false)
+        binding.etHomeUrl.setText("")
+        hideKeyboard()
+        evaluateAppModeForTab(tab, null, isFirstStartOfLoad = false)
+        updateOmniboxSecurityIcon()
+        updateBarVisibilityForActiveTab()
+        applyGlassBarSurfaceForActiveTab()
+        updateNavButtons()
+        updateShieldUi()
+        renderFrequentlyVisited()
+        schedulePersistTabs()
+    }
+
+    private fun leaveHomeOnTab(tab: BrowserTab) {
+        tab.isHome = false
+        val wv = ensureTabWebView(tab)
+        if (tab == activeTab()) {
+            binding.browserHomeView.visibility = View.GONE
+            wv.visibility = View.VISIBLE
+            wv.isClickable = true
+            wv.isFocusable = true
+            wv.isFocusableInTouchMode = true
+            wv.bringToFront()
+            evaluateAppModeForTab(tab, wv.url ?: tab.savedUrl, isFirstStartOfLoad = false)
+        }
+        updateOmniboxSecurityIcon()
+        updateBarVisibilityForActiveTab()
+        applyGlassBarSurfaceForActiveTab()
+        updateNavButtons()
+        schedulePersistTabs()
+    }
+
+    private fun closeTab(index: Int) {
+        if (index !in tabs.indices) return
+        val wasActive = (index == activeTabIndex)
+        val currentActive = activeTab()
+        val removed = tabs.removeAt(index)
+        if (removed == customVideoOwnerTab && customVideoView != null) {
+            exitFullscreenVideo()
+        }
+        removed.thumbnail?.recycle()
+        removed.thumbnail = null
+        removed.webView?.let { wv ->
+            binding.webContainer.removeView(wv)
+            if (removed.isIncognito) {
+                wv.clearHistory()
+                wv.clearFormData()
+                wv.clearCache(true)
+            }
+            wv.destroy()
+        }
+        removed.webView = null
+
+        if (tabs.isEmpty()) {
+            openNewTab(null, switchTo = true, isIncognito = false)
+            schedulePersistTabs()
+            return
+        }
+        val nextIndex = if (wasActive) {
+            val parentIdx = removed.parentTab?.let { tabs.indexOf(it) } ?: -1
+            if (parentIdx >= 0) parentIdx else index.coerceAtMost(tabs.lastIndex)
+        } else {
+            val keptIdx = currentActive?.let { tabs.indexOf(it) } ?: -1
+            if (keptIdx >= 0) keptIdx else activeTabIndex.coerceAtMost(tabs.lastIndex)
+        }
+        switchToTab(nextIndex)
+        schedulePersistTabs()
+    }
+
+    private fun closeAllIncognitoTabs() {
+        val incognitoIndices = tabs.indices.filter { tabs[it].isIncognito }.sortedDescending()
+        for (idx in incognitoIndices) {
+            val removed = tabs.removeAt(idx)
+            removed.thumbnail?.recycle()
+            removed.thumbnail = null
+            removed.webView?.let { wv ->
+                binding.webContainer.removeView(wv)
+                wv.clearHistory()
+                wv.clearFormData()
+                wv.clearCache(true)
+                wv.destroy()
+            }
+            removed.webView = null
+        }
+        CookieManager.getInstance().flush()
+        if (tabs.isEmpty()) {
+            openNewTab(null, switchTo = true, isIncognito = false)
+        } else {
+            switchToTab(activeTabIndex.coerceAtMost(tabs.lastIndex))
+        }
+        schedulePersistTabs()
+        Toast.makeText(this, "Closed Private session", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun closeAllTabs() {
+        val all = tabs.toList()
+        tabs.clear()
+        for (tab in all) {
+            tab.thumbnail?.recycle()
+            tab.thumbnail = null
+            tab.webView?.let { wv ->
+                binding.webContainer.removeView(wv)
+                if (tab.isIncognito) {
+                    wv.clearHistory()
+                    wv.clearFormData()
+                    wv.clearCache(true)
+                }
+                wv.destroy()
+            }
+            tab.webView = null
+        }
+        CookieManager.getInstance().flush()
+        TabSessionStore.clearSessionAsync(this)
+        openNewTab(null, switchTo = true, isIncognito = false)
+        Toast.makeText(this, "Closed all tabs", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateTabCount() {
+        val countText = tabs.size.toString()
+        binding.tvTabCount.text = countText
+        binding.tvCompactTabCount.text = countText
+        binding.tvNavBarTabCount.text = countText
+    }
+
+    private fun updateNavButtons() {
+        val tab = activeTab()
+        val canFwd = tab?.isHome == false && (tab.webView?.canGoForward() == true)
+        val fwdAlpha = if (canFwd) 1f else 0.45f
+        binding.btnBrowserForward.alpha = fwdAlpha
+        binding.btnNavBarForward.alpha = fwdAlpha
+    }
+
+    private enum class ShieldState { FULL, PARTIAL, OFF }
+
+    private fun currentShieldState(host: String? = activeTab()?.currentHost): ShieldState {
+        if (!prefs.adBlockEnabled) return ShieldState.OFF
+        val siteEnabled = prefs.isSiteShieldsEnabled(host)
+        val allCoreOn = siteEnabled &&
+            prefs.adBlockCosmeticEnabled &&
+            prefs.adBlockPopupEnabled &&
+            prefs.adBlockTrackerStripEnabled
+        return if (allCoreOn) ShieldState.FULL else ShieldState.PARTIAL
+    }
+
+    private fun shieldStateColor(state: ShieldState = currentShieldState()): Int {
+        return when (state) {
+            ShieldState.FULL -> EvoGlassHelper.EMERALD_SECURITY
+            ShieldState.PARTIAL -> Color.parseColor("#F59E0B")
+            ShieldState.OFF -> Color.parseColor("#8E8E93")
+        }
+    }
+
+    private fun updateShieldUi(count: Int = totalBlockedCount.get()) {
+        val tab = activeTab()
+        val state = currentShieldState(tab?.currentHost)
+        val stateColor = shieldStateColor(state)
+        val siteEnabled = prefs.isSiteShieldsEnabled(tab?.currentHost)
+        val pageCount = tab?.blockedOnPage?.get() ?: 0
+        val displayCount = if (tab?.isHome == false) pageCount else count
+
+        binding.ivShield.setColorFilter(stateColor)
+        binding.ivMiniShield.setColorFilter(stateColor)
+        binding.ivShieldsPanelIcon.setColorFilter(stateColor)
+        binding.ivPrivacyReportIcon.setColorFilter(shieldStateColor(currentShieldState(null)))
+
+        if (siteEnabled && displayCount > 0) {
+            binding.tvBlockedBadge.visibility = View.VISIBLE
+            binding.tvBlockedBadge.setTextColor(stateColor)
+            binding.tvBlockedBadge.text = if (displayCount > 99) "99+" else displayCount.toString()
+        } else {
+            binding.tvBlockedBadge.visibility = View.GONE
+        }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes < 0L) return "…"
+        return when {
+            bytes >= 1024L * 1024L * 1024L -> String.format(Locale.US, "%.2f GB", bytes / (1024f * 1024f * 1024f))
+            bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024f * 1024f))
+            bytes >= 1024L -> "${bytes / 1024L} KB"
+            else -> "$bytes B"
+        }
+    }
+
+    private fun promptAllowInsecureHttpOnce(view: WebView?, host: String, httpUrl: String) {
+        val secondary = if (isDarkUi() || activeTab()?.isIncognito == true) {
+            Color.parseColor("#8E8E93")
+        } else {
+            Color.parseColor("#6E6E73")
+        }
+        val accent = activeAccentColor()
+        showStyledModal(
+            title = "HTTPS-Only Blocked",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "$host attempted to load over an unencrypted HTTP connection. Open anyway for this session?"
+                    textSize = 13.5f
+                    setTextColor(if (isDarkUi() || activeTab()?.isIncognito == true) Color.WHITE else Color.BLACK)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Go Back", secondary, secondary) {
+                    closeCustomModal()
+                })
+                footer.addView(makeModalButton("Allow HTTP", Color.parseColor("#FF9500"), accent) {
+                    sessionAllowedHttpHosts.add(host)
+                    closeCustomModal()
+                    view?.loadUrl(httpUrl)
+                })
+            }
+        )
+    }
+
+    private fun loadInputOrUrl(rawInput: String, targetTab: BrowserTab? = activeTab()) {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty() || targetTab == null) return
+
+        binding.blurSuggestionsCard.visibility = View.GONE
+        val isDirectUrl = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true) ||
+            (!trimmed.contains(" ") && Patterns.WEB_URL.matcher(trimmed).matches())
+
+        val finalUrl = when {
+            trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) -> {
+                val host = try { Uri.parse(trimmed).host?.lowercase(Locale.US).orEmpty() } catch (_: Exception) { "" }
+                if ((prefs.httpsOnlyMode || prefs.httpsUpgradeEnabled) &&
+                    trimmed.startsWith("http://", ignoreCase = true) &&
+                    host !in sessionAllowedHttpHosts
+                ) {
+                    if (prefs.httpsOnlyMode && host.isNotBlank()) recentlyUpgradedHttpsHosts.add(host)
+                    trimmed.replaceFirst("http://", "https://", ignoreCase = true)
+                } else {
+                    trimmed
+                }
+            }
+            isDirectUrl -> "https://$trimmed"
+            prefs.youtubeSearchMode && targetTab.isHome ->
+                "https://www.youtube.com/results?search_query=${URLEncoder.encode(trimmed, "UTF-8")}"
+            else -> prefs.searchEngine.searchUrl + URLEncoder.encode(trimmed, "UTF-8")
+        }
+        val cleaned = AdBlockEngine.stripTrackingParams(finalUrl, prefs)
+        val wv = ensureTabWebView(targetTab)
+        applyDesktopModeSettings(wv.settings, prefs.browserDesktopMode)
+        targetTab.savedUrl = cleaned
+        leaveHomeOnTab(targetTab)
+        wv.loadUrl(cleaned)
+    }
+
+    private fun loadCustomShortcuts(): MutableList<HomeShortcut> {
+        val result = mutableListOf<HomeShortcut>()
+        val raw = prefs.customShortcutsJson
+        if (raw.isBlank()) return result
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id")
+                val title = obj.optString("title")
+                val url = obj.optString("url")
+                if (id.isNotBlank() && title.isNotBlank() && url.isNotBlank()) {
+                    result.add(HomeShortcut(id = id, title = title, url = url))
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return result
+    }
+
+    private fun saveCustomShortcuts(list: List<HomeShortcut>) {
+        val arr = JSONArray()
+        list.filter { !it.isAddButton }.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("url", item.url)
+                }
+            )
+        }
+        prefs.customShortcutsJson = arr.toString()
+    }
+
+    private fun faviconFileForHost(host: String): File {
+        val dir = File(filesDir, "favicons")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "${host.lowercase(Locale.US).hashCode()}.png")
+    }
+
+    private fun loadCachedFavicon(url: String): Bitmap? {
+        val host = try {
+            Uri.parse(url).host?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val file = faviconFileForHost(host)
+        if (!file.exists()) return null
+        return try {
+            BitmapFactory.decodeFile(file.absolutePath)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun fetchFaviconIfMissing(url: String) {
+        val host = try {
+            Uri.parse(url).host?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        } ?: return
+        val file = faviconFileForHost(host)
+        if (file.exists() || !faviconInFlight.add(host)) return
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val candidates = listOf(
+                    "https://www.google.com/s2/favicons?domain=${URLEncoder.encode(host, "UTF-8")}&sz=128",
+                    "https://$host/favicon.ico"
+                )
+                var savedBmp: Bitmap? = null
+                for (iconUrl in candidates) {
+                    try {
+                        val conn = (URL(iconUrl).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 4000
+                            readTimeout = 4000
+                            setRequestProperty("User-Agent", "Mozilla/5.0")
+                        }
+                        if (conn.responseCode in 200..299) {
+                            val bmp = BitmapFactory.decodeStream(conn.inputStream)
+                            if (bmp != null && bmp.width >= 16 && bmp.height >= 16) {
+                                savedBmp = bmp
+                                conn.disconnect()
+                                break
+                            }
+                        }
+                        conn.disconnect()
+                    } catch (_: Exception) {
+                    }
+                }
+                if (savedBmp != null) {
+                    FileOutputStream(file).use { out ->
+                        savedBmp.compress(Bitmap.CompressFormat.PNG, 95, out)
+                    }
+                    savedBmp.recycle()
+                    withContext(Dispatchers.Main) {
+                        if (!isFinishing && !isDestroyed && activeTab()?.isHome == true) {
+                            renderHomeShortcuts()
+                        }
+                    }
+                }
+            } finally {
+                faviconInFlight.remove(host)
+            }
+        }
+    }
+
+    private fun renderHomeShortcuts() {
+        val container = binding.homeShortcutsContainer
+        container.removeAllViews()
+
+        val shortcuts = loadCustomShortcuts()
+        shortcuts.add(HomeShortcut("add", getString(R.string.browser_add_shortcut), "", isAddButton = true))
+
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val accentColor = activeAccentColor()
+        val density = resources.displayMetrics.density
+        val columns = prefs.homeFavoritesColumns
+        val tileGap = ((if (columns == 5) 6 else 10) * density).toInt()
+        val rowGap = (14 * density).toInt()
+
+        val rows = shortcuts.chunked(columns)
+        rows.forEachIndexed { rowIdx, rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (rowIdx > 0) topMargin = rowGap
+                }
+            }
+
+            for (col in 0 until columns) {
+                val item = rowItems.getOrNull(col)
+                if (item == null) {
+                    val spacer = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                            if (col > 0) marginStart = tileGap
+                        }
+                    }
+                    row.addView(spacer)
+                    continue
+                }
+
+                val tile = buildShortcutTile(item, dark, accentColor, density)
+                tile.layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply {
+                    if (col > 0) marginStart = tileGap
+                }
+                row.addView(tile)
+            }
+            container.addView(row)
+        }
+    }
+
+    private fun canonicalHostKey(rawUrl: String): String {
+        return try {
+            val host = Uri.parse(rawUrl).host?.lowercase(Locale.US)?.trimEnd('.').orEmpty()
+            if (host.isNotBlank()) host.removePrefix("www.").removePrefix("m.") else rawUrl.lowercase(Locale.US)
+        } catch (_: Exception) {
+            rawUrl.lowercase(Locale.US)
+        }
+    }
+
+    private fun renderFrequentlyVisited() {
+        val countLimit = prefs.homeFrequentCount
+        val sectionEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.FREQUENTLY_VISITED)
+        if (!sectionEnabled || countLimit <= 0) {
+            binding.homeFrequentSection.visibility = View.GONE
+            return
+        }
+        val favoriteHosts = loadCustomShortcuts()
+            .map { canonicalHostKey(it.url) }
+            .toSet()
+        val dismissed = prefs.dismissedFrequentHosts
+        val filteredFrequent = latestFrequent.filterNot { entry ->
+            val key = canonicalHostKey(entry.url)
+            BrowserViewModel.isSearchResultUrl(entry.url) ||
+                key in favoriteHosts ||
+                key in dismissed
+        }
+        if (filteredFrequent.isEmpty()) {
+            binding.homeFrequentSection.visibility = View.GONE
+            return
+        }
+        binding.homeFrequentSection.visibility = View.VISIBLE
+        val container = binding.homeFrequentContainer
+        container.removeAllViews()
+
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+
+        filteredFrequent.take(countLimit).forEach { entry ->
+            val host = try {
+                Uri.parse(entry.url).host ?: entry.url
+            } catch (_: Exception) {
+                entry.url
+            }
+            val hostKey = canonicalHostKey(entry.url)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = makeGlassCardDrawable(dark, accent, 14f, 22)
+                isClickable = true
+                isFocusable = true
+                setPadding((14 * density).toInt(), (9 * density).toInt(), (6 * density).toInt(), (9 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = (8 * density).toInt()
+                }
+                setOnClickListener { loadInputOrUrl(entry.url) }
+                setOnLongClickListener {
+                    prefs.dismissFrequentHost(hostKey)
+                    renderFrequentlyVisited()
+                    Toast.makeText(this@BrowserActivity, "Removed $host", Toast.LENGTH_SHORT).show()
+                    true
+                }
+            }
+
+            val tvTitle = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = entry.title.ifBlank { host }
+                textSize = 13f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(primary)
+            }
+            val tvHost = TextView(this).apply {
+                text = host
+                textSize = 11.5f
+                maxLines = 1
+                setTextColor(secondary)
+                setPadding((10 * density).toInt(), 0, (4 * density).toInt(), 0)
+            }
+            val btnRemove = android.widget.ImageButton(this).apply {
+                val sz = (30 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(sz, sz)
+                background = null
+                setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+                setImageResource(R.drawable.ic_close)
+                imageTintList = ColorStateList.valueOf(secondary)
+                contentDescription = getString(R.string.browser_remove)
+                setOnClickListener {
+                    prefs.dismissFrequentHost(hostKey)
+                    renderFrequentlyVisited()
+                }
+            }
+            row.addView(tvTitle)
+            row.addView(tvHost)
+            row.addView(btnRemove)
+            container.addView(row)
+        }
+    }
+
+    private fun buildShortcutTile(
+        item: HomeShortcut,
+        dark: Boolean,
+        accentColor: Int,
+        density: Float
+    ): View {
+        val tileWrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
+            isFocusable = true
+            setPadding((2 * density).toInt(), (4 * density).toInt(), (2 * density).toInt(), (4 * density).toInt())
+        }
+
+        val iconBoxSize = ((if (prefs.homeFavoritesColumns == 5) 48 else 56) * density).toInt()
+        val tileBg = makeGlassCardDrawable(
+            dark = dark,
+            accentColor = accentColor,
+            cornerDp = 14f,
+            borderAlpha = if (item.isAddButton) 26 else 36
+        )
+
+        val iconFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize)
+            background = tileBg
+            elevation = if (item.isAddButton) 0f else 3f * density
+            clipToOutline = true
+        }
+
+        val secondaryText = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+
+        if (item.isAddButton) {
+            val plus = ImageView(this).apply {
+                val pad = (18 * density).toInt()
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setPadding(pad, pad, pad, pad)
+                setImageResource(R.drawable.ic_plus)
+                imageTintList = ColorStateList.valueOf(secondaryText)
+            }
+            iconFrame.addView(plus)
+        } else {
+            val cachedFavicon = loadCachedFavicon(item.url)
+            if (cachedFavicon != null) {
+                val iv = ImageView(this).apply {
+                    val pad = (12 * density).toInt()
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setPadding(pad, pad, pad, pad)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageBitmap(cachedFavicon)
+                }
+                iconFrame.addView(iv)
+            } else {
+                fetchFaviconIfMissing(item.url)
+                val letter = item.title.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
+                val badge = TextView(this).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    gravity = Gravity.CENTER
+                    text = letter
+                    textSize = 20f
+                    setTextColor(accentColor)
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                iconFrame.addView(badge)
+            }
+        }
+
+        val label = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (6 * density).toInt()
+            }
+            gravity = Gravity.CENTER
+            text = item.title
+            textSize = 11.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(secondaryText)
+            visibility = if (prefs.homeFavoritesLabels) View.VISIBLE else View.GONE
+        }
+
+        tileWrapper.addView(iconFrame)
+        tileWrapper.addView(label)
+
+        tileWrapper.setOnClickListener {
+            if (item.isAddButton) {
+                showShortcutEditorModal(existing = null)
+            } else {
+                loadInputOrUrl(item.url)
+            }
+        }
+
+        if (!item.isAddButton) {
+            tileWrapper.setOnLongClickListener {
+                showShortcutEditorModal(existing = item)
+                true
+            }
+        }
+
+        return tileWrapper
+    }
+
+    private fun setupCustomModalOverlay() {
+        binding.customModalOverlay.setOnClickListener { closeCustomModal() }
+        binding.customModalCard.setOnClickListener { }
+        binding.btnCustomModalClose.setOnClickListener { closeCustomModal() }
+    }
+
+    private fun closeCustomModal() {
+        binding.customModalOverlay.visibility = View.GONE
+        binding.customModalBody.removeAllViews()
+        binding.customModalFooter.removeAllViews()
+        hideKeyboard()
+        updateBarVisibilityForActiveTab()
+        if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {
+            mainHandler.removeCallbacks(appModeHideRunnable)
+            mainHandler.postDelayed(appModeHideRunnable, 1200L)
+        }
+    }
+
+    private fun showStyledModal(
+        title: String,
+        buildBody: (LinearLayout) -> Unit,
+        buildFooter: (LinearLayout) -> Unit
+    ) {
+        applyVisualTheme()
+        binding.tvCustomModalTitle.text = title
+        binding.customModalBody.removeAllViews()
+        binding.customModalFooter.removeAllViews()
+        buildBody(binding.customModalBody)
+        buildFooter(binding.customModalFooter)
+        binding.customModalOverlay.visibility = View.VISIBLE
+        binding.customModalOverlay.bringToFront()
+        updateBarVisibilityForActiveTab()
+    }
+
+    private fun showClearBrowsingDataDialog() {
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val danger = Color.parseColor("#FF3B30")
+        val accent = activeAccentColor()
+
+        val ranges = ClearBrowsingDataHelper.HistoryTimeRange.entries
+        var selectedRange = ClearBrowsingDataHelper.HistoryTimeRange.ALL_TIME
+
+        lateinit var cbHistory: CheckBox
+        lateinit var cbCache: CheckBox
+        lateinit var btnConfirm: TextView
+
+        fun currentSelection(): ClearBrowsingDataHelper.ClearSelection {
+            return ClearBrowsingDataHelper.ClearSelection(
+                history = cbHistory.isChecked,
+                cache = cbCache.isChecked,
+                cookies = false,
+                siteStorage = false,
+                sitePermissions = false,
+                autofillFormData = false,
+                httpAuth = false,
+                downloadList = false,
+                historyTimeRange = selectedRange
+            )
+        }
+
+        fun refreshState() {
+            val count = (if (cbHistory.isChecked) 1 else 0) + (if (cbCache.isChecked) 1 else 0)
+            btnConfirm.text = if (count > 0) "Clear ($count)" else "Clear"
+            btnConfirm.isEnabled = count > 0
+            btnConfirm.alpha = if (count > 0) 1f else 0.45f
+        }
+
+        fun makeCheck(label: String, checked: Boolean): CheckBox {
+            return CheckBox(this).apply {
+                text = label
+                isChecked = checked
+                textSize = 14f
+                setTextColor(primary)
+                buttonTintList = ColorStateList.valueOf(accent)
+                setPadding((4 * density).toInt(), (6 * density).toInt(), 0, (6 * density).toInt())
+                setOnCheckedChangeListener { _, _ -> refreshState() }
+            }
+        }
+
+        showStyledModal(
+            title = "Clear history & cache",
+            buildBody = { body ->
+                val content = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
+
+                content.addView(TextView(this).apply {
+                    text = "History time range"
+                    textSize = 12f
+                    setTextColor(secondary)
+                })
+                val spinner = Spinner(this).apply {
+                    val labels = ranges.map { it.label }
+                    adapter = object : ArrayAdapter<String>(
+                        this@BrowserActivity,
+                        android.R.layout.simple_spinner_dropdown_item,
+                        labels
+                    ) {
+                        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                            val v = super.getView(position, convertView, parent) as TextView
+                            v.setTextColor(primary)
+                            v.textSize = 13.5f
+                            return v
+                        }
+
+                        override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                            val v = super.getDropDownView(position, convertView, parent) as TextView
+                            v.setTextColor(if (dark) Color.WHITE else Color.BLACK)
+                            v.setBackgroundColor(if (dark) Color.parseColor("#1C1C1E") else Color.WHITE)
+                            return v
+                        }
+                    }
+                    setSelection(ranges.indexOf(ClearBrowsingDataHelper.HistoryTimeRange.ALL_TIME))
+                    onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                            selectedRange = ranges[position]
+                        }
+                        override fun onNothingSelected(parent: AdapterView<*>?) {}
+                    }
+                }
+                content.addView(spinner)
+
+                content.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        1
+                    ).apply {
+                        topMargin = (6 * density).toInt()
+                        bottomMargin = (6 * density).toInt()
+                    }
+                    setBackgroundColor(if (dark) Color.argb(40, 255, 255, 255) else Color.argb(26, 0, 0, 0))
+                })
+
+                cbHistory = makeCheck("History", true)
+                cbCache = makeCheck("Cache", true)
+                content.addView(cbHistory)
+                content.addView(cbCache)
+
+                content.addView(TextView(this).apply {
+                    text = "Keeps cookies, logins, bookmarks, open tabs, wallpaper, and settings."
+                    textSize = 11.5f
+                    setTextColor(secondary)
+                    setPadding((4 * density).toInt(), (8 * density).toInt(), 0, 0)
+                })
+
+                body.addView(content)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) {
+                    closeCustomModal()
+                })
+                btnConfirm = makeModalButton("Clear (2)", danger, danger) {
+                    val sel = currentSelection()
+                    if (!sel.history && !sel.cache) return@makeModalButton
+                    closeCustomModal()
+                    ClearBrowsingDataHelper.executeClear(
+                        context = this,
+                        webViews = tabs.mapNotNull { it.webView },
+                        viewModel = viewModel,
+                        prefs = prefs,
+                        selection = sel
+                    ) { clearedLabels ->
+                        runOnUiThread {
+                            if (sel.history) {
+                                if (sel.historyTimeRange == ClearBrowsingDataHelper.HistoryTimeRange.ALL_TIME) {
+                                    latestFrequent = emptyList()
+                                    latestHistory = emptyList()
+                                }
+                                renderFrequentlyVisited()
+                                updateNavButtons()
+                            }
+                            val msg = if (clearedLabels.isEmpty()) {
+                                "Nothing selected"
+                            } else {
+                                "Cleared ${clearedLabels.joinToString(" & ")}"
+                            }
+                            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                footer.addView(btnConfirm)
+                refreshState()
+            }
+        )
+    }
+
+    private fun makeModalButton(label: String, textColor: Int, borderAccent: Int, onClick: () -> Unit): TextView {
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        return TextView(this).apply {
+            text = label
+            textSize = 13f
+            setTextColor(textColor)
+            background = makeGlassCardDrawable(dark, borderAccent, 12f, 65)
+            gravity = Gravity.CENTER
+            setPadding((14 * density).toInt(), (8 * density).toInt(), (14 * density).toInt(), (8 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = (8 * density).toInt()
+            }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeModalInput(hintText: String, initialValue: String = "", multiLine: Boolean = false): EditText {
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val hintColor = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val inputFill = if (dark) Color.parseColor("#2C2C2E") else Color.parseColor("#F2F2F7")
+        return EditText(this).apply {
+            hint = hintText
+            setText(initialValue)
+            setTextColor(primary)
+            setHintTextColor(hintColor)
+            textSize = 14f
+            background = makeGlassCardDrawable(dark, activeAccentColor(), 12f, 30, inputFill)
+            setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+            if (!multiLine) {
+                setSingleLine()
+            } else {
+                minLines = 4
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (10 * density).toInt()
+            }
+        }
+    }
+
+    private fun showShortcutEditorModal(existing: HomeShortcut?) {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        lateinit var etName: EditText
+        lateinit var etUrl: EditText
+
+        showStyledModal(
+            title = if (existing == null) {
+                getString(R.string.browser_add_shortcut_title)
+            } else {
+                getString(R.string.browser_edit_shortcut_title)
+            },
+            buildBody = { body ->
+                etName = makeModalInput(getString(R.string.browser_shortcut_name_hint), existing?.title.orEmpty())
+                etUrl = makeModalInput(getString(R.string.browser_shortcut_url_hint), existing?.url.orEmpty())
+                body.addView(etName)
+                body.addView(etUrl)
+
+                if (existing != null) {
+                    val reorderRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, (4 * density).toInt(), 0, 0)
+                    }
+                    val tvPos = TextView(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        text = "Position"
+                        textSize = 13f
+                        setTextColor(secondary)
+                    }
+                    val btnLeft = makeModalButton("◀ Left", primary, accent) {
+                        val list = loadCustomShortcuts()
+                        val idx = list.indexOfFirst { it.id == existing.id }
+                        if (idx > 0) {
+                            val item = list.removeAt(idx)
+                            list.add(idx - 1, item)
+                            saveCustomShortcuts(list)
+                            renderHomeShortcuts()
+                        }
+                    }
+                    val btnRight = makeModalButton("Right ▶", primary, accent) {
+                        val list = loadCustomShortcuts()
+                        val idx = list.indexOfFirst { it.id == existing.id }
+                        if (idx >= 0 && idx < list.lastIndex) {
+                            val item = list.removeAt(idx)
+                            list.add(idx + 1, item)
+                            saveCustomShortcuts(list)
+                            renderHomeShortcuts()
+                        }
+                    }
+                    val btnDrag = makeModalButton("Reorder", primary, accent) {
+                        closeCustomModal()
+                        showReorderFavoritesModal()
+                    }
+                    reorderRow.addView(tvPos)
+                    reorderRow.addView(btnLeft)
+                    reorderRow.addView(btnRight)
+                    reorderRow.addView(btnDrag)
+                    body.addView(reorderRow)
+                }
+            },
+            buildFooter = { footer ->
+                if (existing != null) {
+                    footer.addView(makeModalButton(getString(R.string.browser_remove), Color.parseColor("#FF3B30"), Color.parseColor("#FF3B30")) {
+                        val updated = loadCustomShortcuts().filterNot { it.id == existing.id }
+                        saveCustomShortcuts(updated)
+                        closeCustomModal()
+                        renderHomeShortcuts()
+                        renderFrequentlyVisited()
+                    })
+                }
+                footer.addView(makeModalButton("Cancel", secondary, secondary) {
+                    closeCustomModal()
+                })
+                footer.addView(makeModalButton(getString(R.string.browser_add), accent, accent) {
+                    val rawTitle = etName.text?.toString()?.trim().orEmpty()
+                    val rawUrl = etUrl.text?.toString()?.trim().orEmpty()
+                    if (rawUrl.isBlank()) return@makeModalButton
+                    val normalizedUrl = if (rawUrl.startsWith("http://", true) || rawUrl.startsWith("https://", true)) {
+                        rawUrl
+                    } else {
+                        "https://$rawUrl"
+                    }
+                    val title = rawTitle.ifBlank { Uri.parse(normalizedUrl).host ?: normalizedUrl }
+                    val list = loadCustomShortcuts()
+                    if (existing == null) {
+                        list.add(
+                            HomeShortcut(
+                                id = "custom_${System.currentTimeMillis()}",
+                                title = title,
+                                url = normalizedUrl
+                            )
+                        )
+                    } else {
+                        val idx = list.indexOfFirst { it.id == existing.id }
+                        if (idx >= 0) {
+                            list[idx] = existing.copy(title = title, url = normalizedUrl)
+                        }
+                    }
+                    saveCustomShortcuts(list)
+                    closeCustomModal()
+                    renderHomeShortcuts()
+                    renderFrequentlyVisited()
+                })
+            }
+        )
+    }
+
+    private fun showReorderFavoritesModal() {
+        val list = loadCustomShortcuts()
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        showStyledModal(
+            title = "Reorder Favorites",
+            buildBody = { body ->
+                val hint = TextView(this).apply {
+                    text = "Drag rows to reorder, or tap delete to remove."
+                    textSize = 12f
+                    setTextColor(secondary)
+                    setPadding(0, 0, 0, (8 * density).toInt())
+                }
+                body.addView(hint)
+
+                val rv = RecyclerView(this).apply {
+                    layoutManager = LinearLayoutManager(this@BrowserActivity)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (resources.displayMetrics.heightPixels * 0.42f).toInt()
+                    )
+                }
+
+                lateinit var touchHelper: ItemTouchHelper
+                val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                    override fun getItemCount(): Int = list.size
+                    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                        val row = LinearLayout(parent.context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            background = makeGlassCardDrawable(dark, accent, 12f, 24)
+                            setPadding((12 * density).toInt(), (10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt())
+                            layoutParams = RecyclerView.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply {
+                                bottomMargin = (6 * density).toInt()
+                            }
+                        }
+                        val tvHandle = TextView(parent.context).apply {
+                            id = android.R.id.icon1
+                            text = "≡"
+                            textSize = 18f
+                            setTextColor(secondary)
+                            setPadding(0, 0, (10 * density).toInt(), 0)
+                        }
+                        val tvTitle = TextView(parent.context).apply {
+                            id = android.R.id.text1
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                            textSize = 13.5f
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            setTextColor(primary)
+                        }
+                        val btnDel = android.widget.ImageButton(parent.context).apply {
+                            id = android.R.id.button1
+                            val sz = (30 * density).toInt()
+                            layoutParams = LinearLayout.LayoutParams(sz, sz)
+                            background = null
+                            setImageResource(R.drawable.ic_close)
+                            imageTintList = ColorStateList.valueOf(Color.parseColor("#FF453A"))
+                            setPadding((7 * density).toInt(), (7 * density).toInt(), (7 * density).toInt(), (7 * density).toInt())
+                        }
+                        row.addView(tvHandle)
+                        row.addView(tvTitle)
+                        row.addView(btnDel)
+                        return object : RecyclerView.ViewHolder(row) {}
+                    }
+
+                    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                        val item = list[position]
+                        val row = holder.itemView as LinearLayout
+                        row.findViewById<TextView>(android.R.id.text1).text = item.title
+                        row.findViewById<TextView>(android.R.id.icon1).setOnTouchListener { _, ev ->
+                            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                                touchHelper.startDrag(holder)
+                            }
+                            false
+                        }
+                        row.setOnLongClickListener {
+                            touchHelper.startDrag(holder)
+                            true
+                        }
+                        row.findViewById<android.widget.ImageButton>(android.R.id.button1).setOnClickListener {
+                            val pos = holder.bindingAdapterPosition
+                            if (pos in list.indices) {
+                                list.removeAt(pos)
+                                notifyItemRemoved(pos)
+                            }
+                        }
+                    }
+                }
+
+                touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+                    ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+                    0
+                ) {
+                    override fun onMove(
+                        recyclerView: RecyclerView,
+                        viewHolder: RecyclerView.ViewHolder,
+                        target: RecyclerView.ViewHolder
+                    ): Boolean {
+                        val from = viewHolder.bindingAdapterPosition
+                        val to = target.bindingAdapterPosition
+                        if (from in list.indices && to in list.indices) {
+                            Collections.swap(list, from, to)
+                            adapter.notifyItemMoved(from, to)
+                            return true
+                        }
+                        return false
+                    }
+
+                    override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
+                })
+                touchHelper.attachToRecyclerView(rv)
+                rv.adapter = adapter
+                body.addView(rv)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) {
+                    closeCustomModal()
+                })
+                footer.addView(makeModalButton("Save", accent, accent) {
+                    saveCustomShortcuts(list)
+                    closeCustomModal()
+                    renderHomeShortcuts()
+                    renderFrequentlyVisited()
+                })
+            }
+        )
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(binding.etBrowserUrl.windowToken, 0)
+        imm.hideSoftInputFromWindow(binding.etHomeUrl.windowToken, 0)
+        binding.etBrowserUrl.clearFocus()
+        binding.etHomeUrl.clearFocus()
+        binding.blurSuggestionsCard.visibility = View.GONE
+    }
+
+    private fun setupBottomSheetMenu() {
+        binding.bottomSheetDimScrim.setOnClickListener {
+            if (isToolsFolderOpen) {
+                closeToolsFolderOverlay()
+            } else {
+                closeBottomSheetMenu()
+            }
+        }
+        binding.btnSheetClose.setOnClickListener { closeBottomSheetMenu() }
+        binding.toolsFolderOverlay.setOnClickListener { closeToolsFolderOverlay() }
+        binding.toolsFolderCard.setOnClickListener { }
+        binding.btnToolsFolderClose.setOnClickListener { closeToolsFolderOverlay() }
+
+        binding.btnSheetEditToggle.setOnClickListener { setSheetEditMode(!isSheetEditMode) }
+        binding.btnToolsFolderEdit.setOnClickListener { setSheetEditMode(!isSheetEditMode) }
+        binding.btnSheetResetDefault.setOnClickListener {
+            sheetDragController?.cancelIfDragging()
+            val (defaultMain, defaultTools) = prefs.resetSheetLayoutToDefault()
+            sheetMainTiles.clear()
+            sheetMainTiles.addAll(defaultMain)
+            sheetToolsTiles.clear()
+            sheetToolsTiles.addAll(defaultTools)
+            if (isToolsFolderOpen) {
+                closeToolsFolderOverlay(immediate = true)
+            }
+            renderBottomSheetMenu()
+            updateBottomSheetMetrics()
+            Toast.makeText(this, getString(R.string.sheet_reset_done), Toast.LENGTH_SHORT).show()
+        }
+
+        binding.bottomSheetContent.sheetSurface = binding.blurBottomSheetMenu
+        binding.bottomSheetContent.scrimView = binding.bottomSheetDimScrim
+        binding.bottomSheetContent.scrollableChild = binding.sheetMenuRecycler
+        binding.bottomSheetContent.canStartSheetDrag = {
+            !isSheetEditMode && !isToolsFolderOpen && sheetDragController?.isDragging != true
+        }
+        binding.bottomSheetContent.onDismissRequested = { closeBottomSheetMenu() }
+
+        val themeProvider: () -> SheetTileGridAdapter.ThemeSnapshot = {
+            val isIncognito = activeTab()?.isIncognito == true
+            val dark = isDarkUi() || isIncognito
+            SheetTileGridAdapter.ThemeSnapshot(
+                isDark = dark,
+                isIncognito = isIncognito,
+                primaryText = if (dark) Color.WHITE else Color.BLACK,
+                secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73"),
+                accentColor = activeAccentColor()
+            )
+        }
+
+        val mainAdapter = SheetTileGridAdapter(
+            context = this,
+            isToolsFolderAdapter = false,
+            tileSpecProvider = { id -> buildSheetTileSpec(id) },
+            toolsPreviewProvider = { sheetToolsTiles.toList() },
+            themeProvider = themeProvider,
+            onTileClick = { id ->
+                if (id == PrefsManager.SheetTileId.TOOLS) {
+                    openToolsFolderOverlay()
+                } else if (!isSheetEditMode) {
+                    triggerSheetTileAction(id)
+                }
+            },
+            onRequestStartDrag = { id, tileView, rawX, rawY, enterEditFirst ->
+                if (enterEditFirst && !isSheetEditMode) {
+                    setSheetEditMode(true)
+                }
+                sheetDragController?.startDrag(id, tileView, rawX, rawY, fromToolsFolder = false)
+            }
+        )
+
+        val toolsAdapter = SheetTileGridAdapter(
+            context = this,
+            isToolsFolderAdapter = true,
+            tileSpecProvider = { id -> buildSheetTileSpec(id) },
+            toolsPreviewProvider = { emptyList() },
+            themeProvider = themeProvider,
+            onTileClick = { id ->
+                if (!isSheetEditMode) {
+                    closeToolsFolderOverlay(immediate = true)
+                    triggerSheetTileAction(id)
+                }
+            },
+            onRequestStartDrag = { id, tileView, rawX, rawY, enterEditFirst ->
+                if (enterEditFirst && !isSheetEditMode) {
+                    setSheetEditMode(true)
+                }
+                sheetDragController?.startDrag(id, tileView, rawX, rawY, fromToolsFolder = true)
+            }
+        )
+
+        sheetMainAdapter = mainAdapter
+        sheetToolsAdapter = toolsAdapter
+
+        binding.sheetMenuRecycler.apply {
+            layoutManager = GridLayoutManager(this@BrowserActivity, sheetColumnCount.coerceAtLeast(5))
+            adapter = mainAdapter
+            itemAnimator = null
+            setHasFixedSize(false)
+        }
+        binding.toolsFolderRecycler.apply {
+            layoutManager = GridLayoutManager(this@BrowserActivity, 4)
+            adapter = toolsAdapter
+            itemAnimator = null
+            setHasFixedSize(false)
+        }
+
+        sheetDragController = SheetTileDragController(
+            context = this,
+            dragHost = binding.bottomSheetMenuOverlay,
+            dragLayer = binding.sheetDragLayer,
+            mainRecycler = binding.sheetMenuRecycler,
+            toolsRecycler = binding.toolsFolderRecycler,
+            toolsCard = binding.toolsFolderCard,
+            mainAdapter = mainAdapter,
+            toolsAdapter = toolsAdapter,
+            isToolsFolderOpen = { isToolsFolderOpen },
+            onCloseToolsFolderMidDrag = {
+                closeToolsFolderOverlay(immediate = true)
+            },
+            onMoveIntoTools = { tileId ->
+                if (tileId != PrefsManager.SheetTileId.TOOLS) {
+                    sheetMainTiles.remove(tileId)
+                    if (tileId !in sheetToolsTiles) {
+                        sheetToolsTiles.add(tileId)
+                    }
+                    syncAdaptersFromBackingLists()
+                }
+            },
+            onDragOutFromToolsToMain = { tileId, targetIdx ->
+                sheetToolsTiles.remove(tileId)
+                sheetMainTiles.remove(tileId)
+                val insertAt = targetIdx.coerceIn(0, sheetMainTiles.size)
+                sheetMainTiles.add(insertAt, tileId)
+                syncAdaptersFromBackingLists()
+            },
+            onLayoutChangedPersist = {
+                syncBackingListsFromAdapters()
+                prefs.saveSheetLayout(sheetMainTiles, sheetToolsTiles)
+            }
+        )
+
+        reloadSheetLayoutFromPrefs()
+        renderBottomSheetMenu()
+    }
+
+    private fun reloadSheetLayoutFromPrefs() {
+        val (loadedMain, loadedTools) = prefs.getSheetLayout()
+        sheetMainTiles.clear()
+        sheetMainTiles.addAll(loadedMain)
+        sheetToolsTiles.clear()
+        sheetToolsTiles.addAll(loadedTools)
+    }
+
+    private fun isAutoFullscreenTileApplicable(): Boolean {
+        val currentTab = activeTab() ?: return false
+        val activeHost = currentTab.currentHost?.lowercase(Locale.US)?.trimEnd('.') ?: return false
+        return !currentTab.isHome &&
+            prefs.autoFullscreenAppModeEnabled &&
+            prefs.isHostInAutoFullscreenAllowlist(activeHost)
+    }
+
+    private fun visibleMainTiles(): List<PrefsManager.SheetTileId> {
+        if (isSheetEditMode || isAutoFullscreenTileApplicable()) {
+            return sheetMainTiles.toList()
+        }
+        return sheetMainTiles.filter { it != PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE }
+    }
+
+    private fun visibleToolsTiles(): List<PrefsManager.SheetTileId> {
+        if (isSheetEditMode || isAutoFullscreenTileApplicable()) {
+            return sheetToolsTiles.toList()
+        }
+        return sheetToolsTiles.filter { it != PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE }
+    }
+
+    private fun syncAdaptersFromBackingLists() {
+        sheetMainAdapter?.let { adapter ->
+            adapter.items.clear()
+            adapter.items.addAll(visibleMainTiles())
+            adapter.notifyDataSetChanged()
+        }
+        sheetToolsAdapter?.let { adapter ->
+            adapter.items.clear()
+            adapter.items.addAll(visibleToolsTiles())
+            adapter.notifyDataSetChanged()
+        }
+    }
+
+    private fun syncBackingListsFromAdapters() {
+        sheetMainAdapter?.let { adapter ->
+            val hiddenAutoFsIdx = sheetMainTiles.indexOf(PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
+            val hiddenAutoFs = PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE !in adapter.items &&
+                hiddenAutoFsIdx >= 0
+            sheetMainTiles.clear()
+            sheetMainTiles.addAll(adapter.items)
+            if (hiddenAutoFs) {
+                sheetMainTiles.add(hiddenAutoFsIdx.coerceIn(0, sheetMainTiles.size), PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
+            }
+        }
+        sheetToolsAdapter?.let { adapter ->
+            val hiddenAutoFsIdx = sheetToolsTiles.indexOf(PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
+            val hiddenAutoFs = PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE !in adapter.items &&
+                hiddenAutoFsIdx >= 0
+            sheetToolsTiles.clear()
+            sheetToolsTiles.addAll(adapter.items)
+            if (hiddenAutoFs) {
+                sheetToolsTiles.add(hiddenAutoFsIdx.coerceIn(0, sheetToolsTiles.size), PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
+            }
+        }
+    }
+
+    private fun setSheetEditMode(editing: Boolean) {
+        if (!editing) {
+            sheetDragController?.cancelIfDragging()
+            syncBackingListsFromAdapters()
+            prefs.saveSheetLayout(sheetMainTiles, sheetToolsTiles)
+        }
+        isSheetEditMode = editing
+        sheetMainAdapter?.isEditMode = editing
+        sheetToolsAdapter?.isEditMode = editing
+        binding.btnSheetEditToggle.text = getString(if (editing) R.string.sheet_done else R.string.sheet_edit)
+        binding.btnToolsFolderEdit.text = getString(if (editing) R.string.sheet_done else R.string.sheet_edit)
+        binding.btnSheetResetDefault.visibility = if (editing) View.VISIBLE else View.GONE
+        binding.tvToolsFolderHint.visibility = if (editing && isToolsFolderOpen) View.VISIBLE else View.GONE
+        renderBottomSheetMenu()
+        updateBottomSheetMetrics()
+    }
+
+    private fun buildSheetTileSpec(id: PrefsManager.SheetTileId): SheetTileSpec {
+        val currentTab = activeTab()
+        val activeHost = currentTab?.currentHost?.lowercase(Locale.US)?.trimEnd('.')
+        val isExcluded = activeHost != null && prefs.isHostAutoFullscreenExcluded(activeHost)
+        return when (id) {
+            PrefsManager.SheetTileId.TOOLS -> SheetTileSpec(id, getString(R.string.sheet_tools_title), R.drawable.ic_tools_folder)
+            PrefsManager.SheetTileId.NEW_TAB -> SheetTileSpec(id, "New Tab", R.drawable.ic_plus)
+            PrefsManager.SheetTileId.PRIVATE_TAB -> SheetTileSpec(id, "Private Tab", R.drawable.ic_incognito, fixedTint = Color.parseColor("#AF52DE"))
+            PrefsManager.SheetTileId.SHIELDS -> SheetTileSpec(id, "Privacy & Shields", R.drawable.ic_shield, fixedTint = shieldStateColor())
+            PrefsManager.SheetTileId.ADD_BOOKMARK -> SheetTileSpec(id, "Add Bookmark", R.drawable.ic_bookmark_add)
+            PrefsManager.SheetTileId.ADD_TO_HOME -> SheetTileSpec(id, getString(R.string.browser_add_to_home_screen), R.drawable.ic_home_pin)
+            PrefsManager.SheetTileId.DESKTOP_SITE -> SheetTileSpec(id, "Desktop Site", R.drawable.ic_desktop, isToggle = true, isChecked = prefs.browserDesktopMode)
+            PrefsManager.SheetTileId.FIND_IN_PAGE -> SheetTileSpec(id, "Find on Page", R.drawable.ic_find)
+            PrefsManager.SheetTileId.READER -> SheetTileSpec(id, "Reader", R.drawable.ic_reader)
+            PrefsManager.SheetTileId.SETTINGS -> SheetTileSpec(id, "Themes & Settings", R.drawable.ic_appearance)
+            PrefsManager.SheetTileId.TRANSLATE -> SheetTileSpec(id, "Translate", R.drawable.ic_translate)
+            PrefsManager.SheetTileId.POPUP_VIDEO -> SheetTileSpec(id, "Pop-up Video (PiP)", R.drawable.ic_pip)
+            PrefsManager.SheetTileId.SCREENSHOT -> SheetTileSpec(id, "Full-Page Screenshot", R.drawable.ic_screenshot)
+            PrefsManager.SheetTileId.VIEW_SOURCE -> SheetTileSpec(id, "View Source", R.drawable.ic_code)
+            PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE -> SheetTileSpec(
+                id = id,
+                title = getString(
+                    if (isExcluded) R.string.browser_menu_enable_auto_fullscreen
+                    else R.string.browser_menu_disable_auto_fullscreen
+                ),
+                iconRes = R.drawable.ic_fullscreen,
+                isToggle = true,
+                isChecked = !isExcluded
+            )
+            PrefsManager.SheetTileId.BLOCK_IMAGES -> SheetTileSpec(id, "Block Images", R.drawable.ic_data_saver, isToggle = true, isChecked = prefs.dataSaverEnabled)
+            PrefsManager.SheetTileId.CLEAR_DATA -> SheetTileSpec(id, getString(R.string.browser_clear_cache), R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30"))
+            PrefsManager.SheetTileId.BOOKMARKS -> SheetTileSpec(id, "Bookmarks", R.drawable.ic_bookmark)
+            PrefsManager.SheetTileId.HISTORY -> SheetTileSpec(id, "History", R.drawable.ic_history)
+            PrefsManager.SheetTileId.DOWNLOADS -> SheetTileSpec(id, "Downloads", R.drawable.ic_download)
+        }
+    }
+
+    private fun triggerSheetTileAction(id: PrefsManager.SheetTileId) {
+        when (id) {
+            PrefsManager.SheetTileId.TOOLS -> openToolsFolderOverlay()
+            PrefsManager.SheetTileId.NEW_TAB -> {
+                closeBottomSheetMenu()
+                openNewTab(null, switchTo = true, isIncognito = false)
+            }
+            PrefsManager.SheetTileId.PRIVATE_TAB -> {
+                closeBottomSheetMenu()
+                openNewTab(null, switchTo = true, isIncognito = true)
+                Toast.makeText(this, "Private tab opened", Toast.LENGTH_SHORT).show()
+            }
+            PrefsManager.SheetTileId.SHIELDS -> {
+                closeBottomSheetMenu()
+                openShieldsPanel()
+            }
+            PrefsManager.SheetTileId.ADD_BOOKMARK -> {
+                closeBottomSheetMenu()
+                val tab = activeTab()
+                val currentUrl = tab?.webView?.url ?: tab?.savedUrl
+                if (tab == null || tab.isHome || currentUrl.isNullOrBlank()) {
+                    Toast.makeText(this, "Open a webpage first to bookmark", Toast.LENGTH_SHORT).show()
+                } else {
+                    val title = tab.webView?.title?.takeIf { it.isNotBlank() } ?: tab.savedTitle
+                    showSaveBookmarkDialog(title, currentUrl)
+                }
+            }
+            PrefsManager.SheetTileId.ADD_TO_HOME -> {
+                closeBottomSheetMenu()
+                openAddSiteToHomeScreenDialog()
+            }
+            PrefsManager.SheetTileId.DESKTOP_SITE -> {
+                val enableDesktop = !prefs.browserDesktopMode
+                prefs.browserDesktopMode = enableDesktop
+                applyBrowserPreferencesToTabs()
+                applyVisualTheme()
+                val wv = activeWebView()
+                if (activeTab()?.isHome == false && wv != null) {
+                    applyDesktopViewportJs(wv, desktopEnabled = enableDesktop)
+                    val rewritten = if (enableDesktop) rewriteMobileHostForDesktop(wv.url) else null
+                    if (rewritten != null && rewritten != wv.url) {
+                        wv.loadUrl(rewritten)
+                    } else {
+                        wv.reload()
+                    }
+                }
+                renderBottomSheetMenu()
+                closeBottomSheetMenu()
+            }
+            PrefsManager.SheetTileId.FIND_IN_PAGE -> {
+                closeBottomSheetMenu()
+                if (activeTab()?.isHome == false) {
+                    binding.blurFindInPageBar.visibility = View.VISIBLE
+                    binding.blurFindInPageBar.bringToFront()
+                    binding.etFindInPage.requestFocus()
+                } else {
+                    Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
+                }
+            }
+            PrefsManager.SheetTileId.READER -> {
+                closeBottomSheetMenu()
+                val wv = activeWebView()
+                if (activeTab()?.isHome == true || wv == null) {
+                    Toast.makeText(this, "Open an article first", Toast.LENGTH_SHORT).show()
+                } else {
+                    wv.evaluateJavascript("Boolean(window.__evoReaderActive)") { res ->
+                        if (res == "true") {
+                            wv.reload()
+                        } else {
+                            BrowserExtrasHelper.enterReaderMode(wv, isDarkUi(), prefs.fontSizePercent)
+                        }
+                    }
+                }
+            }
+            PrefsManager.SheetTileId.SETTINGS -> {
+                closeBottomSheetMenu()
+                startActivity(Intent(this, SetupActivity::class.java))
+            }
+            PrefsManager.SheetTileId.TRANSLATE -> {
+                closeBottomSheetMenu()
+                val wv = activeWebView()
+                if (activeTab()?.isHome == true || wv == null) {
+                    Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
+                } else {
+                    showTranslateDialog(wv)
+                }
+            }
+            PrefsManager.SheetTileId.POPUP_VIDEO -> {
+                closeBottomSheetMenu()
+                triggerPopupVideoPipFromMenu()
+            }
+            PrefsManager.SheetTileId.SCREENSHOT -> {
+                closeBottomSheetMenu()
+                val wv = activeWebView()
+                if (activeTab()?.isHome == true || wv == null) {
+                    Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Capturing full page…", Toast.LENGTH_SHORT).show()
+                    lifecycleScope.launch {
+                        val saved = BrowserExtrasHelper.captureFullPageScreenshot(this@BrowserActivity, wv)
+                        if (saved != null) {
+                            Toast.makeText(this@BrowserActivity, "Saved to Pictures/Evo", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(this@BrowserActivity, "Screenshot failed", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            PrefsManager.SheetTileId.VIEW_SOURCE -> {
+                closeBottomSheetMenu()
+                val wv = activeWebView()
+                if (activeTab()?.isHome == true || wv == null) {
+                    Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
+                } else {
+                    BrowserExtrasHelper.fetchPageSource(wv) { html ->
+                        binding.tvPageSourceContent.text = html.take(120_000)
+                        binding.pageSourceOverlay.visibility = View.VISIBLE
+                        binding.pageSourceOverlay.bringToFront()
+                    }
+                }
+            }
+            PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE -> {
+                val currentTab = activeTab()
+                val activeHost = currentTab?.currentHost?.lowercase(Locale.US)?.trimEnd('.')
+                if (currentTab == null || currentTab.isHome || activeHost == null) {
+                    Toast.makeText(this, "Open an allowed website first", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val isExcluded = prefs.isHostAutoFullscreenExcluded(activeHost)
+                prefs.setAutoFullscreenSiteExcluded(activeHost, !isExcluded)
+                closeBottomSheetMenu()
+                evaluateAppModeForTab(currentTab, currentTab.webView?.url ?: currentTab.savedUrl, isFirstStartOfLoad = false)
+                Toast.makeText(
+                    this,
+                    if (!isExcluded) "Fullscreen disabled for $activeHost" else "Fullscreen enabled for $activeHost",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            PrefsManager.SheetTileId.BLOCK_IMAGES -> {
+                prefs.dataSaverEnabled = !prefs.dataSaverEnabled
+                applyBrowserPreferencesToTabs()
+                applyVisualTheme()
+                if (activeTab()?.isHome == false) activeWebView()?.reload()
+                renderBottomSheetMenu()
+                closeBottomSheetMenu()
+            }
+            PrefsManager.SheetTileId.CLEAR_DATA -> {
+                closeBottomSheetMenu()
+                showClearBrowsingDataDialog()
+            }
+            PrefsManager.SheetTileId.BOOKMARKS -> {
+                closeBottomSheetMenu()
+                openManager(ManagerMode.BOOKMARKS)
+            }
+            PrefsManager.SheetTileId.HISTORY -> {
+                closeBottomSheetMenu()
+                openManager(ManagerMode.HISTORY)
+            }
+            PrefsManager.SheetTileId.DOWNLOADS -> {
+                closeBottomSheetMenu()
+                openManager(ManagerMode.DOWNLOADS)
+            }
+        }
+    }
+
+    private fun openToolsFolderOverlay() {
+        isToolsFolderOpen = true
+        syncAdaptersFromBackingLists()
+        binding.tvToolsFolderHint.visibility = if (isSheetEditMode) View.VISIBLE else View.GONE
+        binding.btnToolsFolderEdit.text = getString(if (isSheetEditMode) R.string.sheet_done else R.string.sheet_edit)
+        val density = resources.displayMetrics.density
+        binding.toolsFolderOverlay.updatePadding(
+            left = lastInsetLeftPx + (16 * density).toInt(),
+            top = (16 * density).toInt(),
+            right = lastInsetRightPx + (16 * density).toInt(),
+            bottom = sheetBottomInsetPx + (16 * density).toInt()
+        )
+        binding.toolsFolderOverlay.alpha = 0f
+        binding.toolsFolderOverlay.visibility = View.VISIBLE
+        binding.toolsFolderOverlay.bringToFront()
+        binding.toolsFolderCard.scaleX = 0.94f
+        binding.toolsFolderCard.scaleY = 0.94f
+        binding.toolsFolderOverlay.animate().alpha(1f).setDuration(150L).start()
+        binding.toolsFolderCard.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(180L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun closeToolsFolderOverlay(immediate: Boolean = false) {
+        if (!isToolsFolderOpen && binding.toolsFolderOverlay.visibility != View.VISIBLE) return
+        isToolsFolderOpen = false
+        binding.toolsFolderOverlay.animate().cancel()
+        binding.toolsFolderCard.animate().cancel()
+        if (immediate) {
+            binding.toolsFolderOverlay.visibility = View.GONE
+            binding.toolsFolderOverlay.alpha = 1f
+            binding.toolsFolderCard.scaleX = 1f
+            binding.toolsFolderCard.scaleY = 1f
+            return
+        }
+        binding.toolsFolderOverlay.animate()
+            .alpha(0f)
+            .setDuration(140L)
+            .withEndAction {
+                binding.toolsFolderOverlay.visibility = View.GONE
+                binding.toolsFolderOverlay.alpha = 1f
+                binding.toolsFolderCard.scaleX = 1f
+                binding.toolsFolderCard.scaleY = 1f
+            }
+            .start()
+    }
+
+    private fun renderBottomSheetMenu() {
+        if (sheetMainTiles.isEmpty()) {
+            reloadSheetLayoutFromPrefs()
+        }
+        syncAdaptersFromBackingLists()
+    }
+
+    private fun computeSheetRowHeightPx(): Int {
+        val density = resources.displayMetrics.density
+        val screenW = binding.browserFrameWrapper.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        val screenH = binding.browserFrameWrapper.height.takeIf { it > 0 }
+            ?: resources.displayMetrics.heightPixels
+        val isShortOrLandscape = screenW > screenH || screenH < (600 * density)
+        val baseRowDp = if (isShortOrLandscape) 68f else 78f
+        val fontScale = resources.configuration.fontScale.coerceAtLeast(1f)
+        val scaledMinDp = 44f + 14f + (10f * fontScale * 2f * 1.25f) + 10f
+        return (maxOf(baseRowDp, scaledMinDp) * density).toInt()
+    }
+
+    private fun updateBottomSheetMetrics() {
+        val density = resources.displayMetrics.density
+        val screenW = binding.browserFrameWrapper.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        val screenH = binding.browserFrameWrapper.height.takeIf { it > 0 }
+            ?: resources.displayMetrics.heightPixels
+
+        val usableW = (screenW - lastInsetLeftPx - lastInsetRightPx).coerceAtLeast(1)
+        val newCols = if (usableW >= (560 * density)) 6 else 5
+        if (newCols != sheetColumnCount) {
+            sheetColumnCount = newCols
+            (binding.sheetMenuRecycler.layoutManager as? GridLayoutManager)?.spanCount = newCols
+        }
+
+        val itemCount = visibleMainTiles().size.coerceAtLeast(1)
+        val rowCount = ((itemCount + sheetColumnCount - 1) / sheetColumnCount).coerceAtLeast(1)
+        val rowHeightPx = computeSheetRowHeightPx()
+        val desiredRecyclerHeightPx = rowCount * rowHeightPx + (4 * density).toInt()
+
+        val bottomSafePx = sheetBottomInsetPx + (12 * density).toInt()
+        val chromeOverheadPx = (162 * density).toInt() + bottomSafePx
+        val maxSheetHeightPx = (screenH * 0.72f).toInt()
+            .coerceAtLeast((240 * density).toInt())
+        val maxRecyclerHeightPx = (maxSheetHeightPx - chromeOverheadPx)
+            .coerceAtLeast((96 * density).toInt())
+        val finalRecyclerHeightPx = minOf(desiredRecyclerHeightPx, maxRecyclerHeightPx)
+
+        (binding.sheetMenuRecycler.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            if (lp.height != finalRecyclerHeightPx) {
+                lp.height = finalRecyclerHeightPx
+                binding.sheetMenuRecycler.layoutParams = lp
+            }
+        }
+        (binding.bottomSheetContent.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            var changed = false
+            if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                changed = true
+            }
+            if (lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                changed = true
+            }
+            if (changed) {
+                binding.bottomSheetContent.layoutParams = lp
+            }
+        }
+        (binding.blurBottomSheetMenu.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            val targetGravity = Gravity.BOTTOM
+            var changed = false
+            if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                changed = true
+            }
+            if (lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                changed = true
+            }
+            if (lp.gravity != targetGravity) {
+                lp.gravity = targetGravity
+                changed = true
+            }
+            if (changed) {
+                binding.blurBottomSheetMenu.layoutParams = lp
+            }
+        }
+    }
+
+    private fun configureBottomSheetGlassClipAndBase(
+        isDark: Boolean,
+        isIncognito: Boolean,
+        accentColor: Int
+    ) {
+        val style = prefs.menuSheetStyle
+        val allowSheetBlur = style == PrefsManager.SurfaceStyle.BLUR &&
+            !isFullscreenVideoActive()
+        val effectiveStyle = if (allowSheetBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito)
+        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+
+        binding.blurBottomSheetMenu.background = null
+        EvoGlassHelper.applyFrostedBackdropSurface(
+            view = binding.blurBottomSheetMenu,
+            backdropSource = binding.browserBackdropSource,
+            style = effectiveStyle,
+            isDark = isDark,
+            isIncognito = isIncognito,
+            opaqueSurfaceColor = opaqueColor,
+            blurRadiusDp = 34f,
+            topCornerRadiusDp = 28f,
+            bottomCornerRadiusDp = 0f,
+            borderMode = FrostedBackdropView.BorderMode.TOP_AND_SIDES,
+            accentTintColor = accentTint
+        )
+        EvoGlassHelper.applySoftShadow(binding.blurBottomSheetMenu, 10f)
+    }
+
+    private fun openBottomSheetMenu() {
+        mainHandler.removeCallbacks(appModeHideRunnable)
+        hideKeyboard()
+        val density = resources.displayMetrics.density
+        binding.bottomSheetContent.updatePadding(
+            left = lastInsetLeftPx + (14 * density).toInt(),
+            top = (10 * density).toInt(),
+            right = lastInsetRightPx + (14 * density).toInt(),
+            bottom = sheetBottomInsetPx + (12 * density).toInt()
+        )
+        isSheetEditMode = false
+        sheetMainAdapter?.isEditMode = false
+        sheetToolsAdapter?.isEditMode = false
+        binding.btnSheetEditToggle.text = getString(R.string.sheet_edit)
+        binding.btnToolsFolderEdit.text = getString(R.string.sheet_edit)
+        binding.btnSheetResetDefault.visibility = View.GONE
+        closeToolsFolderOverlay(immediate = true)
+        reloadSheetLayoutFromPrefs()
+
+        applyVisualTheme()
+        renderBottomSheetMenu()
+        updateBottomSheetMetrics()
+        binding.sheetMenuRecycler.scrollToPosition(0)
+
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val isIncognito = activeTab()?.isIncognito == true
+        val accentColor = activeAccentColor()
+        configureBottomSheetGlassClipAndBase(dark, isIncognito, accentColor)
+
+        val decor = window.decorView
+        val rootW = binding.bottomSheetMenuOverlay.width.takeIf { it > 0 } ?: decor.width
+        val rootH = binding.bottomSheetMenuOverlay.height.takeIf { it > 0 } ?: decor.height
+        val maxSheetHeightPx = if (rootH > 0) {
+            (rootH * 0.72f).toInt().coerceAtLeast((240 * density).toInt())
+        } else {
+            (400 * density).toInt()
+        }
+
+        var measuredSheetH = (380 * density).toInt().coerceAtMost(maxSheetHeightPx)
+        if (rootW > 0 && rootH > 0) {
+            binding.bottomSheetContent.measure(
+                View.MeasureSpec.makeMeasureSpec(rootW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(maxSheetHeightPx, View.MeasureSpec.AT_MOST)
+            )
+            val contentH = binding.bottomSheetContent.measuredHeight
+            if (contentH > 0) {
+                measuredSheetH = contentH.coerceAtMost(maxSheetHeightPx)
+            }
+        }
+
+        binding.bottomSheetMenuOverlay.visibility = View.VISIBLE
+        binding.bottomSheetMenuOverlay.bringToFront()
+        // Hide toolbar without layout reflow so it never ghosts behind the sheet.
+        updateBarVisibilityForActiveTab()
+
+        binding.bottomSheetDimScrim.animate().cancel()
+        binding.blurBottomSheetMenu.animate().cancel()
+
+        val startOffset = (measuredSheetH.takeIf { it > 0 }
+            ?: binding.blurBottomSheetMenu.height.takeIf { it > 0 }
+            ?: (380 * density).toInt()).toFloat()
+        binding.bottomSheetDimScrim.alpha = 0f
+        binding.blurBottomSheetMenu.translationY = startOffset
+
+        binding.bottomSheetDimScrim.animate()
+            .alpha(1f)
+            .setDuration(220L)
+            .start()
+        binding.blurBottomSheetMenu.animate()
+            .translationY(0f)
+            .setDuration(240L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun closeBottomSheetMenu(immediate: Boolean = false) {
+        sheetDragController?.cancelIfDragging()
+        if (isSheetEditMode) {
+            setSheetEditMode(false)
+        }
+        closeToolsFolderOverlay(immediate = true)
+        sheetMainAdapter?.clearAllAnimations()
+        sheetToolsAdapter?.clearAllAnimations()
+
+        if (binding.bottomSheetMenuOverlay.visibility != View.VISIBLE) {
+            return
+        }
+        binding.bottomSheetDimScrim.animate().cancel()
+        binding.blurBottomSheetMenu.animate().cancel()
+
+        if (immediate) {
+            binding.bottomSheetDimScrim.alpha = 0f
+            binding.blurBottomSheetMenu.translationY = 0f
+            binding.bottomSheetMenuOverlay.visibility = View.GONE
+            updateBarVisibilityForActiveTab()
+            return
+        }
+
+        val endOffset = (binding.blurBottomSheetMenu.height.takeIf { it > 0 }
+            ?: (380 * resources.displayMetrics.density).toInt()).toFloat()
+        binding.bottomSheetDimScrim.animate()
+            .alpha(0f)
+            .setDuration(180L)
+            .start()
+        binding.blurBottomSheetMenu.animate()
+            .translationY(endOffset)
+            .setDuration(200L)
+            .withEndAction {
+                binding.blurBottomSheetMenu.translationY = 0f
+                binding.bottomSheetMenuOverlay.visibility = View.GONE
+                updateBarVisibilityForActiveTab()
+                if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {
+                    mainHandler.removeCallbacks(appModeHideRunnable)
+                    mainHandler.postDelayed(appModeHideRunnable, 1500L)
+                }
+            }
+            .start()
+    }
+
+    private fun openDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
+        if (FastDownloadEngine.isApkDownload(entry)) {
+            if (::apkInstallHelper.isInitialized) {
+                apkInstallHelper.requestInstall(entry.id)
+            }
+            return
+        }
+        if (entry.contentUri.isBlank()) {
+            Toast.makeText(this, "File unavailable", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val uri = Uri.parse(entry.contentUri)
+            val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, entry.mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(openIntent, entry.fileName))
+        } catch (_: Exception) {
+            Toast.makeText(this, "No app found to open ${entry.fileName}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
+        if (entry.contentUri.isBlank()) {
+            Toast.makeText(this, "File unavailable to share", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val uri = Uri.parse(entry.contentUri)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = entry.mimeType.ifBlank { "*/*" }
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(shareIntent, "Share ${entry.fileName}"))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unable to share ${entry.fileName}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareCurrentUrl() {
+        val url = activeWebView()?.url?.takeIf { activeTab()?.isHome == false }
+        if (url.isNullOrBlank()) {
+            Toast.makeText(this, "Open a webpage to share", Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(
+            Intent.createChooser(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, url)
+                },
+                getString(R.string.browser_share)
+            )
+        )
+    }
+
+    private fun showSaveBookmarkDialog(title: String, url: String) {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        lateinit var etTitle: EditText
+        lateinit var etFolder: EditText
+
+        showStyledModal(
+            title = getString(R.string.browser_bookmark_this),
+            buildBody = { body ->
+                etTitle = makeModalInput("Title", title)
+                etFolder = makeModalInput("Folder (e.g. Favorites, Work, Reading)", "Favorites")
+                body.addView(etTitle)
+                body.addView(etFolder)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Save", accent, accent) {
+                    viewModel.saveBookmark(
+                        etTitle.text?.toString().orEmpty(),
+                        url,
+                        etFolder.text?.toString().orEmpty().ifBlank { "Favorites" }
+                    )
+                    closeCustomModal()
+                    Toast.makeText(this, "Bookmark saved", Toast.LENGTH_SHORT).show()
+                })
+            }
+        )
+    }
+
+    private fun openAddSiteToHomeScreenDialog() {
+        val tab = activeTab()
+        val rawUrl = tab?.webView?.url
+        val safeUrl = SiteShortcutHelper.sanitizeHttpUrl(rawUrl)
+        if (tab == null || tab.isHome || safeUrl == null) {
+            Toast.makeText(this, "Open an http/https webpage first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+            Toast.makeText(this, R.string.pin_not_supported, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val dark = isDarkUi() || tab.isIncognito
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+        val defaultTitle = SiteShortcutHelper.defaultLabelForSite(
+            tab.webView?.title?.takeIf { it.isNotBlank() } ?: tab.savedTitle,
+            safeUrl
+        )
+
+        var resolvedBitmap: Bitmap = SiteShortcutHelper.generateAdaptiveLetterIcon(
+            defaultTitle,
+            safeUrl,
+            accent
+        )
+        lateinit var ivPreview: ImageView
+        lateinit var etTitle: EditText
+
+        showStyledModal(
+            title = getString(R.string.browser_add_to_home_screen),
+            buildBody = { body ->
+                val previewRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = (12 * density).toInt() }
+                }
+                val iconSz = (52 * density).toInt()
+                ivPreview = ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(iconSz, iconSz)
+                    setImageBitmap(resolvedBitmap)
+                    clipToOutline = true
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: Outline) {
+                            outline.setOval(0, 0, view.width, view.height)
+                        }
+                    }
+                }
+                val metaCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = (12 * density).toInt()
+                    }
+                }
+                metaCol.addView(TextView(this).apply {
+                    text = Uri.parse(safeUrl).host?.removePrefix("www.") ?: safeUrl
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(primary)
+                })
+                metaCol.addView(TextView(this).apply {
+                    text = safeUrl
+                    textSize = 11.5f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.MIDDLE
+                    setTextColor(secondary)
+                })
+                previewRow.addView(ivPreview)
+                previewRow.addView(metaCol)
+                body.addView(previewRow)
+
+                etTitle = makeModalInput("Shortcut name", defaultTitle)
+                body.addView(etTitle)
+
+                if (SiteShortcutHelper.isXiaomiOrHyperOsDevice()) {
+                    body.addView(TextView(this).apply {
+                        text = getString(R.string.browser_shortcut_hyperos_hint)
+                        textSize = 11.5f
+                        setTextColor(secondary)
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = (8 * density).toInt() }
+                    })
+                }
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Add", accent, accent) {
+                    val chosenTitle = etTitle.text?.toString()?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: defaultTitle
+                    closeCustomModal()
+                    handleSiteShortcutPinOrDuplicate(
+                        safeUrl = safeUrl,
+                        label = chosenTitle,
+                        adaptiveBitmap = resolvedBitmap
+                    )
+                })
+            }
+        )
+
+        val wv = tab.webView ?: return
+        val webFavicon = wv.favicon?.takeIf { !it.isRecycled }
+        val cachedFavicon = loadCachedFavicon(safeUrl)
+        lifecycleScope.launch {
+            val candidates = SiteShortcutHelper.extractIconCandidatesFromWebView(wv)
+            val best = SiteShortcutHelper.resolveAdaptiveSiteBitmap(
+                safeUrl = safeUrl,
+                title = defaultTitle,
+                accentColor = accent,
+                candidates = candidates,
+                webViewFavicon = webFavicon,
+                cachedFavicon = cachedFavicon
+            )
+            if (!isFinishing && !isDestroyed && binding.customModalOverlay.visibility == View.VISIBLE) {
+                resolvedBitmap = best
+                ivPreview.setImageBitmap(best)
+            }
+        }
+    }
+
+    private fun handleSiteShortcutPinOrDuplicate(
+        safeUrl: String,
+        label: String,
+        adaptiveBitmap: Bitmap
+    ) {
+        val baseId = SiteShortcutHelper.shortcutIdForUrl(safeUrl)
+        val existing = SiteShortcutHelper.findPinnedShortcut(this, baseId)
+        if (existing == null) {
+            pinSiteShortcutWithId(baseId, label, safeUrl, adaptiveBitmap, updateExisting = false)
+            return
+        }
+
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+
+        showStyledModal(
+            title = "Shortcut already exists",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "A Home screen shortcut for this page (\"${existing.shortLabel}\") is already pinned. Update it or create a new shortcut?"
+                    textSize = 13.5f
+                    setTextColor(primary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Create New", primary, primary) {
+                    closeCustomModal()
+                    val uniqueId = "${baseId}_${System.currentTimeMillis()}"
+                    pinSiteShortcutWithId(uniqueId, label, safeUrl, adaptiveBitmap, updateExisting = false)
+                })
+                footer.addView(makeModalButton("Update", accent, accent) {
+                    closeCustomModal()
+                    pinSiteShortcutWithId(baseId, label, safeUrl, adaptiveBitmap, updateExisting = true)
+                })
+            }
+        )
+    }
+
+    private fun pinSiteShortcutWithId(
+        shortcutId: String,
+        label: String,
+        safeUrl: String,
+        adaptiveBitmap: Bitmap,
+        updateExisting: Boolean
+    ) {
+        val shortcut = SiteShortcutHelper.buildShortcutInfo(
+            context = this,
+            shortcutId = shortcutId,
+            label = label,
+            safeUrl = safeUrl,
+            adaptiveBitmap = adaptiveBitmap
+        )
+
+        if (updateExisting) {
+            val updated = ShortcutManagerCompat.updateShortcuts(this, listOf(shortcut))
+            Toast.makeText(
+                this,
+                if (updated) "Shortcut updated" else "Could not update shortcut",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val xiaomiPerm = SiteShortcutHelper.checkXiaomiShortcutOp(this)
+        if (xiaomiPerm == false) {
+            showXiaomiShortcutPermissionModal()
+            return
+        }
+
+        val callback = SiteShortcutHelper.createPinCallbackSender(this, shortcutId.hashCode())
+        val requested = ShortcutManagerCompat.requestPinShortcut(this, shortcut, callback.intentSender)
+        if (!requested) {
+            if (SiteShortcutHelper.isXiaomiOrHyperOsDevice()) {
+                showXiaomiShortcutPermissionModal()
+            } else {
+                Toast.makeText(this, R.string.pin_not_supported, Toast.LENGTH_LONG).show()
+            }
+        } else if (SiteShortcutHelper.isXiaomiOrHyperOsDevice() && xiaomiPerm == null) {
+            Toast.makeText(
+                this,
+                "Shortcut requested. Allow \"Create shortcuts\" in app permissions if needed.",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            Toast.makeText(this, R.string.pin_requested, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showXiaomiShortcutPermissionModal() {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+
+        showStyledModal(
+            title = "Allow Home screen shortcuts",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "HyperOS / MIUI may block Home screen shortcuts unless enabled.\n\nOpen App info → Other permissions → enable \"Home screen shortcuts\", then try again."
+                    textSize = 13.5f
+                    setTextColor(primary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("App Permissions", accent, accent) {
+                    closeCustomModal()
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {
+                        Toast.makeText(this, "Open Settings → Apps → Evo → Other permissions", Toast.LENGTH_LONG).show()
+                    }
+                })
+            }
+        )
+    }
+
+    private fun showTranslateDialog(wv: WebView) {
+        val languages = listOf(
+            "English" to "en",
+            "Hindi" to "hi",
+            "Urdu" to "ur",
+            "Spanish" to "es",
+            "French" to "fr",
+            "German" to "de",
+            "Arabic" to "ar",
+            "Japanese" to "ja",
+            "Chinese" to "zh-CN",
+            "Korean" to "ko"
+        )
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        showStyledModal(
+            title = "Translate Page To",
+            buildBody = { body ->
+                val scroll = android.widget.ScrollView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (260 * density).toInt()
+                    )
+                }
+                val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                languages.forEach { (label, code) ->
+                    val item = TextView(this).apply {
+                        text = label
+                        textSize = 14f
+                        setTextColor(primary)
+                        background = makeGlassCardDrawable(dark, accent, 12f, 28)
+                        setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = (6 * density).toInt() }
+                        setOnClickListener {
+                            closeCustomModal()
+                            Toast.makeText(this@BrowserActivity, "Translating to $label…", Toast.LENGTH_SHORT).show()
+                            lifecycleScope.launch {
+                                val ok = BrowserExtrasHelper.translatePage(wv, code)
+                                Toast.makeText(
+                                    this@BrowserActivity,
+                                    if (ok) "Translated to $label" else "Translation unavailable",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                    listCol.addView(item)
+                }
+                scroll.addView(listCol)
+                body.addView(scroll)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+            }
+        )
+    }
+
+    private fun setupFindInPage() {
+        binding.btnFindClose.setOnClickListener {
+            binding.blurFindInPageBar.visibility = View.GONE
+            activeWebView()?.clearMatches()
+            binding.etFindInPage.setText("")
+            hideKeyboard()
+        }
+        binding.btnFindNext.setOnClickListener { activeWebView()?.findNext(true) }
+        binding.btnFindPrev.setOnClickListener { activeWebView()?.findNext(false) }
+        binding.etFindInPage.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val q = s?.toString().orEmpty()
+                val wv = activeWebView() ?: return
+                if (q.isEmpty()) {
+                    wv.clearMatches()
+                    binding.tvFindCount.text = "0/0"
+                } else {
+                    wv.setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
+                        val shown = if (numberOfMatches > 0) activeMatchOrdinal + 1 else 0
+                        binding.tvFindCount.text = "$shown/$numberOfMatches"
+                    }
+                    wv.findAllAsync(q)
+                }
+            }
+
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun setupPageSourceOverlay() {
+        binding.btnClosePageSource.setOnClickListener {
+            binding.pageSourceOverlay.visibility = View.GONE
+        }
+        binding.btnCopyPageSource.setOnClickListener {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("HTML Source", binding.tvPageSourceContent.text))
+            Toast.makeText(this, "Copied source", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun setupManagerOverlay() {
+        binding.btnManagerClose.setOnClickListener { closeManagerOverlay() }
+        binding.managerOverlay.setOnClickListener { closeManagerOverlay() }
+        binding.managerCard.setOnClickListener { }
+
+        binding.etManagerSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                renderManagerContent()
+            }
+
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun openManager(mode: ManagerMode) {
+        managerMode = mode
+        isDownloadSelectDeleteMode = false
+        selectedDownloadIds.clear()
+        binding.etManagerSearch.setText("")
+        applyVisualTheme()
+
+        when (mode) {
+            ManagerMode.BOOKMARKS -> {
+                binding.tvManagerTitle.text = getString(R.string.browser_bookmarks)
+                binding.etManagerSearch.visibility = View.VISIBLE
+                binding.managerChipsScroll.visibility = View.VISIBLE
+                binding.btnManagerAction1.visibility = View.VISIBLE
+                binding.btnManagerAction2.visibility = View.VISIBLE
+                binding.btnManagerAction1.text = "Import"
+                binding.btnManagerAction2.text = "Export"
+                binding.btnManagerAction1.setOnClickListener {
+                    importBookmarksLauncher.launch(arrayOf("text/html", "*/*"))
+                }
+                binding.btnManagerAction2.setOnClickListener {
+                    exportBookmarksLauncher.launch("evo_bookmarks.html")
+                }
+            }
+            ManagerMode.HISTORY -> {
+                binding.tvManagerTitle.text = getString(R.string.browser_history)
+                binding.etManagerSearch.visibility = View.VISIBLE
+                binding.managerChipsScroll.visibility = View.GONE
+                binding.btnManagerAction1.visibility = View.VISIBLE
+                binding.btnManagerAction2.visibility = View.GONE
+                binding.btnManagerAction1.text = "Clear All"
+                binding.btnManagerAction1.setOnClickListener {
+                    viewModel.clearAllHistory()
+                }
+            }
+            ManagerMode.DOWNLOADS -> {
+                binding.tvManagerTitle.text = getString(R.string.browser_downloads_mgr)
+                binding.etManagerSearch.visibility = View.GONE
+                binding.managerChipsScroll.visibility = View.VISIBLE
+                binding.btnManagerAction1.visibility = View.VISIBLE
+                binding.btnManagerAction2.visibility = View.VISIBLE
+                updateDownloadManagerTopButtons()
+                if (activeTab()?.isHome == false) {
+                    activeWebView()?.let { wv ->
+                        BrowserExtrasHelper.scanPageMedia(wv) { found ->
+                            sniffedMediaCache = found
+                            if (selectedDownloadFilter == "SNIFFED") {
+                                renderManagerContent()
+                            }
+                        }
+                    }
+                } else {
+                    sniffedMediaCache = emptyList()
+                }
+            }
+            ManagerMode.NONE -> return
+        }
+
+        renderManagerChips()
+        renderManagerContent()
+        binding.managerOverlay.visibility = View.VISIBLE
+        binding.managerOverlay.bringToFront()
+    }
+
+    private fun updateDownloadManagerTopButtons() {
+        binding.btnManagerAction1.text = "Clear History"
+        binding.btnManagerAction1.setOnClickListener {
+            confirmClearDownloadHistoryOnly()
+        }
+        if (isDownloadSelectDeleteMode) {
+            binding.btnManagerAction2.text = if (selectedDownloadIds.isEmpty()) "Cancel Select" else "Delete (${selectedDownloadIds.size})"
+            binding.btnManagerAction2.setOnClickListener {
+                if (selectedDownloadIds.isEmpty()) {
+                    isDownloadSelectDeleteMode = false
+                    updateDownloadManagerTopButtons()
+                    renderManagerContent()
+                } else {
+                    confirmDeleteSelectedFiles(selectedDownloadIds.toList())
+                }
+            }
+        } else {
+            binding.btnManagerAction2.text = "Delete Files"
+            binding.btnManagerAction2.setOnClickListener {
+                val hasCompleted = FastDownloadEngine.getItems(this).any {
+                    it.status == FastDownloadEngine.Status.COMPLETED
+                }
+                if (!hasCompleted) {
+                    Toast.makeText(this, "No completed files to delete", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                isDownloadSelectDeleteMode = true
+                selectedDownloadIds.clear()
+                updateDownloadManagerTopButtons()
+                renderManagerContent()
+            }
+        }
+    }
+
+    private fun confirmClearDownloadHistoryOnly() {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        showStyledModal(
+            title = "Clear Download History Only",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "This removes finished records from Evo's download list. Your downloaded files will remain untouched on your device."
+                    textSize = 13.5f
+                    setTextColor(secondary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Clear History", accent, accent) {
+                    FastDownloadEngine.clearHistoryOnly(this)
+                    closeCustomModal()
+                    renderManagerContent()
+                    Toast.makeText(this, "Download history cleared (files kept)", Toast.LENGTH_SHORT).show()
+                })
+            }
+        )
+    }
+
+    private fun confirmDeleteSingleFile(item: FastDownloadEngine.DownloadItem) {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val red = Color.parseColor("#FF3B30")
+        showStyledModal(
+            title = "Delete Downloaded File",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "Permanently delete \"${item.fileName}\" from device storage? This cannot be undone."
+                    textSize = 13.5f
+                    setTextColor(secondary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Delete File", red, red) {
+                    val deleted = FastDownloadEngine.deleteDownloadedFileAndRecord(this, item.id)
+                    closeCustomModal()
+                    renderManagerContent()
+                    Toast.makeText(
+                        this,
+                        if (deleted) "Deleted file from storage" else "Removed record (file missing)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                })
+            }
+        )
+    }
+
+    private fun confirmDeleteSelectedFiles(ids: List<String>) {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val red = Color.parseColor("#FF3B30")
+        showStyledModal(
+            title = "Delete ${ids.size} Downloaded File(s)",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "Permanently delete the ${ids.size} selected file(s) from device storage? This cannot be undone."
+                    textSize = 13.5f
+                    setTextColor(secondary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Delete Files", red, red) {
+                    val deletedCount = FastDownloadEngine.deleteSelectedFiles(this, ids)
+                    isDownloadSelectDeleteMode = false
+                    selectedDownloadIds.clear()
+                    closeCustomModal()
+                    updateDownloadManagerTopButtons()
+                    renderManagerContent()
+                    Toast.makeText(this, "Deleted $deletedCount file(s)", Toast.LENGTH_SHORT).show()
+                })
+            }
+        )
+    }
+
+    private fun closeManagerOverlay() {
+        managerMode = ManagerMode.NONE
+        isDownloadSelectDeleteMode = false
+        selectedDownloadIds.clear()
+        binding.managerOverlay.visibility = View.GONE
+        hideKeyboard()
+        updateBarVisibilityForActiveTab()
+    }
+
+    private fun renderManagerChips() {
+        val row = binding.managerChipsRow
+        row.removeAllViews()
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+        val primary = if (dark) Color.WHITE else Color.BLACK
+
+        val items: List<Pair<String, String>> = when (managerMode) {
+            ManagerMode.BOOKMARKS -> listOf("All" to "All") + latestFolders.map { it to it }
+            ManagerMode.DOWNLOADS -> listOf(
+                "ALL" to "All",
+                "VIDEO" to "Video",
+                "AUDIO" to "Audio",
+                "DOCUMENT" to "Docs",
+                "IMAGE" to "Images",
+                "APK" to "APK",
+                "SNIFFED" to "Sniffed Media"
+            )
+            else -> emptyList()
+        }
+
+        val currentSel = if (managerMode == ManagerMode.BOOKMARKS) selectedBookmarkFolder else selectedDownloadFilter
+        items.forEach { (key, label) ->
+            val selected = key == currentSel
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 12f
+                setTextColor(if (selected) accent else primary)
+                background = makeGlassCardDrawable(dark, accent, 14f, if (selected) 150 else 28)
+                setPadding((12 * density).toInt(), (6 * density).toInt(), (12 * density).toInt(), (6 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = (6 * density).toInt()
+                }
+                setOnClickListener {
+                    if (managerMode == ManagerMode.BOOKMARKS) {
+                        selectedBookmarkFolder = key
+                    } else {
+                        selectedDownloadFilter = key
+                    }
+                    renderManagerChips()
+                    renderManagerContent()
+                }
+            }
+            row.addView(chip)
+        }
+    }
+
+    private fun renderManagerContent() {
+        val container = binding.managerListContainer
+        container.removeAllViews()
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val accent = activeAccentColor()
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val density = resources.displayMetrics.density
+        val query = binding.etManagerSearch.text?.toString()?.trim()?.lowercase(Locale.US).orEmpty()
+
+        when (managerMode) {
+            ManagerMode.BOOKMARKS -> {
+                val filtered = latestBookmarks.filter { b ->
+                    (selectedBookmarkFolder == "All" || b.folder == selectedBookmarkFolder) &&
+                        (query.isEmpty() || b.title.lowercase(Locale.US).contains(query) ||
+                            b.url.lowercase(Locale.US).contains(query))
+                }
+                if (filtered.isEmpty()) {
+                    container.addView(makeEmptyStateText("No bookmarks found", secondary, density))
+                    return
+                }
+                filtered.forEach { b ->
+                    val card = makeManagerRowCard(
+                        title = b.title,
+                        subtitle = "${b.folder} · ${b.url}",
+                        actionLabel = "Delete",
+                        dark = dark,
+                        accent = accent,
+                        primary = primary,
+                        secondary = secondary,
+                        density = density,
+                        onOpen = {
+                            closeManagerOverlay()
+                            loadInputOrUrl(b.url)
+                        },
+                        onAction = { viewModel.removeBookmark(b.id) }
+                    )
+                    container.addView(card)
+                }
+            }
+            ManagerMode.HISTORY -> {
+                val filtered = latestHistory.filter { h ->
+                    query.isEmpty() || h.title.lowercase(Locale.US).contains(query) ||
+                        h.url.lowercase(Locale.US).contains(query)
+                }
+                if (filtered.isEmpty()) {
+                    container.addView(makeEmptyStateText("No browsing history", secondary, density))
+                    return
+                }
+                filtered.forEach { h ->
+                    val ago = DateUtils.getRelativeTimeSpanString(h.visitedAt)
+                    val card = makeManagerRowCard(
+                        title = h.title,
+                        subtitle = "$ago · ${h.url}",
+                        actionLabel = "Remove",
+                        dark = dark,
+                        accent = accent,
+                        primary = primary,
+                        secondary = secondary,
+                        density = density,
+                        onOpen = {
+                            closeManagerOverlay()
+                            loadInputOrUrl(h.url)
+                        },
+                        onAction = { viewModel.deleteHistoryItem(h.id) }
+                    )
+                    container.addView(card)
+                }
+            }
+            ManagerMode.DOWNLOADS -> {
+                if (selectedDownloadFilter == "SNIFFED") {
+                    if (sniffedMediaCache.isEmpty()) {
+                        container.addView(
+                            makeEmptyStateText(
+                                "No playable video/audio detected on current tab",
+                                secondary,
+                                density
+                            )
+                        )
+                        return
+                    }
+                    sniffedMediaCache.forEach { media ->
+                        val card = makeManagerRowCard(
+                            title = media.fileName,
+                            subtitle = "${media.mimeType} · ${media.url}",
+                            actionLabel = "Download",
+                            dark = dark,
+                            accent = accent,
+                            primary = primary,
+                            secondary = secondary,
+                            density = density,
+                            onOpen = {
+                                FastDownloadEngine.enqueue(
+                                    context = this,
+                                    url = media.url,
+                                    fileName = media.fileName,
+                                    mimeType = media.mimeType,
+                                    userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa
+                                )
+                                Toast.makeText(this, "Downloading ${media.fileName}", Toast.LENGTH_SHORT).show()
+                            },
+                            onAction = {
+                                FastDownloadEngine.enqueue(
+                                    context = this,
+                                    url = media.url,
+                                    fileName = media.fileName,
+                                    mimeType = media.mimeType,
+                                    userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa
+                                )
+                                Toast.makeText(this, "Downloading ${media.fileName}", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                        container.addView(card)
+                    }
+                    return
+                }
+
+                val items = FastDownloadEngine.getItems(this).filter {
+                    selectedDownloadFilter == "ALL" || it.category.name == selectedDownloadFilter
+                }
+                if (items.isEmpty()) {
+                    container.addView(makeEmptyStateText("No downloads in this category", secondary, density))
+                    return
+                }
+                items.forEach { item ->
+                    container.addView(buildDownloadManagerCard(item, dark, accent, primary, secondary, density))
+                }
+            }
+            ManagerMode.NONE -> Unit
+        }
+    }
+
+    private fun buildDownloadManagerCard(
+        item: FastDownloadEngine.DownloadItem,
+        dark: Boolean,
+        accent: Int,
+        primary: Int,
+        secondary: Int,
+        density: Float
+    ): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeGlassCardDrawable(dark, accent, 14f, 24)
+            setPadding((14 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (8 * density).toInt()
+            }
+        }
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        if (isDownloadSelectDeleteMode && item.status == FastDownloadEngine.Status.COMPLETED) {
+            val cb = CheckBox(this).apply {
+                isChecked = selectedDownloadIds.contains(item.id)
+                buttonTintList = ColorStateList.valueOf(accent)
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selectedDownloadIds.add(item.id) else selectedDownloadIds.remove(item.id)
+                    updateDownloadManagerTopButtons()
+                }
+            }
+            topRow.addView(cb)
+        }
+
+        val infoCol = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val pct = if (item.totalBytes > 0L) {
+            ((item.downloadedBytes * 100L) / item.totalBytes).toInt().coerceIn(0, 100)
+        } else 0
+
+        val meta = when (item.status) {
+            FastDownloadEngine.Status.PROBING -> item.errorMessage.ifBlank { "Connecting…" }
+            FastDownloadEngine.Status.DOWNLOADING ->
+                "${item.threadsUsed}x · ${formatBytes(item.speedBytesPerSec)}/s · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)} ($pct%)"
+            FastDownloadEngine.Status.COMPLETED ->
+                "${item.category.label} · ${formatBytes(item.totalBytes)} · Completed"
+            FastDownloadEngine.Status.PAUSED ->
+                "Paused · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)}"
+            FastDownloadEngine.Status.FAILED ->
+                "Failed: ${item.errorMessage}"
+            FastDownloadEngine.Status.CANCELED ->
+                "Canceled (partial file deleted)"
+        }
+
+        infoCol.addView(TextView(this).apply {
+            text = item.fileName
+            textSize = 13.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setTextColor(primary)
+        })
+        infoCol.addView(TextView(this).apply {
+            text = meta
+            textSize = 11.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(secondary)
+        })
+        topRow.addView(infoCol)
+        card.addView(topRow)
+
+        if (item.status == FastDownloadEngine.Status.DOWNLOADING ||
+            item.status == FastDownloadEngine.Status.PROBING ||
+            item.status == FastDownloadEngine.Status.PAUSED
+        ) {
+            card.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (4 * density).toInt()
+                ).apply { topMargin = (6 * density).toInt() }
+                max = 100
+                isIndeterminate = item.status == FastDownloadEngine.Status.PROBING || item.totalBytes <= 0L
+                progress = pct
+                progressTintList = ColorStateList.valueOf(accent)
+            })
+        }
+
+        val actionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, (8 * density).toInt(), 0, 0)
+        }
+
+        fun makeActionChip(label: String, color: Int, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                textSize = 11.5f
+                setTextColor(color)
+                background = makeGlassCardDrawable(dark, color, 10f, 65)
+                setPadding((10 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = (6 * density).toInt() }
+                setOnClickListener { onClick() }
+            }
+        }
+
+        val green = Color.parseColor("#34C759")
+        val red = Color.parseColor("#FF3B30")
+
+        when (item.status) {
+            FastDownloadEngine.Status.COMPLETED -> {
+                val primaryActionLabel = if (FastDownloadEngine.isApkDownload(item)) "Install" else "Open"
+                actionsRow.addView(makeActionChip(primaryActionLabel, accent) { openDownloadedItem(item) })
+                actionsRow.addView(makeActionChip("Share", primary) { shareDownloadedItem(item) })
+                actionsRow.addView(makeActionChip("Remove History", secondary) {
+                    FastDownloadEngine.removeFromHistoryOnly(this, item.id)
+                    Toast.makeText(this, "Removed from history (file kept)", Toast.LENGTH_SHORT).show()
+                })
+                actionsRow.addView(makeActionChip("Delete File", red) {
+                    confirmDeleteSingleFile(item)
+                })
+            }
+            FastDownloadEngine.Status.DOWNLOADING, FastDownloadEngine.Status.PROBING -> {
+                actionsRow.addView(makeActionChip("Pause", accent) {
+                    FastDownloadEngine.pause(this, item.id)
+                })
+                actionsRow.addView(makeActionChip("Cancel", red) {
+                    FastDownloadEngine.cancel(this, item.id)
+                })
+            }
+            FastDownloadEngine.Status.PAUSED, FastDownloadEngine.Status.FAILED -> {
+                actionsRow.addView(makeActionChip("Resume", green) {
+                    FastDownloadEngine.resume(this, item.id)
+                })
+                actionsRow.addView(makeActionChip("Cancel", red) {
+                    FastDownloadEngine.cancel(this, item.id)
+                })
+            }
+            FastDownloadEngine.Status.CANCELED -> {
+                actionsRow.addView(makeActionChip("Remove Task", secondary) {
+                    FastDownloadEngine.removeCancelledOrPartialTask(this, item.id)
+                })
+            }
+        }
+
+        card.addView(actionsRow)
+        return card
+    }
+
+    private fun makeEmptyStateText(msg: String, color: Int, density: Float): TextView {
+        return TextView(this).apply {
+            text = msg
+            textSize = 13.5f
+            setTextColor(color)
+            gravity = Gravity.CENTER
+            setPadding(0, (36 * density).toInt(), 0, (36 * density).toInt())
+        }
+    }
+
+    private fun makeManagerRowCard(
+        title: String,
+        subtitle: String,
+        actionLabel: String,
+        dark: Boolean,
+        accent: Int,
+        primary: Int,
+        secondary: Int,
+        density: Float,
+        onOpen: () -> Unit,
+        onAction: () -> Unit
+    ): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = makeGlassCardDrawable(dark, accent, 14f, 24)
+            setPadding((14 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (8 * density).toInt()
+            }
+            setOnClickListener { onOpen() }
+        }
+
+        val textCol = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            orientation = LinearLayout.VERTICAL
+        }
+        val tvTitle = TextView(this).apply {
+            text = title
+            textSize = 13.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(primary)
+        }
+        val tvSub = TextView(this).apply {
+            text = subtitle
+            textSize = 11.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setTextColor(secondary)
+        }
+        textCol.addView(tvTitle)
+        textCol.addView(tvSub)
+
+        val btn = TextView(this).apply {
+            text = actionLabel
+            textSize = 12f
+            setTextColor(accent)
+            setPadding((10 * density).toInt(), (6 * density).toInt(), (8 * density).toInt(), (6 * density).toInt())
+            setOnClickListener { onAction() }
+        }
+
+        row.addView(textCol)
+        row.addView(btn)
+        return row
+    }
+
+    private fun setupTabSwitcherOverlay() {
+        binding.btnTabsDone.setOnClickListener {
+            binding.tabSortPopupOverlay.visibility = View.GONE
+            binding.tabSwitcherOverlay.visibility = View.GONE
+            updateBarVisibilityForActiveTab()
+        }
+
+        binding.btnTabsAddNormal.setOnClickListener {
+            binding.tabSortPopupOverlay.visibility = View.GONE
+            binding.tabSwitcherOverlay.visibility = View.GONE
+            openNewTab(null, switchTo = true, isIncognito = false)
+        }
+
+        binding.btnTabsAddIncognito.setOnClickListener {
+            binding.tabSortPopupOverlay.visibility = View.GONE
+            binding.tabSwitcherOverlay.visibility = View.GONE
+            openNewTab(null, switchTo = true, isIncognito = true)
+        }
+
+        binding.btnTabsClosePrivate.setOnClickListener {
+            closeAllIncognitoTabs()
+            if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+                renderTabCards()
+            }
+        }
+
+        binding.btnTabsSort.setOnClickListener {
+            toggleTabSortPopup()
+        }
+
+        binding.btnTabsCountPill.setOnClickListener {
+            toggleTabSortPopup()
+        }
+
+        binding.btnTabsCountPill.setOnLongClickListener {
+            toggleTabSortPopup(forceShow = true)
+            true
+        }
+
+        binding.tabSortPopupOverlay.setOnClickListener {
+            binding.tabSortPopupOverlay.visibility = View.GONE
+        }
+        binding.tabSortPopupCard.setOnClickListener { }
+
+        binding.btnArrangeTabsByTitle.setOnClickListener {
+            binding.tabSortPopupOverlay.visibility = View.GONE
+            sortTabsByTitle()
+        }
+
+        binding.btnArrangeTabsByWebsite.setOnClickListener {
+            binding.tabSortPopupOverlay.visibility = View.GONE
+            sortTabsByWebsite()
+        }
+
+        binding.btnCloseAllTabs.setOnClickListener {
+            binding.tabSortPopupOverlay.visibility = View.GONE
+            binding.tabSwitcherOverlay.visibility = View.GONE
+            closeAllTabs()
+        }
+    }
+
+    private fun toggleTabSortPopup(forceShow: Boolean = false) {
+        val show = if (forceShow) true else binding.tabSortPopupOverlay.visibility != View.VISIBLE
+        binding.tabSortPopupOverlay.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            binding.tabSortPopupOverlay.bringToFront()
+        }
+    }
+
+    private fun tabDisplayTitle(tab: BrowserTab): String {
+        return when {
+            tab.isHome && tab.isIncognito -> "Private Start Page"
+            tab.isHome -> "Start Page"
+            else -> tab.webView?.title?.takeIf { it.isNotBlank() }
+                ?: tab.savedTitle.takeIf { it.isNotBlank() }
+                ?: Uri.parse(tab.webView?.url ?: tab.savedUrl).host?.removePrefix("www.")
+                ?: "New Tab"
+        }
+    }
+
+    private fun tabDisplayHost(tab: BrowserTab): String {
+        if (tab.isHome) return ""
+        return try {
+            Uri.parse(tab.webView?.url ?: tab.savedUrl).host?.removePrefix("www.").orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun sortTabsByTitle() {
+        val current = activeTab() ?: return
+        tabs.sortWith(compareBy<BrowserTab> { it.isHome }.thenBy { tabDisplayTitle(it).lowercase() })
+        activeTabIndex = tabs.indexOf(current).coerceAtLeast(0)
+        schedulePersistTabs()
+        renderTabCards()
+    }
+
+    private fun sortTabsByWebsite() {
+        val current = activeTab() ?: return
+        tabs.sortWith(
+            compareBy<BrowserTab> { it.isHome }
+                .thenBy { tabDisplayHost(it).lowercase() }
+                .thenBy { tabDisplayTitle(it).lowercase() }
+        )
+        activeTabIndex = tabs.indexOf(current).coerceAtLeast(0)
+        schedulePersistTabs()
+        renderTabCards()
+    }
+
+    private fun openTabSwitcher() {
+        activeTab()?.let { if (!it.isHome) captureTabThumbnail(it) }
+        binding.tabSortPopupOverlay.visibility = View.GONE
+        applyVisualTheme()
+        renderTabCards()
+        binding.tabSwitcherOverlay.apply {
+            alpha = 0f
+            scaleX = 0.96f
+            scaleY = 0.96f
+            visibility = View.VISIBLE
+            bringToFront()
+            animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(180L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+    }
+
+    private fun renderTabCards() {
+        val container = binding.tabCardsContainer
+        container.removeAllViews()
+
+        val hasIncognito = tabs.any { it.isIncognito }
+        binding.btnTabsClosePrivate.visibility = if (hasIncognito) View.VISIBLE else View.GONE
+        val countLabel = "${tabs.size} ${if (tabs.size == 1) "Tab" else "Tabs"}"
+        binding.tvTabSwitcherTitle.text = countLabel
+        binding.tvTabPillCount.text = countLabel
+
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+        val gap = (12 * density).toInt()
+
+        val pairs = tabs.withIndex().chunked(2)
+        pairs.forEachIndexed { rowIdx, rowTabs ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (rowIdx > 0) topMargin = gap
+                }
+            }
+
+            for (col in 0 until 2) {
+                val indexed = rowTabs.getOrNull(col)
+                if (indexed == null) {
+                    val spacer = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                            marginStart = gap
+                        }
+                    }
+                    row.addView(spacer)
+                    continue
+                }
+                val card = buildTabCard(indexed.index, indexed.value, dark, accent, density)
+                card.layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply {
+                    if (col > 0) marginStart = gap
+                }
+                row.addView(card)
+            }
+            container.addView(row)
+        }
+    }
+
+    private fun buildTabCard(
+        index: Int,
+        tab: BrowserTab,
+        dark: Boolean,
+        accent: Int,
+        density: Float
+    ): View {
+        val isActive = index == activeTabIndex
+        val cardColor = if (tab.isIncognito) Color.parseColor("#AF52DE") else accent
+
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                binding.tabSortPopupOverlay.visibility = View.GONE
+                binding.tabSwitcherOverlay.visibility = View.GONE
+                switchToTab(index)
+            }
+            setOnLongClickListener {
+                toggleTabSortPopup(forceShow = true)
+                true
+            }
+        }
+
+        val cardBg = EvoGlassHelper.makeGlassSurface(
+            context = this,
+            isDark = dark || tab.isIncognito,
+            cornerDp = 22f,
+            accentColor = cardColor,
+            borderAlpha = if (isActive) 200 else -1,
+            isIncognito = tab.isIncognito
+        )
+
+        val previewCard = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (160 * density).toInt()
+            )
+            background = cardBg
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            EvoGlassHelper.applySoftShadow(this, if (isActive) 4f else 2f)
+        }
+
+        val bmp = tab.thumbnail
+        if (!tab.isHome && bmp != null && !bmp.isRecycled) {
+            val iv = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(bmp)
+            }
+            previewCard.addView(iv)
+        } else {
+            val badge = LinearLayout(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+            }
+            val icon = ImageView(this).apply {
+                if (tab.isIncognito) {
+                    val sz = (28 * density).toInt()
+                    layoutParams = LinearLayout.LayoutParams(sz, sz)
+                    setImageResource(R.drawable.ic_incognito)
+                    imageTintList = ColorStateList.valueOf(cardColor)
+                } else {
+                    layoutParams = LinearLayout.LayoutParams(
+                        (76 * density).toInt(),
+                        (26 * density).toInt()
+                    )
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageResource(R.drawable.ic_brand_mark)
+                    imageTintList = null
+                }
+            }
+            val sub = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (6 * density).toInt() }
+                text = when {
+                    tab.isIncognito -> "PRIVATE"
+                    tab.isHome -> "START PAGE"
+                    tab.webView == null -> "SAVED TAB"
+                    else -> "LOADING"
+                }
+                textSize = 9.5f
+                setTextColor(cardColor)
+            }
+            badge.addView(icon)
+            badge.addView(sub)
+            previewCard.addView(badge)
+        }
+
+        val primaryText = if (dark || tab.isIncognito) Color.WHITE else Color.BLACK
+        val secondaryText = if (dark || tab.isIncognito) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val closeCircle = FrameLayout(this).apply {
+            val sz = (24 * density).toInt()
+            layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.TOP or Gravity.END).apply {
+                topMargin = (8 * density).toInt()
+                marginEnd = (8 * density).toInt()
+            }
+            background = EvoGlassHelper.makeGlassSurface(
+                context = this@BrowserActivity,
+                isDark = dark || tab.isIncognito,
+                cornerDp = 12f,
+                fillOverride = if (dark || tab.isIncognito) Color.argb(185, 28, 28, 30) else Color.argb(200, 255, 255, 255)
+            )
+            setOnClickListener {
+                closeTab(index)
+                renderTabCards()
+            }
+        }
+        val ivX = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            val pad = (6 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+            setImageResource(R.drawable.ic_close)
+            setColorFilter(primaryText)
+        }
+        closeCircle.addView(ivX)
+        previewCard.addView(closeCircle)
+        wrapper.addView(previewCard)
+
+        // Favicon + Title under each rounded preview card
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (7 * density).toInt()
+                bottomMargin = (4 * density).toInt()
+            }
+            setPadding((4 * density).toInt(), 0, (4 * density).toInt(), 0)
+        }
+
+        val faviconSize = (15 * density).toInt()
+        val ivFavicon = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(faviconSize, faviconSize)
+            val urlStr = tab.webView?.url ?: tab.savedUrl
+            val cached = if (!tab.isHome && urlStr.isNotBlank()) loadCachedFavicon(urlStr) else null
+            val webFav = if (!tab.isHome) tab.webView?.favicon else null
+            when {
+                tab.isIncognito -> {
+                    setImageResource(R.drawable.ic_incognito)
+                    imageTintList = ColorStateList.valueOf(Color.parseColor("#AF52DE"))
+                }
+                tab.isHome -> {
+                    setImageResource(R.drawable.ic_brand_square)
+                    imageTintList = null
+                }
+                webFav != null && !webFav.isRecycled -> setImageBitmap(webFav)
+                cached != null && !cached.isRecycled -> setImageBitmap(cached)
+                else -> {
+                    setImageResource(R.drawable.ic_globe)
+                    imageTintList = ColorStateList.valueOf(secondaryText)
+                }
+            }
+        }
+
+        val titleText = tabDisplayTitle(tab)
+        val tvTitle = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = (6 * density).toInt()
+            }
+            text = titleText
+            textSize = 12.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(if (isActive) cardColor else primaryText)
+        }
+
+        footer.addView(ivFavicon)
+        footer.addView(tvTitle)
+        wrapper.addView(footer)
+        return wrapper
+    }
+
+    private fun setupShieldsOverlay() {
+        binding.shieldsOverlay.setOnClickListener { closeShieldsPanel() }
+        binding.shieldsCard.setOnClickListener { }
+        binding.btnShieldsClose.setOnClickListener { closeShieldsPanel() }
+        binding.btnShieldsCustomRules.setOnClickListener { showCustomRulesDialog() }
+        binding.btnShieldsAddToHome.setOnClickListener {
+            closeShieldsPanel()
+            openAddSiteToHomeScreenDialog()
+        }
+        binding.btnShieldsClearSiteData.setOnClickListener {
+            val tab = activeTab() ?: return@setOnClickListener
+            val host = tab.currentHost ?: return@setOnClickListener
+            ClearBrowsingDataHelper.clearSiteData(prefs, host, tab.webView?.url ?: tab.savedUrl)
+            shieldsDirtyReload = true
+            closeShieldsPanel()
+            Toast.makeText(
+                this,
+                "Cleared cookies, storage & permissions for $host (cache is global & kept)",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        binding.btnShieldsUpdateLists.setOnClickListener {
+            AdBlockUpdateWorker.runNow(this)
+            Toast.makeText(this, "Updating EasyList & EasyPrivacy…", Toast.LENGTH_SHORT).show()
+            mainHandler.postDelayed({ updateShieldsTelemetryText() }, 2500L)
+        }
+    }
+
+    private fun openShieldsPanel() {
+        shieldsDirtyReload = false
+        applyVisualTheme()
+        updateShieldsTelemetryText()
+
+        val active = activeTab()
+        val host = active?.currentHost
+        val canPinHome = active != null && !active.isHome &&
+            SiteShortcutHelper.sanitizeHttpUrl(active.webView?.url ?: active.savedUrl) != null
+        binding.rowSiteShields.visibility = if (host.isNullOrBlank()) View.GONE else View.VISIBLE
+        binding.btnShieldsAddToHome.visibility = if (canPinHome) View.VISIBLE else View.GONE
+        binding.btnShieldsClearSiteData.visibility = if (host.isNullOrBlank()) View.GONE else View.VISIBLE
+        if (!host.isNullOrBlank()) {
+            binding.tvSiteShieldTitle.text = "Shields for $host"
+            binding.btnShieldsClearSiteData.text = "Clear data for $host"
+        }
+
+        binding.swShieldsSite.setOnCheckedChangeListener(null)
+        binding.swShieldsMaster.setOnCheckedChangeListener(null)
+        binding.swShieldsCosmetic.setOnCheckedChangeListener(null)
+        binding.swShieldsPopups.setOnCheckedChangeListener(null)
+        binding.swShieldsTracking.setOnCheckedChangeListener(null)
+        binding.swShieldsCookies.setOnCheckedChangeListener(null)
+
+        binding.swShieldsSite.isChecked = prefs.isSiteShieldsEnabled(host)
+        binding.swShieldsMaster.isChecked = prefs.adBlockEnabled
+        binding.swShieldsCosmetic.isChecked = prefs.adBlockCosmeticEnabled
+        binding.swShieldsPopups.isChecked = prefs.adBlockPopupEnabled
+        binding.swShieldsTracking.isChecked = prefs.adBlockTrackerStripEnabled
+        binding.swShieldsCookies.isChecked = prefs.adBlockBlockThirdPartyCookies
+
+        binding.swShieldsSite.setOnCheckedChangeListener { _, isChecked ->
+            if (!host.isNullOrBlank()) {
+                prefs.setSiteShieldsEnabled(host, isChecked)
+                shieldsDirtyReload = true
+                updateShieldUi()
+                updateShieldsTelemetryText()
+            }
+        }
+        binding.swShieldsMaster.setOnCheckedChangeListener { _, isChecked ->
+            prefs.adBlockEnabled = isChecked
+            shieldsDirtyReload = true
+            updateShieldUi()
+            updateShieldsTelemetryText()
+        }
+        binding.swShieldsCosmetic.setOnCheckedChangeListener { _, isChecked ->
+            prefs.adBlockCosmeticEnabled = isChecked
+            shieldsDirtyReload = true
+            updateShieldUi()
+            updateShieldsTelemetryText()
+        }
+        binding.swShieldsPopups.setOnCheckedChangeListener { _, isChecked ->
+            prefs.adBlockPopupEnabled = isChecked
+            shieldsDirtyReload = true
+            updateShieldUi()
+            updateShieldsTelemetryText()
+        }
+        binding.swShieldsTracking.setOnCheckedChangeListener { _, isChecked ->
+            prefs.adBlockTrackerStripEnabled = isChecked
+            shieldsDirtyReload = true
+            updateShieldUi()
+            updateShieldsTelemetryText()
+        }
+        binding.swShieldsCookies.setOnCheckedChangeListener { _, isChecked ->
+            prefs.adBlockBlockThirdPartyCookies = isChecked
+            tabs.forEach { tab ->
+                tab.webView?.let { wv ->
+                    CookieManager.getInstance()
+                        .setAcceptThirdPartyCookies(wv, !prefs.adBlockBlockThirdPartyCookies)
+                }
+            }
+            shieldsDirtyReload = true
+        }
+
+        binding.shieldsOverlay.visibility = View.VISIBLE
+        binding.shieldsOverlay.bringToFront()
+    }
+
+    private fun closeShieldsPanel() {
+        binding.shieldsOverlay.visibility = View.GONE
+        if (shieldsDirtyReload && activeTab()?.isHome == false) {
+            activeWebView()?.reload()
+        }
+        shieldsDirtyReload = false
+        updateBarVisibilityForActiveTab()
+    }
+
+    private fun updateShieldsTelemetryText() {
+        val tab = activeTab()
+        val pageBlocked = tab?.blockedOnPage?.get() ?: 0
+        val state = currentShieldState(tab?.currentHost)
+        val stateColor = shieldStateColor(state)
+        val stateLabel = when (state) {
+            ShieldState.FULL -> "ON"
+            ShieldState.PARTIAL -> "PARTIAL"
+            ShieldState.OFF -> "OFF"
+        }
+        binding.tvShieldsTelemetry.text =
+            "$pageBlocked page · ${totalBlockedCount.get()} session · ${prefs.totalBlockedLifetime} total · $stateLabel"
+        binding.tvShieldsTelemetry.setTextColor(stateColor)
+        val ruleCount = AdBlockEngine.getTotalRuleCount()
+        val lastUpdate = if (prefs.lastFilterUpdateAt > 0L) {
+            DateUtils.getRelativeTimeSpanString(prefs.lastFilterUpdateAt)
+        } else {
+            "Built-in"
+        }
+        binding.tvShieldsFilterStatus.text =
+            "$ruleCount rules (EasyList + EasyPrivacy + Via) · Updated: $lastUpdate"
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupTabGestureOnFolderButton() {
+        val swipeThresholdPx = 38f * resources.displayMetrics.density
+        var downX = 0f
+        var anchorX = 0f
+        var longPressTriggered = false
+
+        val longPressRunnable = Runnable {
+            longPressTriggered = true
+            binding.btnBrowserTabs.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            val label = if (tabs.size <= 1) {
+                "SINGLE TAB (1/1)"
+            } else {
+                "← SWIPE TO SWITCH (${activeTabIndex + 1}/${tabs.size}) →"
+            }
+            binding.tabSwipeHud.text = label
+            binding.tabSwipeHud.visibility = View.VISIBLE
+            binding.tabSwipeHud.bringToFront()
+        }
+
+        binding.btnBrowserTabs.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    anchorX = downX
+                    longPressTriggered = false
+                    v.isPressed = true
+                    mainHandler.postDelayed(longPressRunnable, 260L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!longPressTriggered && kotlin.math.abs(event.rawX - downX) > 24f * resources.displayMetrics.density) {
+                        mainHandler.removeCallbacks(longPressRunnable)
+                    }
+                    if (longPressTriggered && tabs.size > 1) {
+                        val dx = event.rawX - anchorX
+                        if (dx >= swipeThresholdPx) {
+                            val nextIdx = (activeTabIndex - 1 + tabs.size) % tabs.size
+                            switchToTab(nextIdx)
+                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            anchorX = event.rawX
+                            val title = activeTab()?.let {
+                                if (it.isHome) "Start Page" else (it.webView?.title?.takeIf { t -> t.isNotBlank() } ?: it.savedTitle.ifBlank { "Tab ${nextIdx + 1}" })
+                            } ?: ""
+                            binding.tabSwipeHud.text = "← [${nextIdx + 1}/${tabs.size}] ${title.take(18)}"
+                        } else if (dx <= -swipeThresholdPx) {
+                            val nextIdx = (activeTabIndex + 1) % tabs.size
+                            switchToTab(nextIdx)
+                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            anchorX = event.rawX
+                            val title = activeTab()?.let {
+                                if (it.isHome) "Start Page" else (it.webView?.title?.takeIf { t -> t.isNotBlank() } ?: it.savedTitle.ifBlank { "Tab ${nextIdx + 1}" })
+                            } ?: ""
+                            binding.tabSwipeHud.text = "[${nextIdx + 1}/${tabs.size}] ${title.take(18)} →"
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    mainHandler.removeCallbacks(longPressRunnable)
+                    v.isPressed = false
+                    binding.tabSwipeHud.visibility = View.GONE
+                    if (!longPressTriggered && event.actionMasked == MotionEvent.ACTION_UP) {
+                        v.performClick()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        binding.btnBrowserTabs.setOnClickListener {
+            closeBottomSheetMenu(immediate = true)
+            openTabSwitcher()
+        }
+    }
+
+    private fun startVoiceSearch() {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to search")
+            }
+            voiceSearchLauncher.launch(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Voice search unavailable on device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startQrScan() {
+        val options = ScanOptions().apply {
+            setPrompt("Scan URL or QR Code")
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        }
+        qrScanLauncher.launch(options)
+    }
+
+    private enum class ClipboardPromptKind {
+        PASTE,
+        PASTE_AND_GO
+    }
+
+    private fun clipboardPromptKind(): ClipboardPromptKind? {
+        return try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+            if (!cm.hasPrimaryClip()) return null
+            val desc = cm.primaryClipDescription ?: return null
+            val hasText = desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||
+                desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+            if (!hasText) return null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                desc.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE &&
+                desc.getConfidenceScore(TextClassifier.TYPE_URL) >= 0.5f
+            ) {
+                ClipboardPromptKind.PASTE_AND_GO
+            } else {
+                ClipboardPromptKind.PASTE
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readClipboardTextOnUserTap(): String? {
+        return try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+            val clip = cm.primaryClip ?: return null
+            if (clip.itemCount <= 0) return null
+            clip.getItemAt(0)?.coerceToText(this)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun updateHomePasteButtonVisibility() {
+        binding.btnHomePaste.visibility = if (clipboardPromptKind() != null) View.VISIBLE else View.GONE
+    }
+
+    private fun setupSuggestionListeners(editText: EditText, isAddressBar: Boolean) {
+        editText.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!editText.hasFocus()) {
+                    binding.blurSuggestionsCard.visibility = View.GONE
+                    return
+                }
+                val q = s?.toString()?.trim().orEmpty()
+                suggestionJob?.cancel()
+                if (q.length < 2) {
+                    renderUrlSuggestions(emptyList(), editText)
+                    return
+                }
+                suggestionJob = lifecycleScope.launch {
+                    delay(180L)
+                    val list = viewModel.getCombinedSuggestions(q)
+                    renderUrlSuggestions(list, editText)
+                }
+            }
+
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        editText.setOnFocusChangeListener { _, hasFocus ->
+            if (isAddressBar) {
+                if (hasFocus) {
+                    mainHandler.removeCallbacks(appModeHideRunnable)
+                    setBarHiddenByScroll(hidden = false, animate = false)
+                } else if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {
+                    mainHandler.removeCallbacks(appModeHideRunnable)
+                    mainHandler.postDelayed(appModeHideRunnable, 1800L)
+                }
+                updateAddressBarTextForCurrentFocus()
+            } else if (hasFocus) {
+                updateHomePasteButtonVisibility()
+            }
+            applyToolbarLayout()
+            updateBarVisibilityForActiveTab()
+            if (hasFocus) {
+                renderUrlSuggestions(emptyList(), editText)
+            } else {
+                mainHandler.postDelayed({
+                    if (!binding.etBrowserUrl.hasFocus() && !binding.etHomeUrl.hasFocus()) {
+                        binding.blurSuggestionsCard.visibility = View.GONE
+                    }
+                }, 150L)
+            }
+        }
+
+        editText.setOnEditorActionListener { _, actionId, event ->
+            val isEnter = actionId == EditorInfo.IME_ACTION_GO ||
+                actionId == EditorInfo.IME_ACTION_SEARCH ||
+                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            if (isEnter) {
+                loadInputOrUrl(editText.text?.toString().orEmpty())
+                hideKeyboard()
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun setupControls() {
+        updateShieldUi()
+        renderHomeShortcuts()
+        setupTabGestureOnFolderButton()
+        updateHomePasteButtonVisibility()
+
+        binding.tvBrowserUrlDisplay.setOnClickListener {
+            binding.tvBrowserUrlDisplay.visibility = View.GONE
+            binding.etBrowserUrl.visibility = View.VISIBLE
+            binding.etBrowserUrl.requestFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(binding.etBrowserUrl, InputMethodManager.SHOW_IMPLICIT)
+        }
+
+        binding.btnYoutubeToggle.setOnClickListener {
+            prefs.youtubeSearchMode = !prefs.youtubeSearchMode
+            updateYoutubeToggleUi()
+        }
+
+        binding.btnBarEdgeHandle.setOnClickListener {
+            if (isAppModeFullscreenActive) {
+                revealAppModeBarTemporarily(3500L)
+            } else {
+                setBarHiddenByScroll(hidden = false, animate = true)
+            }
+        }
+        binding.btnMiniToolbarPill.setOnClickListener {
+            if (isAppModeFullscreenActive) {
+                revealAppModeBarTemporarily(3500L)
+            } else {
+                setBarHiddenByScroll(hidden = false, animate = true)
+            }
+        }
+        var handleDownY = 0f
+        var handleSwiped = false
+        binding.btnBarEdgeHandle.setOnTouchListener { v, event ->
+            val swipePx = 16f * resources.displayMetrics.density
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    handleDownY = event.rawY
+                    handleSwiped = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!handleSwiped) {
+                        val dy = event.rawY - handleDownY
+                        val isTop = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
+                        if ((isTop && dy >= swipePx) || (!isTop && dy <= -swipePx)) {
+                            handleSwiped = true
+                            v.performClick()
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!handleSwiped) {
+                        v.performClick()
+                    }
+                }
+            }
+            true
+        }
+
+        binding.homePrivacyReportCard.setOnClickListener { openShieldsPanel() }
+
+        binding.btnHomePaste.setOnClickListener {
+            val pasted = readClipboardTextOnUserTap()
+            if (pasted.isNullOrBlank()) {
+                Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                updateHomePasteButtonVisibility()
+                return@setOnClickListener
+            }
+            binding.etHomeUrl.requestFocus()
+            binding.etHomeUrl.setText(pasted)
+            binding.etHomeUrl.setSelection(pasted.length)
+        }
+
+        binding.btnHomeVoice.setOnClickListener { startVoiceSearch() }
+        binding.btnVoiceSearch.setOnClickListener { startVoiceSearch() }
+        binding.btnHomeQr.setOnClickListener { startQrScan() }
+        binding.btnOmniboxShare.setOnClickListener { shareCurrentUrl() }
+
+        binding.btnQuickBookmarks.setOnClickListener { openManager(ManagerMode.BOOKMARKS) }
+        binding.btnQuickHistory.setOnClickListener { openManager(ManagerMode.HISTORY) }
+        binding.btnQuickDownloads.setOnClickListener { openManager(ManagerMode.DOWNLOADS) }
+
+        setupSuggestionListeners(binding.etHomeUrl, isAddressBar = false)
+        setupSuggestionListeners(binding.etBrowserUrl, isAddressBar = true)
+
+        binding.btnBrowserReload.setOnClickListener {
+            val tab = activeTab() ?: return@setOnClickListener
+            if (tab.isHome) {
+                renderHomeShortcuts()
+                renderFrequentlyVisited()
+            } else {
+                tab.webView?.reload()
+            }
+        }
+
+        binding.btnCompactTabs.setOnClickListener {
+            openTabSwitcher()
+        }
+
+        binding.btnBrowserForward.setOnClickListener {
+            closeBottomSheetMenu()
+            val tab = activeTab() ?: return@setOnClickListener
+            if (!tab.isHome && tab.webView?.canGoForward() == true) {
+                tab.webView?.goForward()
+            }
+        }
+        binding.btnNavBarForward.setOnClickListener {
+            val tab = activeTab() ?: return@setOnClickListener
+            if (!tab.isHome && tab.webView?.canGoForward() == true) {
+                tab.webView?.goForward()
+            }
+        }
+
+        binding.btnBrowserHome.setOnClickListener {
+            closeBottomSheetMenu()
+            showHomeOnActiveTab()
+        }
+        binding.btnNavBarHome.setOnClickListener {
+            showHomeOnActiveTab()
+        }
+        binding.btnNavBarTabs.setOnClickListener {
+            openTabSwitcher()
+        }
+        binding.btnShield.setOnClickListener { openShieldsPanel() }
+
+        binding.btnBrowserMenu.setOnClickListener {
+            if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+                closeBottomSheetMenu()
+            } else {
+                openBottomSheetMenu()
+            }
+        }
+        binding.btnNavBarMenu.setOnClickListener {
+            if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+                closeBottomSheetMenu()
+            } else {
+                openBottomSheetMenu()
+            }
+        }
+        binding.btnBrowserMenu.setOnLongClickListener {
+            openTabSwitcher()
+            true
+        }
+
+        binding.evoToolbarInner.apply {
+            canHandleSwipe = {
+                val tab = activeTab()
+                binding.evoToolbarContainer.visibility == View.VISIBLE &&
+                    !isBarHiddenByScroll &&
+                    !(isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()) &&
+                    !isFullscreenVideoActive() &&
+                    !binding.etBrowserUrl.hasFocus() &&
+                    binding.bottomSheetMenuOverlay.visibility != View.VISIBLE &&
+                    binding.tabSwitcherOverlay.visibility != View.VISIBLE &&
+                    tab != null &&
+                    !tab.isHome
+            }
+            onSwipeBack = {
+                val tab = activeTab()
+                if (tab != null && !tab.isHome && tab.webView?.canGoBack() == true) {
+                    tab.webView?.goBack()
+                    true
+                } else {
+                    false
+                }
+            }
+            onSwipeForward = {
+                val tab = activeTab()
+                if (tab != null && !tab.isHome && tab.webView?.canGoForward() == true) {
+                    tab.webView?.goForward()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    private fun renderUrlSuggestions(items: List<BrowserViewModel.UrlSuggestion>, activeInput: EditText) {
+        val card = binding.urlSuggestionsCard
+        card.removeAllViews()
+        val clipKind = if (activeInput.hasFocus()) clipboardPromptKind() else null
+        if ((items.isEmpty() && clipKind == null) || !activeInput.hasFocus()) {
+            binding.blurSuggestionsCard.visibility = View.GONE
+            return
+        }
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        if (clipKind != null) {
+            val isPasteAndGo = clipKind == ClipboardPromptKind.PASTE_AND_GO
+            val pasteRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+                setOnClickListener {
+                    val pasted = readClipboardTextOnUserTap()
+                    if (pasted.isNullOrBlank()) {
+                        Toast.makeText(this@BrowserActivity, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                        binding.blurSuggestionsCard.visibility = View.GONE
+                        updateHomePasteButtonVisibility()
+                        return@setOnClickListener
+                    }
+                    if (isPasteAndGo) {
+                        loadInputOrUrl(pasted)
+                        hideKeyboard()
+                    } else {
+                        activeInput.requestFocus()
+                        activeInput.setText(pasted)
+                        activeInput.setSelection(pasted.length)
+                    }
+                }
+            }
+            val icon = ImageView(this).apply {
+                val size = (16 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                    marginEnd = (10 * density).toInt()
+                }
+                setImageResource(R.drawable.ic_paste)
+                imageTintList = ColorStateList.valueOf(accent)
+            }
+            val tvMain = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = getString(if (isPasteAndGo) R.string.browser_paste_and_go else R.string.browser_paste)
+                textSize = 13.5f
+                setTextColor(accent)
+            }
+            val tvTag = TextView(this).apply {
+                text = getString(R.string.browser_clipboard_tag)
+                textSize = 11f
+                setTextColor(secondary)
+                setPadding((8 * density).toInt(), 0, 0, 0)
+            }
+            pasteRow.addView(icon)
+            pasteRow.addView(tvMain)
+            pasteRow.addView(tvTag)
+            card.addView(pasteRow)
+        }
+
+        items.forEach { sug ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding((12 * density).toInt(), (9 * density).toInt(), (12 * density).toInt(), (9 * density).toInt())
+                setOnClickListener {
+                    loadInputOrUrl(sug.url ?: sug.text)
+                    hideKeyboard()
+                }
+            }
+            val tvMain = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = sug.text
+                textSize = 13.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(primary)
+            }
+            val tvTag = TextView(this).apply {
+                text = sug.source
+                textSize = 11f
+                setTextColor(secondary)
+                setPadding((8 * density).toInt(), 0, 0, 0)
+            }
+            row.addView(tvMain)
+            row.addView(tvTag)
+            card.addView(row)
+        }
+        binding.blurSuggestionsCard.visibility = View.VISIBLE
+        binding.blurSuggestionsCard.bringToFront()
+    }
+
+    private fun handleBackStep(): Boolean {
+        // 1. Exit fullscreen video, close open overlays/menus/sheets, find-in-page, or web fullscreen
+        if (isFullscreenVideoActive()) {
+            exitFullscreenVideo()
+            return true
+        }
+        if (binding.customModalOverlay.visibility == View.VISIBLE) {
+            closeCustomModal()
+            return true
+        }
+        if (binding.pageSourceOverlay.visibility == View.VISIBLE) {
+            binding.pageSourceOverlay.visibility = View.GONE
+            updateBarVisibilityForActiveTab()
+            return true
+        }
+        if (binding.managerOverlay.visibility == View.VISIBLE) {
+            closeManagerOverlay()
+            return true
+        }
+        if (binding.blurFindInPageBar.visibility == View.VISIBLE) {
+            binding.blurFindInPageBar.visibility = View.GONE
+            activeWebView()?.clearMatches()
+            updateBarVisibilityForActiveTab()
+            return true
+        }
+        if (binding.shieldsOverlay.visibility == View.VISIBLE) {
+            closeShieldsPanel()
+            return true
+        }
+        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+            if (binding.tabSortPopupOverlay.visibility == View.VISIBLE) {
+                binding.tabSortPopupOverlay.visibility = View.GONE
+            } else {
+                binding.tabSwitcherOverlay.visibility = View.GONE
+                updateBarVisibilityForActiveTab()
+            }
+            return true
+        }
+        if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+            if (isToolsFolderOpen) {
+                closeToolsFolderOverlay()
+            } else if (isSheetEditMode) {
+                setSheetEditMode(false)
+            } else {
+                closeBottomSheetMenu()
+            }
+            return true
+        }
+        if (binding.blurSuggestionsCard.visibility == View.VISIBLE ||
+            binding.etBrowserUrl.hasFocus() ||
+            binding.etHomeUrl.hasFocus()
+        ) {
+            binding.blurSuggestionsCard.visibility = View.GONE
+            binding.etBrowserUrl.clearFocus()
+            binding.etHomeUrl.clearFocus()
+            hideKeyboard()
+            updateBarVisibilityForActiveTab()
+            return true
+        }
+
+        val tab = activeTab() ?: return false
+
+        // 2. Step back one entry in the active WebView's history
+        if (!tab.isHome && tab.webView?.canGoBack() == true) {
+            tab.webView?.goBack()
+            return true
+        }
+
+        // 3. If tab was opened from another tab, close it and return to parent tab
+        if (!tab.isHome && tab.parentTab != null && tabs.contains(tab.parentTab)) {
+            closeTab(activeTabIndex)
+            return true
+        }
+
+        // 4. On a web page with no history left (and no parent tab): go to Start Page
+        if (!tab.isHome) {
+            showHomeOnActiveTab()
+            return true
+        }
+
+        // 5. Already on Start Page with no overlays open: let caller move app to background / exit
+        return false
+    }
+
+    private fun showCustomRulesDialog() {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        lateinit var input: EditText
+        showStyledModal(
+            title = "Custom Content Blocker Domains",
+            buildBody = { body ->
+                input = makeModalInput("One domain per line (e.g. ads.example.com)", prefs.customAdBlockRules, multiLine = true)
+                body.addView(input)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Save", accent, accent) {
+                    prefs.customAdBlockRules = input.text?.toString().orEmpty()
+                    shieldsDirtyReload = true
+                    closeCustomModal()
+                })
+            }
+        )
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!handleBackStep()) {
+                        if (!moveTaskToBack(true)) {
+                            finish()
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    override fun onDestroy() {
+        exitFullscreenVideo()
+        val remainingBlocked = pendingLifetimeBlocked.getAndSet(0)
+        if (remainingBlocked > 0) {
+            prefs.incrementTotalBlockedLifetimeBy(remainingBlocked)
+        }
+        ClearBrowsingDataHelper.executeClearOnExit(
+            context = this,
+            webViews = tabs.mapNotNull { it.webView },
+            prefs = prefs
+        )
+        FastDownloadEngine.removeListener(downloadsListener)
+        prefs.unregisterListener(surfacePrefListener)
+        mainHandler.removeCallbacksAndMessages(null)
+        activeFileUploadDialog?.dismiss()
+        activeFileUploadDialog = null
+        deliverFileUploadResult(null)
+        tabs.forEach {
+            it.thumbnail?.recycle()
+            it.thumbnail = null
+            it.webView?.destroy()
+            it.webView = null
+        }
+        tabs.clear()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_URL = "extra_url"
+        const val ACTION_OPEN_SHORTCUT_SITE = "com.evo.evorez.ACTION_OPEN_SHORTCUT_SITE"
+        const val ACTION_SHORTCUT_PIN_RESULT = "com.evo.evorez.ACTION_SHORTCUT_PIN_RESULT"
+        const val ACTION_INSTALL_DOWNLOADED_APK = "com.evo.evorez.ACTION_INSTALL_DOWNLOADED_APK"
+        const val EXTRA_DOWNLOAD_ID = "extra_download_id"
+        private val EXTERNAL_HTTP_URL_REGEX =
+            Regex("""https?://[^\s<>"'\]]+""", RegexOption.IGNORE_CASE)
+        private val DISALLOWED_EXTERNAL_SCHEME_REGEX =
+            Regex("""^(javascript|file|content|intent|data|vbscript|about)\s*:""", RegexOption.IGNORE_CASE)
+    }
+}
