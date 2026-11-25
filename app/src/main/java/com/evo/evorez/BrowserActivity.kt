@@ -1201,6 +1201,12 @@ class BrowserActivity : AppCompatActivity() {
         activeTab()?.let { tab ->
             evaluateAppModeForTab(tab, tab.webView?.url ?: tab.savedUrl, isFirstStartOfLoad = false)
         }
+        if (prefs.immersiveMode || isAppModeFullscreenActive) {
+            hideSystemBars()
+        } else if (!isFullscreenVideoActive()) {
+            WindowCompat.getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
         updateBarVisibilityForActiveTab()
         applyBrowserPreferencesToTabs()
         applyHomepageCustomization()
@@ -2360,6 +2366,30 @@ class BrowserActivity : AppCompatActivity() {
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun toggleImmersiveFullscreenMode() {
+        val currentlyFullscreen = prefs.immersiveMode || isAppModeFullscreenActive
+        val enable = !currentlyFullscreen
+        prefs.immersiveMode = enable
+        if (enable) {
+            hideSystemBars()
+        } else {
+            val currentTab = activeTab()
+            val activeHost = currentTab?.currentHost?.lowercase(Locale.US)?.trimEnd('.')
+            if (isAppModeFullscreenActive && activeHost != null && prefs.isHostInAutoFullscreenAllowlist(activeHost)) {
+                prefs.setAutoFullscreenSiteExcluded(activeHost, true)
+            }
+            isAppModeFullscreenActive = false
+            isAppModeBarTemporarilyRevealed = false
+            mainHandler.removeCallbacks(appModeHideRunnable)
+            WindowCompat.getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+            applyVisualTheme()
+        }
+        updateBarVisibilityForActiveTab()
+        renderBottomSheetMenu()
+        closeBottomSheetMenu()
     }
 
     private fun isDarkUi(): Boolean {
@@ -7856,27 +7886,9 @@ class BrowserActivity : AppCompatActivity() {
         sheetToolsTiles.addAll(loadedTools)
     }
 
-    private fun isAutoFullscreenTileApplicable(): Boolean {
-        val currentTab = activeTab() ?: return false
-        val activeHost = currentTab.currentHost?.lowercase(Locale.US)?.trimEnd('.') ?: return false
-        return !currentTab.isHome &&
-            prefs.autoFullscreenAppModeEnabled &&
-            prefs.isHostInAutoFullscreenAllowlist(activeHost)
-    }
+    private fun visibleMainTiles(): List<PrefsManager.SheetTileId> = sheetMainTiles.toList()
 
-    private fun visibleMainTiles(): List<PrefsManager.SheetTileId> {
-        if (isSheetEditMode || isAutoFullscreenTileApplicable()) {
-            return sheetMainTiles.toList()
-        }
-        return sheetMainTiles.filter { it != PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE }
-    }
-
-    private fun visibleToolsTiles(): List<PrefsManager.SheetTileId> {
-        if (isSheetEditMode || isAutoFullscreenTileApplicable()) {
-            return sheetToolsTiles.toList()
-        }
-        return sheetToolsTiles.filter { it != PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE }
-    }
+    private fun visibleToolsTiles(): List<PrefsManager.SheetTileId> = sheetToolsTiles.toList()
 
     private fun syncAdaptersFromBackingLists() {
         sheetMainAdapter?.let { adapter ->
@@ -7893,24 +7905,12 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun syncBackingListsFromAdapters() {
         sheetMainAdapter?.let { adapter ->
-            val hiddenAutoFsIdx = sheetMainTiles.indexOf(PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
-            val hiddenAutoFs = PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE !in adapter.items &&
-                hiddenAutoFsIdx >= 0
             sheetMainTiles.clear()
             sheetMainTiles.addAll(adapter.items)
-            if (hiddenAutoFs) {
-                sheetMainTiles.add(hiddenAutoFsIdx.coerceIn(0, sheetMainTiles.size), PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
-            }
         }
         sheetToolsAdapter?.let { adapter ->
-            val hiddenAutoFsIdx = sheetToolsTiles.indexOf(PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
-            val hiddenAutoFs = PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE !in adapter.items &&
-                hiddenAutoFsIdx >= 0
             sheetToolsTiles.clear()
             sheetToolsTiles.addAll(adapter.items)
-            if (hiddenAutoFs) {
-                sheetToolsTiles.add(hiddenAutoFsIdx.coerceIn(0, sheetToolsTiles.size), PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE)
-            }
         }
     }
 
@@ -7934,9 +7934,6 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun buildSheetTileSpec(id: PrefsManager.SheetTileId): SheetTileSpec {
-        val currentTab = activeTab()
-        val activeHost = currentTab?.currentHost?.lowercase(Locale.US)?.trimEnd('.')
-        val isExcluded = activeHost != null && prefs.isHostAutoFullscreenExcluded(activeHost)
         return when (id) {
             PrefsManager.SheetTileId.TOOLS -> SheetTileSpec(id, getString(R.string.sheet_tools_title), R.drawable.ic_tools_folder)
             PrefsManager.SheetTileId.NEW_TAB -> SheetTileSpec(id, "New Tab", R.drawable.ic_plus)
@@ -7954,13 +7951,10 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.SheetTileId.VIEW_SOURCE -> SheetTileSpec(id, "View Source", R.drawable.ic_code)
             PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE -> SheetTileSpec(
                 id = id,
-                title = getString(
-                    if (isExcluded) R.string.browser_menu_enable_auto_fullscreen
-                    else R.string.browser_menu_disable_auto_fullscreen
-                ),
+                title = getString(R.string.browser_menu_fullscreen),
                 iconRes = R.drawable.ic_fullscreen,
                 isToggle = true,
-                isChecked = !isExcluded
+                isChecked = prefs.immersiveMode || isAppModeFullscreenActive
             )
             PrefsManager.SheetTileId.BLOCK_IMAGES -> SheetTileSpec(id, "Block Images", R.drawable.ic_data_saver, isToggle = true, isChecked = prefs.dataSaverEnabled)
             PrefsManager.SheetTileId.CLEAR_DATA -> SheetTileSpec(id, getString(R.string.browser_clear_cache), R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30"))
@@ -8095,21 +8089,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE -> {
-                val currentTab = activeTab()
-                val activeHost = currentTab?.currentHost?.lowercase(Locale.US)?.trimEnd('.')
-                if (currentTab == null || currentTab.isHome || activeHost == null) {
-                    Toast.makeText(this, "Open an allowed website first", Toast.LENGTH_SHORT).show()
-                    return
-                }
-                val isExcluded = prefs.isHostAutoFullscreenExcluded(activeHost)
-                prefs.setAutoFullscreenSiteExcluded(activeHost, !isExcluded)
-                closeBottomSheetMenu()
-                evaluateAppModeForTab(currentTab, currentTab.webView?.url ?: currentTab.savedUrl, isFirstStartOfLoad = false)
-                Toast.makeText(
-                    this,
-                    if (!isExcluded) "Fullscreen disabled for $activeHost" else "Fullscreen enabled for $activeHost",
-                    Toast.LENGTH_SHORT
-                ).show()
+                toggleImmersiveFullscreenMode()
             }
             PrefsManager.SheetTileId.BLOCK_IMAGES -> {
                 prefs.dataSaverEnabled = !prefs.dataSaverEnabled
