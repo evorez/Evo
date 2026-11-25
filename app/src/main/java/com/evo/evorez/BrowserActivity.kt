@@ -237,6 +237,12 @@ class BrowserActivity : AppCompatActivity() {
     private var pendingPopupModeAfterFullscreen: PrefsManager.PopupVideoMode? = null
     private var pipSessionActive: Boolean = false
     private var pendingPostVideoUiRefresh: Boolean = false
+    private var pendingVideoExitRestore: Boolean = false
+    private val finishVideoExitFallbackRunnable = Runnable {
+        if (!isFinishing && !isDestroyed && pendingVideoExitRestore) {
+            finishFullscreenExitUiRestore()
+        }
+    }
     private var currentVideoBrightness: Float = 0.5f
     private var currentVideoVolumeFloat: Float = 0f
     private val hideVideoGestureHudRunnable = Runnable {
@@ -867,6 +873,7 @@ class BrowserActivity : AppCompatActivity() {
                     updateBarVisibilityForActiveTab()
                 }
             } else {
+                binding.webContainer.visibility = View.VISIBLE
                 updateBarVisibilityForActiveTab()
                 flushPendingPostVideoUiRefresh()
             }
@@ -875,6 +882,10 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (pendingVideoExitRestore && newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) {
+            finishFullscreenExitUiRestore()
+            return
+        }
         if (isFullscreenVideoActive() || isInPictureInPictureMode) {
             pendingPostVideoUiRefresh = true
             return
@@ -4200,6 +4211,7 @@ class BrowserActivity : AppCompatActivity() {
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
         }
+        binding.webContainer.visibility = View.VISIBLE
         binding.browserFrameWrapper.visibility = View.VISIBLE
         updateBarVisibilityForActiveTab()
         binding.browserFrameWrapper.post {
@@ -4210,6 +4222,8 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun expandInAppMiniplayerToFullscreen() {
         val view = customVideoView ?: return
+        pendingVideoExitRestore = false
+        mainHandler.removeCallbacks(finishVideoExitFallbackRunnable)
         isInAppMiniplayerActive = false
         (view.parent as? ViewGroup)?.removeView(view)
         binding.inAppMiniPlayerHost.removeAllViews()
@@ -4233,6 +4247,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.fullscreenVideoContainer.visibility = View.VISIBLE
         binding.fullscreenVideoContainer.bringToFront()
         binding.btnVideoPip.bringToFront()
+        binding.webContainer.visibility = View.INVISIBLE
         updateBarVisibilityForActiveTab()
         hideSystemBars()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -4348,6 +4363,8 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun enterFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback?) {
+        pendingVideoExitRestore = false
+        mainHandler.removeCallbacks(finishVideoExitFallbackRunnable)
         customVideoView?.let { prev ->
             prev.setLayerType(View.LAYER_TYPE_NONE, null)
             (prev.parent as? ViewGroup)?.removeView(prev)
@@ -4398,12 +4415,13 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnVideoPip.bringToFront()
         setupFullscreenVideoGestures()
 
-        // 2. Hide browser chrome & system bars directly without triggering redundant layout/glass rebuilds
+        // 2. Hide webView container & chrome BEFORE rotation so WebView does not redraw mid-rotation
+        binding.webContainer.visibility = View.INVISIBLE
         updateBarVisibilityForActiveTab()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
 
-        // 3. Trigger orientation switch after video container is already on-screen
+        // 3. Trigger orientation switch immediately after video surface & hidden webContainer are locked in
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         val requestedPopup = pendingPopupModeAfterFullscreen
         if (requestedPopup != null) {
@@ -4420,6 +4438,22 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun finishFullscreenExitUiRestore() {
+        pendingVideoExitRestore = false
+        mainHandler.removeCallbacks(finishVideoExitFallbackRunnable)
+        binding.fullscreenVideoContainer.visibility = View.GONE
+        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_NONE, null)
+        binding.browserFrameWrapper.visibility = View.VISIBLE
+        binding.webContainer.visibility = View.VISIBLE
+        updateBarVisibilityForActiveTab()
+        applyVisualTheme()
+        applyHomepageCustomization()
+        applyToolbarLayout()
+        applyGlassBarSurfaceForActiveTab()
+        updateBottomSheetMetrics()
+        pendingPostVideoUiRefresh = false
+    }
+
     private fun exitFullscreenVideo() {
         val view = customVideoView ?: return
         pendingPopupModeAfterFullscreen = null
@@ -4432,16 +4466,12 @@ class BrowserActivity : AppCompatActivity() {
         binding.videoGestureHud.alpha = 0f
         binding.btnVideoPip.visibility = View.GONE
 
-        // 1. Restore normal browser UI & hide fullscreen/miniplayer container immediately
+        // 1. Detach video view cleanly while keeping webContainer hidden during rotation back to portrait
         binding.inAppMiniPlayerHost.removeAllViews()
         binding.inAppMiniPlayerCard.visibility = View.GONE
-        binding.fullscreenVideoContainer.visibility = View.GONE
         (view.parent as? ViewGroup)?.removeView(view)
         view.setLayerType(View.LAYER_TYPE_NONE, null)
-        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_NONE, null)
         customVideoView = null
-        binding.browserFrameWrapper.visibility = View.VISIBLE
-        updateBarVisibilityForActiveTab()
 
         // 2. Clear brightness override, restore keep-screen-on, and system bars directly
         clearWindowBrightnessOverride()
@@ -4453,20 +4483,26 @@ class BrowserActivity : AppCompatActivity() {
                 .show(WindowInsetsCompat.Type.systemBars())
         }
 
-        // 3. Notify WebView callback and smoothly restore orientation; defer any pending config/insets refresh
+        // 3. Notify WebView callback & restore orientation
         val cb = customVideoCallback
         customVideoCallback = null
         try {
             cb?.onCustomViewHidden()
         } catch (_: Exception) {
         }
-        if (!wasMiniplayer) {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
-        binding.browserFrameWrapper.post {
-            if (!isFinishing && !isDestroyed && !isFullscreenVideoActive()) {
-                flushPendingPostVideoUiRefresh()
+
+        if (wasMiniplayer || resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+            if (!wasMiniplayer) {
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
+            finishFullscreenExitUiRestore()
+        } else {
+            // Wait for portrait configuration change (with 250ms safety fallback) before revealing webView
+            pendingVideoExitRestore = true
+            binding.fullscreenVideoContainer.visibility = View.VISIBLE
+            binding.fullscreenVideoContainer.bringToFront()
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            mainHandler.postDelayed(finishVideoExitFallbackRunnable, 250L)
         }
     }
 
