@@ -35,9 +35,21 @@ jobs:
         with:
           gradle-version: "8.7"
 
+      - name: Compute Build Version
+        id: ver
+        run: |
+          BASE_CODE=$(grep -E 'val baseVersionCode\s*=' app/build.gradle.kts | sed -E 's/.*=\s*([0-9]+).*/\1/' | head -n1)
+          BASE_CODE=${BASE_CODE:-39}
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' | head -n1)
+          VERSION_NAME=${VERSION_NAME:-2.4.10}
+          VERSION_CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "apk_name=Evo-v${VERSION_NAME}-vc${VERSION_CODE}.apk" >> "$GITHUB_OUTPUT"
+
       - name: Build Debug APK
         run: |
-          if ! gradle assembleDebug --no-daemon > build.log 2>&1; then
+          if ! gradle assembleDebug -PevoVersionCode="${{ steps.ver.outputs.version_code }}" --no-daemon > build.log 2>&1; then
             grep -E "e:|ERROR:|FAILURE:|What went wrong" -A 4 build.log | head -n 40 | while IFS= read -r line; do
               echo "::error::$line"
             done
@@ -47,25 +59,27 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Evo-v2.4.9.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/${{ steps.ver.outputs.apk_name }}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Evo-apk
-          path: dist/Evo-v2.4.9.apk
+          path: dist/${{ steps.ver.outputs.apk_name }}
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.4.9"
+          VERSION_NAME="${{ steps.ver.outputs.version_name }}"
+          VERSION_CODE="${{ steps.ver.outputs.version_code }}"
+          APK_NAME="${{ steps.ver.outputs.apk_name }}"
+          TAG="v${VERSION_NAME}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Evo-v2.4.9.apk --clobber
-          else
-            gh release create "$TAG" dist/Evo-v2.4.9.apk \
-              --target "${{ github.ref_name }}" \
-              --title "Evo v2.4.9" \
-              --notes "Evo v2.4.9: Full Start Page customization (profile block, header/title controls, section drag-reorder & toggles, search position, 4/5-col favorites & drag-reorder, Frequently Visited filtering & removal, Ambient/Solid/Wallpaper backgrounds, hide refresh on Start Page), vibrant PixelCopy + RenderEffect sheet menu glass with fallback chain and Glass/Tint settings, and Privacy & Search split, 2-line menu row sizing, Keep screen awake default OFF migration, and middle-ellipsize address pill."
+            TAG="v${VERSION_NAME}-vc${VERSION_CODE}"
           fi
+          gh release create "$TAG" "dist/${APK_NAME}" \
+            --target "${{ github.ref_name }}" \
+            --title "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE})" \
+            --notes "Evo v${VERSION_NAME} (versionCode: ${VERSION_CODE}, signed with debug.keystore): Desktop Site fixes (Chrome UA, Client Hints metadata, desktop viewport, m. host rewrite, no normal-mode UA spoofing), Start Page settings wallpaper consolidation & safe import-only mode switching, non-overwriting release tags, and earlier BarEdgeGap None / 65% bottom sheet / edge-to-edge Start Page fixes."
