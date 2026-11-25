@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
+import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
@@ -43,6 +44,7 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.format.DateUtils
 import android.util.Patterns
+import android.util.Rational
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -222,6 +224,8 @@ class BrowserActivity : AppCompatActivity() {
     }
     private var customVideoView: View? = null
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
+    private var pendingPipAfterFullscreen: Boolean = false
+    private var pipSessionActive: Boolean = false
     private var preVideoScreenBrightness: Float = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     private var currentVideoBrightness: Float = 0.5f
     private var currentVideoVolumeFloat: Float = 0f
@@ -668,6 +672,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        pipSessionActive = false
         applyVisualTheme()
         applyToolbarLayout()
         activeTab()?.let { tab ->
@@ -698,6 +703,47 @@ class BrowserActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         persistTabsNow()
+        if (pipSessionActive && !isInPictureInPictureMode) {
+            pipSessionActive = false
+            activeWebView()?.evaluateJavascript(
+                "try{document.querySelectorAll('video').forEach(function(v){v.pause();});}catch(e){}",
+                null
+            )
+            if (customVideoView != null) {
+                exitFullscreenVideo()
+            }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (customVideoView != null && !isInPictureInPictureMode) {
+            enterVideoPictureInPicture(showUnsupportedToast = false)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) {
+            pipSessionActive = true
+            mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
+            binding.videoGestureHud.animate().cancel()
+            binding.videoGestureHud.visibility = View.GONE
+            binding.btnVideoPip.visibility = View.GONE
+            binding.bottomSheetMenuOverlay.visibility = View.GONE
+            updateBarVisibilityForActiveTab()
+        } else {
+            if (customVideoView != null) {
+                binding.btnVideoPip.visibility = if (isPipSupported()) View.VISIBLE else View.GONE
+                binding.btnVideoPip.bringToFront()
+                hideSystemBars()
+            }
+            updateBarVisibilityForActiveTab()
+            applyGlassBarSurfaceForActiveTab()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -2130,7 +2176,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateBarVisibilityForActiveTab() {
         val isHome = activeTab()?.isHome != false
-        if (customVideoView != null) {
+        if (customVideoView != null || isInPictureInPictureMode) {
             binding.evoToolbarContainer.animate().cancel()
             binding.evoToolbarContainer.translationY = 0f
             binding.evoToolbarContainer.alpha = 1f
@@ -3666,6 +3712,89 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun isPipSupported(): Boolean {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    }
+
+    private fun computePipAspectRatio(): Rational {
+        val v = customVideoView ?: activeWebView()
+        val w = v?.width ?: 0
+        val h = v?.height ?: 0
+        if (w > 0 && h > 0) {
+            val ratio = w.toFloat() / h.toFloat()
+            val clamped = ratio.coerceIn(0.45f, 2.39f)
+            return Rational((clamped * 1000f).toInt(), 1000)
+        }
+        return Rational(16, 9)
+    }
+
+    private fun enterVideoPictureInPicture(showUnsupportedToast: Boolean = true): Boolean {
+        if (!isPipSupported()) {
+            if (showUnsupportedToast) {
+                Toast.makeText(this, "Picture-in-Picture is not supported on this device", Toast.LENGTH_SHORT).show()
+            }
+            return false
+        }
+        return try {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(computePipAspectRatio())
+                .build()
+            enterPictureInPictureMode(params)
+        } catch (_: Exception) {
+            if (showUnsupportedToast) {
+                Toast.makeText(this, "Could not start Picture-in-Picture", Toast.LENGTH_SHORT).show()
+            }
+            false
+        }
+    }
+
+    private fun triggerPopupVideoPipFromMenu() {
+        if (!isPipSupported()) {
+            Toast.makeText(this, "Picture-in-Picture is not supported on this device", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (customVideoView != null) {
+            enterVideoPictureInPicture(showUnsupportedToast = true)
+            return
+        }
+        val wv = activeWebView()
+        if (activeTab()?.isHome != false || wv == null) {
+            Toast.makeText(this, "Open a video page first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingPipAfterFullscreen = true
+        val js = """
+            (function() {
+                var ytBtn = document.querySelector('.ytp-fullscreen-button, button[aria-label*="Full screen" i], button[aria-label*="Fullscreen" i]');
+                var vids = Array.prototype.slice.call(document.querySelectorAll('video'));
+                var target = vids.find(function(v){ return !v.paused && v.readyState > 0; }) || vids[0];
+                if (!target && !ytBtn) return 'none';
+                try {
+                    if (ytBtn) { ytBtn.click(); return 'clicked'; }
+                    if (target.requestFullscreen) { target.requestFullscreen(); return 'fs'; }
+                    if (target.webkitRequestFullscreen) { target.webkitRequestFullscreen(); return 'fs'; }
+                    if (target.webkitEnterFullscreen) { target.webkitEnterFullscreen(); return 'fs'; }
+                } catch(e) {}
+                return target ? 'inline' : 'none';
+            })();
+        """.trimIndent()
+        wv.evaluateJavascript(js) { res ->
+            val clean = res?.trim('"') ?: "none"
+            if (clean == "none") {
+                pendingPipAfterFullscreen = false
+                Toast.makeText(this, "No playable video found on this page", Toast.LENGTH_SHORT).show()
+            } else {
+                mainHandler.postDelayed({
+                    if (pendingPipAfterFullscreen && !isFinishing && !isDestroyed) {
+                        pendingPipAfterFullscreen = false
+                        enterVideoPictureInPicture(showUnsupportedToast = true)
+                    }
+                }, 420L)
+            }
+        }
+    }
+
     private fun enterFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback?) {
         customVideoView?.let { prev ->
             binding.fullscreenVideoContainer.removeView(prev)
@@ -3675,6 +3804,18 @@ class BrowserActivity : AppCompatActivity() {
         preVideoScreenBrightness = window.attributes.screenBrightness
         binding.videoGestureHud.visibility = View.GONE
         binding.videoGestureHud.alpha = 0f
+        if (binding.btnVideoPip.background == null) {
+            val density = resources.displayMetrics.density
+            binding.btnVideoPip.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.argb(165, 20, 20, 24))
+                setStroke((0.75f * density).toInt().coerceAtLeast(1), Color.argb(70, 255, 255, 255))
+            }
+        }
+        binding.btnVideoPip.setOnClickListener {
+            enterVideoPictureInPicture(showUnsupportedToast = true)
+        }
+        binding.btnVideoPip.visibility = if (isPipSupported() && !isInPictureInPictureMode) View.VISIBLE else View.GONE
         binding.fullscreenVideoContainer.addView(
             view,
             0,
@@ -3686,19 +3827,30 @@ class BrowserActivity : AppCompatActivity() {
         setupFullscreenVideoGestures()
         binding.fullscreenVideoContainer.visibility = View.VISIBLE
         binding.fullscreenVideoContainer.bringToFront()
+        binding.btnVideoPip.bringToFront()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         hideSystemBars()
         updateBarVisibilityForActiveTab()
         applyGlassBarSurfaceForActiveTab()
+        if (pendingPipAfterFullscreen) {
+            pendingPipAfterFullscreen = false
+            mainHandler.postDelayed({
+                if (customVideoView != null && !isInPictureInPictureMode && !isFinishing && !isDestroyed) {
+                    enterVideoPictureInPicture(showUnsupportedToast = false)
+                }
+            }, 120L)
+        }
     }
 
     private fun exitFullscreenVideo() {
         val view = customVideoView ?: return
+        pendingPipAfterFullscreen = false
         mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
         binding.videoGestureHud.animate().cancel()
         binding.videoGestureHud.visibility = View.GONE
         binding.videoGestureHud.alpha = 0f
+        binding.btnVideoPip.visibility = View.GONE
         binding.fullscreenVideoContainer.removeView(view)
         binding.fullscreenVideoContainer.visibility = View.GONE
         customVideoView = null
@@ -5242,6 +5394,10 @@ class BrowserActivity : AppCompatActivity() {
                 } else {
                     showTranslateDialog(wv)
                 }
+            },
+            SheetMenuItem("Pop-up Video (PiP)", R.drawable.ic_pip) {
+                closeBottomSheetMenu()
+                triggerPopupVideoPipFromMenu()
             },
             SheetMenuItem("Full-Page Screenshot", R.drawable.ic_screenshot) {
                 closeBottomSheetMenu()

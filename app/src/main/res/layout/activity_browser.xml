@@ -2194,6 +2194,21 @@
             android:textSize="13.5sp" />
     </LinearLayout>
 
+    <ImageButton
+        android:id="@+id/btnVideoPip"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="24dp"
+        android:layout_marginEnd="20dp"
+        android:alpha="0.82"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Picture-in-Picture"
+        android:padding="8dp"
+        android:src="@drawable/ic_pip"
+        android:visibility="gone"
+        app:tint="#FFFFFFFF" />
+
 </com.evo.evorez.ui.VideoGestureFrameLayout>
 
 </FrameLayout>
