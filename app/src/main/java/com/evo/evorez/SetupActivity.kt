@@ -44,7 +44,11 @@ class SetupActivity : AppCompatActivity() {
                 val saved = prefs.saveWallpaperFromUri(this@SetupActivity, uri)
                 withContext(Dispatchers.Main) {
                     if (isDestroyed) return@withContext
+                    if (saved) {
+                        prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.WALLPAPER
+                    }
                     updateWallpaperRowState()
+                    updateStartPageSummary()
                     Toast.makeText(
                         this@SetupActivity,
                         if (saved) {
@@ -198,6 +202,31 @@ class SetupActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateToolbarSummary()
+        updateStartPageSummary()
+        updateWallpaperRowState()
+        isBindingState = true
+        when (prefs.homepageLayout) {
+            PrefsManager.HomepageLayout.STANDARD -> binding.toggleHomeLayout.check(R.id.btnLayoutStandard)
+            PrefsManager.HomepageLayout.COMPACT -> binding.toggleHomeLayout.check(R.id.btnLayoutCompact)
+            PrefsManager.HomepageLayout.MINIMAL -> binding.toggleHomeLayout.check(R.id.btnLayoutMinimal)
+            PrefsManager.HomepageLayout.CUSTOM -> binding.toggleHomeLayout.check(R.id.btnLayoutCustom)
+        }
+        binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
+        isBindingState = false
+    }
+
+    private fun updateStartPageSummary() {
+        val bg = when (prefs.homeBackgroundMode) {
+            PrefsManager.HomeBackgroundMode.AMBIENT -> "Ambient"
+            PrefsManager.HomeBackgroundMode.WALLPAPER -> "Wallpaper"
+            PrefsManager.HomeBackgroundMode.SOLID -> "Solid"
+        }
+        val search = when (prefs.homeSearchPosition) {
+            PrefsManager.HomeSearchPosition.CENTER -> "Center search"
+            PrefsManager.HomeSearchPosition.BOTTOM -> "Bottom search"
+            PrefsManager.HomeSearchPosition.TOP -> "Top search"
+        }
+        binding.tvStartPageSummary.text = "$bg · $search · ${prefs.homeFavoritesColumns} cols"
     }
 
     private fun updateToolbarSummary() {
@@ -247,7 +276,9 @@ class SetupActivity : AppCompatActivity() {
         if (prefs.homepageBgUri.isNotBlank()) {
             builder.setNeutralButton(R.string.pref_wallpaper_remove) { _, _ ->
                 prefs.clearWallpaper(this)
+                prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.SOLID
                 updateWallpaperRowState()
+                updateStartPageSummary()
                 Toast.makeText(this, "Wallpaper removed", Toast.LENGTH_SHORT).show()
             }
         }
@@ -282,7 +313,9 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.HomepageLayout.STANDARD -> binding.toggleHomeLayout.check(R.id.btnLayoutStandard)
             PrefsManager.HomepageLayout.COMPACT -> binding.toggleHomeLayout.check(R.id.btnLayoutCompact)
             PrefsManager.HomepageLayout.MINIMAL -> binding.toggleHomeLayout.check(R.id.btnLayoutMinimal)
+            PrefsManager.HomepageLayout.CUSTOM -> binding.toggleHomeLayout.check(R.id.btnLayoutCustom)
         }
+        updateStartPageSummary()
 
         when (prefs.cookiePolicy) {
             PrefsManager.CookiePolicy.ALLOW_ALL -> binding.toggleCookiePolicy.check(R.id.btnCookieAllow)
@@ -392,7 +425,9 @@ class SetupActivity : AppCompatActivity() {
 
         binding.btnRemoveWallpaper.setOnClickListener {
             prefs.clearWallpaper(this)
+            prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.SOLID
             updateWallpaperRowState()
+            updateStartPageSummary()
             Toast.makeText(this, "Wallpaper removed", Toast.LENGTH_SHORT).show()
         }
 
@@ -422,11 +457,21 @@ class SetupActivity : AppCompatActivity() {
 
         binding.toggleHomeLayout.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.homepageLayout = when (checkedId) {
+            val preset = when (checkedId) {
                 R.id.btnLayoutCompact -> PrefsManager.HomepageLayout.COMPACT
                 R.id.btnLayoutMinimal -> PrefsManager.HomepageLayout.MINIMAL
+                R.id.btnLayoutCustom -> PrefsManager.HomepageLayout.CUSTOM
                 else -> PrefsManager.HomepageLayout.STANDARD
             }
+            prefs.applyHomepagePreset(preset)
+            updateStartPageSummary()
+            isBindingState = true
+            binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
+            isBindingState = false
+        }
+
+        binding.rowStartPageCustomize.setOnClickListener {
+            startActivity(Intent(this, StartPageSettingsActivity::class.java))
         }
 
         binding.toggleCookiePolicy.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -497,7 +542,13 @@ class SetupActivity : AppCompatActivity() {
         }
 
         binding.switchYoutubeChip.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.showYoutubeSearchChip = isChecked
+            if (!isBindingState) {
+                prefs.showYoutubeSearchChip = isChecked
+                prefs.markHomepageCustomized()
+                isBindingState = true
+                binding.toggleHomeLayout.check(R.id.btnLayoutCustom)
+                isBindingState = false
+            }
         }
     }
 

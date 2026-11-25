@@ -80,6 +80,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -87,6 +88,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import androidx.webkit.ServiceWorkerClientCompat
@@ -116,6 +119,8 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Calendar
+import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -1470,7 +1475,8 @@ class BrowserActivity : AppCompatActivity() {
         binding.findInPageBar.setBackgroundColor(Color.TRANSPARENT)
         binding.urlSuggestionsCard.setBackgroundColor(Color.TRANSPARENT)
 
-        val hasWallpaperForeground = prefs.homepageBgUri.isNotBlank() &&
+        val hasWallpaperForeground = prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+            prefs.homepageBgUri.isNotBlank() &&
             !isIncognito &&
             prefs.wallpaperDimPercent >= 20
         val homeDark = dark || hasWallpaperForeground
@@ -1520,6 +1526,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.ivHomeCustomBg.imageTintList = null
+        binding.ivHomeProfileAvatar.imageTintList = null
         binding.ivHomeLogo.imageTintList = null
         binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
         binding.ivQuickBookmarks.imageTintList = accentTint
@@ -1942,9 +1949,26 @@ class BrowserActivity : AppCompatActivity() {
     private fun applyHomepageCustomization() {
         val density = resources.displayMetrics.density
         val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        val accent = activeAccentColor()
+
+        // 1. Background: Solid / Ambient / Wallpaper
+        val bgMode = if (isIncognito) PrefsManager.HomeBackgroundMode.SOLID else prefs.homeBackgroundMode
+        if (bgMode == PrefsManager.HomeBackgroundMode.AMBIENT) {
+            val baseColor = if (dark) Color.BLACK else Color.parseColor("#F2F2F7")
+            val topGlow = ColorUtils.blendARGB(baseColor, accent, if (dark) 0.44f else 0.28f)
+            val midGlow = ColorUtils.blendARGB(baseColor, accent, if (dark) 0.18f else 0.12f)
+            binding.homeAmbientBgView.background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(topGlow, midGlow, baseColor)
+            )
+            binding.homeAmbientBgView.visibility = View.VISIBLE
+        } else {
+            binding.homeAmbientBgView.visibility = View.GONE
+        }
 
         val bgPath = prefs.homepageBgUri
-        if (bgPath.isNotBlank() && !isIncognito) {
+        if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank() && !isIncognito) {
             val dimPercent = prefs.wallpaperDimPercent
             val blurRadiusDp = prefs.wallpaperBlurRadius
             val mtime = try {
@@ -2022,7 +2046,10 @@ class BrowserActivity : AppCompatActivity() {
                             cachedWallpaperKey = null
                             cachedWallpaperBitmap = null
                         }
-                        if (prefs.homepageBgUri == bgPath && activeTab()?.isIncognito != true) {
+                        if (prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+                            prefs.homepageBgUri == bgPath &&
+                            activeTab()?.isIncognito != true
+                        ) {
                             applyWallpaperUi(loaded)
                         }
                     }
@@ -2038,33 +2065,202 @@ class BrowserActivity : AppCompatActivity() {
             binding.homeCustomBgScrim.visibility = View.GONE
         }
 
-        when (prefs.homepageLayout) {
-            PrefsManager.HomepageLayout.STANDARD -> {
-                binding.ivHomeLogo.visibility = View.VISIBLE
-                binding.tvHomeTechTitle.visibility = View.VISIBLE
-                binding.homePrivacyReportCard.visibility = View.VISIBLE
-                binding.tvPrivacyHeading.visibility = View.VISIBLE
-                binding.homeQuickAccessRow.visibility = View.VISIBLE
-                binding.homeContentColumn.updatePadding(top = (32 * density).toInt())
+        // 2. Header: Evo Logo / Profile / None + Title + Greeting + Tagline (no leftover left padding)
+        val headerMode = prefs.homeHeaderMode
+        val isCenteredProfile = headerMode == PrefsManager.HomeHeaderMode.PROFILE &&
+            prefs.homeProfilePosition == PrefsManager.ProfilePosition.CENTER
+
+        binding.ivHomeLogo.visibility = if (headerMode == PrefsManager.HomeHeaderMode.LOGO) View.VISIBLE else View.GONE
+
+        var hasAvatar = false
+        if (headerMode == PrefsManager.HomeHeaderMode.PROFILE) {
+            val avatarPath = prefs.homeProfileAvatarPath
+            val avatarBmp = if (avatarPath.isNotBlank() && File(avatarPath).exists()) {
+                try {
+                    BitmapFactory.decodeFile(avatarPath)
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
             }
-            PrefsManager.HomepageLayout.COMPACT -> {
-                binding.ivHomeLogo.visibility = View.GONE
-                binding.tvHomeTechTitle.visibility = View.VISIBLE
-                binding.homePrivacyReportCard.visibility = View.GONE
-                binding.tvPrivacyHeading.visibility = View.GONE
-                binding.homeQuickAccessRow.visibility = View.VISIBLE
-                binding.homeContentColumn.updatePadding(top = (16 * density).toInt())
+            if (avatarBmp != null) {
+                binding.ivHomeProfileAvatar.imageTintList = null
+                binding.ivHomeProfileAvatar.setImageBitmap(avatarBmp)
+                binding.ivHomeProfileAvatar.visibility = View.VISIBLE
+                hasAvatar = true
+            } else if (prefs.hasProfileConfigured()) {
+                val initialsBmp = makeProfileInitialsBitmap(
+                    prefs.homeProfileName.ifBlank { "E" },
+                    accent,
+                    (44 * density).toInt()
+                )
+                binding.ivHomeProfileAvatar.imageTintList = null
+                binding.ivHomeProfileAvatar.setImageBitmap(initialsBmp)
+                binding.ivHomeProfileAvatar.visibility = View.VISIBLE
+                hasAvatar = true
+            } else {
+                binding.ivHomeProfileAvatar.visibility = View.GONE
             }
-            PrefsManager.HomepageLayout.MINIMAL -> {
-                binding.ivHomeLogo.visibility = View.VISIBLE
-                binding.tvHomeTechTitle.visibility = View.VISIBLE
-                binding.homePrivacyReportCard.visibility = View.GONE
-                binding.tvPrivacyHeading.visibility = View.GONE
-                binding.homeQuickAccessRow.visibility = View.GONE
-                binding.homeFrequentSection.visibility = View.GONE
-                binding.homeContentColumn.updatePadding(top = (44 * density).toInt())
+        } else {
+            binding.ivHomeProfileAvatar.visibility = View.GONE
+        }
+
+        val showTitle = prefs.homeTitleVisible
+        binding.tvHomeTechTitle.visibility = if (showTitle) View.VISIBLE else View.GONE
+        binding.tvHomeTechTitle.text = prefs.homeCustomTitle.ifBlank { getString(R.string.browser_home_title) }
+
+        val showProfileMeta = headerMode == PrefsManager.HomeHeaderMode.PROFILE
+        val profileName = prefs.homeProfileName
+        if (showProfileMeta && prefs.homeProfileGreetingEnabled && (profileName.isNotBlank() || !showTitle)) {
+            binding.tvHomeProfileGreeting.text = buildTimeGreeting(profileName)
+            binding.tvHomeProfileGreeting.visibility = View.VISIBLE
+        } else {
+            binding.tvHomeProfileGreeting.visibility = View.GONE
+        }
+        val tagline = prefs.homeProfileTagline
+        if (showProfileMeta && tagline.isNotBlank()) {
+            binding.tvHomeProfileTagline.text = tagline
+            binding.tvHomeProfileTagline.visibility = View.VISIBLE
+        } else {
+            binding.tvHomeProfileTagline.visibility = View.GONE
+        }
+
+        val hasLeadingVisual = binding.ivHomeLogo.visibility == View.VISIBLE ||
+            (hasAvatar && !isCenteredProfile)
+        binding.homeHeaderRow.orientation = if (isCenteredProfile) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        binding.homeHeaderRow.gravity = if (isCenteredProfile) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+        binding.homeHeaderTextCol.gravity = if (isCenteredProfile) Gravity.CENTER_HORIZONTAL else Gravity.START
+        (binding.homeHeaderTextCol.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            lp.width = if (isCenteredProfile) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+            lp.weight = if (isCenteredProfile) 0f else 1f
+            lp.topMargin = if (isCenteredProfile && hasAvatar) (8 * density).toInt() else 0
+            binding.homeHeaderTextCol.layoutParams = lp
+        }
+        (binding.tvHomeTechTitle.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.marginStart = if (hasLeadingVisual) (10 * density).toInt() else 0
+            binding.tvHomeTechTitle.layoutParams = lp
+        }
+        binding.tvHomeProfileGreeting.gravity = if (isCenteredProfile) Gravity.CENTER_HORIZONTAL else Gravity.START
+        binding.tvHomeProfileTagline.gravity = if (isCenteredProfile) Gravity.CENTER_HORIZONTAL else Gravity.START
+        (binding.tvHomeProfileGreeting.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.marginStart = if (hasLeadingVisual && !showTitle) (10 * density).toInt() else 0
+            binding.tvHomeProfileGreeting.layoutParams = lp
+        }
+        (binding.tvHomeProfileTagline.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.marginStart = if (hasLeadingVisual && !showTitle) (10 * density).toInt() else 0
+            binding.tvHomeProfileTagline.layoutParams = lp
+        }
+        val headerVisible = binding.ivHomeLogo.visibility == View.VISIBLE ||
+            binding.ivHomeProfileAvatar.visibility == View.VISIBLE ||
+            binding.tvHomeTechTitle.visibility == View.VISIBLE ||
+            binding.tvHomeProfileGreeting.visibility == View.VISIBLE ||
+            binding.tvHomeProfileTagline.visibility == View.VISIBLE
+        binding.homeHeaderRow.visibility = if (headerVisible) View.VISIBLE else View.GONE
+
+        // 3. Top padding by preset
+        val topPadDp = when (prefs.homepageLayout) {
+            PrefsManager.HomepageLayout.COMPACT -> 16
+            PrefsManager.HomepageLayout.MINIMAL -> 44
+            else -> 32
+        }
+        binding.homeContentColumn.updatePadding(top = (topPadDp * density).toInt())
+
+        // 4. Section visibility & ordering + Search Bar Position (TOP / CENTER / BOTTOM)
+        val searchEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.SEARCH)
+        val ytEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.YOUTUBE_CHIP)
+        val favEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.FAVORITES)
+        val privacyEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.PRIVACY_REPORT)
+        val quickEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.QUICK_BUTTONS)
+
+        binding.homeSearchPill.visibility = if (searchEnabled) View.VISIBLE else View.GONE
+        binding.btnYoutubeToggle.visibility = if (ytEnabled) View.VISIBLE else View.GONE
+        binding.homeFavoritesSection.visibility = if (favEnabled) View.VISIBLE else View.GONE
+        binding.homePrivacySection.visibility = if (privacyEnabled) View.VISIBLE else View.GONE
+        binding.homeQuickAccessRow.visibility = if (quickEnabled) View.VISIBLE else View.GONE
+
+        val sectionMap = mapOf(
+            PrefsManager.HomeSectionId.SEARCH to binding.homeSearchPill,
+            PrefsManager.HomeSectionId.YOUTUBE_CHIP to binding.btnYoutubeToggle,
+            PrefsManager.HomeSectionId.FAVORITES to binding.homeFavoritesSection,
+            PrefsManager.HomeSectionId.PRIVACY_REPORT to binding.homePrivacySection,
+            PrefsManager.HomeSectionId.QUICK_BUTTONS to binding.homeQuickAccessRow,
+            PrefsManager.HomeSectionId.FREQUENTLY_VISITED to binding.homeFrequentSection
+        )
+
+        val order = prefs.homeSectionOrder
+        val searchPos = prefs.homeSearchPosition
+        val nonSearchViews = order
+            .filter { it != PrefsManager.HomeSectionId.SEARCH && it != PrefsManager.HomeSectionId.YOUTUBE_CHIP }
+            .mapNotNull { sectionMap[it] }
+
+        val desiredChildren = mutableListOf<View>(binding.homeHeaderRow, binding.tvHomeIncognitoNote)
+        when (searchPos) {
+            PrefsManager.HomeSearchPosition.TOP -> {
+                binding.homeTopSpacer.visibility = View.GONE
+                binding.homeBottomSpacer.visibility = View.GONE
+                order.forEach { id -> sectionMap[id]?.let { desiredChildren.add(it) } }
+            }
+            PrefsManager.HomeSearchPosition.CENTER -> {
+                binding.homeTopSpacer.visibility = View.VISIBLE
+                binding.homeBottomSpacer.visibility = View.VISIBLE
+                desiredChildren.add(binding.homeTopSpacer)
+                desiredChildren.add(binding.homeSearchPill)
+                desiredChildren.add(binding.btnYoutubeToggle)
+                desiredChildren.add(binding.homeBottomSpacer)
+                desiredChildren.addAll(nonSearchViews)
+            }
+            PrefsManager.HomeSearchPosition.BOTTOM -> {
+                binding.homeTopSpacer.visibility = View.VISIBLE
+                binding.homeBottomSpacer.visibility = View.GONE
+                desiredChildren.addAll(nonSearchViews)
+                desiredChildren.add(binding.homeTopSpacer)
+                desiredChildren.add(binding.homeSearchPill)
+                desiredChildren.add(binding.btnYoutubeToggle)
             }
         }
+        desiredChildren.add(binding.homeBottomSpacer)
+        val uniqueDesired = desiredChildren.distinct()
+        val currentChildren = (0 until binding.homeContentColumn.childCount).map {
+            binding.homeContentColumn.getChildAt(it)
+        }
+        if (currentChildren != uniqueDesired) {
+            binding.homeContentColumn.removeAllViews()
+            uniqueDesired.forEach { binding.homeContentColumn.addView(it) }
+        }
+        updateYoutubeToggleUi()
+        renderFrequentlyVisited()
+    }
+
+    private fun buildTimeGreeting(name: String): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val base = when (hour) {
+            in 5..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            in 17..21 -> "Good evening"
+            else -> "Good night"
+        }
+        return if (name.isNotBlank()) "$base, $name" else base
+    }
+
+    private fun makeProfileInitialsBitmap(name: String, accent: Int, sizePx: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bgPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+        }
+        val r = sizePx / 2f
+        canvas.drawCircle(r, r, r, bgPaint)
+        val letter = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "E"
+        val txtPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (ColorUtils.calculateLuminance(accent) > 0.6) Color.BLACK else Color.WHITE
+            textSize = sizePx * 0.44f
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val yPos = r - (txtPaint.descent() + txtPaint.ascent()) / 2f
+        canvas.drawText(letter, r, yPos, txtPaint)
+        return bmp
     }
 
     private fun fastSoftwareBlur(source: Bitmap, radius: Int): Bitmap {
@@ -2207,6 +2403,7 @@ class BrowserActivity : AppCompatActivity() {
         val tab = activeTab()
         val isPage = tab?.isHome == false
         binding.btnOmniboxShare.visibility = if (isPage) View.VISIBLE else View.GONE
+        binding.btnBrowserReload.visibility = if (isPage) View.VISIBLE else View.GONE
         binding.btnVoiceSearch.visibility = View.GONE
         binding.btnShield.visibility = if (isPage) View.VISIBLE else View.GONE
         binding.ivOmniboxIcon.visibility = if (isPage) View.VISIBLE else View.GONE
@@ -3392,9 +3589,9 @@ class BrowserActivity : AppCompatActivity() {
         val dark = isDarkUi() || activeTab()?.isIncognito == true
         val accentColor = activeAccentColor()
         val density = resources.displayMetrics.density
-        val tileGap = (10 * density).toInt()
+        val columns = prefs.homeFavoritesColumns
+        val tileGap = ((if (columns == 5) 6 else 10) * density).toInt()
         val rowGap = (14 * density).toInt()
-        val columns = 4
 
         val rows = shortcuts.chunked(columns)
         rows.forEachIndexed { rowIdx, rowItems ->
@@ -3444,13 +3641,23 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun renderFrequentlyVisited() {
+        val countLimit = prefs.homeFrequentCount
+        val sectionEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.FREQUENTLY_VISITED)
+        if (!sectionEnabled || countLimit <= 0) {
+            binding.homeFrequentSection.visibility = View.GONE
+            return
+        }
         val favoriteHosts = loadCustomShortcuts()
             .map { canonicalHostKey(it.url) }
             .toSet()
+        val dismissed = prefs.dismissedFrequentHosts
         val filteredFrequent = latestFrequent.filterNot { entry ->
-            canonicalHostKey(entry.url) in favoriteHosts
+            val key = canonicalHostKey(entry.url)
+            BrowserViewModel.isSearchResultUrl(entry.url) ||
+                key in favoriteHosts ||
+                key in dismissed
         }
-        if (prefs.homepageLayout == PrefsManager.HomepageLayout.MINIMAL || filteredFrequent.isEmpty()) {
+        if (filteredFrequent.isEmpty()) {
             binding.homeFrequentSection.visibility = View.GONE
             return
         }
@@ -3464,19 +3671,20 @@ class BrowserActivity : AppCompatActivity() {
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
 
-        filteredFrequent.take(4).forEach { entry ->
+        filteredFrequent.take(countLimit).forEach { entry ->
             val host = try {
                 Uri.parse(entry.url).host ?: entry.url
             } catch (_: Exception) {
                 entry.url
             }
+            val hostKey = canonicalHostKey(entry.url)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = makeGlassCardDrawable(dark, accent, 14f, 22)
                 isClickable = true
                 isFocusable = true
-                setPadding((14 * density).toInt(), (11 * density).toInt(), (14 * density).toInt(), (11 * density).toInt())
+                setPadding((14 * density).toInt(), (9 * density).toInt(), (6 * density).toInt(), (9 * density).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3484,6 +3692,12 @@ class BrowserActivity : AppCompatActivity() {
                     bottomMargin = (8 * density).toInt()
                 }
                 setOnClickListener { loadInputOrUrl(entry.url) }
+                setOnLongClickListener {
+                    prefs.dismissFrequentHost(hostKey)
+                    renderFrequentlyVisited()
+                    Toast.makeText(this@BrowserActivity, "Removed $host", Toast.LENGTH_SHORT).show()
+                    true
+                }
             }
 
             val tvTitle = TextView(this).apply {
@@ -3499,10 +3713,24 @@ class BrowserActivity : AppCompatActivity() {
                 textSize = 11.5f
                 maxLines = 1
                 setTextColor(secondary)
-                setPadding((10 * density).toInt(), 0, 0, 0)
+                setPadding((10 * density).toInt(), 0, (4 * density).toInt(), 0)
+            }
+            val btnRemove = android.widget.ImageButton(this).apply {
+                val sz = (30 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(sz, sz)
+                background = null
+                setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+                setImageResource(R.drawable.ic_close)
+                imageTintList = ColorStateList.valueOf(secondary)
+                contentDescription = getString(R.string.browser_remove)
+                setOnClickListener {
+                    prefs.dismissFrequentHost(hostKey)
+                    renderFrequentlyVisited()
+                }
             }
             row.addView(tvTitle)
             row.addView(tvHost)
+            row.addView(btnRemove)
             container.addView(row)
         }
     }
@@ -3521,7 +3749,7 @@ class BrowserActivity : AppCompatActivity() {
             setPadding((2 * density).toInt(), (4 * density).toInt(), (2 * density).toInt(), (4 * density).toInt())
         }
 
-        val iconBoxSize = (56 * density).toInt()
+        val iconBoxSize = ((if (prefs.homeFavoritesColumns == 5) 48 else 56) * density).toInt()
         val tileBg = makeGlassCardDrawable(
             dark = dark,
             accentColor = accentColor,
@@ -3595,6 +3823,7 @@ class BrowserActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(secondaryText)
+            visibility = if (prefs.homeFavoritesLabels) View.VISIBLE else View.GONE
         }
 
         tileWrapper.addView(iconFrame)
@@ -4022,9 +4251,14 @@ class BrowserActivity : AppCompatActivity() {
                             renderHomeShortcuts()
                         }
                     }
+                    val btnDrag = makeModalButton("Reorder", primary, accent) {
+                        closeCustomModal()
+                        showReorderFavoritesModal()
+                    }
                     reorderRow.addView(tvPos)
                     reorderRow.addView(btnLeft)
                     reorderRow.addView(btnRight)
+                    reorderRow.addView(btnDrag)
                     body.addView(reorderRow)
                 }
             },
@@ -4066,6 +4300,142 @@ class BrowserActivity : AppCompatActivity() {
                             list[idx] = existing.copy(title = title, url = normalizedUrl)
                         }
                     }
+                    saveCustomShortcuts(list)
+                    closeCustomModal()
+                    renderHomeShortcuts()
+                    renderFrequentlyVisited()
+                })
+            }
+        )
+    }
+
+    private fun showReorderFavoritesModal() {
+        val list = loadCustomShortcuts()
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        showStyledModal(
+            title = "Reorder Favorites",
+            buildBody = { body ->
+                val hint = TextView(this).apply {
+                    text = "Drag rows to reorder, or tap delete to remove."
+                    textSize = 12f
+                    setTextColor(secondary)
+                    setPadding(0, 0, 0, (8 * density).toInt())
+                }
+                body.addView(hint)
+
+                val rv = RecyclerView(this).apply {
+                    layoutManager = LinearLayoutManager(this@BrowserActivity)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (resources.displayMetrics.heightPixels * 0.42f).toInt()
+                    )
+                }
+
+                lateinit var touchHelper: ItemTouchHelper
+                val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                    override fun getItemCount(): Int = list.size
+                    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                        val row = LinearLayout(parent.context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            background = makeGlassCardDrawable(dark, accent, 12f, 24)
+                            setPadding((12 * density).toInt(), (10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt())
+                            layoutParams = RecyclerView.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply {
+                                bottomMargin = (6 * density).toInt()
+                            }
+                        }
+                        val tvHandle = TextView(parent.context).apply {
+                            id = android.R.id.icon1
+                            text = "≡"
+                            textSize = 18f
+                            setTextColor(secondary)
+                            setPadding(0, 0, (10 * density).toInt(), 0)
+                        }
+                        val tvTitle = TextView(parent.context).apply {
+                            id = android.R.id.text1
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                            textSize = 13.5f
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            setTextColor(primary)
+                        }
+                        val btnDel = android.widget.ImageButton(parent.context).apply {
+                            id = android.R.id.button1
+                            val sz = (30 * density).toInt()
+                            layoutParams = LinearLayout.LayoutParams(sz, sz)
+                            background = null
+                            setImageResource(R.drawable.ic_close)
+                            imageTintList = ColorStateList.valueOf(Color.parseColor("#FF453A"))
+                            setPadding((7 * density).toInt(), (7 * density).toInt(), (7 * density).toInt(), (7 * density).toInt())
+                        }
+                        row.addView(tvHandle)
+                        row.addView(tvTitle)
+                        row.addView(btnDel)
+                        return object : RecyclerView.ViewHolder(row) {}
+                    }
+
+                    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                        val item = list[position]
+                        val row = holder.itemView as LinearLayout
+                        row.findViewById<TextView>(android.R.id.text1).text = item.title
+                        row.findViewById<TextView>(android.R.id.icon1).setOnTouchListener { _, ev ->
+                            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                                touchHelper.startDrag(holder)
+                            }
+                            false
+                        }
+                        row.setOnLongClickListener {
+                            touchHelper.startDrag(holder)
+                            true
+                        }
+                        row.findViewById<android.widget.ImageButton>(android.R.id.button1).setOnClickListener {
+                            val pos = holder.bindingAdapterPosition
+                            if (pos in list.indices) {
+                                list.removeAt(pos)
+                                notifyItemRemoved(pos)
+                            }
+                        }
+                    }
+                }
+
+                touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+                    ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+                    0
+                ) {
+                    override fun onMove(
+                        recyclerView: RecyclerView,
+                        viewHolder: RecyclerView.ViewHolder,
+                        target: RecyclerView.ViewHolder
+                    ): Boolean {
+                        val from = viewHolder.bindingAdapterPosition
+                        val to = target.bindingAdapterPosition
+                        if (from in list.indices && to in list.indices) {
+                            Collections.swap(list, from, to)
+                            adapter.notifyItemMoved(from, to)
+                            return true
+                        }
+                        return false
+                    }
+
+                    override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
+                })
+                touchHelper.attachToRecyclerView(rv)
+                rv.adapter = adapter
+                body.addView(rv)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) {
+                    closeCustomModal()
+                })
+                footer.addView(makeModalButton("Save", accent, accent) {
                     saveCustomShortcuts(list)
                     closeCustomModal()
                     renderHomeShortcuts()

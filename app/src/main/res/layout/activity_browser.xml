@@ -48,6 +48,12 @@
                     android:layout_height="match_parent"
                     android:visibility="visible">
 
+                    <View
+                        android:id="@+id/homeAmbientBgView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:visibility="gone" />
+
                     <ImageView
                         android:id="@+id/ivHomeCustomBg"
                         android:layout_width="match_parent"
@@ -84,8 +90,9 @@
                             android:paddingEnd="20dp"
                             android:paddingBottom="104dp">
 
-                            <!-- Start Page Title Header -->
+                            <!-- Start Page Header (Evo Logo / Profile / Title) -->
                             <LinearLayout
+                                android:id="@+id/homeHeaderRow"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"
@@ -100,17 +107,53 @@
                                     android:src="@drawable/ic_brand_mark"
                                     android:tag="keep" />
 
-                                <TextView
-                                    android:id="@+id/tvHomeTechTitle"
+                                <ImageView
+                                    android:id="@+id/ivHomeProfileAvatar"
+                                    android:layout_width="44dp"
+                                    android:layout_height="44dp"
+                                    android:contentDescription="@null"
+                                    android:scaleType="centerCrop"
+                                    android:tag="keep"
+                                    android:visibility="gone" />
+
+                                <LinearLayout
+                                    android:id="@+id/homeHeaderTextCol"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="10dp"
                                     android:layout_weight="1"
-                                    android:fontFamily="sans-serif-medium"
-                                    android:text="@string/browser_home_title"
-                                    android:textColor="?android:attr/textColorPrimary"
-                                    android:textSize="26sp"
-                                    android:textStyle="bold" />
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/tvHomeTechTitle"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="10dp"
+                                        android:fontFamily="sans-serif-medium"
+                                        android:text="@string/browser_home_title"
+                                        android:textColor="?android:attr/textColorPrimary"
+                                        android:textSize="26sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvHomeProfileGreeting"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:fontFamily="sans-serif-medium"
+                                        android:textColor="?android:attr/textColorPrimary"
+                                        android:textSize="15sp"
+                                        android:visibility="gone" />
+
+                                    <TextView
+                                        android:id="@+id/tvHomeProfileTagline"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="1dp"
+                                        android:tag="secondary"
+                                        android:textColor="?android:attr/textColorSecondary"
+                                        android:textSize="12.5sp"
+                                        android:visibility="gone" />
+                                </LinearLayout>
                             </LinearLayout>
 
                             <TextView
@@ -122,6 +165,13 @@
                                 android:text="@string/browser_incognito_desc"
                                 android:textColor="#AF52DE"
                                 android:textSize="12sp"
+                                android:visibility="gone" />
+
+                            <View
+                                android:id="@+id/homeTopSpacer"
+                                android:layout_width="match_parent"
+                                android:layout_height="0dp"
+                                android:layout_weight="1"
                                 android:visibility="gone" />
 
                             <!-- Combined Search / URL Capsule -->
@@ -234,66 +284,80 @@
                             </LinearLayout>
 
                             <!-- Favorites Section -->
-                            <TextView
-                                android:id="@+id/tvFavoritesHeading"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="18dp"
-                                android:layout_marginBottom="10dp"
-                                android:fontFamily="sans-serif-medium"
-                                android:text="@string/browser_favorites"
-                                android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="17sp"
-                                android:textStyle="bold" />
-
                             <LinearLayout
-                                android:id="@+id/homeShortcutsContainer"
+                                android:id="@+id/homeFavoritesSection"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:orientation="vertical" />
-
-                            <!-- Privacy Report Card -->
-                            <TextView
-                                android:id="@+id/tvPrivacyHeading"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="20dp"
-                                android:layout_marginBottom="8dp"
-                                android:fontFamily="sans-serif-medium"
-                                android:text="@string/browser_privacy_report"
-                                android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="17sp"
-                                android:textStyle="bold" />
-
-                            <LinearLayout
-                                android:id="@+id/homePrivacyReportCard"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:clickable="true"
-                                android:focusable="true"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:padding="14dp">
-
-                                <ImageView
-                                    android:id="@+id/ivPrivacyReportIcon"
-                                    android:layout_width="22dp"
-                                    android:layout_height="22dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_shield"
-                                    android:tag="keep"
-                                    app:tint="#10B981" />
+                                android:orientation="vertical">
 
                                 <TextView
-                                    android:id="@+id/tvPrivacyReportSummary"
-                                    android:layout_width="0dp"
+                                    android:id="@+id/tvFavoritesHeading"
+                                    android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="12dp"
-                                    android:layout_weight="1"
-                                    android:tag="secondary"
-                                    android:text="Evo prevented 0 trackers from profiling you."
-                                    android:textColor="?android:attr/textColorSecondary"
-                                    android:textSize="12.5sp" />
+                                    android:layout_marginTop="18dp"
+                                    android:layout_marginBottom="10dp"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/browser_favorites"
+                                    android:textColor="?android:attr/textColorPrimary"
+                                    android:textSize="17sp"
+                                    android:textStyle="bold" />
+
+                                <LinearLayout
+                                    android:id="@+id/homeShortcutsContainer"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical" />
+                            </LinearLayout>
+
+                            <!-- Privacy Report Section -->
+                            <LinearLayout
+                                android:id="@+id/homePrivacySection"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/tvPrivacyHeading"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="20dp"
+                                    android:layout_marginBottom="8dp"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/browser_privacy_report"
+                                    android:textColor="?android:attr/textColorPrimary"
+                                    android:textSize="17sp"
+                                    android:textStyle="bold" />
+
+                                <LinearLayout
+                                    android:id="@+id/homePrivacyReportCard"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal"
+                                    android:padding="14dp">
+
+                                    <ImageView
+                                        android:id="@+id/ivPrivacyReportIcon"
+                                        android:layout_width="22dp"
+                                        android:layout_height="22dp"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_shield"
+                                        android:tag="keep"
+                                        app:tint="#10B981" />
+
+                                    <TextView
+                                        android:id="@+id/tvPrivacyReportSummary"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="12dp"
+                                        android:layout_weight="1"
+                                        android:tag="secondary"
+                                        android:text="Evo prevented 0 trackers from profiling you."
+                                        android:textColor="?android:attr/textColorSecondary"
+                                        android:textSize="12.5sp" />
+                                </LinearLayout>
                             </LinearLayout>
 
                             <!-- Quick Access Strip: Bookmarks, History, Downloads -->
@@ -417,6 +481,13 @@
                                     android:layout_height="wrap_content"
                                     android:orientation="vertical" />
                             </LinearLayout>
+
+                            <View
+                                android:id="@+id/homeBottomSpacer"
+                                android:layout_width="match_parent"
+                                android:layout_height="0dp"
+                                android:layout_weight="1"
+                                android:visibility="gone" />
 
                         </LinearLayout>
                     </ScrollView>

@@ -141,4 +141,6 @@
     <string name="browser_customize_ui">Appearance &amp; Start Page</string>
     <string name="browser_set_wallpaper">Background Image</string>
     <string name="pref_wallpaper_remove">Remove wallpaper</string>
+    <string name="start_page_settings_title">Customize Start Page</string>
+    <string name="start_page_settings_subtitle">Profile, header, section order, search bar, favorites, and background.</string>
 </resources>

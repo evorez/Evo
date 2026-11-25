@@ -117,6 +117,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         )
         val buckets = LinkedHashMap<String, Bucket>()
         for (row in rows) {
+            if (isSearchResultUrl(row.url)) continue
             val key = canonicalSiteKey(row.url)
             val current = buckets[key]
             if (current == null) {
@@ -233,5 +234,42 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         result.take(8)
+    }
+
+    companion object {
+        fun isSearchResultUrl(rawUrl: String): Boolean {
+            if (rawUrl.isBlank()) return false
+            return try {
+                val uri = Uri.parse(rawUrl)
+                val host = uri.host?.lowercase(Locale.US)?.removePrefix("www.")?.removePrefix("m.") ?: return false
+                val path = uri.encodedPath.orEmpty().lowercase(Locale.US)
+                val query = uri.encodedQuery.orEmpty().lowercase(Locale.US)
+                val hasQueryParam = uri.getQueryParameter("q")?.isNotBlank() == true ||
+                    uri.getQueryParameter("query")?.isNotBlank() == true ||
+                    uri.getQueryParameter("p")?.isNotBlank() == true ||
+                    uri.getQueryParameter("wd")?.isNotBlank() == true ||
+                    uri.getQueryParameter("text")?.isNotBlank() == true ||
+                    uri.getQueryParameter("search_query")?.isNotBlank() == true
+
+                when {
+                    (host == "google.com" || host.startsWith("google.")) &&
+                        (path == "/search" || path.startsWith("/search/")) -> true
+                    host == "duckduckgo.com" && (hasQueryParam || path.startsWith("/?q=")) -> true
+                    host == "html.duckduckgo.com" && (hasQueryParam || path.startsWith("/html")) -> true
+                    host == "bing.com" && path.startsWith("/search") -> true
+                    host == "search.brave.com" && path.startsWith("/search") -> true
+                    host == "startpage.com" && (path.contains("/search") || hasQueryParam) -> true
+                    host.endsWith(".yahoo.com") && path.startsWith("/search") -> true
+                    (host == "yandex.com" || host == "yandex.ru") && path.startsWith("/search") -> true
+                    host == "ecosia.org" && path.startsWith("/search") -> true
+                    host == "baidu.com" && path.startsWith("/s") && hasQueryParam -> true
+                    host == "kagi.com" && path.startsWith("/search") -> true
+                    host == "youtube.com" && path.startsWith("/results") -> true
+                    else -> path == "/search" && (query.contains("q=") || query.contains("query="))
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 }

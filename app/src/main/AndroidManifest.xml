@@ -53,6 +53,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".StartPageSettingsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".BrowserActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboard|keyboardHidden|smallestScreenSize|screenLayout"
             android:exported="true"

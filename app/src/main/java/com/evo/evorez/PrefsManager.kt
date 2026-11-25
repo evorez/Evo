@@ -5,7 +5,11 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
@@ -62,7 +66,40 @@ class PrefsManager(context: Context) {
     enum class HomepageLayout {
         STANDARD,
         COMPACT,
-        MINIMAL
+        MINIMAL,
+        CUSTOM
+    }
+
+    enum class HomeHeaderMode {
+        LOGO,
+        PROFILE,
+        NONE
+    }
+
+    enum class ProfilePosition {
+        LEFT,
+        CENTER
+    }
+
+    enum class HomeSearchPosition {
+        TOP,
+        CENTER,
+        BOTTOM
+    }
+
+    enum class HomeBackgroundMode {
+        SOLID,
+        AMBIENT,
+        WALLPAPER
+    }
+
+    enum class HomeSectionId(val label: String) {
+        SEARCH("Search bar"),
+        YOUTUBE_CHIP("YouTube chip"),
+        FAVORITES("Favorites"),
+        PRIVACY_REPORT("Privacy Report"),
+        QUICK_BUTTONS("Quick buttons"),
+        FREQUENTLY_VISITED("Frequently Visited")
     }
 
     enum class BrowserBarLayout {
@@ -225,7 +262,10 @@ class PrefsManager(context: Context) {
         val needBarPlacementMigration = !prefs.getBoolean(KEY_BAR_PLACEMENT_MIGRATION_DONE, false)
         val needBarEdgeGapMigration = !prefs.getBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, false)
         val needClearOnExitMigration = !prefs.getBoolean(KEY_CLEAR_ON_EXIT_MIGRATION_DONE, false)
-        if (!needSearchMigration && !needBarPlacementMigration && !needBarEdgeGapMigration && !needClearOnExitMigration) return
+        val needHomePresetMigration = !prefs.getBoolean(KEY_HOME_PRESET_MIGRATION_DONE, false)
+        if (!needSearchMigration && !needBarPlacementMigration && !needBarEdgeGapMigration &&
+            !needClearOnExitMigration && !needHomePresetMigration
+        ) return
 
         val isExistingInstall = hasExistingInstallData(context)
 
@@ -296,6 +336,42 @@ class PrefsManager(context: Context) {
             }
             edit.apply()
         }
+
+        if (needHomePresetMigration) {
+            val edit = prefs.edit().putBoolean(KEY_HOME_PRESET_MIGRATION_DONE, true)
+            if (isExistingInstall) {
+                when (homepageLayout) {
+                    HomepageLayout.COMPACT -> {
+                        if (!prefs.contains(KEY_HOME_HEADER_MODE)) {
+                            edit.putString(KEY_HOME_HEADER_MODE, HomeHeaderMode.NONE.name)
+                        }
+                        if (!prefs.contains(KEY_HOME_HIDDEN_SECTIONS)) {
+                            edit.putStringSet(
+                                KEY_HOME_HIDDEN_SECTIONS,
+                                setOf(HomeSectionId.PRIVACY_REPORT.name)
+                            )
+                        }
+                    }
+                    HomepageLayout.MINIMAL -> {
+                        if (!prefs.contains(KEY_HOME_HIDDEN_SECTIONS)) {
+                            edit.putStringSet(
+                                KEY_HOME_HIDDEN_SECTIONS,
+                                setOf(
+                                    HomeSectionId.PRIVACY_REPORT.name,
+                                    HomeSectionId.QUICK_BUTTONS.name,
+                                    HomeSectionId.FREQUENTLY_VISITED.name
+                                )
+                            )
+                        }
+                    }
+                    else -> Unit
+                }
+                if (!prefs.contains(KEY_HOME_BG_MODE) && homepageBgUri.isNotBlank()) {
+                    edit.putString(KEY_HOME_BG_MODE, HomeBackgroundMode.WALLPAPER.name)
+                }
+            }
+            edit.apply()
+        }
     }
 
     private fun hasExistingInstallData(context: Context): Boolean {
@@ -306,7 +382,8 @@ class PrefsManager(context: Context) {
             KEY_BAR_PLACEMENT_MIGRATION_DONE,
             KEY_BAR_EDGE_GAP,
             KEY_BAR_EDGE_GAP_MIGRATION_DONE,
-            KEY_CLEAR_ON_EXIT_MIGRATION_DONE
+            KEY_CLEAR_ON_EXIT_MIGRATION_DONE,
+            KEY_HOME_PRESET_MIGRATION_DONE
         )
         val hasPriorPrefs = prefs.all.keys.any { it !in migrationKeys }
         if (hasPriorPrefs) return true
@@ -565,6 +642,335 @@ class PrefsManager(context: Context) {
         homepageBgUri = ""
     }
 
+    var homeHeaderMode: HomeHeaderMode
+        get() {
+            val raw = prefs.getString(KEY_HOME_HEADER_MODE, null)
+            if (raw != null) {
+                return HomeHeaderMode.entries.firstOrNull { it.name == raw } ?: HomeHeaderMode.LOGO
+            }
+            return if (homepageLayout == HomepageLayout.COMPACT) HomeHeaderMode.NONE else HomeHeaderMode.LOGO
+        }
+        set(value) = prefs.edit().putString(KEY_HOME_HEADER_MODE, value.name).apply()
+
+    var homeTitleVisible: Boolean
+        get() = prefs.getBoolean(KEY_HOME_TITLE_VISIBLE, true)
+        set(value) = prefs.edit().putBoolean(KEY_HOME_TITLE_VISIBLE, value).apply()
+
+    var homeCustomTitle: String
+        get() = prefs.getString(KEY_HOME_CUSTOM_TITLE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_HOME_CUSTOM_TITLE, value.trim()).apply()
+
+    var homeProfileAvatarPath: String
+        get() = prefs.getString(KEY_HOME_PROFILE_AVATAR, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_HOME_PROFILE_AVATAR, value).apply()
+
+    var homeProfileName: String
+        get() = prefs.getString(KEY_HOME_PROFILE_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_HOME_PROFILE_NAME, value.trim()).apply()
+
+    var homeProfileTagline: String
+        get() = prefs.getString(KEY_HOME_PROFILE_TAGLINE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_HOME_PROFILE_TAGLINE, value.trim()).apply()
+
+    var homeProfileGreetingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_HOME_PROFILE_GREETING, true)
+        set(value) = prefs.edit().putBoolean(KEY_HOME_PROFILE_GREETING, value).apply()
+
+    var homeProfilePosition: ProfilePosition
+        get() {
+            val raw = prefs.getString(KEY_HOME_PROFILE_POSITION, ProfilePosition.LEFT.name)
+            return ProfilePosition.entries.firstOrNull { it.name == raw } ?: ProfilePosition.LEFT
+        }
+        set(value) = prefs.edit().putString(KEY_HOME_PROFILE_POSITION, value.name).apply()
+
+    fun hasProfileConfigured(): Boolean {
+        return homeProfileName.isNotBlank() ||
+            homeProfileTagline.isNotBlank() ||
+            (homeProfileAvatarPath.isNotBlank() && File(homeProfileAvatarPath).exists())
+    }
+
+    fun saveProfileAvatarFromUri(context: Context, uri: Uri): Boolean {
+        return try {
+            val targetMax = 512
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            } ?: return false
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+
+            var sample = 1
+            while ((bounds.outWidth / sample) > targetMax * 2 ||
+                (bounds.outHeight / sample) > targetMax * 2
+            ) {
+                sample *= 2
+            }
+            val orientation = try {
+                context.contentResolver.openInputStream(uri)?.use {
+                    ExifInterface(it).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            } catch (_: Exception) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+
+            var decoded = context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(
+                    it,
+                    null,
+                    BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                )
+            } ?: return false
+
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.preScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.preScale(-1f, 1f)
+                }
+            }
+            if (!matrix.isIdentity) {
+                val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                if (rotated !== decoded) {
+                    decoded.recycle()
+                    decoded = rotated
+                }
+            }
+
+            val size = minOf(decoded.width, decoded.height).coerceAtLeast(1)
+            val cropX = ((decoded.width - size) / 2).coerceAtLeast(0)
+            val cropY = ((decoded.height - size) / 2).coerceAtLeast(0)
+            val square = Bitmap.createBitmap(decoded, cropX, cropY, size, size)
+            if (square !== decoded) decoded.recycle()
+
+            val outSize = minOf(size, targetMax).coerceAtLeast(96)
+            val scaled = if (size != outSize) {
+                Bitmap.createScaledBitmap(square, outSize, outSize, true).also {
+                    if (it !== square) square.recycle()
+                }
+            } else {
+                square
+            }
+
+            val circle = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(circle)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val r = outSize / 2f
+            canvas.drawCircle(r, r, r, paint)
+            paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            canvas.drawBitmap(scaled, 0f, 0f, paint)
+            scaled.recycle()
+
+            val outFile = File(context.filesDir, PROFILE_AVATAR_FILENAME)
+            val tmpFile = File(context.filesDir, "$PROFILE_AVATAR_FILENAME.tmp")
+            val ok = tmpFile.outputStream().use { circle.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            circle.recycle()
+            if (!ok || tmpFile.length() <= 0L) {
+                tmpFile.delete()
+                return false
+            }
+            if (outFile.exists()) outFile.delete()
+            if (!tmpFile.renameTo(outFile)) {
+                tmpFile.copyTo(outFile, overwrite = true)
+                tmpFile.delete()
+            }
+            homeProfileAvatarPath = outFile.absolutePath
+            true
+        } catch (_: OutOfMemoryError) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun clearProfile(context: Context) {
+        try {
+            File(context.filesDir, PROFILE_AVATAR_FILENAME).delete()
+        } catch (_: Exception) {
+        }
+        prefs.edit()
+            .remove(KEY_HOME_PROFILE_AVATAR)
+            .remove(KEY_HOME_PROFILE_NAME)
+            .remove(KEY_HOME_PROFILE_TAGLINE)
+            .apply()
+    }
+
+    var homeSectionOrder: List<HomeSectionId>
+        get() {
+            val raw = prefs.getString(KEY_HOME_SECTION_ORDER, null)
+            val defaults = HomeSectionId.entries.toList()
+            if (raw.isNullOrBlank()) return defaults
+            val parsed = raw.split(',').mapNotNull { name ->
+                HomeSectionId.entries.firstOrNull { it.name == name.trim() }
+            }.distinct().toMutableList()
+            defaults.forEach { if (it !in parsed) parsed.add(it) }
+            return parsed
+        }
+        set(value) {
+            val full = value.distinct().toMutableList()
+            HomeSectionId.entries.forEach { if (it !in full) full.add(it) }
+            prefs.edit().putString(KEY_HOME_SECTION_ORDER, full.joinToString(",") { it.name }).apply()
+        }
+
+    fun isHomeSectionEnabled(id: HomeSectionId): Boolean {
+        if (id == HomeSectionId.YOUTUBE_CHIP && !showYoutubeSearchChip) return false
+        val hidden = prefs.getStringSet(KEY_HOME_HIDDEN_SECTIONS, null)
+        if (hidden != null) return id.name !in hidden
+        return when (homepageLayout) {
+            HomepageLayout.COMPACT -> id != HomeSectionId.PRIVACY_REPORT
+            HomepageLayout.MINIMAL -> id == HomeSectionId.SEARCH ||
+                id == HomeSectionId.YOUTUBE_CHIP ||
+                id == HomeSectionId.FAVORITES
+            else -> true
+        }
+    }
+
+    fun setHomeSectionEnabled(id: HomeSectionId, enabled: Boolean) {
+        val current = (prefs.getStringSet(KEY_HOME_HIDDEN_SECTIONS, null)
+            ?: defaultHiddenSectionsFor(homepageLayout)).toMutableSet()
+        if (enabled) {
+            current.remove(id.name)
+            if (id == HomeSectionId.YOUTUBE_CHIP) {
+                showYoutubeSearchChip = true
+            }
+        } else {
+            current.add(id.name)
+            if (id == HomeSectionId.YOUTUBE_CHIP) {
+                showYoutubeSearchChip = false
+            }
+        }
+        prefs.edit().putStringSet(KEY_HOME_HIDDEN_SECTIONS, current).apply()
+    }
+
+    private fun defaultHiddenSectionsFor(layout: HomepageLayout): Set<String> {
+        return when (layout) {
+            HomepageLayout.COMPACT -> setOf(HomeSectionId.PRIVACY_REPORT.name)
+            HomepageLayout.MINIMAL -> setOf(
+                HomeSectionId.PRIVACY_REPORT.name,
+                HomeSectionId.QUICK_BUTTONS.name,
+                HomeSectionId.FREQUENTLY_VISITED.name
+            )
+            else -> emptySet()
+        }
+    }
+
+    var homeSearchPosition: HomeSearchPosition
+        get() {
+            val raw = prefs.getString(KEY_HOME_SEARCH_POSITION, HomeSearchPosition.TOP.name)
+            return HomeSearchPosition.entries.firstOrNull { it.name == raw } ?: HomeSearchPosition.TOP
+        }
+        set(value) = prefs.edit().putString(KEY_HOME_SEARCH_POSITION, value.name).apply()
+
+    var homeFavoritesColumns: Int
+        get() = prefs.getInt(KEY_HOME_FAV_COLS, 4).let { if (it == 5) 5 else 4 }
+        set(value) = prefs.edit().putInt(KEY_HOME_FAV_COLS, if (value == 5) 5 else 4).apply()
+
+    var homeFavoritesLabels: Boolean
+        get() = prefs.getBoolean(KEY_HOME_FAV_LABELS, true)
+        set(value) = prefs.edit().putBoolean(KEY_HOME_FAV_LABELS, value).apply()
+
+    var homeFrequentCount: Int
+        get() = prefs.getInt(KEY_HOME_FREQUENT_COUNT, 4).let {
+            when {
+                it <= 0 -> 0
+                it >= 8 -> 8
+                else -> 4
+            }
+        }
+        set(value) {
+            val clamped = when {
+                value <= 0 -> 0
+                value >= 8 -> 8
+                else -> 4
+            }
+            prefs.edit().putInt(KEY_HOME_FREQUENT_COUNT, clamped).apply()
+        }
+
+    var dismissedFrequentHosts: Set<String>
+        get() = prefs.getStringSet(KEY_HOME_DISMISSED_FREQUENT, emptySet()) ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_HOME_DISMISSED_FREQUENT, value).apply()
+
+    fun dismissFrequentHost(hostKey: String) {
+        val cleaned = hostKey.trim().lowercase(Locale.US)
+        if (cleaned.isBlank()) return
+        val next = dismissedFrequentHosts.toMutableSet()
+        next.add(cleaned)
+        dismissedFrequentHosts = next
+    }
+
+    var homeBackgroundMode: HomeBackgroundMode
+        get() {
+            val raw = prefs.getString(KEY_HOME_BG_MODE, null)
+            if (raw != null) {
+                return HomeBackgroundMode.entries.firstOrNull { it.name == raw } ?: HomeBackgroundMode.SOLID
+            }
+            return if (homepageBgUri.isNotBlank()) HomeBackgroundMode.WALLPAPER else HomeBackgroundMode.SOLID
+        }
+        set(value) = prefs.edit().putString(KEY_HOME_BG_MODE, value.name).apply()
+
+    fun applyHomepagePreset(preset: HomepageLayout) {
+        if (preset == HomepageLayout.CUSTOM) {
+            homepageLayout = HomepageLayout.CUSTOM
+            return
+        }
+        val hidden = defaultHiddenSectionsFor(preset)
+        val header = if (preset == HomepageLayout.COMPACT) HomeHeaderMode.NONE else HomeHeaderMode.LOGO
+        prefs.edit()
+            .putString(KEY_HOMEPAGE_LAYOUT, preset.name)
+            .putString(KEY_HOME_HEADER_MODE, header.name)
+            .putBoolean(KEY_HOME_TITLE_VISIBLE, true)
+            .putString(KEY_HOME_SEARCH_POSITION, HomeSearchPosition.TOP.name)
+            .putString(KEY_HOME_SECTION_ORDER, HomeSectionId.entries.joinToString(",") { it.name })
+            .putStringSet(KEY_HOME_HIDDEN_SECTIONS, hidden)
+            .putInt(KEY_HOME_FAV_COLS, 4)
+            .putBoolean(KEY_HOME_FAV_LABELS, true)
+            .putInt(KEY_HOME_FREQUENT_COUNT, if (preset == HomepageLayout.MINIMAL) 0 else 4)
+            .apply()
+    }
+
+    fun markHomepageCustomized() {
+        if (homepageLayout != HomepageLayout.CUSTOM) {
+            homepageLayout = HomepageLayout.CUSTOM
+        }
+    }
+
+    fun resetStartPage(context: Context) {
+        clearWallpaper(context)
+        clearProfile(context)
+        showYoutubeSearchChip = true
+        prefs.edit()
+            .putString(KEY_HOMEPAGE_LAYOUT, HomepageLayout.STANDARD.name)
+            .putString(KEY_HOME_HEADER_MODE, HomeHeaderMode.LOGO.name)
+            .putBoolean(KEY_HOME_TITLE_VISIBLE, true)
+            .remove(KEY_HOME_CUSTOM_TITLE)
+            .remove(KEY_HOME_PROFILE_GREETING)
+            .putString(KEY_HOME_PROFILE_POSITION, ProfilePosition.LEFT.name)
+            .putString(KEY_HOME_SECTION_ORDER, HomeSectionId.entries.joinToString(",") { it.name })
+            .remove(KEY_HOME_HIDDEN_SECTIONS)
+            .putString(KEY_HOME_SEARCH_POSITION, HomeSearchPosition.TOP.name)
+            .putInt(KEY_HOME_FAV_COLS, 4)
+            .putBoolean(KEY_HOME_FAV_LABELS, true)
+            .putInt(KEY_HOME_FREQUENT_COUNT, 4)
+            .remove(KEY_HOME_DISMISSED_FREQUENT)
+            .putString(KEY_HOME_BG_MODE, HomeBackgroundMode.SOLID.name)
+            .putInt(KEY_WALLPAPER_DIM_PERCENT, 40)
+            .putInt(KEY_WALLPAPER_BLUR_RADIUS, 0)
+            .apply()
+    }
+
     fun isSiteShieldsEnabled(host: String?): Boolean {
         if (host.isNullOrBlank()) return adBlockEnabled
         val disabled = prefs.getStringSet(KEY_DISABLED_SHIELD_HOSTS, emptySet()) ?: emptySet()
@@ -761,6 +1167,7 @@ class PrefsManager(context: Context) {
 
     companion object {
         private const val WALLPAPER_FILENAME = "homepage_wallpaper.img"
+        private const val PROFILE_AVATAR_FILENAME = "home_profile_avatar.png"
         private const val KEY_IMMERSIVE_MODE = "immersive_mode"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_GLOSSY_BLUR = "glossy_blur_enabled"
@@ -785,6 +1192,23 @@ class PrefsManager(context: Context) {
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_SEARCH_ENGINE_MIGRATION_DONE = "search_engine_migration_done"
         private const val KEY_HOMEPAGE_LAYOUT = "homepage_layout"
+        private const val KEY_HOME_PRESET_MIGRATION_DONE = "home_preset_migration_done"
+        private const val KEY_HOME_HEADER_MODE = "home_header_mode"
+        private const val KEY_HOME_TITLE_VISIBLE = "home_title_visible"
+        private const val KEY_HOME_CUSTOM_TITLE = "home_custom_title"
+        private const val KEY_HOME_PROFILE_AVATAR = "home_profile_avatar"
+        private const val KEY_HOME_PROFILE_NAME = "home_profile_name"
+        private const val KEY_HOME_PROFILE_TAGLINE = "home_profile_tagline"
+        private const val KEY_HOME_PROFILE_GREETING = "home_profile_greeting"
+        private const val KEY_HOME_PROFILE_POSITION = "home_profile_position"
+        private const val KEY_HOME_SECTION_ORDER = "home_section_order"
+        private const val KEY_HOME_HIDDEN_SECTIONS = "home_hidden_sections"
+        private const val KEY_HOME_SEARCH_POSITION = "home_search_position"
+        private const val KEY_HOME_FAV_COLS = "home_fav_cols"
+        private const val KEY_HOME_FAV_LABELS = "home_fav_labels"
+        private const val KEY_HOME_FREQUENT_COUNT = "home_frequent_count"
+        private const val KEY_HOME_DISMISSED_FREQUENT = "home_dismissed_frequent"
+        private const val KEY_HOME_BG_MODE = "home_bg_mode"
         private const val KEY_BROWSER_BAR_LAYOUT = "browser_bar_layout"
         private const val KEY_COOKIE_POLICY = "cookie_policy"
         private const val KEY_HTTPS_UPGRADE = "https_upgrade"
