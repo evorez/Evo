@@ -1,11 +1,13 @@
 package com.evo.evorez
 
+import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -24,6 +26,25 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityPrivacySearchSettingsBinding
     private lateinit var prefs: PrefsManager
     private var isBindingState = false
+    private var activeDialog: AlertDialog? = null
+
+    private val fontPrefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
+        if (key == PrefsManager.KEY_APP_FONT ||
+            key == PrefsManager.KEY_CUSTOM_FONT_PATH ||
+            key == PrefsManager.KEY_CUSTOM_FONT_NAME
+        ) {
+            FontManager.invalidateCache()
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    FontManager.applyToViewTree(window.decorView, this, "PrivacySearchSettingsActivity")
+                    activeDialog?.takeIf { it.isShowing }?.let { dlg ->
+                        FontManager.applyToDialog(dlg, this, "PrivacySearchSettingsActivity.Dialog")
+                    }
+                }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         FontManager.installFactory(this)
@@ -39,11 +60,22 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         bindState()
         applyVisualTheme()
         setupListeners()
+        prefs.registerListener(fontPrefListener)
     }
 
     override fun onResume() {
         super.onResume()
-        FontManager.applyToViewTree(window.decorView, this)
+        FontManager.applyToViewTree(window.decorView, this, "PrivacySearchSettingsActivity")
+        activeDialog?.takeIf { it.isShowing }?.let { dlg ->
+            FontManager.applyToDialog(dlg, this, "PrivacySearchSettingsActivity.Dialog")
+        }
+    }
+
+    override fun onDestroy() {
+        prefs.unregisterListener(fontPrefListener)
+        activeDialog?.dismiss()
+        activeDialog = null
+        super.onDestroy()
     }
 
     private fun applyInsets() {
@@ -206,7 +238,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
             val providers = PrefsManager.SecureDnsProvider.entries
             val labels = providers.map { "${it.label}\n${it.subtitle}" }.toTypedArray()
             val checked = providers.indexOf(prefs.secureDnsProvider).coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
+            val dlg = MaterialAlertDialogBuilder(this)
                 .setTitle("Secure DNS (DoH)")
                 .setSingleChoiceItems(labels, checked) { dialog, which ->
                     val chosen = providers[which]
@@ -221,7 +253,12 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
                     }
                 }
                 .setNegativeButton("Cancel", null)
+                .setOnDismissListener {
+                    if (activeDialog === it) activeDialog = null
+                }
                 .show()
+            activeDialog = dlg
+            FontManager.applyToDialog(dlg, this, "PrivacySearchSettingsActivity.SecureDns")
         }
 
         binding.btnApplyCustomDoh.setOnClickListener {
@@ -245,7 +282,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
             val engines = PrefsManager.SearchEngine.entries
             val labels = engines.map { it.label }.toTypedArray()
             val checked = engines.indexOf(prefs.searchEngine).coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
+            val dlg = MaterialAlertDialogBuilder(this)
                 .setTitle("Default Search Engine")
                 .setSingleChoiceItems(labels, checked) { dialog, which ->
                     val chosen = engines[which]
@@ -254,7 +291,12 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
                     dialog.dismiss()
                 }
                 .setNegativeButton("Cancel", null)
+                .setOnDismissListener {
+                    if (activeDialog === it) activeDialog = null
+                }
                 .show()
+            activeDialog = dlg
+            FontManager.applyToDialog(dlg, this, "PrivacySearchSettingsActivity.SearchEngine")
         }
 
         binding.toggleCookiePolicy.addOnButtonCheckedListener { _, checkedId, isChecked ->

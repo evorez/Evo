@@ -44,6 +44,7 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySetupBinding
     private lateinit var prefs: PrefsManager
     private var isBindingState = false
+    private var activeZoomPreviewDialog: androidx.appcompat.app.AlertDialog? = null
 
     private val customFontLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -332,7 +333,10 @@ class SetupActivity : AppCompatActivity() {
         binding.btnResetAppFont.alpha = if (binding.btnResetAppFont.isEnabled) 1f else 0.45f
 
         if (applyTree) {
-            FontManager.applyToViewTree(window.decorView, this)
+            FontManager.applyToViewTree(window.decorView, this, "SetupActivity")
+            activeZoomPreviewDialog?.takeIf { it.isShowing }?.let { dlg ->
+                FontManager.applyToDialog(dlg, this, "SetupActivity.PageZoomPreview")
+            }
         }
     }
 
@@ -693,7 +697,7 @@ class SetupActivity : AppCompatActivity() {
         val tvPct = TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             textSize = 18f
-            typeface = Typeface.DEFAULT_BOLD
+            setTypeface(FontManager.getActiveTypeface(this@SetupActivity, Typeface.BOLD), Typeface.BOLD)
             setTextColor(primaryText)
         }
         val btnReset = MaterialButton(
@@ -728,12 +732,12 @@ class SetupActivity : AppCompatActivity() {
         val tvPreviewMeta = TextView(this).apply {
             text = "example.org · Reading preview"
             setTextColor(accent)
-            typeface = Typeface.DEFAULT_BOLD
+            setTypeface(FontManager.getActiveTypeface(this@SetupActivity, Typeface.BOLD), Typeface.BOLD)
         }
         val tvPreviewTitle = TextView(this).apply {
             text = "How web pages scale with Evo"
             setTextColor(primaryText)
-            typeface = Typeface.DEFAULT_BOLD
+            setTypeface(FontManager.getActiveTypeface(this@SetupActivity, Typeface.BOLD), Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -817,7 +821,7 @@ class SetupActivity : AppCompatActivity() {
             renderDraft(100)
         }
 
-        MaterialAlertDialogBuilder(this)
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle("Page Zoom")
             .setView(container)
             .setPositiveButton("Apply") { _, _ ->
@@ -832,7 +836,12 @@ class SetupActivity : AppCompatActivity() {
                 prefs.fontSizePercent = originalPct
                 updatePageZoomSummary()
             }
+            .setOnDismissListener {
+                if (activeZoomPreviewDialog === it) activeZoomPreviewDialog = null
+            }
             .show()
+        activeZoomPreviewDialog = dialog
+        FontManager.applyToDialog(dialog, this, "SetupActivity.PageZoomPreview")
     }
 
     private fun pinHomeScreenShortcut() {

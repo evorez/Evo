@@ -3,6 +3,7 @@ package com.evo.evorez.ui
 import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -10,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.LayoutInflaterCompat
 import com.evo.evorez.LocalDebugLog
@@ -98,6 +100,7 @@ object FontManager {
     fun installFactory(activity: AppCompatActivity) {
         val inflater = LayoutInflater.from(activity)
         if (inflater.factory2 != null) return
+        val screenName = activity.javaClass.simpleName
         LayoutInflaterCompat.setFactory2(inflater, object : LayoutInflater.Factory2 {
             override fun onCreateView(
                 parent: View?,
@@ -110,12 +113,17 @@ object FontManager {
                 }
                 val view = try {
                     activity.delegate.createView(parent, name, context, attrs)
-                } catch (_: Throwable) {
+                } catch (t: Throwable) {
+                    LocalDebugLog.record(
+                        context.applicationContext,
+                        "FontManager.delegateCreateView[$screenName:$name]",
+                        t
+                    )
                     null
-                } ?: createFallbackView(inflater, name, attrs)
+                } ?: createFallbackView(context, name, attrs, screenName)
 
                 if (view is TextView && view !is WebView && view.tag != TAG_KEEP_FONT) {
-                    applyTypefaceToTextView(view, context)
+                    applyTypefaceToTextView(view, context, screenName)
                 }
                 return view
             }
@@ -128,17 +136,22 @@ object FontManager {
         })
     }
 
-    fun applyToViewTree(root: View?, context: Context) {
+    fun applyToViewTree(root: View?, context: Context, screenName: String = context.javaClass.simpleName) {
         if (root == null || root is WebView) return
         if (root.tag == TAG_KEEP_FONT) return
         if (root is TextView) {
-            applyTypefaceToTextView(root, context)
+            applyTypefaceToTextView(root, context, screenName)
         }
         if (root is ViewGroup) {
             for (i in 0 until root.childCount) {
-                applyToViewTree(root.getChildAt(i), context)
+                applyToViewTree(root.getChildAt(i), context, screenName)
             }
         }
+    }
+
+    fun applyToDialog(dialog: AlertDialog, context: Context, screenName: String) {
+        val decor = dialog.window?.decorView ?: return
+        applyToViewTree(decor, context, screenName)
     }
 
     suspend fun importCustomFont(context: Context, uri: Uri): ImportResult = withContext(Dispatchers.IO) {
@@ -247,11 +260,20 @@ object FontManager {
         }
     }
 
-    private fun applyTypefaceToTextView(tv: TextView, context: Context) {
-        val style = tv.typeface?.style ?: Typeface.NORMAL
-        val desired = getActiveTypeface(context, style)
-        if (tv.typeface != desired) {
-            tv.setTypeface(desired, style)
+    private fun applyTypefaceToTextView(tv: TextView, context: Context, screenName: String) {
+        // TODO: Backstop guard if an OEM/custom TextView subclass throws when applying a typeface; skip only this view.
+        try {
+            val style = tv.typeface?.style ?: Typeface.NORMAL
+            val desired = getActiveTypeface(context, style)
+            if (tv.typeface != desired) {
+                tv.setTypeface(desired, style)
+            }
+        } catch (t: Throwable) {
+            LocalDebugLog.record(
+                context.applicationContext,
+                "FontManager.applyTypeface[$screenName:${tv.javaClass.simpleName}]",
+                t
+            )
         }
     }
 
@@ -265,21 +287,40 @@ object FontManager {
     }
 
     private fun createFallbackView(
-        inflater: LayoutInflater,
+        context: Context,
         name: String,
-        attrs: AttributeSet
+        attrs: AttributeSet,
+        screenName: String
     ): View? {
-        return try {
-            if ('.' !in name) {
-                val prefix = when (name) {
-                    "View", "ViewStub", "SurfaceView", "TextureView" -> "android.view."
-                    else -> "android.widget."
-                }
-                inflater.createView(name, prefix, attrs)
-            } else {
-                inflater.createView(name, null, attrs)
+        if (name == "view" || name == "fragment") return null
+        val fullName = if ('.' !in name) {
+            val prefix = when (name) {
+                "View", "ViewStub", "SurfaceView", "TextureView" -> "android.view."
+                else -> "android.widget."
             }
-        } catch (_: Throwable) {
+            prefix + name
+        } else {
+            name
+        }
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                // Pass the inflation context directly so dialog ContextThemeWrapper never collides with Activity inflater constructor args.
+                LayoutInflater.from(context).createView(context, fullName, null, attrs)
+            } else if ('.' in name) {
+                val clazz = context.classLoader.loadClass(fullName)
+                if (!View::class.java.isAssignableFrom(clazz)) return null
+                val ctor = clazz.getConstructor(Context::class.java, AttributeSet::class.java)
+                ctor.newInstance(context, attrs) as? View
+            } else {
+                // Let the active LayoutInflater construct bare framework tags with its own mConstructorArgs[0].
+                null
+            }
+        } catch (t: Throwable) {
+            LocalDebugLog.record(
+                context.applicationContext,
+                "FontManager.createFallbackView[$screenName:$fullName]",
+                t
+            )
             null
         }
     }
