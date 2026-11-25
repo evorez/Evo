@@ -933,11 +933,11 @@ object EvoGlassHelper {
     ): Drawable {
         if (mode == PrefsManager.GlassBarMode.OFF) {
             val fill = when {
-                isIncognito -> Color.parseColor("#2A1F40")
-                isDark -> Color.parseColor("#242428")
-                else -> Color.parseColor("#F0F1F5")
+                isIncognito -> Color.parseColor("#1E1730")
+                isDark -> Color.parseColor("#1E1E24")
+                else -> Color.parseColor("#F2F2F7")
             }
-            val stroke = if (isDark) Color.argb(36, 255, 255, 255) else Color.argb(24, 0, 0, 0)
+            val stroke = if (isDark || isIncognito) Color.argb(26, 255, 255, 255) else Color.argb(18, 0, 0, 0)
             return makeGlassSurface(
                 context = context,
                 isDark = isDark,
@@ -1331,13 +1331,14 @@ object EvoGlassHelper {
 
         val borderColor = when {
             style == PrefsManager.SurfaceStyle.OPAQUE -> {
-                if (isDark || isIncognito) Color.argb(40, 255, 255, 255) else Color.argb(24, 0, 0, 0)
+                if (isDark || isIncognito) Color.argb(28, 255, 255, 255) else Color.argb(18, 0, 0, 0)
             }
             isDark || isIncognito -> Color.argb(54, 255, 255, 255)
             else -> Color.argb(36, 0, 0, 0)
         }
 
         val windowClear = when {
+            style == PrefsManager.SurfaceStyle.OPAQUE -> solidOpaque
             isIncognito -> Color.parseColor("#0A0812")
             isDark -> Color.BLACK
             else -> Color.parseColor("#F2F2F7")
@@ -1354,7 +1355,7 @@ object EvoGlassHelper {
             blurMode = canHardwareBlur,
             blurRadiusDp = blurRadiusDp,
             saturationBoost = 1.72f,
-            tintOverlayColor = blendedBlurTint,
+            tintOverlayColor = if (style == PrefsManager.SurfaceStyle.OPAQUE) Color.TRANSPARENT else blendedBlurTint,
             fallbackFillColor = if (style == PrefsManager.SurfaceStyle.OPAQUE) solidOpaque else fallbackTint,
             windowClearColor = windowClear,
             borderColor = borderColor,

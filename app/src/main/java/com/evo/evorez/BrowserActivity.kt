@@ -2165,9 +2165,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun opaqueSurfaceColorForTheme(isDark: Boolean, isIncognito: Boolean): Int {
         return when {
-            isIncognito -> Color.parseColor("#1A1428")
-            isDark -> Color.parseColor("#1C1C1E")
-            else -> Color.WHITE
+            isIncognito -> Color.parseColor("#1E1730")
+            isDark -> Color.parseColor("#1E1E24")
+            else -> Color.parseColor("#F2F2F7")
         }
     }
 
