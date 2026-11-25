@@ -5060,7 +5060,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val dark = isDarkUi()
         val isIncognito = activeTab()?.isIncognito == true
-        val accentColor = prefs.accentTheme.primaryColor
+        val accentColor = activeAccentColor()
         val decor = window.decorView
         val rootW = binding.bottomSheetMenuOverlay.width.takeIf { it > 0 } ?: decor.width
         val rootH = binding.bottomSheetMenuOverlay.height.takeIf { it > 0 } ?: decor.height
@@ -5108,7 +5108,7 @@ class BrowserActivity : AppCompatActivity() {
                     return@request
                 }
                 val active = activeTab()
-                val expectColorBg = active?.isHomePage == false ||
+                val expectColorBg = active?.isHome == false ||
                     prefs.homeBackgroundMode != PrefsManager.HomeBackgroundMode.SOLID ||
                     !dark
                 val blackSnapshot = isSheetSnapshotBlack(snapshot) && expectColorBg

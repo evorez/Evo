@@ -58,9 +58,19 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun activeAccentColor(isNight: Boolean): Int {
+        return when (prefs.accentTheme) {
+            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor(if (isNight) "#0A84FF" else "#007AFF")
+            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor(if (isNight) "#FF453A" else "#FF3B30")
+            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor(if (isNight) "#30D158" else "#34C759")
+            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor(if (isNight) "#BF5AF2" else "#AF52DE")
+            PrefsManager.AccentTheme.BLACK_WHITE -> Color.parseColor(if (isNight) "#FFFFFF" else "#1C1C1E")
+        }
+    }
+
     private fun applyVisualTheme() {
         val isNight = isNightUi()
-        val accent = prefs.accentTheme.primaryColor
+        val accent = activeAccentColor(isNight)
         val bgColor = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
         val primaryText = if (isNight) Color.WHITE else Color.BLACK
         val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
