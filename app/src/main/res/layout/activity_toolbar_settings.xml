@@ -218,47 +218,36 @@
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
                         android:fontFamily="sans-serif-medium"
-                        android:text="@string/pref_bar_edge_gap_title"
+                        android:text="@string/pref_bar_style_title"
                         android:textColor="?android:attr/textColorPrimary"
                         android:textSize="14sp" />
 
                     <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleBarEdgeGap"
+                        android:id="@+id/toggleBarStyle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         app:selectionRequired="true"
                         app:singleSelection="true">
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnEdgeGapFlush"
+                            android:id="@+id/btnBarStyleFloating"
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
-                            android:text="@string/bar_edge_gap_flush"
+                            android:text="@string/bar_style_floating"
                             android:textAllCaps="false"
                             android:textSize="12sp" />
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnEdgeGapNone"
+                            android:id="@+id/btnBarStyleDock"
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
-                            android:text="@string/bar_edge_gap_none"
-                            android:textAllCaps="false"
-                            android:textSize="12sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnEdgeGapDefault"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="@string/bar_edge_gap_default"
+                            android:text="@string/bar_style_dock"
                             android:textAllCaps="false"
                             android:textSize="12sp" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
@@ -269,7 +258,7 @@
                         android:layout_marginTop="6dp"
                         android:fontFamily="sans-serif"
                         android:tag="secondary"
-                        android:text="@string/pref_bar_edge_gap_desc"
+                        android:text="@string/pref_bar_style_desc"
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="12sp" />
                 </LinearLayout>
