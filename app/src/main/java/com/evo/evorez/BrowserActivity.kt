@@ -2046,7 +2046,8 @@ class BrowserActivity : AppCompatActivity() {
         )
         binding.cardSheetQuickNav.clipToOutline = true
         binding.cardSheetQuickNav.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-        binding.toolsFolderCard.background = makeGlassCardDrawable(dark, accentColor, 26f)
+        binding.toolsFolderCard.background = null
+        configureToolsFolderGlassSurface(dark, isIncognito, accentColor)
         binding.btnSheetEditToggle.setTextColor(accentColor)
         binding.btnSheetResetDefault.setTextColor(Color.parseColor("#FF453A"))
         binding.btnToolsFolderEdit.setTextColor(accentColor)
@@ -6253,6 +6254,9 @@ class BrowserActivity : AppCompatActivity() {
     private fun openToolsFolderOverlay() {
         isToolsFolderOpen = true
         syncAdaptersFromBackingLists()
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        configureToolsFolderGlassSurface(dark, isIncognito, activeAccentColor())
         binding.tvToolsFolderHint.visibility = if (isSheetEditMode) View.VISIBLE else View.GONE
         binding.btnToolsFolderEdit.text = getString(if (isSheetEditMode) R.string.sheet_done else R.string.sheet_edit)
         val density = resources.displayMetrics.density
@@ -6265,10 +6269,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.toolsFolderOverlay.alpha = 0f
         binding.toolsFolderOverlay.visibility = View.VISIBLE
         binding.toolsFolderOverlay.bringToFront()
-        binding.toolsFolderCard.scaleX = 0.94f
-        binding.toolsFolderCard.scaleY = 0.94f
+        binding.blurToolsFolderCard.scaleX = 0.94f
+        binding.blurToolsFolderCard.scaleY = 0.94f
         binding.toolsFolderOverlay.animate().alpha(1f).setDuration(150L).start()
-        binding.toolsFolderCard.animate()
+        binding.blurToolsFolderCard.animate()
             .scaleX(1f)
             .scaleY(1f)
             .setDuration(180L)
@@ -6280,12 +6284,12 @@ class BrowserActivity : AppCompatActivity() {
         if (!isToolsFolderOpen && binding.toolsFolderOverlay.visibility != View.VISIBLE) return
         isToolsFolderOpen = false
         binding.toolsFolderOverlay.animate().cancel()
-        binding.toolsFolderCard.animate().cancel()
+        binding.blurToolsFolderCard.animate().cancel()
         if (immediate) {
             binding.toolsFolderOverlay.visibility = View.GONE
             binding.toolsFolderOverlay.alpha = 1f
-            binding.toolsFolderCard.scaleX = 1f
-            binding.toolsFolderCard.scaleY = 1f
+            binding.blurToolsFolderCard.scaleX = 1f
+            binding.blurToolsFolderCard.scaleY = 1f
             return
         }
         binding.toolsFolderOverlay.animate()
@@ -6294,8 +6298,8 @@ class BrowserActivity : AppCompatActivity() {
             .withEndAction {
                 binding.toolsFolderOverlay.visibility = View.GONE
                 binding.toolsFolderOverlay.alpha = 1f
-                binding.toolsFolderCard.scaleX = 1f
-                binding.toolsFolderCard.scaleY = 1f
+                binding.blurToolsFolderCard.scaleX = 1f
+                binding.blurToolsFolderCard.scaleY = 1f
             }
             .start()
     }
@@ -6415,6 +6419,35 @@ class BrowserActivity : AppCompatActivity() {
             accentTintColor = accentTint
         )
         EvoGlassHelper.applySoftShadow(binding.blurBottomSheetMenu, 10f)
+    }
+
+    private fun configureToolsFolderGlassSurface(
+        isDark: Boolean,
+        isIncognito: Boolean,
+        accentColor: Int
+    ) {
+        val style = prefs.menuSheetStyle
+        val allowSheetBlur = style == PrefsManager.SurfaceStyle.BLUR &&
+            !isFullscreenVideoActive()
+        val effectiveStyle = if (allowSheetBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito)
+        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+
+        binding.blurToolsFolderCard.background = null
+        EvoGlassHelper.applyFrostedBackdropSurface(
+            view = binding.blurToolsFolderCard,
+            backdropSource = binding.browserBackdropSource,
+            style = effectiveStyle,
+            isDark = isDark,
+            isIncognito = isIncognito,
+            opaqueSurfaceColor = opaqueColor,
+            blurRadiusDp = 30f,
+            topCornerRadiusDp = 24f,
+            bottomCornerRadiusDp = 24f,
+            borderMode = FrostedBackdropView.BorderMode.ALL,
+            accentTintColor = accentTint
+        )
+        EvoGlassHelper.applySoftShadow(binding.blurToolsFolderCard, 12f)
     }
 
     private fun openBottomSheetMenu() {

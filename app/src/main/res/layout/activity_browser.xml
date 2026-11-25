@@ -2267,13 +2267,18 @@
                     android:padding="16dp"
                     android:visibility="gone">
 
-                    <LinearLayout
-                        android:id="@+id/toolsFolderCard"
+                    <com.evo.evorez.ui.FrostedBackdropView
+                        android:id="@+id/blurToolsFolderCard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:orientation="vertical"
-                        android:padding="16dp">
+                        android:layout_gravity="center">
+
+                        <LinearLayout
+                            android:id="@+id/toolsFolderCard"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="16dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -2340,7 +2345,8 @@
                             android:clipToPadding="false"
                             android:overScrollMode="never"
                             android:scrollbars="none" />
-                    </LinearLayout>
+                        </LinearLayout>
+                    </com.evo.evorez.ui.FrostedBackdropView>
                 </FrameLayout>
             </com.evo.evorez.ui.FrostedBackdropView>
 
