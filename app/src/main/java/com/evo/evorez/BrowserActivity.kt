@@ -63,6 +63,7 @@ import android.view.textclassifier.TextClassifier
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
@@ -87,9 +88,12 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -119,6 +123,7 @@ import com.evo.evorez.downloads.ApkInstallHelper
 import com.evo.evorez.downloads.DownloadNotificationHelper
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.viewmodel.BrowserViewModel
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
@@ -198,6 +203,9 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCameraCaptureUri: Uri? = null
+    private var pendingCameraCaptureTempFile: File? = null
+    private var activeFileUploadDialog: AlertDialog? = null
     private var defaultSystemUa: String = ""
     private var defaultSystemUserAgentMetadata: UserAgentMetadata? = null
     private var desktopUserAgentCache: String = ""
@@ -373,17 +381,93 @@ class BrowserActivity : AppCompatActivity() {
         })();
     """.trimIndent()
 
+    private fun deliverFileUploadResult(uris: Array<Uri>?) {
+        val cb = fileUploadCallback
+        fileUploadCallback = null
+        val filtered = uris?.takeIf { it.isNotEmpty() }
+        if (filtered == null) {
+            pendingCameraCaptureTempFile?.let { tmp ->
+                try {
+                    if (tmp.exists()) tmp.delete()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        pendingCameraCaptureTempFile = null
+        pendingCameraCaptureUri = null
+        try {
+            cb?.onReceiveValue(filtered)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun extractUrisFromIntent(resultCode: Int, data: Intent?): Array<Uri>? {
+        if (resultCode != Activity.RESULT_OK || data == null) return null
+        val collected = LinkedHashSet<Uri>()
+        data.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { collected.add(it) }
+            }
+        }
+        data.data?.let { collected.add(it) }
+        if (collected.isEmpty()) {
+            WebChromeClient.FileChooserParams.parseResult(resultCode, data)?.forEach {
+                collected.add(it)
+            }
+        }
+        return if (collected.isNotEmpty()) collected.toTypedArray() else null
+    }
+
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-            ?: if (result.resultCode == Activity.RESULT_OK && result.data?.data != null) {
-                arrayOf(result.data!!.data!!)
-            } else {
-                null
-            }
-        fileUploadCallback?.onReceiveValue(uris)
-        fileUploadCallback = null
+        deliverFileUploadResult(extractUrisFromIntent(result.resultCode, result.data))
+    }
+
+    private val pickSingleVisualMediaLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        deliverFileUploadResult(uri?.let { arrayOf(it) })
+    }
+
+    private val pickMultipleVisualMediaLauncher = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        deliverFileUploadResult(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
+
+    private val openSingleDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        deliverFileUploadResult(uri?.let { arrayOf(it) })
+    }
+
+    private val openMultipleDocumentsLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        deliverFileUploadResult(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
+
+    private val takePictureUploadLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCameraCaptureUri
+        if (success && uri != null) {
+            deliverFileUploadResult(arrayOf(uri))
+        } else {
+            deliverFileUploadResult(null)
+        }
+    }
+
+    private val requestCameraForUploadLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchCameraCaptureForUpload()
+        } else {
+            Toast.makeText(this, "Camera permission is required to take a photo", Toast.LENGTH_SHORT).show()
+            deliverFileUploadResult(null)
+        }
     }
 
     private val voiceSearchLauncher = registerForActivityResult(
@@ -704,6 +788,11 @@ class BrowserActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         persistTabsNow()
+        if (isFinishing) {
+            activeFileUploadDialog?.dismiss()
+            activeFileUploadDialog = null
+            deliverFileUploadResult(null)
+        }
         if (pipSessionActive && !isInPictureInPictureMode) {
             pipSessionActive = false
             activeWebView()?.evaluateJavascript(
@@ -3522,16 +3611,11 @@ class BrowserActivity : AppCompatActivity() {
                 filePathCallback: ValueCallback<Array<Uri>>?,
                 fileChooserParams: FileChooserParams?
             ): Boolean {
-                fileUploadCallback?.onReceiveValue(null)
+                // Always release any stale upload callback before starting a new request
+                deliverFileUploadResult(null)
+                if (filePathCallback == null) return false
                 fileUploadCallback = filePathCallback
-                return try {
-                    val intent = fileChooserParams?.createIntent() ?: return false
-                    fileChooserLauncher.launch(intent)
-                    true
-                } catch (_: ActivityNotFoundException) {
-                    fileUploadCallback = null
-                    false
-                }
+                return launchWebFileChooser(fileChooserParams)
             }
 
             override fun onPermissionRequest(request: PermissionRequest?) {
@@ -3727,6 +3811,230 @@ class BrowserActivity : AppCompatActivity() {
         binding.fullscreenVideoContainer.onGestureEnd = {
             mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
             mainHandler.postDelayed(hideVideoGestureHudRunnable, 1200L)
+        }
+    }
+
+    private fun parseNormalizedAcceptMimeTypes(acceptTypes: Array<String>?): Pair<List<String>, Boolean> {
+        if (acceptTypes.isNullOrEmpty()) return emptyList<String>() to true
+        val mimes = LinkedHashSet<String>()
+        var hasWildcard = false
+        val mimeMap = MimeTypeMap.getSingleton()
+        for (rawEntry in acceptTypes) {
+            for (rawToken in rawEntry.split(',')) {
+                val token = rawToken.trim().lowercase(Locale.US)
+                if (token.isEmpty()) continue
+                if (token == "*/*" || token == "*") {
+                    hasWildcard = true
+                    continue
+                }
+                if (token.startsWith(".")) {
+                    val ext = token.removePrefix(".").trim()
+                    val resolved = mimeMap.getMimeTypeFromExtension(ext) ?: when (ext) {
+                        "webp" -> "image/webp"
+                        "avif" -> "image/avif"
+                        "heic" -> "image/heic"
+                        "heif" -> "image/heif"
+                        "pdf" -> "application/pdf"
+                        "json" -> "application/json"
+                        "csv" -> "text/csv"
+                        "md", "markdown" -> "text/markdown"
+                        "txt", "log", "kt", "java", "ts", "tsx", "js", "py" -> "text/plain"
+                        else -> null
+                    }
+                    if (resolved != null) {
+                        mimes.add(resolved)
+                    } else {
+                        hasWildcard = true
+                    }
+                } else if (token.contains("/")) {
+                    mimes.add(token)
+                } else {
+                    hasWildcard = true
+                }
+            }
+        }
+        if (mimes.isEmpty()) hasWildcard = true
+        return mimes.toList() to hasWildcard
+    }
+
+    private fun launchWebFileChooser(fileChooserParams: WebChromeClient.FileChooserParams?): Boolean {
+        val allowMultiple =
+            fileChooserParams?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+        val isCaptureEnabled = fileChooserParams?.isCaptureEnabled == true
+        val (mimes, isWildcard) = parseNormalizedAcceptMimeTypes(fileChooserParams?.acceptTypes)
+
+        val hasImage = isWildcard || mimes.any { it.startsWith("image/") }
+        val hasVideo = isWildcard || mimes.any { it.startsWith("video/") }
+        val isPureVisual = !isWildcard && mimes.isNotEmpty() &&
+            mimes.all { it.startsWith("image/") || it.startsWith("video/") }
+        val isPureImages = isPureVisual && mimes.all { it.startsWith("image/") }
+        val isPureVideos = isPureVisual && mimes.all { it.startsWith("video/") }
+
+        if (isCaptureEnabled && hasImage) {
+            return startCameraCaptureForUpload()
+        }
+
+        if (isPureVisual) {
+            val mediaType = when {
+                isPureImages -> ActivityResultContracts.PickVisualMedia.ImageOnly
+                isPureVideos -> ActivityResultContracts.PickVisualMedia.VideoOnly
+                else -> ActivityResultContracts.PickVisualMedia.ImageAndVideo
+            }
+            return launchPhotoPickerForUpload(
+                mediaType = mediaType,
+                allowMultiple = allowMultiple,
+                fallbackMimes = mimes.toTypedArray()
+            )
+        }
+
+        if (!hasImage && !hasVideo) {
+            val docMimes = if (isWildcard || mimes.isEmpty()) arrayOf("*/*") else mimes.toTypedArray()
+            return launchDocumentOrGetContentPicker(docMimes, allowMultiple)
+        }
+
+        val docMimes = if (isWildcard || mimes.isEmpty()) arrayOf("*/*") else mimes.toTypedArray()
+        val options = arrayOf(
+            "Photo & Video Library",
+            "Browse Files & Documents",
+            "Take Photo"
+        )
+        var actionChosen = false
+        activeFileUploadDialog?.dismiss()
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(fileChooserParams?.title?.takeIf { it.isNotBlank() } ?: "Choose file to upload")
+            .setItems(options) { d, which ->
+                actionChosen = true
+                activeFileUploadDialog = null
+                d.dismiss()
+                when (which) {
+                    0 -> {
+                        val visualType = if (hasImage && hasVideo) {
+                            ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                        } else if (hasVideo) {
+                            ActivityResultContracts.PickVisualMedia.VideoOnly
+                        } else {
+                            ActivityResultContracts.PickVisualMedia.ImageOnly
+                        }
+                        launchPhotoPickerForUpload(
+                            mediaType = visualType,
+                            allowMultiple = allowMultiple,
+                            fallbackMimes = arrayOf("image/*", "video/*")
+                        )
+                    }
+                    1 -> launchDocumentOrGetContentPicker(docMimes, allowMultiple)
+                    else -> startCameraCaptureForUpload()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel) { d, _ ->
+                d.cancel()
+            }
+            .setOnCancelListener {
+                activeFileUploadDialog = null
+                if (!actionChosen) {
+                    deliverFileUploadResult(null)
+                }
+            }
+            .setOnDismissListener {
+                activeFileUploadDialog = null
+                if (!actionChosen) {
+                    deliverFileUploadResult(null)
+                }
+            }
+            .create()
+        activeFileUploadDialog = dialog
+        dialog.show()
+        return true
+    }
+
+    private fun launchPhotoPickerForUpload(
+        mediaType: ActivityResultContracts.PickVisualMedia.VisualMediaType,
+        allowMultiple: Boolean,
+        fallbackMimes: Array<String>
+    ): Boolean {
+        return try {
+            val request = PickVisualMediaRequest(mediaType)
+            if (allowMultiple) {
+                pickMultipleVisualMediaLauncher.launch(request)
+            } else {
+                pickSingleVisualMediaLauncher.launch(request)
+            }
+            true
+        } catch (_: Exception) {
+            launchDocumentOrGetContentPicker(
+                mimeTypes = if (fallbackMimes.isNotEmpty()) fallbackMimes else arrayOf("image/*", "video/*"),
+                allowMultiple = allowMultiple
+            )
+        }
+    }
+
+    private fun launchDocumentOrGetContentPicker(
+        mimeTypes: Array<String>,
+        allowMultiple: Boolean
+    ): Boolean {
+        val safeMimes = if (mimeTypes.isNotEmpty()) mimeTypes else arrayOf("*/*")
+        try {
+            if (allowMultiple) {
+                openMultipleDocumentsLauncher.launch(safeMimes)
+            } else {
+                openSingleDocumentLauncher.launch(safeMimes)
+            }
+            return true
+        } catch (_: Exception) {
+        }
+
+        return try {
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = if (safeMimes.size == 1) safeMimes[0] else "*/*"
+                if (safeMimes.size > 1) {
+                    putExtra(Intent.EXTRA_MIME_TYPES, safeMimes)
+                }
+                if (allowMultiple) {
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+            }
+            fileChooserLauncher.launch(Intent.createChooser(intent, "Select file"))
+            true
+        } catch (_: Exception) {
+            Toast.makeText(this, "No file picker found on this device", Toast.LENGTH_SHORT).show()
+            deliverFileUploadResult(null)
+            true
+        }
+    }
+
+    private fun startCameraCaptureForUpload(): Boolean {
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            return launchCameraCaptureForUpload()
+        }
+        return try {
+            requestCameraForUploadLauncher.launch(Manifest.permission.CAMERA)
+            true
+        } catch (_: Exception) {
+            deliverFileUploadResult(null)
+            true
+        }
+    }
+
+    private fun launchCameraCaptureForUpload(): Boolean {
+        return try {
+            val photoFile = File.createTempFile("evo_upload_", ".jpg", cacheDir)
+            val photoUri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                photoFile
+            )
+            pendingCameraCaptureTempFile = photoFile
+            pendingCameraCaptureUri = photoUri
+            takePictureUploadLauncher.launch(photoUri)
+            true
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not open camera", Toast.LENGTH_SHORT).show()
+            deliverFileUploadResult(null)
+            true
         }
     }
 
@@ -8149,8 +8457,9 @@ class BrowserActivity : AppCompatActivity() {
         FastDownloadEngine.removeListener(downloadsListener)
         mainHandler.removeCallbacksAndMessages(null)
         releaseSheetSnapshot()
-        fileUploadCallback?.onReceiveValue(null)
-        fileUploadCallback = null
+        activeFileUploadDialog?.dismiss()
+        activeFileUploadDialog = null
+        deliverFileUploadResult(null)
         tabs.forEach {
             it.thumbnail?.recycle()
             it.thumbnail = null
