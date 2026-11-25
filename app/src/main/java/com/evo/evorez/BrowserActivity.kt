@@ -327,6 +327,7 @@ class BrowserActivity : AppCompatActivity() {
     private var addressBarPosPopup: android.widget.PopupWindow? = null
     private var menuQuickPopup: android.widget.PopupWindow? = null
     private var tabCardContextPopup: android.widget.PopupWindow? = null
+    private var lastGroupStripActiveTabId: String? = null
     private var pendingSaveUrl: String = ""
     private var pendingSaveDomain: String = ""
     private var pendingSaveUsername: String = ""
@@ -1486,6 +1487,9 @@ class BrowserActivity : AppCompatActivity() {
         binding.evoToolbarContainer.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (!isFullscreenVideoActive() && !isInPictureInPictureMode && (bottom - top) != (oldBottom - oldTop)) {
                 updateWebContainerBounds()
+                if (binding.groupTabStripBar.visibility == View.VISIBLE) {
+                    updateGroupTabStripPosition()
+                }
             }
         }
 
@@ -1573,6 +1577,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun isTouchOnToolbarOrSheet(rawX: Float, rawY: Float): Boolean {
         return isTouchInsideView(binding.evoToolbarContainer, rawX, rawY) ||
+            isTouchInsideView(binding.groupTabStripBar, rawX, rawY) ||
             isTouchInsideView(binding.bottomSheetMenuOverlay, rawX, rawY) ||
             isTouchInsideView(binding.toolsFolderOverlay, rawX, rawY) ||
             isTouchInsideView(binding.dnsSheetOverlay, rawX, rawY) ||
@@ -1818,6 +1823,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.evoToolbarContainer.alpha = 1f
             suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
             addressBarMorphController.setExpanded(expanded = !hidden, animated = animate)
+            renderGroupTabStrip()
             if (hidden) {
                 cancelIdleAutoMinimize()
             } else {
@@ -2547,6 +2553,7 @@ class BrowserActivity : AppCompatActivity() {
         applyToolbarLayout()
         binding.btnTabsDone.setTextColor(accentColor)
         configureUndoCloseBannerSurface(dark)
+        renderGroupTabStrip()
         binding.tvUndoCloseTabLabel.setTextColor(primaryText)
         binding.btnUndoCloseTab.setTextColor(accentColor)
         binding.btnManagerAction1.setTextColor(accentColor)
@@ -3110,6 +3117,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         updateWebContainerBounds()
         updatePasswordOverlayPositions()
+        renderGroupTabStrip()
     }
 
     private fun configurePasswordOverlaysGlass(
@@ -4563,6 +4571,9 @@ class BrowserActivity : AppCompatActivity() {
                     updateOmniboxSecurityIcon()
                     updateNavButtons()
                     scheduleIdleAutoMinimize()
+                    if (tabRef.groupId != null && tabRef.groupId == activeTab()?.groupId) {
+                        renderGroupTabStrip()
+                    }
                 }
                 if (prefs.isSiteShieldsEnabled(tabRef.currentHost)) {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
@@ -4739,6 +4750,13 @@ class BrowserActivity : AppCompatActivity() {
                 if (!title.isNullOrBlank()) {
                     tabRef.savedTitle = title
                     schedulePersistTabs()
+                }
+            }
+
+            override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+                super.onReceivedIcon(view, icon)
+                if (tabRef.groupId != null && tabRef.groupId == activeTab()?.groupId) {
+                    renderGroupTabStrip()
                 }
             }
 
@@ -5764,6 +5782,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         updateTabCount()
+        renderGroupTabStrip()
         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
             renderTabCards()
         }
@@ -5895,6 +5914,233 @@ class BrowserActivity : AppCompatActivity() {
         tab.webView = null
     }
 
+    private fun updateGroupTabStripPosition() {
+        val lp = binding.groupTabStripBar.layoutParams as? FrameLayout.LayoutParams ?: return
+        val density = resources.displayMetrics.density
+        val layoutMode = prefs.browserBarLayout
+        val barH = measuredBarHeightPx(layoutMode)
+        val gap = (8 * density).toInt()
+        if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+            val desiredTop = lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + gap
+            if (lp.gravity != (Gravity.TOP or Gravity.CENTER_HORIZONTAL) || lp.topMargin != desiredTop || lp.bottomMargin != 0) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = desiredTop
+                lp.bottomMargin = 0
+                binding.groupTabStripBar.layoutParams = lp
+            }
+        } else {
+            val desiredBottom = bottomToolbarGapPx() + barH + gap
+            if (lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) || lp.bottomMargin != desiredBottom || lp.topMargin != 0) {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = 0
+                lp.bottomMargin = desiredBottom
+                binding.groupTabStripBar.layoutParams = lp
+            }
+        }
+    }
+
+    private fun renderGroupTabStrip() {
+        val active = activeTab()
+        val groupId = active?.groupId
+        val group = groupId?.let { gid -> tabGroups.firstOrNull { it.id == gid } }
+        val shouldHide = active == null ||
+            group == null ||
+            isFullscreenVideoActive() ||
+            isInPictureInPictureMode ||
+            shouldHideBarForIme() ||
+            isBarHiddenByScroll ||
+            binding.evoToolbarContainer.visibility != View.VISIBLE ||
+            binding.tabSwitcherOverlay.visibility == View.VISIBLE ||
+            binding.bottomSheetMenuOverlay.visibility == View.VISIBLE ||
+            binding.shieldsOverlay.visibility == View.VISIBLE ||
+            binding.managerOverlay.visibility == View.VISIBLE
+
+        if (shouldHide || group == null) {
+            if (binding.groupTabStripBar.visibility != View.GONE) {
+                binding.groupTabStripBar.visibility = View.GONE
+            }
+            lastGroupStripActiveTabId = null
+            updateUndoCloseBannerPosition()
+            return
+        }
+
+        val orderedGroupTabs = buildList<IndexedValue<BrowserTab>> {
+            val seen = HashSet<String>()
+            for (tid in group.tabIds) {
+                val idx = tabs.indexOfFirst { it.id == tid && it.groupId == group.id }
+                if (idx >= 0 && seen.add(tid)) {
+                    add(IndexedValue(idx, tabs[idx]))
+                }
+            }
+            tabs.forEachIndexed { idx, tab ->
+                if (tab.groupId == group.id && seen.add(tab.id)) {
+                    add(IndexedValue(idx, tab))
+                }
+            }
+        }
+
+        if (orderedGroupTabs.isEmpty()) {
+            binding.groupTabStripBar.visibility = View.GONE
+            lastGroupStripActiveTabId = null
+            updateUndoCloseBannerPosition()
+            return
+        }
+
+        val dark = isDarkUi()
+        val density = resources.displayMetrics.density
+        val accent = group.color
+        val primaryText = if (dark) Color.WHITE else Color.parseColor("#111114")
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+
+        val tintColor = if (dark) Color.parseColor("#331E1E24") else Color.parseColor("#33F2F2F7")
+        val fallbackColor = if (dark) Color.parseColor("#DC1E1E24") else Color.parseColor("#DCF2F2F7")
+        val clearColor = if (dark) Color.parseColor("#0A0A0D") else Color.parseColor("#F5F5F8")
+        binding.groupTabStripBar.configureSurface(
+            source = binding.browserBackdropSource,
+            blurMode = EvoGlassHelper.canUseBarBackdropBlur(this),
+            blurRadiusDp = 22f,
+            saturationBoost = 1.4f,
+            tintOverlayColor = tintColor,
+            fallbackFillColor = fallbackColor,
+            windowClearColor = clearColor,
+            borderColor = Color.parseColor("#25FFFFFF"),
+            borderWidthDp = 0.5f,
+            borderMode = FrostedBackdropView.BorderMode.ALL,
+            topCornerDp = 21f,
+            bottomCornerDp = 21f
+        )
+
+        val row = binding.groupTabStripRow
+        row.removeAllViews()
+
+        val chipSize = (30 * density).toInt()
+        val faviconSize = (18 * density).toInt()
+        val chipGap = (3 * density).toInt()
+        var activeChipView: View? = null
+
+        orderedGroupTabs.forEach { (tabIdx, tab) ->
+            val isActiveChip = tab.id == active.id
+            val chip = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(chipSize, chipSize).apply {
+                    marginStart = chipGap
+                    marginEnd = chipGap
+                }
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    if (isActiveChip) {
+                        setColor(ColorUtils.setAlphaComponent(accent, if (dark) 56 else 40))
+                        setStroke((2f * density).toInt().coerceAtLeast(2), accent)
+                    } else {
+                        setColor(if (dark) Color.argb(38, 255, 255, 255) else Color.argb(26, 0, 0, 0))
+                        setStroke((0.5f * density).toInt().coerceAtLeast(1), Color.parseColor("#25FFFFFF"))
+                    }
+                }
+                isClickable = true
+                isFocusable = true
+                contentDescription = tabDisplayTitle(tab)
+                setOnClickListener {
+                    val liveIdx = tabs.indexOfFirst { it.id == tab.id }
+                    if (liveIdx >= 0 && liveIdx != activeTabIndex) {
+                        switchToTab(liveIdx)
+                    }
+                }
+            }
+
+            val ivFavicon = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(faviconSize, faviconSize, Gravity.CENTER)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setOval(0, 0, view.width, view.height)
+                    }
+                }
+                val urlStr = tab.webView?.url ?: tab.savedUrl
+                val cached = if (!tab.isHome && urlStr.isNotBlank()) loadCachedFavicon(urlStr) else null
+                val webFav = if (!tab.isHome) tab.webView?.favicon else null
+                when {
+                    tab.isIncognito -> {
+                        setImageResource(R.drawable.ic_incognito)
+                        imageTintList = ColorStateList.valueOf(privateAccentColor(dark))
+                    }
+                    tab.isHome -> {
+                        setImageResource(R.drawable.ic_brand_square)
+                        imageTintList = null
+                    }
+                    webFav != null && !webFav.isRecycled -> {
+                        setImageBitmap(webFav)
+                        imageTintList = null
+                    }
+                    cached != null && !cached.isRecycled -> {
+                        setImageBitmap(cached)
+                        imageTintList = null
+                    }
+                    else -> {
+                        setImageResource(R.drawable.ic_globe)
+                        imageTintList = ColorStateList.valueOf(secondaryText)
+                    }
+                }
+            }
+            chip.addView(ivFavicon)
+            row.addView(chip)
+            if (isActiveChip) {
+                activeChipView = chip
+            }
+        }
+
+        // Trailing "+" chip to open a new tab directly inside this group
+        val addChip = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(chipSize, chipSize).apply {
+                marginStart = (4 * density).toInt()
+                marginEnd = chipGap
+            }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (dark) Color.argb(46, 255, 255, 255) else Color.argb(32, 0, 0, 0))
+                setStroke((0.5f * density).toInt().coerceAtLeast(1), Color.parseColor("#25FFFFFF"))
+            }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "New tab in group"
+            setOnClickListener {
+                openNewTab(
+                    url = null,
+                    switchTo = true,
+                    isIncognito = active.isIncognito,
+                    groupId = group.id
+                )
+            }
+        }
+        val plusIcon = ImageView(this).apply {
+            val iconSz = (16 * density).toInt()
+            layoutParams = FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER)
+            setImageResource(R.drawable.ic_plus)
+            imageTintList = ColorStateList.valueOf(primaryText)
+        }
+        addChip.addView(plusIcon)
+        row.addView(addChip)
+
+        updateGroupTabStripPosition()
+        if (binding.groupTabStripBar.visibility != View.VISIBLE) {
+            binding.groupTabStripBar.visibility = View.VISIBLE
+        }
+        updateUndoCloseBannerPosition()
+
+        val activeChanged = lastGroupStripActiveTabId != active.id
+        lastGroupStripActiveTabId = active.id
+        if (activeChanged) {
+            activeChipView?.let { targetChip ->
+                binding.groupTabStripScroll.post {
+                    val scrollW = binding.groupTabStripScroll.width
+                    if (scrollW > 0) {
+                        val targetX = (targetChip.left + targetChip.width / 2 - scrollW / 2).coerceAtLeast(0)
+                        binding.groupTabStripScroll.smoothScrollTo(targetX, 0)
+                    }
+                }
+            }
+        }
+    }
+
     private fun updateUndoCloseBannerPosition() {
         val lp = binding.undoCloseTabBanner.layoutParams as? FrameLayout.LayoutParams ?: return
         val density = resources.displayMetrics.density
@@ -5903,8 +6149,15 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             val isBottomBarVisible = binding.evoToolbarContainer.visibility == View.VISIBLE &&
                 prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
+            val groupStripExtra = if (binding.groupTabStripBar.visibility == View.VISIBLE &&
+                prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
+            ) {
+                (50 * density).toInt()
+            } else {
+                0
+            }
             if (isBottomBarVisible) {
-                bottomToolbarGapPx() + measuredBarHeightPx(prefs.browserBarLayout) + (12 * density).toInt()
+                bottomToolbarGapPx() + measuredBarHeightPx(prefs.browserBarLayout) + groupStripExtra + (12 * density).toInt()
             } else {
                 lastSystemBottomPx + (20 * density).toInt()
             }
@@ -6111,6 +6364,7 @@ class BrowserActivity : AppCompatActivity() {
         val group = tabGroups.firstOrNull { it.id == gId } ?: return
         group.tabIds.remove(tab.id)
         cleanupEmptyGroups()
+        renderGroupTabStrip()
     }
 
     private fun assignTabToGroup(tab: BrowserTab, targetGroupId: String?) {
@@ -6123,6 +6377,7 @@ class BrowserActivity : AppCompatActivity() {
                 group.tabIds.add(tab.id)
             }
         }
+        renderGroupTabStrip()
         schedulePersistTabs()
     }
 
