@@ -929,13 +929,28 @@ class BrowserActivity : AppCompatActivity() {
         addressBarMorphController = AddressBarMorphController(
             swipeBar = binding.evoToolbarInner,
             flushSurface = binding.blurFlushBarSurface,
+            chromeRow = binding.evoBottomChrome,
+            tabsPill = binding.blurTabsPill,
+            menuPill = binding.blurMenuPill,
             omniboxSlot = binding.omniboxSlot,
             pillContainer = binding.blurOmniboxPill,
             innerClipContainer = binding.omniboxPill,
             leftIconsGroup = binding.omniboxLeftGroup,
             rightIconsGroup = binding.omniboxRightGroup,
+            shareAction = binding.btnOmniboxShare,
+            reloadAction = binding.btnBrowserReload,
             domainDisplay = binding.tvBrowserUrlDisplay,
             expandedNavRow = binding.blurExpandedNavRow,
+            onPrepareExpandActions = {
+                val tab = activeTab()
+                val isPage = tab?.isHome == false
+                val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+                if (!editing) {
+                    binding.btnOmniboxShare.visibility = if (isPage) View.VISIBLE else View.GONE
+                    binding.btnBrowserReload.visibility = if (isPage) View.VISIBLE else View.GONE
+                    binding.omniboxRightGroup.visibility = if (isPage) View.VISIBLE else View.GONE
+                }
+            },
             onStateChanged = { isExpanded, isSettled ->
                 applyOmniboxDockPillVisualState(isSettled)
                 if (isSettled) {
@@ -2100,11 +2115,14 @@ class BrowserActivity : AppCompatActivity() {
             binding.btnMiniToolbarPill.layoutParams = lp
         }
 
+        val isMorphMinimized = !addressBarMorphController.isTargetExpanded && !addressBarMorphController.isAnimating
+
         when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> {
                 val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
                 val pillHeight = basePillHeightPx
                 val pillBottomPad = 0
+                val hideSidePills = editing || isMorphMinimized
                 toolbarLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
@@ -2113,17 +2131,17 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.evoToolbarInner.updatePadding(
                     left = if (isDockStyle) 0 else innerLeftPad,
-                    top = dockInnerVerticalPad,
+                    top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
                     right = if (isDockStyle) 0 else innerRightPad,
-                    bottom = dockInnerVerticalPad
+                    bottom = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad
                 )
-                binding.blurTabsPill.visibility = if (editing) View.GONE else View.VISIBLE
-                binding.blurMenuPill.visibility = if (editing) View.GONE else View.VISIBLE
+                binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
+                binding.blurMenuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
-                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
                     0,
-                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
                     0
                 )
                 tabsPillLp?.let {
@@ -2132,8 +2150,8 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
                 omniboxSlotLp?.let {
-                    it.height = pillHeight
-                    val gapPx = if (editing || !isDockStyle) 0 else (6 * density).toInt()
+                    it.height = if (isMorphMinimized) (34 * density).toInt() else pillHeight
+                    val gapPx = if (editing || isMorphMinimized || !isDockStyle) 0 else (6 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
                     binding.omniboxSlot.layoutParams = it
@@ -2172,13 +2190,13 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.evoToolbarInner.updatePadding(
                     left = if (isDockStyle) 0 else innerLeftPad,
-                    top = dockInnerVerticalPad,
+                    top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
                     right = if (isDockStyle) 0 else innerRightPad,
-                    bottom = dockInnerVerticalPad
+                    bottom = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = View.GONE
                 binding.blurMenuPill.visibility = View.GONE
-                binding.blurExpandedNavRow.visibility = if (editing) View.GONE else View.VISIBLE
+                binding.blurExpandedNavRow.visibility = if (editing || isMorphMinimized) View.GONE else View.VISIBLE
                 tabsPillLp?.let {
                     it.height = basePillHeightPx
                     binding.blurTabsPill.layoutParams = it
@@ -2199,13 +2217,13 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
                 binding.evoBottomChrome.setPadding(
-                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
                     0,
-                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
                     0
                 )
                 omniboxSlotLp?.let {
-                    it.height = basePillHeightPx
+                    it.height = if (isMorphMinimized) (34 * density).toInt() else basePillHeightPx
                     it.marginStart = 0
                     it.marginEnd = 0
                     binding.omniboxSlot.layoutParams = it
@@ -2231,6 +2249,7 @@ class BrowserActivity : AppCompatActivity() {
                 val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
                 val pillHeight = basePillHeightPx
                 val pillTopPad = 0
+                val hideSidePills = editing || isMorphMinimized
                 toolbarLp?.let {
                     it.gravity = Gravity.TOP
                     it.topMargin = topInset + edgeMargin
@@ -2239,17 +2258,17 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.evoToolbarInner.updatePadding(
                     left = if (isDockStyle) 0 else innerLeftPad,
-                    top = dockInnerVerticalPad,
+                    top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
                     right = if (isDockStyle) 0 else innerRightPad,
-                    bottom = dockInnerVerticalPad
+                    bottom = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad
                 )
-                binding.blurTabsPill.visibility = if (editing) View.GONE else View.VISIBLE
-                binding.blurMenuPill.visibility = if (editing) View.GONE else View.VISIBLE
+                binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
+                binding.blurMenuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
-                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
                     0,
-                    if (isDockStyle) dockSideChromePad else sideChromePad,
+                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
                     0
                 )
                 tabsPillLp?.let {
@@ -2258,8 +2277,8 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
                 omniboxSlotLp?.let {
-                    it.height = pillHeight
-                    val gapPx = if (editing || !isDockStyle) 0 else (6 * density).toInt()
+                    it.height = if (isMorphMinimized) (34 * density).toInt() else pillHeight
+                    val gapPx = if (editing || isMorphMinimized || !isDockStyle) 0 else (6 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
                     binding.omniboxSlot.layoutParams = it
@@ -2292,7 +2311,9 @@ class BrowserActivity : AppCompatActivity() {
             topPlacement = layoutMode == PrefsManager.BrowserBarLayout.TOP,
             twoRowBottom = layoutMode == PrefsManager.BrowserBarLayout.BOTTOM,
             editing = isEditingNow,
-            navRowGapPx = navGapPx
+            navRowGapPx = navGapPx,
+            chromeSidePadPx = if (isDockStyle) dockSideChromePad else sideChromePad,
+            dockInnerVerticalPadPx = dockInnerVerticalPad
         )
         applyHomeContentPadding()
         updateWebContainerBounds()
@@ -2759,25 +2780,14 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun applyOmniboxDockPillVisualState(isSettled: Boolean) {
         if (!shouldUseUnifiedDockBarSurface()) return
+        // In DOCK mode, blurFlushBarSurface itself morphs to the solitary capsule size when minimized,
+        // so keep blurOmniboxPill transparent when settled to avoid nested double-borders.
         val allowLiveBlur = shouldAllowLiveBarBlur() && prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR
         if (allowLiveBlur) return
-        // In DOCK + Opaque mode, keep settled maximized seamless (no double border) and give the
-        // morphing/minimized capsule a subtle tonal surface so the narrow pill stays crisp.
-        val settledExpanded = addressBarMorphController.isExpanded && isSettled
-        if (settledExpanded) {
+        if (isSettled) {
             if (binding.blurOmniboxPill.background != null) {
                 clearFrostedBackdropToDrawable(binding.blurOmniboxPill, null, 0f)
             }
-        } else if (binding.blurOmniboxPill.background !is android.graphics.drawable.GradientDrawable) {
-            val dark = isDarkUi()
-            val density = resources.displayMetrics.density
-            val pillHeight = binding.blurOmniboxPill.height.takeIf { it > 0 }?.toFloat() ?: (34f * density)
-            val tonalCapsule = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = pillHeight * 0.5f
-                setColor(if (dark) Color.argb(24, 255, 255, 255) else Color.argb(18, 0, 0, 0))
-            }
-            clearFrostedBackdropToDrawable(binding.blurOmniboxPill, tonalCapsule, 0f)
         }
     }
 
@@ -2907,18 +2917,11 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurMenuPill,
                 binding.blurExpandedNavRow
             ).forEach { pill ->
-                val isOpaqueMinimizedOmnibox = pill === binding.blurOmniboxPill &&
-                    effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE &&
-                    !addressBarMorphController.isExpanded
+                val isMinimizedDockPill = pill === binding.blurOmniboxPill && !addressBarMorphController.isExpanded
                 clearFrostedBackdropToDrawable(
                     view = pill,
                     drawable = when {
-                        isOpaqueMinimizedOmnibox -> android.graphics.drawable.GradientDrawable().apply {
-                            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                            cornerRadius = omniboxCornerDp * resources.displayMetrics.density
-                            setColor(if (dark) Color.argb(24, 255, 255, 255) else Color.argb(18, 0, 0, 0))
-                        }
-                        effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE -> null
+                        isMinimizedDockPill || effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE -> null
                         else -> EvoGlassHelper.makeFlushInnerCapsuleDrawable(
                             context = this,
                             mode = innerCapsuleMode,
@@ -3998,6 +4001,7 @@ class BrowserActivity : AppCompatActivity() {
         val isPage = tab?.isHome == false
         val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
         if (editing) {
+            binding.omniboxRightGroup.visibility = View.VISIBLE
             binding.btnOmniboxShare.visibility = View.GONE
             binding.btnBrowserReload.visibility = View.GONE
             binding.btnVoiceSearch.visibility = View.GONE
@@ -4010,8 +4014,11 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         updateOmniboxEditActions()
-        binding.btnOmniboxShare.visibility = if (isPage) View.VISIBLE else View.GONE
-        binding.btnBrowserReload.visibility = if (isPage) View.VISIBLE else View.GONE
+        val isMorphMinimized = !addressBarMorphController.isTargetExpanded && !addressBarMorphController.isAnimating
+        val showPageActions = isPage && !isMorphMinimized
+        binding.omniboxRightGroup.visibility = if (showPageActions) View.VISIBLE else View.GONE
+        binding.btnOmniboxShare.visibility = if (showPageActions) View.VISIBLE else View.GONE
+        binding.btnBrowserReload.visibility = if (showPageActions) View.VISIBLE else View.GONE
         binding.btnVoiceSearch.visibility = View.GONE
         binding.btnShield.visibility = if (isPage) View.VISIBLE else View.GONE
         binding.ivOmniboxIcon.visibility = if (isPage) View.VISIBLE else View.GONE
