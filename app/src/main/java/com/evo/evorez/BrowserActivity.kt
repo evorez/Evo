@@ -26,6 +26,7 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.media.AudioManager
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
@@ -221,6 +222,21 @@ class BrowserActivity : AppCompatActivity() {
     }
     private var customVideoView: View? = null
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
+    private var preVideoScreenBrightness: Float = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    private var currentVideoBrightness: Float = 0.5f
+    private var currentVideoVolumeFloat: Float = 0f
+    private val hideVideoGestureHudRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            binding.videoGestureHud.animate().cancel()
+            binding.videoGestureHud.animate()
+                .alpha(0f)
+                .setDuration(200L)
+                .withEndAction {
+                    binding.videoGestureHud.visibility = View.GONE
+                }
+                .start()
+        }
+    }
     private var lastInsetTopPx: Int = 0
     private var lastInsetBottomPx: Int = 0
     private var lastSystemBottomPx: Int = 0
@@ -3581,17 +3597,93 @@ class BrowserActivity : AppCompatActivity() {
         return wv
     }
 
+    private fun showVideoGestureHud(iconRes: Int, label: String) {
+        mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
+        binding.ivVideoGestureIcon.setImageResource(iconRes)
+        binding.tvVideoGestureText.text = label
+        if (binding.videoGestureHud.background == null) {
+            val density = resources.displayMetrics.density
+            binding.videoGestureHud.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = 24f * density
+                setColor(Color.argb(190, 20, 20, 24))
+                setStroke((0.75f * density).toInt().coerceAtLeast(1), Color.argb(60, 255, 255, 255))
+            }
+        }
+        binding.videoGestureHud.animate().cancel()
+        binding.videoGestureHud.visibility = View.VISIBLE
+        binding.videoGestureHud.alpha = 1f
+        binding.videoGestureHud.bringToFront()
+        mainHandler.postDelayed(hideVideoGestureHudRunnable, 1200L)
+    }
+
+    private fun setupFullscreenVideoGestures() {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        binding.fullscreenVideoContainer.gesturesEnabled = {
+            customVideoView != null
+        }
+        binding.fullscreenVideoContainer.onGestureBegin = { isLeftSide ->
+            if (isLeftSide) {
+                val winBright = window.attributes.screenBrightness
+                currentVideoBrightness = if (winBright >= 0f) {
+                    winBright.coerceIn(0.01f, 1.0f)
+                } else {
+                    val sys = try {
+                        Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+                    } catch (_: Exception) {
+                        128
+                    }
+                    (sys / 255f).coerceIn(0.01f, 1.0f)
+                }
+            } else if (audioManager != null) {
+                currentVideoVolumeFloat = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+            }
+        }
+        binding.fullscreenVideoContainer.onVerticalDragDelta = { isLeftSide, deltaFraction ->
+            if (isLeftSide) {
+                currentVideoBrightness = (currentVideoBrightness + deltaFraction).coerceIn(0.01f, 1.0f)
+                window.attributes = window.attributes.apply {
+                    screenBrightness = currentVideoBrightness
+                }
+                val pct = (currentVideoBrightness * 100f).toInt().coerceIn(1, 100)
+                showVideoGestureHud(R.drawable.ic_brightness, "Brightness $pct%")
+            } else if (audioManager != null) {
+                val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                currentVideoVolumeFloat = (currentVideoVolumeFloat + deltaFraction * maxVol)
+                    .coerceIn(0f, maxVol.toFloat())
+                val targetVol = kotlin.math.round(currentVideoVolumeFloat).toInt().coerceIn(0, maxVol)
+                val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                if (targetVol != curVol) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+                }
+                val pct = ((targetVol.toFloat() / maxVol.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                showVideoGestureHud(R.drawable.ic_volume, "Volume $pct%")
+            }
+        }
+        binding.fullscreenVideoContainer.onGestureEnd = {
+            mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
+            mainHandler.postDelayed(hideVideoGestureHudRunnable, 1200L)
+        }
+    }
+
     private fun enterFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback?) {
+        customVideoView?.let { prev ->
+            binding.fullscreenVideoContainer.removeView(prev)
+        }
         customVideoView = view
         customVideoCallback = callback
-        binding.fullscreenVideoContainer.removeAllViews()
+        preVideoScreenBrightness = window.attributes.screenBrightness
+        binding.videoGestureHud.visibility = View.GONE
+        binding.videoGestureHud.alpha = 0f
         binding.fullscreenVideoContainer.addView(
             view,
+            0,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+        setupFullscreenVideoGestures()
         binding.fullscreenVideoContainer.visibility = View.VISIBLE
         binding.fullscreenVideoContainer.bringToFront()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -3603,6 +3695,10 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun exitFullscreenVideo() {
         val view = customVideoView ?: return
+        mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
+        binding.videoGestureHud.animate().cancel()
+        binding.videoGestureHud.visibility = View.GONE
+        binding.videoGestureHud.alpha = 0f
         binding.fullscreenVideoContainer.removeView(view)
         binding.fullscreenVideoContainer.visibility = View.GONE
         customVideoView = null
@@ -3611,6 +3707,9 @@ class BrowserActivity : AppCompatActivity() {
         try {
             cb?.onCustomViewHidden()
         } catch (_: Exception) {
+        }
+        window.attributes = window.attributes.apply {
+            screenBrightness = preVideoScreenBrightness
         }
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         if (!prefs.keepScreenOn) {

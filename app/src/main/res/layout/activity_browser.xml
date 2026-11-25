@@ -2149,7 +2149,7 @@
     </FrameLayout>
 
 <!-- True Edge-to-Edge Fullscreen HTML5 Video Container -->
-<FrameLayout
+<com.evo.evorez.ui.VideoGestureFrameLayout
     android:id="@+id/fullscreenVideoContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -2157,6 +2157,43 @@
     android:clickable="true"
     android:elevation="24dp"
     android:focusable="true"
-    android:visibility="gone" />
+    android:visibility="gone">
+
+    <LinearLayout
+        android:id="@+id/videoGestureHud"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="28dp"
+        android:alpha="0"
+        android:clickable="false"
+        android:focusable="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="10dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/ivVideoGestureIcon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_brightness"
+            app:tint="#FFFFFFFF" />
+
+        <TextView
+            android:id="@+id/tvVideoGestureText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="#FFFFFFFF"
+            android:textSize="13.5sp" />
+    </LinearLayout>
+
+</com.evo.evorez.ui.VideoGestureFrameLayout>
 
 </FrameLayout>
