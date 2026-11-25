@@ -323,6 +323,7 @@ class BrowserActivity : AppCompatActivity() {
             "bottom_search_bar_surface_style",
             "bottom_search_bar_glow",
             "bar_style",
+            PrefsManager.KEY_BROWSER_BAR_LAYOUT,
             "glass_bar_mode",
             "glass_tint_mode",
             "glass_mode",
@@ -336,6 +337,7 @@ class BrowserActivity : AppCompatActivity() {
                         }
                         applyVisualTheme()
                         applyToolbarLayout()
+                        applyGlassBarSurfaceForActiveTab()
                         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
                             configureBottomSheetGlassClipAndBase(
                                 isDark = isDarkUi(),
@@ -1430,9 +1432,9 @@ class BrowserActivity : AppCompatActivity() {
         if (measured > 0) return measured
         val density = resources.displayMetrics.density
         return when (layoutMode) {
-            PrefsManager.BrowserBarLayout.COMPACT -> (64 * density).toInt()
+            PrefsManager.BrowserBarLayout.COMPACT -> (if (prefs.barStyle == PrefsManager.BarStyle.DOCK) 60 else 48).let { (it * density).toInt() }
             PrefsManager.BrowserBarLayout.BOTTOM -> (118 * density).toInt()
-            PrefsManager.BrowserBarLayout.TOP -> (60 * density).toInt()
+            PrefsManager.BrowserBarLayout.TOP -> (if (prefs.barStyle == PrefsManager.BarStyle.DOCK) 60 else 48).let { (it * density).toInt() }
         }
     }
 
@@ -2050,9 +2052,9 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
                     if (isDockStyle) dockSideChromePad else sideChromePad,
-                    if (isDockStyle) 0 else (6 * density).toInt(),
+                    0,
                     if (isDockStyle) dockSideChromePad else sideChromePad,
-                    if (isDockStyle) 0 else (6 * density).toInt()
+                    0
                 )
                 tabsPillLp?.let {
                     it.height = pillHeight
@@ -2213,6 +2215,7 @@ class BrowserActivity : AppCompatActivity() {
         val accentTint = ColorStateList.valueOf(accentColor)
 
         // Stage 2 floating bar: Off / Frosted / Blur (API 31+ RenderEffect, auto-fallback on video)
+        applyToolbarLayout()
         applyGlassBarSurfaceForActiveTab()
         EvoGlassHelper.applyBlurSurface(
             blurView = binding.blurFindInPageBar,
@@ -2504,7 +2507,7 @@ class BrowserActivity : AppCompatActivity() {
             isIncognito && !isDark -> Color.parseColor("#ECEAF4")
             isIncognito -> Color.parseColor("#1C1928")
             isDark -> Color.parseColor("#1E1E24")
-            else -> Color.parseColor("#FFFFFF")
+            else -> Color.parseColor("#F2F2F7")
         }
     }
 
@@ -2620,8 +2623,9 @@ class BrowserActivity : AppCompatActivity() {
 
         val dockCornerDp = if (layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) 28f else 999f
         val showGlow = searchStyle == PrefsManager.SurfaceStyle.OPAQUE &&
-            prefs.bottomSearchBarGlow &&
-            !isTopLayout
+            prefs.bottomSearchBarGlow
+        binding.evoToolbarContainer.background = null
+        binding.evoBottomChrome.background = null
         binding.evoToolbarContainer.configureGlow(
             enabled = showGlow,
             accentColor = accentColor,

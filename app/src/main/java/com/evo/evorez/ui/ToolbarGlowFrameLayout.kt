@@ -136,11 +136,12 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
             }
         } else {
             val rPx = 24f * density
-            val bottomCorner = if (isTopLayout) rPx else dockBottomCornerDp * density
-            val topCorner = if (isTopLayout) dockTopCornerDp * density else rPx
             val pills = listOfNotNull(cachedTabsPill, cachedOmniboxPill, cachedMenuPill, cachedExpandedNav)
             for (pill in pills) {
                 if (pill.visibility != View.VISIBLE || pill.width <= 0 || pill.height <= 0) continue
+                val maxHalf = minOf(pill.width, pill.height) * 0.5f
+                val bottomCorner = (if (isTopLayout) rPx else dockBottomCornerDp * density).coerceAtMost(maxHalf)
+                val topCorner = (if (isTopLayout) dockTopCornerDp * density else rPx).coerceAtMost(maxHalf)
                 // Compute pill bounds relative to ToolbarGlowFrameLayout
                 var pLeft = pill.left.toFloat()
                 var pTop = pill.top.toFloat()
@@ -157,8 +158,8 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                     top = pTop,
                     right = pLeft + pill.width,
                     bottom = pTop + pill.height,
-                    topCornerPx = if (isNavRow) rPx else topCorner,
-                    bottomCornerPx = if (isNavRow) rPx else bottomCorner,
+                    topCornerPx = if (isNavRow) rPx.coerceAtMost(maxHalf) else topCorner,
+                    bottomCornerPx = if (isNavRow) rPx.coerceAtMost(maxHalf) else bottomCorner,
                     radiusPx = radiusPx,
                     maxAlpha = if (pill === cachedOmniboxPill) 98 else 78
                 )

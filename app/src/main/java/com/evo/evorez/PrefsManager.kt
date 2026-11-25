@@ -1435,7 +1435,7 @@ class PrefsManager(context: Context) {
         private const val KEY_HOME_FREQUENT_COUNT = "home_frequent_count"
         private const val KEY_HOME_DISMISSED_FREQUENT = "home_dismissed_frequent"
         private const val KEY_HOME_BG_MODE = "home_bg_mode"
-        private const val KEY_BROWSER_BAR_LAYOUT = "browser_bar_layout"
+        const val KEY_BROWSER_BAR_LAYOUT = "browser_bar_layout"
         private const val KEY_COOKIE_POLICY = "cookie_policy"
         private const val KEY_HTTPS_UPGRADE = "https_upgrade"
         private const val KEY_HTTPS_ONLY = "https_only_mode"
