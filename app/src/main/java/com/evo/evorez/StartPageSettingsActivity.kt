@@ -339,10 +339,6 @@ class StartPageSettingsActivity : AppCompatActivity() {
     private fun updatePresetUiOnly() {
         isBindingState = true
         when (prefs.homepageLayout) {
-            PrefsManager.HomepageLayout.STANDARD -> {
-                binding.toggleHomePreset.check(R.id.btnPresetStandard)
-                binding.tvPresetBadge.text = "Standard"
-            }
             PrefsManager.HomepageLayout.COMPACT -> {
                 binding.toggleHomePreset.check(R.id.btnPresetCompact)
                 binding.tvPresetBadge.text = "Compact"
@@ -434,10 +430,9 @@ class StartPageSettingsActivity : AppCompatActivity() {
         binding.toggleHomePreset.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
             val preset = when (checkedId) {
-                R.id.btnPresetCompact -> PrefsManager.HomepageLayout.COMPACT
                 R.id.btnPresetMinimal -> PrefsManager.HomepageLayout.MINIMAL
                 R.id.btnPresetCustom -> PrefsManager.HomepageLayout.CUSTOM
-                else -> PrefsManager.HomepageLayout.STANDARD
+                else -> PrefsManager.HomepageLayout.COMPACT
             }
             prefs.applyHomepagePreset(preset)
             bindInitialState()
@@ -446,11 +441,11 @@ class StartPageSettingsActivity : AppCompatActivity() {
         binding.btnResetStartPage.setOnClickListener {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Reset Start Page?")
-                .setMessage("Restores default layout, header, sections, search position, background, and removes profile & wallpaper.")
+                .setMessage("Restores Compact preset, header, sections, search position, background, and removes profile & wallpaper.")
                 .setPositiveButton("Reset") { _, _ ->
                     prefs.resetStartPage(this)
                     bindInitialState()
-                    Toast.makeText(this, "Start Page reset to defaults", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Start Page reset to Compact defaults", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()

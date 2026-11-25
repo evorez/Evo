@@ -64,7 +64,6 @@ class PrefsManager(context: Context) {
     }
 
     enum class HomepageLayout {
-        STANDARD,
         COMPACT,
         MINIMAL,
         CUSTOM
@@ -306,11 +305,12 @@ class PrefsManager(context: Context) {
         val needBarEdgeGapMigration = !prefs.getBoolean(KEY_BAR_EDGE_GAP_MIGRATION_DONE, false)
         val needClearOnExitMigration = !prefs.getBoolean(KEY_CLEAR_ON_EXIT_MIGRATION_DONE, false)
         val needHomePresetMigration = !prefs.getBoolean(KEY_HOME_PRESET_MIGRATION_DONE, false)
+        val needHomeNoStandardMigration = !prefs.getBoolean(KEY_HOME_LAYOUT_NO_STANDARD_DONE, false)
         val needGlassModeMigration = !prefs.getBoolean(KEY_GLASS_MODE_MIGRATION_DONE, false)
         val needKeepScreenOnMigration = !prefs.getBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, false)
         if (!needSearchMigration && !needBarPlacementMigration && !needBarEdgeGapMigration &&
-            !needClearOnExitMigration && !needHomePresetMigration && !needGlassModeMigration &&
-            !needKeepScreenOnMigration
+            !needClearOnExitMigration && !needHomePresetMigration && !needHomeNoStandardMigration &&
+            !needGlassModeMigration && !needKeepScreenOnMigration
         ) return
 
         val isExistingInstall = hasExistingInstallData(context)
@@ -439,6 +439,15 @@ class PrefsManager(context: Context) {
             }
             edit.apply()
         }
+
+        if (needHomeNoStandardMigration) {
+            val edit = prefs.edit().putBoolean(KEY_HOME_LAYOUT_NO_STANDARD_DONE, true)
+            val rawLayout = prefs.getString(KEY_HOMEPAGE_LAYOUT, null)
+            if (rawLayout == null || rawLayout == "STANDARD") {
+                edit.putString(KEY_HOMEPAGE_LAYOUT, HomepageLayout.COMPACT.name)
+            }
+            edit.apply()
+        }
     }
 
     private fun hasExistingInstallData(context: Context): Boolean {
@@ -451,6 +460,7 @@ class PrefsManager(context: Context) {
             KEY_BAR_EDGE_GAP_MIGRATION_DONE,
             KEY_CLEAR_ON_EXIT_MIGRATION_DONE,
             KEY_HOME_PRESET_MIGRATION_DONE,
+            KEY_HOME_LAYOUT_NO_STANDARD_DONE,
             KEY_GLASS_MODE_MIGRATION_DONE,
             KEY_KEEP_SCREEN_ON_MIGRATION_DONE
         )
@@ -480,8 +490,8 @@ class PrefsManager(context: Context) {
 
     var homepageLayout: HomepageLayout
         get() {
-            val raw = prefs.getString(KEY_HOMEPAGE_LAYOUT, HomepageLayout.STANDARD.name)
-            return HomepageLayout.entries.firstOrNull { it.name == raw } ?: HomepageLayout.STANDARD
+            val raw = prefs.getString(KEY_HOMEPAGE_LAYOUT, HomepageLayout.COMPACT.name)
+            return HomepageLayout.entries.firstOrNull { it.name == raw } ?: HomepageLayout.COMPACT
         }
         set(value) = prefs.edit().putString(KEY_HOMEPAGE_LAYOUT, value.name).apply()
 
@@ -1020,19 +1030,11 @@ class PrefsManager(context: Context) {
         clearWallpaper(context)
         clearProfile(context)
         showYoutubeSearchChip = true
+        applyHomepagePreset(HomepageLayout.COMPACT)
         prefs.edit()
-            .putString(KEY_HOMEPAGE_LAYOUT, HomepageLayout.STANDARD.name)
-            .putString(KEY_HOME_HEADER_MODE, HomeHeaderMode.LOGO.name)
-            .putBoolean(KEY_HOME_TITLE_VISIBLE, true)
             .remove(KEY_HOME_CUSTOM_TITLE)
             .remove(KEY_HOME_PROFILE_GREETING)
             .putString(KEY_HOME_PROFILE_POSITION, ProfilePosition.LEFT.name)
-            .putString(KEY_HOME_SECTION_ORDER, HomeSectionId.entries.joinToString(",") { it.name })
-            .remove(KEY_HOME_HIDDEN_SECTIONS)
-            .putString(KEY_HOME_SEARCH_POSITION, HomeSearchPosition.TOP.name)
-            .putInt(KEY_HOME_FAV_COLS, 4)
-            .putBoolean(KEY_HOME_FAV_LABELS, true)
-            .putInt(KEY_HOME_FREQUENT_COUNT, 4)
             .remove(KEY_HOME_DISMISSED_FREQUENT)
             .putString(KEY_HOME_BG_MODE, HomeBackgroundMode.SOLID.name)
             .putInt(KEY_WALLPAPER_DIM_PERCENT, 40)
@@ -1267,6 +1269,7 @@ class PrefsManager(context: Context) {
         private const val KEY_SEARCH_ENGINE_MIGRATION_DONE = "search_engine_migration_done"
         private const val KEY_HOMEPAGE_LAYOUT = "homepage_layout"
         private const val KEY_HOME_PRESET_MIGRATION_DONE = "home_preset_migration_done"
+        private const val KEY_HOME_LAYOUT_NO_STANDARD_DONE = "home_layout_no_standard_done"
         private const val KEY_HOME_HEADER_MODE = "home_header_mode"
         private const val KEY_HOME_TITLE_VISIBLE = "home_title_visible"
         private const val KEY_HOME_CUSTOM_TITLE = "home_custom_title"

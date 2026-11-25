@@ -602,16 +602,6 @@
                     app:singleSelection="true">
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnLayoutStandard"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Standard"
-                        android:textAllCaps="false"
-                        android:textSize="11.5sp" />
-
-                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnLayoutCompact"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
@@ -619,7 +609,7 @@
                         android:layout_weight="1"
                         android:text="Compact"
                         android:textAllCaps="false"
-                        android:textSize="11.5sp" />
+                        android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnLayoutMinimal"
@@ -629,7 +619,7 @@
                         android:layout_weight="1"
                         android:text="Minimal"
                         android:textAllCaps="false"
-                        android:textSize="11.5sp" />
+                        android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnLayoutCustom"
@@ -639,7 +629,7 @@
                         android:layout_weight="1"
                         android:text="Custom"
                         android:textAllCaps="false"
-                        android:textSize="11.5sp" />
+                        android:textSize="12sp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <LinearLayout

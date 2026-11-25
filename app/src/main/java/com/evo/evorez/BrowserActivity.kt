@@ -2218,7 +2218,7 @@ class BrowserActivity : AppCompatActivity() {
         val topPadDp = when (prefs.homepageLayout) {
             PrefsManager.HomepageLayout.COMPACT -> 16
             PrefsManager.HomepageLayout.MINIMAL -> 44
-            else -> 32
+            PrefsManager.HomepageLayout.CUSTOM -> 24
         }
         binding.homeContentColumn.updatePadding(top = (topPadDp * density).toInt())
 

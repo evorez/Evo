@@ -227,7 +227,6 @@ class SetupActivity : AppCompatActivity() {
         updateWallpaperRowState()
         isBindingState = true
         when (prefs.homepageLayout) {
-            PrefsManager.HomepageLayout.STANDARD -> binding.toggleHomeLayout.check(R.id.btnLayoutStandard)
             PrefsManager.HomepageLayout.COMPACT -> binding.toggleHomeLayout.check(R.id.btnLayoutCompact)
             PrefsManager.HomepageLayout.MINIMAL -> binding.toggleHomeLayout.check(R.id.btnLayoutMinimal)
             PrefsManager.HomepageLayout.CUSTOM -> binding.toggleHomeLayout.check(R.id.btnLayoutCustom)
@@ -348,7 +347,6 @@ class SetupActivity : AppCompatActivity() {
         updatePrivacySearchSummary()
 
         when (prefs.homepageLayout) {
-            PrefsManager.HomepageLayout.STANDARD -> binding.toggleHomeLayout.check(R.id.btnLayoutStandard)
             PrefsManager.HomepageLayout.COMPACT -> binding.toggleHomeLayout.check(R.id.btnLayoutCompact)
             PrefsManager.HomepageLayout.MINIMAL -> binding.toggleHomeLayout.check(R.id.btnLayoutMinimal)
             PrefsManager.HomepageLayout.CUSTOM -> binding.toggleHomeLayout.check(R.id.btnLayoutCustom)
@@ -480,10 +478,9 @@ class SetupActivity : AppCompatActivity() {
         binding.toggleHomeLayout.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
             val preset = when (checkedId) {
-                R.id.btnLayoutCompact -> PrefsManager.HomepageLayout.COMPACT
                 R.id.btnLayoutMinimal -> PrefsManager.HomepageLayout.MINIMAL
                 R.id.btnLayoutCustom -> PrefsManager.HomepageLayout.CUSTOM
-                else -> PrefsManager.HomepageLayout.STANDARD
+                else -> PrefsManager.HomepageLayout.COMPACT
             }
             prefs.applyHomepagePreset(preset)
             updateStartPageSummary()
