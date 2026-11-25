@@ -806,6 +806,30 @@
                     </FrameLayout>
 
                     <ImageButton
+                        android:id="@+id/btnUrlClear"
+                        android:layout_width="32dp"
+                        android:layout_height="match_parent"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/browser_clear_list"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_close"
+                        android:tag="secondary"
+                        android:visibility="gone"
+                        app:tint="?android:attr/textColorSecondary" />
+
+                    <ImageButton
+                        android:id="@+id/btnOmniboxPaste"
+                        android:layout_width="32dp"
+                        android:layout_height="match_parent"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/browser_paste"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_paste"
+                        android:tag="secondary"
+                        android:visibility="gone"
+                        app:tint="?android:attr/textColorSecondary" />
+
+                    <ImageButton
                         android:id="@+id/btnVoiceSearch"
                         android:layout_width="32dp"
                         android:layout_height="match_parent"

@@ -284,6 +284,7 @@ class BrowserActivity : AppCompatActivity() {
     private var isSheetEditMode: Boolean = false
     private var isToolsFolderOpen: Boolean = false
     private var lastBottomBarLayout: PrefsManager.BrowserBarLayout = PrefsManager.BrowserBarLayout.COMPACT
+    private var isOmniboxEditing: Boolean = false
     private var addressBarPosPopup: android.widget.PopupWindow? = null
     private var pendingSaveUrl: String = ""
     private var pendingSaveDomain: String = ""
@@ -1847,6 +1848,7 @@ class BrowserActivity : AppCompatActivity() {
 
         when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> {
+                val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
                 val pillHeight = basePillHeightPx
                 val pillBottomPad = 0
                 toolbarLp?.let {
@@ -1861,8 +1863,8 @@ class BrowserActivity : AppCompatActivity() {
                     right = if (isDockStyle) 0 else innerRightPad,
                     bottom = dockInnerVerticalPad
                 )
-                binding.blurTabsPill.visibility = View.VISIBLE
-                binding.blurMenuPill.visibility = View.VISIBLE
+                binding.blurTabsPill.visibility = if (editing) View.GONE else View.VISIBLE
+                binding.blurMenuPill.visibility = if (editing) View.GONE else View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
                     if (isDockStyle) dockSideChromePad else sideChromePad,
@@ -1877,7 +1879,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
                 omniLp?.let {
                     it.height = pillHeight
-                    val gapPx = if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
+                    val gapPx = if (editing) 0 else if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
                     binding.blurOmniboxPill.layoutParams = it
@@ -1907,6 +1909,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             PrefsManager.BrowserBarLayout.BOTTOM -> {
+                val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
                 toolbarLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
@@ -1921,7 +1924,7 @@ class BrowserActivity : AppCompatActivity() {
                 )
                 binding.blurTabsPill.visibility = View.GONE
                 binding.blurMenuPill.visibility = View.GONE
-                binding.blurExpandedNavRow.visibility = View.VISIBLE
+                binding.blurExpandedNavRow.visibility = if (editing) View.GONE else View.VISIBLE
                 tabsPillLp?.let {
                     it.height = basePillHeightPx
                     binding.blurTabsPill.layoutParams = it
@@ -1971,6 +1974,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             PrefsManager.BrowserBarLayout.TOP -> {
+                val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
                 val pillHeight = basePillHeightPx
                 val pillTopPad = 0
                 toolbarLp?.let {
@@ -1985,8 +1989,8 @@ class BrowserActivity : AppCompatActivity() {
                     right = if (isDockStyle) 0 else innerRightPad,
                     bottom = dockInnerVerticalPad
                 )
-                binding.blurTabsPill.visibility = View.VISIBLE
-                binding.blurMenuPill.visibility = View.VISIBLE
+                binding.blurTabsPill.visibility = if (editing) View.GONE else View.VISIBLE
+                binding.blurMenuPill.visibility = if (editing) View.GONE else View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
                 binding.evoBottomChrome.setPadding(
                     if (isDockStyle) dockSideChromePad else sideChromePad,
@@ -2001,7 +2005,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
                 omniLp?.let {
                     it.height = pillHeight
-                    val gapPx = if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
+                    val gapPx = if (editing) 0 else if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
                     binding.blurOmniboxPill.layoutParams = it
@@ -2272,6 +2276,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.etBrowserUrl.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             binding.tvBrowserUrlDisplay.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
+        binding.btnUrlClear.imageTintList = glassBarSecondaryTint
+        binding.btnOmniboxPaste.imageTintList = glassBarSecondaryTint
         binding.btnVoiceSearch.imageTintList = glassBarSecondaryTint
         binding.btnOmniboxShare.imageTintList = glassBarSecondaryTint
         binding.btnBrowserReload.imageTintList = glassBarSecondaryTint
@@ -3503,22 +3509,25 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun syncOmniboxDisplay(shown: String, focused: Boolean, isPage: Boolean) {
-        if (focused || !isPage || shown.isBlank()) {
+        val editing = focused || isOmniboxEditing
+        if (editing || !isPage || shown.isBlank()) {
             binding.tvBrowserUrlDisplay.visibility = View.GONE
             binding.etBrowserUrl.visibility = View.VISIBLE
-            binding.etBrowserUrl.gravity = if (focused) {
+            binding.etBrowserUrl.gravity = if (editing) {
                 Gravity.START or Gravity.CENTER_VERTICAL
             } else {
                 Gravity.CENTER
             }
-            binding.etBrowserUrl.setText(if (isPage) shown else "")
-            if (focused) {
+            if (!editing || binding.etBrowserUrl.text?.toString() != shown) {
+                binding.etBrowserUrl.setText(if (isPage) shown else "")
+            }
+            if (editing) {
                 binding.etBrowserUrl.selectAll()
             }
         } else {
             binding.etBrowserUrl.gravity = Gravity.CENTER
             binding.etBrowserUrl.setText(shown)
-            binding.etBrowserUrl.visibility = View.INVISIBLE
+            binding.etBrowserUrl.visibility = View.GONE
             binding.tvBrowserUrlDisplay.text = shown
             binding.tvBrowserUrlDisplay.visibility = View.VISIBLE
         }
@@ -3526,7 +3535,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateAddressBarTextForCurrentFocus() {
         val tab = activeTab() ?: return
-        val focused = binding.etBrowserUrl.hasFocus()
+        val focused = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
         if (tab.isHome) {
             syncOmniboxDisplay("", focused = focused, isPage = false)
             return
@@ -3535,9 +3544,79 @@ class BrowserActivity : AppCompatActivity() {
         syncOmniboxDisplay(shown, focused = focused, isPage = true)
     }
 
+    private fun updateOmniboxEditActions() {
+        val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+        if (!editing) {
+            binding.btnUrlClear.visibility = View.GONE
+            binding.btnOmniboxPaste.visibility = View.GONE
+            return
+        }
+        binding.btnUrlClear.visibility = if (binding.etBrowserUrl.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        binding.btnOmniboxPaste.visibility = View.VISIBLE
+    }
+
+    private fun enterOmniboxEditState() {
+        if (isFinishing || isDestroyed) return
+        val tab = activeTab() ?: return
+        isOmniboxEditing = true
+        mainHandler.removeCallbacks(appModeHideRunnable)
+        setBarHiddenByScroll(hidden = false, animate = false)
+
+        val fullUrl = if (tab.isHome) "" else (tab.webView?.url ?: tab.savedUrl)
+        binding.tvBrowserUrlDisplay.visibility = View.GONE
+        binding.etBrowserUrl.visibility = View.VISIBLE
+        binding.etBrowserUrl.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        if (binding.etBrowserUrl.text?.toString() != fullUrl) {
+            binding.etBrowserUrl.setText(fullUrl)
+        }
+
+        applyToolbarLayout()
+        updateOmniboxSecurityIcon()
+        updateBarVisibilityForActiveTab()
+
+        binding.etBrowserUrl.post {
+            if (isFinishing || isDestroyed || !isOmniboxEditing) return@post
+            binding.etBrowserUrl.requestFocus()
+            if (!binding.etBrowserUrl.text.isNullOrEmpty()) {
+                binding.etBrowserUrl.selectAll()
+            }
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(binding.etBrowserUrl, InputMethodManager.SHOW_IMPLICIT)
+            WindowInsetsControllerCompat(window, binding.etBrowserUrl).show(WindowInsetsCompat.Type.ime())
+            renderUrlSuggestions(emptyList(), binding.etBrowserUrl)
+        }
+    }
+
+    private fun exitOmniboxEditState(clearFocus: Boolean = true) {
+        if (!isOmniboxEditing && !binding.etBrowserUrl.hasFocus()) return
+        isOmniboxEditing = false
+        if (clearFocus && binding.etBrowserUrl.hasFocus()) {
+            binding.etBrowserUrl.clearFocus()
+        }
+        binding.blurSuggestionsCard.visibility = View.GONE
+        updateAddressBarTextForCurrentFocus()
+        applyToolbarLayout()
+        updateOmniboxSecurityIcon()
+        updateBarVisibilityForActiveTab()
+    }
+
     private fun updateOmniboxSecurityIcon() {
         val tab = activeTab()
         val isPage = tab?.isHome == false
+        val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+        if (editing) {
+            binding.btnOmniboxShare.visibility = View.GONE
+            binding.btnBrowserReload.visibility = View.GONE
+            binding.btnVoiceSearch.visibility = View.GONE
+            binding.btnShield.visibility = View.GONE
+            binding.ivOmniboxIcon.visibility = View.VISIBLE
+            binding.ivOmniboxIcon.setImageResource(R.drawable.ic_search)
+            binding.ivOmniboxIcon.setColorFilter(activeAccentColor())
+            updateOmniboxEditActions()
+            return
+        }
+
+        updateOmniboxEditActions()
         binding.btnOmniboxShare.visibility = if (isPage) View.VISIBLE else View.GONE
         binding.btnBrowserReload.visibility = if (isPage) View.VISIBLE else View.GONE
         binding.btnVoiceSearch.visibility = View.GONE
@@ -5182,6 +5261,7 @@ class BrowserActivity : AppCompatActivity() {
             if (!prev.isHome) captureTabThumbnail(prev)
         }
         activeTabIndex = index
+        exitOmniboxEditState(clearFocus = true)
         hideSavePasswordBanner()
         hideAutofillBar()
         setBarHiddenByScroll(hidden = false, animate = false)
@@ -5458,6 +5538,7 @@ class BrowserActivity : AppCompatActivity() {
         if (trimmed.isEmpty() || targetTab == null) return
 
         binding.blurSuggestionsCard.visibility = View.GONE
+        exitOmniboxEditState(clearFocus = true)
         val isDirectUrl = trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true) ||
             (!trimmed.contains(" ") && Patterns.WEB_URL.matcher(trimmed).matches())
@@ -6349,12 +6430,16 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun hideKeyboard() {
+        isOmniboxEditing = false
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(binding.etBrowserUrl.windowToken, 0)
         imm.hideSoftInputFromWindow(binding.etHomeUrl.windowToken, 0)
         binding.etBrowserUrl.clearFocus()
         binding.etHomeUrl.clearFocus()
         binding.blurSuggestionsCard.visibility = View.GONE
+        updateAddressBarTextForCurrentFocus()
+        applyToolbarLayout()
+        updateOmniboxSecurityIcon()
     }
 
     private fun setupBottomSheetMenu() {
@@ -9321,6 +9406,9 @@ class BrowserActivity : AppCompatActivity() {
         editText.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (isAddressBar) {
+                    updateOmniboxEditActions()
+                }
                 if (!editText.hasFocus()) {
                     binding.blurSuggestionsCard.visibility = View.GONE
                     return
@@ -9344,13 +9432,18 @@ class BrowserActivity : AppCompatActivity() {
         editText.setOnFocusChangeListener { _, hasFocus ->
             if (isAddressBar) {
                 if (hasFocus) {
+                    isOmniboxEditing = true
                     mainHandler.removeCallbacks(appModeHideRunnable)
                     setBarHiddenByScroll(hidden = false, animate = false)
-                } else if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {
-                    mainHandler.removeCallbacks(appModeHideRunnable)
-                    mainHandler.postDelayed(appModeHideRunnable, 1800L)
+                } else {
+                    isOmniboxEditing = false
+                    if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {
+                        mainHandler.removeCallbacks(appModeHideRunnable)
+                        mainHandler.postDelayed(appModeHideRunnable, 1800L)
+                    }
                 }
                 updateAddressBarTextForCurrentFocus()
+                updateOmniboxSecurityIcon()
             } else if (hasFocus) {
                 updateHomePasteButtonVisibility()
             }
@@ -9496,12 +9589,34 @@ class BrowserActivity : AppCompatActivity() {
         setupTabGestureOnFolderButton()
         updateHomePasteButtonVisibility()
 
-        binding.tvBrowserUrlDisplay.setOnClickListener {
-            binding.tvBrowserUrlDisplay.visibility = View.GONE
-            binding.etBrowserUrl.visibility = View.VISIBLE
+        val openOmniboxEditor: (View) -> Unit = {
+            enterOmniboxEditState()
+        }
+        binding.tvBrowserUrlDisplay.setOnClickListener(openOmniboxEditor)
+        binding.blurOmniboxPill.setOnClickListener(openOmniboxEditor)
+        binding.omniboxPill.setOnClickListener(openOmniboxEditor)
+        binding.ivOmniboxIcon.setOnClickListener(openOmniboxEditor)
+        binding.etBrowserUrl.setOnClickListener {
+            if (!isOmniboxEditing || !binding.etBrowserUrl.hasFocus()) {
+                enterOmniboxEditState()
+            }
+        }
+        binding.btnUrlClear.setOnClickListener {
+            binding.etBrowserUrl.setText("")
             binding.etBrowserUrl.requestFocus()
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(binding.etBrowserUrl, InputMethodManager.SHOW_IMPLICIT)
+            updateOmniboxEditActions()
+            renderUrlSuggestions(emptyList(), binding.etBrowserUrl)
+        }
+        binding.btnOmniboxPaste.setOnClickListener {
+            val pasted = readClipboardTextOnUserTap()
+            if (pasted.isNullOrBlank()) {
+                Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            binding.etBrowserUrl.requestFocus()
+            binding.etBrowserUrl.setText(pasted)
+            binding.etBrowserUrl.setSelection(pasted.length)
+            updateOmniboxEditActions()
         }
         if (prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP) {
             lastBottomBarLayout = prefs.browserBarLayout
@@ -9597,6 +9712,7 @@ class BrowserActivity : AppCompatActivity() {
             } else {
                 setBarHiddenByScroll(hidden = false, animate = true)
             }
+            enterOmniboxEditState()
         }
         var handleDownY = 0f
         var handleSwiped = false
@@ -10094,12 +10210,11 @@ class BrowserActivity : AppCompatActivity() {
             return true
         }
         if (binding.blurSuggestionsCard.visibility == View.VISIBLE ||
+            isOmniboxEditing ||
             binding.etBrowserUrl.hasFocus() ||
             binding.etHomeUrl.hasFocus()
         ) {
-            binding.blurSuggestionsCard.visibility = View.GONE
-            binding.etBrowserUrl.clearFocus()
-            binding.etHomeUrl.clearFocus()
+            exitOmniboxEditState(clearFocus = true)
             hideKeyboard()
             updateBarVisibilityForActiveTab()
             return true

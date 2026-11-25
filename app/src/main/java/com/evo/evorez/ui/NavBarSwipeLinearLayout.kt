@@ -26,6 +26,7 @@ class NavBarSwipeLinearLayout @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val swipeInterceptSlopPx = maxOf(touchSlop * 2f, 18f * density)
     private val edgeGuardPx = 24f * density
     private val distanceThresholdPx = 48f * density
     private val velocityThresholdPx = 600f * density
@@ -76,7 +77,7 @@ class NavBarSwipeLinearLayout @JvmOverloads constructor(
                         resetTracking()
                         return false
                     }
-                    if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.5f) {
+                    if (abs(dx) > swipeInterceptSlopPx && abs(dx) > abs(dy) * 2.0f) {
                         intercepted = true
                         parent?.requestDisallowInterceptTouchEvent(true)
                         return true
