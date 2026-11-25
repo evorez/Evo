@@ -205,7 +205,6 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var prefs: PrefsManager
     private lateinit var viewModel: BrowserViewModel
-    private var homeSearchProgressDrawable: PillProgressBorderDrawable? = null
     private val tabs = mutableListOf<BrowserTab>()
     private val tabGroups = mutableListOf<TabGroup>()
     private var activeTabIndex = 0
@@ -933,14 +932,6 @@ class BrowserActivity : AppCompatActivity() {
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        homeSearchProgressDrawable = PillProgressBorderDrawable(
-            density = resources.displayMetrics.density,
-            topCornerDp = 23f,
-            bottomCornerDp = 23f
-        ).also { drawable ->
-            binding.homeSearchPill.foreground = drawable
-        }
-
         addressBarMorphController = AddressBarMorphController(
             swipeBar = binding.evoToolbarInner,
             flushSurface = binding.blurFlushBarSurface,
@@ -1216,7 +1207,6 @@ class BrowserActivity : AppCompatActivity() {
         updateStartPageDnsChipUi()
         renderHomeShortcuts()
         renderFrequentlyVisited()
-        updateHomePasteButtonVisibility()
         FontManager.applyToViewTree(window.decorView, this)
         scheduleIdleAutoMinimize()
     }
@@ -1232,7 +1222,6 @@ class BrowserActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            updateHomePasteButtonVisibility()
             if (prefs.immersiveMode || isAppModeFullscreenActive) {
                 hideSystemBars()
             }
@@ -1955,7 +1944,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun shouldHideBarForIme(): Boolean {
         if (lastImeBottomPx <= 0) return false
         if (binding.etBrowserUrl.hasFocus()) return false
-        return prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP || binding.etHomeUrl.hasFocus()
+        return prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
     }
 
     private fun horizontalCornerInsetPx(radiusPx: Int, verticalOffsetPx: Int): Int {
@@ -2501,9 +2490,6 @@ class BrowserActivity : AppCompatActivity() {
         val homeSecondaryText = if (homeDark) Color.parseColor("#E5E5EA") else secondaryText
         val homeDividerColor = if (homeDark) Color.argb(56, 255, 255, 255) else dividerColor
 
-        binding.homeSearchPill.background = makeGlassCardDrawable(homeDark, accentColor, 23f)
-        EvoGlassHelper.applySoftShadow(binding.homeSearchPill, 2f)
-
         val skipDynamicTrees = setOf(
             R.id.homeShortcutsContainer,
             R.id.homeFrequentContainer,
@@ -2818,18 +2804,12 @@ class BrowserActivity : AppCompatActivity() {
             binding.blurFlushBarSurface.clearLoadingProgress()
             binding.blurOmniboxPill.setLoadingProgress(clamped)
         }
-        if (binding.browserHomeView.visibility == View.VISIBLE) {
-            homeSearchProgressDrawable?.setProgress(clamped)
-        } else {
-            homeSearchProgressDrawable?.clearImmediately()
-        }
     }
 
     private fun clearPillLoadingProgressImmediate() {
         binding.blurMiniToolbarPill.clearLoadingProgress()
         binding.blurOmniboxPill.clearLoadingProgress()
         binding.blurFlushBarSurface.clearLoadingProgress()
-        homeSearchProgressDrawable?.clearImmediately()
     }
 
     private fun applyGlassBarSurfaceForActiveTab() {
@@ -2839,7 +2819,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.blurMiniToolbarPill.setProgressAccentColor(accentColor)
         binding.blurOmniboxPill.setProgressAccentColor(accentColor)
         binding.blurFlushBarSurface.setProgressAccentColor(accentColor)
-        homeSearchProgressDrawable?.setAccentColor(accentColor)
         val searchStyle = prefs.bottomSearchBarStyle
         val legacyMode = prefs.glassBarMode
         val allowLiveBlur = shouldAllowLiveBarBlur() && searchStyle == PrefsManager.SurfaceStyle.BLUR
@@ -3000,7 +2979,6 @@ class BrowserActivity : AppCompatActivity() {
         if (!showYt) {
             if (!prefs.showYoutubeSearchChip && prefs.youtubeSearchMode) prefs.youtubeSearchMode = false
             binding.btnYoutubeToggle.visibility = View.GONE
-            binding.etHomeUrl.hint = getString(R.string.browser_search_hint)
             updateSearchChipsRowVisibility()
             return
         }
@@ -3015,13 +2993,11 @@ class BrowserActivity : AppCompatActivity() {
             binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(ytRed)
             binding.tvYoutubeToggleLabel.setTextColor(ytRed)
             binding.tvYoutubeToggleLabel.text = getString(R.string.browser_youtube_mode_on)
-            binding.etHomeUrl.hint = getString(R.string.browser_youtube_search_hint)
         } else {
             binding.btnYoutubeToggle.background = makeGlassCardDrawable(dark, secondary, 14f, 28)
             binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(secondary)
             binding.tvYoutubeToggleLabel.setTextColor(secondary)
             binding.tvYoutubeToggleLabel.text = "YouTube"
-            binding.etHomeUrl.hint = getString(R.string.browser_search_hint)
         }
         updateSearchChipsRowVisibility()
     }
@@ -3608,8 +3584,7 @@ class BrowserActivity : AppCompatActivity() {
         // 3. Top padding by preset (includes status bar / top bar inset so background stays edge-to-edge)
         applyHomeContentPadding()
 
-        // 4. Section visibility & ordering + Search Bar Position (TOP / CENTER / BOTTOM)
-        val searchEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.SEARCH)
+        // 4. Section visibility & ordering (Hero header -> Chips/Favorites -> Sections)
         val ytEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.YOUTUBE_CHIP) &&
             prefs.showYoutubeSearchChip
         val dnsChipEnabled = prefs.showStartPageDnsChip
@@ -3617,7 +3592,6 @@ class BrowserActivity : AppCompatActivity() {
         val privacyEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.PRIVACY_REPORT)
         val quickEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.QUICK_BUTTONS)
 
-        binding.homeSearchPill.visibility = if (searchEnabled) View.VISIBLE else View.GONE
         binding.btnYoutubeToggle.visibility = if (ytEnabled) View.VISIBLE else View.GONE
         binding.btnStartPageDnsChip.visibility = if (dnsChipEnabled) View.VISIBLE else View.GONE
         updateSearchChipsRowVisibility()
@@ -3626,7 +3600,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.homeQuickAccessRow.visibility = if (quickEnabled) View.VISIBLE else View.GONE
 
         val sectionMap = mapOf(
-            PrefsManager.HomeSectionId.SEARCH to binding.homeSearchPill,
             PrefsManager.HomeSectionId.YOUTUBE_CHIP to binding.homeSearchChipsRow,
             PrefsManager.HomeSectionId.FAVORITES to binding.homeFavoritesSection,
             PrefsManager.HomeSectionId.PRIVACY_REPORT to binding.homePrivacySection,
@@ -3635,51 +3608,18 @@ class BrowserActivity : AppCompatActivity() {
         )
 
         val order = prefs.homeSectionOrder
-        val searchPos = prefs.homeSearchPosition
-        val nonSearchViews = order
-            .filter { it != PrefsManager.HomeSectionId.SEARCH && it != PrefsManager.HomeSectionId.YOUTUBE_CHIP }
-            .mapNotNull { sectionMap[it] }
-
         val desiredChildren = mutableListOf<View>(binding.homeHeaderRow, binding.tvHomeIncognitoNote)
-        when (searchPos) {
-            PrefsManager.HomeSearchPosition.TOP -> {
-                binding.homeTopSpacer.visibility = View.GONE
-                binding.homeBottomSpacer.visibility = View.GONE
-                var addedChipsRow = false
-                order.forEach { id ->
-                    sectionMap[id]?.let { v ->
-                        desiredChildren.add(v)
-                        if (v === binding.homeSearchChipsRow) addedChipsRow = true
-                    }
-                }
-                if (!addedChipsRow) {
-                    val searchIdx = desiredChildren.indexOf(binding.homeSearchPill)
-                    if (searchIdx >= 0) {
-                        desiredChildren.add(searchIdx + 1, binding.homeSearchChipsRow)
-                    } else {
-                        desiredChildren.add(binding.homeSearchChipsRow)
-                    }
-                }
-            }
-            PrefsManager.HomeSearchPosition.CENTER -> {
-                binding.homeTopSpacer.visibility = View.VISIBLE
-                binding.homeBottomSpacer.visibility = View.VISIBLE
-                desiredChildren.add(binding.homeTopSpacer)
-                desiredChildren.add(binding.homeSearchPill)
-                desiredChildren.add(binding.homeSearchChipsRow)
-                desiredChildren.add(binding.homeBottomSpacer)
-                desiredChildren.addAll(nonSearchViews)
-            }
-            PrefsManager.HomeSearchPosition.BOTTOM -> {
-                binding.homeTopSpacer.visibility = View.VISIBLE
-                binding.homeBottomSpacer.visibility = View.GONE
-                desiredChildren.addAll(nonSearchViews)
-                desiredChildren.add(binding.homeTopSpacer)
-                desiredChildren.add(binding.homeSearchPill)
-                desiredChildren.add(binding.homeSearchChipsRow)
+        var addedChipsRow = false
+        order.forEach { id ->
+            if (id == PrefsManager.HomeSectionId.SEARCH) return@forEach
+            sectionMap[id]?.let { v ->
+                desiredChildren.add(v)
+                if (v === binding.homeSearchChipsRow) addedChipsRow = true
             }
         }
-        desiredChildren.add(binding.homeBottomSpacer)
+        if (!addedChipsRow) {
+            desiredChildren.add(2, binding.homeSearchChipsRow)
+        }
         val uniqueDesired = desiredChildren.distinct()
         val currentChildren = (0 until binding.homeContentColumn.childCount).map {
             binding.homeContentColumn.getChildAt(it)
@@ -4392,7 +4332,6 @@ class BrowserActivity : AppCompatActivity() {
         wv.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 if (binding.etBrowserUrl.hasFocus()) binding.etBrowserUrl.clearFocus()
-                if (binding.etHomeUrl.hasFocus()) binding.etHomeUrl.clearFocus()
                 binding.blurSuggestionsCard.visibility = View.GONE
                 if (!wv.hasFocus()) {
                     wv.requestFocus()
@@ -5879,7 +5818,6 @@ class BrowserActivity : AppCompatActivity() {
             binding.browserProgress.visibility = View.GONE
             clearPillLoadingProgressImmediate()
             syncOmniboxDisplay("", focused = false, isPage = false)
-            binding.etHomeUrl.setText("")
         } else {
             binding.browserHomeView.visibility = View.GONE
             if (active.isLoading && active.loadProgress in 1..99) {
@@ -5924,7 +5862,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.browserProgress.visibility = View.GONE
         clearPillLoadingProgressImmediate()
         syncOmniboxDisplay("", focused = false, isPage = false)
-        binding.etHomeUrl.setText("")
         hideKeyboard()
         evaluateAppModeForTab(tab, null, isFirstStartOfLoad = false)
         updateOmniboxSecurityIcon()
@@ -6867,9 +6804,6 @@ class BrowserActivity : AppCompatActivity() {
         targetTab.savedUrl = cleaned
         targetTab.isLoading = true
         targetTab.loadProgress = 8
-        if (targetTab == activeTab() && binding.browserHomeView.visibility == View.VISIBLE) {
-            homeSearchProgressDrawable?.setProgress(8)
-        }
         leaveHomeOnTab(targetTab)
         wv.loadUrl(cleaned)
     }
@@ -7738,9 +7672,7 @@ class BrowserActivity : AppCompatActivity() {
         isOmniboxEditing = false
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(binding.etBrowserUrl.windowToken, 0)
-        imm.hideSoftInputFromWindow(binding.etHomeUrl.windowToken, 0)
         binding.etBrowserUrl.clearFocus()
-        binding.etHomeUrl.clearFocus()
         binding.blurSuggestionsCard.visibility = View.GONE
         updateAddressBarTextForCurrentFocus()
         applyToolbarLayout()
@@ -11102,10 +11034,6 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateHomePasteButtonVisibility() {
-        binding.btnHomePaste.visibility = if (clipboardPromptKind() != null) View.VISIBLE else View.GONE
-    }
-
     private fun setupSuggestionListeners(editText: EditText, isAddressBar: Boolean) {
         editText.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -11151,8 +11079,6 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 updateAddressBarTextForCurrentFocus()
                 updateOmniboxSecurityIcon()
-            } else if (hasFocus) {
-                updateHomePasteButtonVisibility()
             }
             applyToolbarLayout()
             updateBarVisibilityForActiveTab()
@@ -11160,7 +11086,7 @@ class BrowserActivity : AppCompatActivity() {
                 renderUrlSuggestions(emptyList(), editText)
             } else {
                 mainHandler.postDelayed({
-                    if (!binding.etBrowserUrl.hasFocus() && !binding.etHomeUrl.hasFocus()) {
+                    if (!binding.etBrowserUrl.hasFocus()) {
                         binding.blurSuggestionsCard.visibility = View.GONE
                     }
                 }, 150L)
@@ -11561,7 +11487,6 @@ class BrowserActivity : AppCompatActivity() {
         updateShieldUi()
         renderHomeShortcuts()
         setupTabGestureOnFolderButton()
-        updateHomePasteButtonVisibility()
 
         val openOmniboxEditor: (View) -> Unit = {
             val isToolbarExpanded = !isBarHiddenByScroll &&
@@ -11724,21 +11649,7 @@ class BrowserActivity : AppCompatActivity() {
 
         binding.homePrivacyReportCard.setOnClickListener { openShieldsPanel() }
 
-        binding.btnHomePaste.setOnClickListener {
-            val pasted = readClipboardTextOnUserTap()
-            if (pasted.isNullOrBlank()) {
-                Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
-                updateHomePasteButtonVisibility()
-                return@setOnClickListener
-            }
-            binding.etHomeUrl.requestFocus()
-            binding.etHomeUrl.setText(pasted)
-            binding.etHomeUrl.setSelection(pasted.length)
-        }
-
-        binding.btnHomeVoice.setOnClickListener { startVoiceSearch() }
         binding.btnVoiceSearch.setOnClickListener { startVoiceSearch() }
-        binding.btnHomeQr.setOnClickListener { startQrScan() }
         binding.btnOmniboxShare.setOnClickListener {
             if (!addressBarMorphController.isExpanded || isBarHiddenByScroll) {
                 restoreToolbar(animated = true)
@@ -11751,7 +11662,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnQuickHistory.setOnClickListener { openManager(ManagerMode.HISTORY) }
         binding.btnQuickDownloads.setOnClickListener { openManager(ManagerMode.DOWNLOADS) }
 
-        setupSuggestionListeners(binding.etHomeUrl, isAddressBar = false)
         setupSuggestionListeners(binding.etBrowserUrl, isAddressBar = true)
 
         binding.btnBrowserReload.setOnClickListener {
@@ -11904,7 +11814,6 @@ class BrowserActivity : AppCompatActivity() {
                     if (pasted.isNullOrBlank()) {
                         Toast.makeText(this@BrowserActivity, "Clipboard is empty", Toast.LENGTH_SHORT).show()
                         binding.blurSuggestionsCard.visibility = View.GONE
-                        updateHomePasteButtonVisibility()
                         return@setOnClickListener
                     }
                     if (isPasteAndGo) {
@@ -12213,8 +12122,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         if (binding.blurSuggestionsCard.visibility == View.VISIBLE ||
             isOmniboxEditing ||
-            binding.etBrowserUrl.hasFocus() ||
-            binding.etHomeUrl.hasFocus()
+            binding.etBrowserUrl.hasFocus()
         ) {
             exitOmniboxEditState(clearFocus = true)
             hideKeyboard()
