@@ -1023,6 +1023,7 @@ class BrowserActivity : AppCompatActivity() {
             // Use systemBars bottom directly (avoid mandatorySystemGestures 32-48dp inflation).
             val systemBottomPad = bars.bottom
             val bottomPad = maxOf(systemBottomPad, ime.bottom)
+            val density = resources.displayMetrics.density
             lastInsetTopPx = bars.top
             lastSystemBottomPx = systemBottomPad
             sheetBottomInsetPx = systemBottomPad
