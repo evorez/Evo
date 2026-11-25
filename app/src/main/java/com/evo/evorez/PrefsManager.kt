@@ -129,6 +129,11 @@ class PrefsManager(context: Context) {
         RIGHT_VERTICAL
     }
 
+    enum class TabBarProgressStyle {
+        ACCENT,
+        RAINBOW
+    }
+
     enum class TabSwitcherBgStyle {
         BLUR,
         OPAQUE,
@@ -448,6 +453,20 @@ class PrefsManager(context: Context) {
             return TabBarPlacement.entries.firstOrNull { it.name == raw } ?: TabBarPlacement.CENTER_HORIZONTAL
         }
         set(value) = prefs.edit().putString(KEY_TAB_BAR_PLACEMENT, value.name).apply()
+
+    var tabBarStyle: SurfaceStyle
+        get() {
+            val raw = prefs.getString(KEY_TAB_BAR_STYLE, SurfaceStyle.BLUR.name)
+            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.BLUR
+        }
+        set(value) = prefs.edit().putString(KEY_TAB_BAR_STYLE, value.name).apply()
+
+    var tabBarProgressStyle: TabBarProgressStyle
+        get() {
+            val raw = prefs.getString(KEY_TAB_BAR_PROGRESS_STYLE, TabBarProgressStyle.ACCENT.name)
+            return TabBarProgressStyle.entries.firstOrNull { it.name == raw } ?: TabBarProgressStyle.ACCENT
+        }
+        set(value) = prefs.edit().putString(KEY_TAB_BAR_PROGRESS_STYLE, value.name).apply()
 
     var popupVideoMode: PopupVideoMode
         get() {
@@ -1377,6 +1396,8 @@ class PrefsManager(context: Context) {
         private const val KEY_AUTOFILL_PASSWORDS = "autofill_passwords_enabled"
         const val KEY_AUTO_MINIMIZE_TOOLBAR_IDLE = "auto_minimize_toolbar_idle"
         const val KEY_TAB_BAR_PLACEMENT = "tab_bar_placement"
+        const val KEY_TAB_BAR_STYLE = "tab_bar_style"
+        const val KEY_TAB_BAR_PROGRESS_STYLE = "tab_bar_progress_style"
 
         val DEFAULT_SHEET_MAIN_ORDER: List<SheetTileId> = listOf(
             SheetTileId.TOOLS,

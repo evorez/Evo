@@ -180,6 +180,14 @@
     <string name="tab_bar_pos_above">Above Address Bar</string>
     <string name="tab_bar_pos_right_rail">Right Vertical Rail</string>
     <string name="pref_tab_bar_position_desc">Show grouped tabs centered above the address bar or as a slim vertical rail along the right edge.</string>
+    <string name="pref_tab_bar_bg_title">Tab bar background</string>
+    <string name="tab_bar_bg_blur">Blur</string>
+    <string name="tab_bar_bg_opaque">Opaque</string>
+    <string name="pref_tab_bar_bg_desc">Use frosted liquid glass blur or a solid opaque surface for the group tab strip.</string>
+    <string name="pref_tab_loading_color_title">Tab loading color</string>
+    <string name="tab_loading_accent">Accent</string>
+    <string name="tab_loading_rainbow">Rainbow</string>
+    <string name="pref_tab_loading_color_desc">Draw the circular loading stroke around the active group tab in your theme accent or a rainbow gradient.</string>
     <string name="saved_passwords_title">Saved Passwords</string>
     <string name="saved_passwords_subtitle">Biometric-protected encrypted password vault</string>
     <string name="password_save_prompt_title">Save password for %1$s?</string>

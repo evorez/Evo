@@ -126,6 +126,8 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             binding.toggleBarStyle,
             binding.toggleScrollToolbarMode,
             binding.toggleTabBarPlacement,
+            binding.toggleTabBarStyle,
+            binding.toggleTabBarProgressStyle,
             binding.togglePopupVideoMode
         ).forEach { group ->
             for (i in 0 until group.childCount) {
@@ -198,6 +200,14 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         when (prefs.tabBarPlacement) {
             PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarRightVertical)
             PrefsManager.TabBarPlacement.CENTER_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarCenterHorizontal)
+        }
+        when (prefs.tabBarStyle) {
+            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleTabBarStyle.check(R.id.btnTabBarStyleOpaque)
+            PrefsManager.SurfaceStyle.BLUR -> binding.toggleTabBarStyle.check(R.id.btnTabBarStyleBlur)
+        }
+        when (prefs.tabBarProgressStyle) {
+            PrefsManager.TabBarProgressStyle.RAINBOW -> binding.toggleTabBarProgressStyle.check(R.id.btnTabProgressRainbow)
+            PrefsManager.TabBarProgressStyle.ACCENT -> binding.toggleTabBarProgressStyle.check(R.id.btnTabProgressAccent)
         }
         binding.switchAutoFullscreenSites.isChecked = prefs.autoFullscreenAppModeEnabled
         updateAutoFullscreenSummary()
@@ -272,6 +282,22 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             prefs.tabBarPlacement = when (checkedId) {
                 R.id.btnTabBarRightVertical -> PrefsManager.TabBarPlacement.RIGHT_VERTICAL
                 else -> PrefsManager.TabBarPlacement.CENTER_HORIZONTAL
+            }
+        }
+
+        binding.toggleTabBarStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.tabBarStyle = when (checkedId) {
+                R.id.btnTabBarStyleOpaque -> PrefsManager.SurfaceStyle.OPAQUE
+                else -> PrefsManager.SurfaceStyle.BLUR
+            }
+        }
+
+        binding.toggleTabBarProgressStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.tabBarProgressStyle = when (checkedId) {
+                R.id.btnTabProgressRainbow -> PrefsManager.TabBarProgressStyle.RAINBOW
+                else -> PrefsManager.TabBarProgressStyle.ACCENT
             }
         }
 

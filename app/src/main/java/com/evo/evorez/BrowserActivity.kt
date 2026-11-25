@@ -68,6 +68,7 @@ import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.AddressBarMorphController
 import com.evo.evorez.ui.FontManager
+import com.evo.evorez.ui.GroupTabChipView
 import com.evo.evorez.ui.PillProgressBorderDrawable
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
@@ -328,6 +329,7 @@ class BrowserActivity : AppCompatActivity() {
     private var menuQuickPopup: android.widget.PopupWindow? = null
     private var tabCardContextPopup: android.widget.PopupWindow? = null
     private var lastGroupStripActiveTabId: String? = null
+    private var activeGroupChipView: GroupTabChipView? = null
     private var pendingSaveUrl: String = ""
     private var pendingSaveDomain: String = ""
     private var pendingSaveUsername: String = ""
@@ -357,7 +359,9 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             }
-            PrefsManager.KEY_TAB_BAR_PLACEMENT -> {
+            PrefsManager.KEY_TAB_BAR_PLACEMENT,
+            PrefsManager.KEY_TAB_BAR_STYLE,
+            PrefsManager.KEY_TAB_BAR_PROGRESS_STYLE -> {
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
                         renderGroupTabStrip()
@@ -4780,6 +4784,9 @@ class BrowserActivity : AppCompatActivity() {
                 if (view == activeWebView()) {
                     binding.browserProgress.visibility = View.GONE
                     updatePillLoadingProgress(newProgress)
+                    if (tabRef.groupId != null) {
+                        activeGroupChipView?.setLoadProgress(tabRef.loadProgress)
+                    }
                 }
             }
 
@@ -6027,6 +6034,7 @@ class BrowserActivity : AppCompatActivity() {
             if (binding.groupTabStripBar.visibility != View.GONE) {
                 binding.groupTabStripBar.visibility = View.GONE
             }
+            activeGroupChipView = null
             lastGroupStripActiveTabId = null
             updateUndoCloseBannerPosition()
             return
@@ -6049,6 +6057,7 @@ class BrowserActivity : AppCompatActivity() {
 
         if (orderedGroupTabs.isEmpty()) {
             binding.groupTabStripBar.visibility = View.GONE
+            activeGroupChipView = null
             lastGroupStripActiveTabId = null
             updateUndoCloseBannerPosition()
             return
@@ -6060,19 +6069,32 @@ class BrowserActivity : AppCompatActivity() {
         val primaryText = if (dark) Color.WHITE else Color.parseColor("#111114")
         val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val cornerDp = if (isVertical) 24f else 21f
+        val useBlurTabBar = prefs.tabBarStyle == PrefsManager.SurfaceStyle.BLUR
+        val canLiveBlur = useBlurTabBar && EvoGlassHelper.canUseBarBackdropBlur(this)
+        val progressStyle = prefs.tabBarProgressStyle
 
         val tintColor = if (dark) Color.parseColor("#331E1E24") else Color.parseColor("#33F2F2F7")
-        val fallbackColor = if (dark) Color.parseColor("#DC1E1E24") else Color.parseColor("#DCF2F2F7")
+        val opaqueColor = if (dark) Color.parseColor("#1E1E24") else Color.parseColor("#F2F2F7")
+        val fallbackColor = if (useBlurTabBar) {
+            if (dark) Color.parseColor("#DC1E1E24") else Color.parseColor("#DCF2F2F7")
+        } else {
+            opaqueColor
+        }
         val clearColor = if (dark) Color.parseColor("#0A0A0D") else Color.parseColor("#F5F5F8")
+        val borderColor = if (useBlurTabBar) {
+            Color.parseColor("#25FFFFFF")
+        } else {
+            if (dark) Color.parseColor("#26FFFFFF") else Color.parseColor("#1A000000")
+        }
         binding.groupTabStripBar.configureSurface(
-            source = binding.browserBackdropSource,
-            blurMode = EvoGlassHelper.canUseBarBackdropBlur(this),
+            source = if (useBlurTabBar) binding.browserBackdropSource else null,
+            blurMode = canLiveBlur,
             blurRadiusDp = 22f,
             saturationBoost = 1.4f,
             tintOverlayColor = tintColor,
             fallbackFillColor = fallbackColor,
             windowClearColor = clearColor,
-            borderColor = Color.parseColor("#25FFFFFF"),
+            borderColor = borderColor,
             borderWidthDp = 0.5f,
             borderMode = FrostedBackdropView.BorderMode.ALL,
             topCornerDp = cornerDp,
@@ -6088,11 +6110,11 @@ class BrowserActivity : AppCompatActivity() {
         val chipSize = if (isVertical) (34 * density).toInt() else (30 * density).toInt()
         val faviconSize = (18 * density).toInt()
         val chipGap = (3 * density).toInt()
-        var activeChipView: View? = null
+        var activeChipView: GroupTabChipView? = null
 
         orderedGroupTabs.forEach { (_, tab) ->
             val isActiveChip = tab.id == active.id
-            val chip = FrameLayout(this).apply {
+            val chip = GroupTabChipView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(chipSize, chipSize).apply {
                     if (isVertical) {
                         topMargin = chipGap
@@ -6102,16 +6124,14 @@ class BrowserActivity : AppCompatActivity() {
                         marginEnd = chipGap
                     }
                 }
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    if (isActiveChip) {
-                        setColor(ColorUtils.setAlphaComponent(accent, if (dark) 56 else 40))
-                        setStroke((2f * density).toInt().coerceAtLeast(2), accent)
-                    } else {
-                        setColor(if (dark) Color.argb(38, 255, 255, 255) else Color.argb(26, 0, 0, 0))
-                        setStroke((0.5f * density).toInt().coerceAtLeast(1), Color.parseColor("#25FFFFFF"))
-                    }
-                }
+                configureChip(
+                    active = isActiveChip,
+                    dark = dark,
+                    accent = accent,
+                    style = progressStyle,
+                    loading = tab.isLoading,
+                    progress = tab.loadProgress
+                )
                 isClickable = true
                 isFocusable = true
                 contentDescription = tabDisplayTitle(tab)
@@ -6219,6 +6239,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         updateUndoCloseBannerPosition()
 
+        activeGroupChipView = activeChipView
         val activeChanged = lastGroupStripActiveTabId != active.id
         lastGroupStripActiveTabId = active.id
         if (activeChanged) {
