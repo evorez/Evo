@@ -134,6 +134,8 @@
     <string name="browser_page_source">View Page Source</string>
     <string name="browser_data_saver">Data Saver Mode</string>
     <string name="browser_bookmark_this">Add Bookmark</string>
+    <string name="browser_add_to_home_screen">Add to Home screen</string>
+    <string name="browser_shortcut_hyperos_hint">If the shortcut does not appear on HyperOS/MIUI, allow "Home screen shortcuts" in App info → Other permissions.</string>
     <string name="browser_qr_scan">Scan QR Code</string>
     <string name="browser_voice_search">Voice Search</string>
     <string name="browser_paste">Paste</string>

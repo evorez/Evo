@@ -35,6 +35,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.os.SystemClock
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextUtils
@@ -86,6 +87,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -105,6 +107,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.evo.evorez.adblock.AdBlockUpdateWorker
 import com.evo.evorez.browser.BrowserExtrasHelper
+import com.evo.evorez.browser.SiteShortcutHelper
 import com.evo.evorez.data.db.BookmarkEntity
 import com.evo.evorez.data.db.HistoryEntity
 import com.evo.evorez.databinding.ActivityBrowserBinding
@@ -501,6 +504,20 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         return when (action) {
+            ACTION_OPEN_SHORTCUT_SITE -> {
+                val safeUrl = sanitizeExternalHttpUrl(incoming.getStringExtra(EXTRA_URL))
+                if (safeUrl == null) {
+                    Toast.makeText(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT).show()
+                    if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                    return true
+                }
+                openUrlInNewTabCleanly(safeUrl)
+                true
+            }
+            ACTION_SHORTCUT_PIN_RESULT -> {
+                Toast.makeText(this, "Shortcut added to Home screen", Toast.LENGTH_SHORT).show()
+                true
+            }
             ACTION_INSTALL_DOWNLOADED_APK -> {
                 if (tabs.isEmpty()) openNewTab(null, switchTo = true)
                 val downloadId = incoming.getStringExtra(EXTRA_DOWNLOAD_ID).orEmpty()
@@ -1647,6 +1664,7 @@ class BrowserActivity : AppCompatActivity() {
         EvoGlassHelper.applySoftShadow(binding.tabSortPopupCard, 4f)
 
         binding.btnShieldsCustomRules.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnShieldsAddToHome.background = makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnShieldsClearSiteData.background = makeGlassCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 110)
         binding.btnShieldsUpdateLists.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 20f, 110)
         binding.btnTabsAddNormal.background = makeGlassCardDrawable(dark, accentColor, 20f)
@@ -4725,6 +4743,10 @@ class BrowserActivity : AppCompatActivity() {
                     showSaveBookmarkDialog(tab.webView.title.orEmpty(), tab.webView.url.orEmpty())
                 }
             },
+            SheetMenuItem(getString(R.string.browser_add_to_home_screen), R.drawable.ic_home_pin) {
+                closeBottomSheetMenu()
+                openAddSiteToHomeScreenDialog()
+            },
             SheetMenuItem(
                 title = "Desktop Site",
                 iconRes = R.drawable.ic_desktop,
@@ -5313,6 +5335,255 @@ class BrowserActivity : AppCompatActivity() {
                     )
                     closeCustomModal()
                     Toast.makeText(this, "Bookmark saved", Toast.LENGTH_SHORT).show()
+                })
+            }
+        )
+    }
+
+    private fun openAddSiteToHomeScreenDialog() {
+        val tab = activeTab()
+        val rawUrl = tab?.webView?.url
+        val safeUrl = SiteShortcutHelper.sanitizeHttpUrl(rawUrl)
+        if (tab == null || tab.isHome || safeUrl == null) {
+            Toast.makeText(this, "Open an http/https webpage first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+            Toast.makeText(this, R.string.pin_not_supported, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val dark = isDarkUi() || tab.isIncognito
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+        val defaultTitle = SiteShortcutHelper.defaultLabelForSite(tab.webView.title, safeUrl)
+
+        var resolvedBitmap: Bitmap = SiteShortcutHelper.generateAdaptiveLetterIcon(
+            defaultTitle,
+            safeUrl,
+            accent
+        )
+        lateinit var ivPreview: ImageView
+        lateinit var etTitle: EditText
+
+        showStyledModal(
+            title = getString(R.string.browser_add_to_home_screen),
+            buildBody = { body ->
+                val previewRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = (12 * density).toInt() }
+                }
+                val iconSz = (52 * density).toInt()
+                ivPreview = ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(iconSz, iconSz)
+                    setImageBitmap(resolvedBitmap)
+                    clipToOutline = true
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: Outline) {
+                            outline.setOval(0, 0, view.width, view.height)
+                        }
+                    }
+                }
+                val metaCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = (12 * density).toInt()
+                    }
+                }
+                metaCol.addView(TextView(this).apply {
+                    text = Uri.parse(safeUrl).host?.removePrefix("www.") ?: safeUrl
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(primary)
+                })
+                metaCol.addView(TextView(this).apply {
+                    text = safeUrl
+                    textSize = 11.5f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.MIDDLE
+                    setTextColor(secondary)
+                })
+                previewRow.addView(ivPreview)
+                previewRow.addView(metaCol)
+                body.addView(previewRow)
+
+                etTitle = makeModalInput("Shortcut name", defaultTitle)
+                body.addView(etTitle)
+
+                if (SiteShortcutHelper.isXiaomiOrHyperOsDevice()) {
+                    body.addView(TextView(this).apply {
+                        text = getString(R.string.browser_shortcut_hyperos_hint)
+                        textSize = 11.5f
+                        setTextColor(secondary)
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = (8 * density).toInt() }
+                    })
+                }
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Add", accent, accent) {
+                    val chosenTitle = etTitle.text?.toString()?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: defaultTitle
+                    closeCustomModal()
+                    handleSiteShortcutPinOrDuplicate(
+                        safeUrl = safeUrl,
+                        label = chosenTitle,
+                        adaptiveBitmap = resolvedBitmap
+                    )
+                })
+            }
+        )
+
+        val wv = tab.webView
+        val webFavicon = wv.favicon?.takeIf { !it.isRecycled }
+        val cachedFavicon = loadCachedFavicon(safeUrl)
+        lifecycleScope.launch {
+            val candidates = SiteShortcutHelper.extractIconCandidatesFromWebView(wv)
+            val best = SiteShortcutHelper.resolveAdaptiveSiteBitmap(
+                safeUrl = safeUrl,
+                title = defaultTitle,
+                accentColor = accent,
+                candidates = candidates,
+                webViewFavicon = webFavicon,
+                cachedFavicon = cachedFavicon
+            )
+            if (!isFinishing && !isDestroyed && binding.customModalOverlay.visibility == View.VISIBLE) {
+                resolvedBitmap = best
+                ivPreview.setImageBitmap(best)
+            }
+        }
+    }
+
+    private fun handleSiteShortcutPinOrDuplicate(
+        safeUrl: String,
+        label: String,
+        adaptiveBitmap: Bitmap
+    ) {
+        val baseId = SiteShortcutHelper.shortcutIdForUrl(safeUrl)
+        val existing = SiteShortcutHelper.findPinnedShortcut(this, baseId)
+        if (existing == null) {
+            pinSiteShortcutWithId(baseId, label, safeUrl, adaptiveBitmap, updateExisting = false)
+            return
+        }
+
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+
+        showStyledModal(
+            title = "Shortcut already exists",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "A Home screen shortcut for this page (\"${existing.shortLabel}\") is already pinned. Update it or create a new shortcut?"
+                    textSize = 13.5f
+                    setTextColor(primary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Create New", primary, primary) {
+                    closeCustomModal()
+                    val uniqueId = "${baseId}_${System.currentTimeMillis()}"
+                    pinSiteShortcutWithId(uniqueId, label, safeUrl, adaptiveBitmap, updateExisting = false)
+                })
+                footer.addView(makeModalButton("Update", accent, accent) {
+                    closeCustomModal()
+                    pinSiteShortcutWithId(baseId, label, safeUrl, adaptiveBitmap, updateExisting = true)
+                })
+            }
+        )
+    }
+
+    private fun pinSiteShortcutWithId(
+        shortcutId: String,
+        label: String,
+        safeUrl: String,
+        adaptiveBitmap: Bitmap,
+        updateExisting: Boolean
+    ) {
+        val shortcut = SiteShortcutHelper.buildShortcutInfo(
+            context = this,
+            shortcutId = shortcutId,
+            label = label,
+            safeUrl = safeUrl,
+            adaptiveBitmap = adaptiveBitmap
+        )
+
+        if (updateExisting) {
+            val updated = ShortcutManagerCompat.updateShortcuts(this, listOf(shortcut))
+            Toast.makeText(
+                this,
+                if (updated) "Shortcut updated" else "Could not update shortcut",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val xiaomiPerm = SiteShortcutHelper.checkXiaomiShortcutOp(this)
+        if (xiaomiPerm == false) {
+            showXiaomiShortcutPermissionModal()
+            return
+        }
+
+        val callback = SiteShortcutHelper.createPinCallbackSender(this, shortcutId.hashCode())
+        val requested = ShortcutManagerCompat.requestPinShortcut(this, shortcut, callback.intentSender)
+        if (!requested) {
+            if (SiteShortcutHelper.isXiaomiOrHyperOsDevice()) {
+                showXiaomiShortcutPermissionModal()
+            } else {
+                Toast.makeText(this, R.string.pin_not_supported, Toast.LENGTH_LONG).show()
+            }
+        } else if (SiteShortcutHelper.isXiaomiOrHyperOsDevice() && xiaomiPerm == null) {
+            Toast.makeText(
+                this,
+                "Shortcut requested. Allow \"Create shortcuts\" in app permissions if needed.",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            Toast.makeText(this, R.string.pin_requested, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showXiaomiShortcutPermissionModal() {
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+
+        showStyledModal(
+            title = "Allow Home screen shortcuts",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "HyperOS / MIUI may block Home screen shortcuts unless enabled.\n\nOpen App info → Other permissions → enable \"Home screen shortcuts\", then try again."
+                    textSize = 13.5f
+                    setTextColor(primary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("App Permissions", accent, accent) {
+                    closeCustomModal()
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {
+                        Toast.makeText(this, "Open Settings → Apps → Evo → Other permissions", Toast.LENGTH_LONG).show()
+                    }
                 })
             }
         )
@@ -6399,6 +6670,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.shieldsCard.setOnClickListener { }
         binding.btnShieldsClose.setOnClickListener { closeShieldsPanel() }
         binding.btnShieldsCustomRules.setOnClickListener { showCustomRulesDialog() }
+        binding.btnShieldsAddToHome.setOnClickListener {
+            closeShieldsPanel()
+            openAddSiteToHomeScreenDialog()
+        }
         binding.btnShieldsClearSiteData.setOnClickListener {
             val tab = activeTab() ?: return@setOnClickListener
             val host = tab.currentHost ?: return@setOnClickListener
@@ -6423,8 +6698,12 @@ class BrowserActivity : AppCompatActivity() {
         applyVisualTheme()
         updateShieldsTelemetryText()
 
-        val host = activeTab()?.currentHost
+        val active = activeTab()
+        val host = active?.currentHost
+        val canPinHome = active != null && !active.isHome &&
+            SiteShortcutHelper.sanitizeHttpUrl(active.webView.url) != null
         binding.rowSiteShields.visibility = if (host.isNullOrBlank()) View.GONE else View.VISIBLE
+        binding.btnShieldsAddToHome.visibility = if (canPinHome) View.VISIBLE else View.GONE
         binding.btnShieldsClearSiteData.visibility = if (host.isNullOrBlank()) View.GONE else View.VISIBLE
         if (!host.isNullOrBlank()) {
             binding.tvSiteShieldTitle.text = "Shields for $host"
@@ -7224,6 +7503,8 @@ class BrowserActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "extra_url"
+        const val ACTION_OPEN_SHORTCUT_SITE = "com.evo.evorez.ACTION_OPEN_SHORTCUT_SITE"
+        const val ACTION_SHORTCUT_PIN_RESULT = "com.evo.evorez.ACTION_SHORTCUT_PIN_RESULT"
         const val ACTION_INSTALL_DOWNLOADED_APK = "com.evo.evorez.ACTION_INSTALL_DOWNLOADED_APK"
         const val EXTRA_DOWNLOAD_ID = "extra_download_id"
         private const val DESKTOP_UA =

@@ -1623,6 +1623,19 @@
                         android:textSize="12.5sp" />
 
                     <TextView
+                        android:id="@+id/btnShieldsAddToHome"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="8dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="@string/browser_add_to_home_screen"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="12.5sp"
+                        android:visibility="gone" />
+
+                    <TextView
                         android:id="@+id/btnShieldsClearSiteData"
                         android:layout_width="match_parent"
                         android:layout_height="40dp"
