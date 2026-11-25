@@ -5198,7 +5198,7 @@ class BrowserActivity : AppCompatActivity() {
                 ) {
                     prefs.setAutoFullscreenSiteExcluded(activeHost, !isExcluded)
                     closeBottomSheetMenu()
-                    evaluateAppModeForTab(currentTab, currentTab.webView.url, isFirstStartOfLoad = false)
+                    evaluateAppModeForTab(currentTab, currentTab.webView?.url ?: currentTab.savedUrl, isFirstStartOfLoad = false)
                     Toast.makeText(
                         this,
                         if (!isExcluded) "Fullscreen disabled for $activeHost" else "Fullscreen enabled for $activeHost",
