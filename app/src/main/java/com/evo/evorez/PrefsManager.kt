@@ -262,8 +262,79 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_AUTOFILL_PASSWORDS, value).apply()
 
     fun getSheetLayout(): Pair<List<SheetTileId>, List<SheetTileId>> {
-        // Static fixed menu layout and fixed Tools folder (no drag-and-drop reordering).
-        return DEFAULT_SHEET_MAIN_ORDER to DEFAULT_SHEET_TOOLS_ITEMS
+        val rawMain = prefs.getString(KEY_SHEET_MAIN_ORDER, null)
+        val rawTools = prefs.getString(KEY_SHEET_TOOLS_ITEMS, null)
+        val parsedMain = parseTileList(rawMain, DEFAULT_SHEET_MAIN_ORDER)
+        val parsedTools = parseTileList(rawTools, DEFAULT_SHEET_TOOLS_ITEMS)
+        return sanitizeSheetLayout(parsedMain, parsedTools)
+    }
+
+    fun saveSheetLayout(mainOrder: List<SheetTileId>, toolsItems: List<SheetTileId>) {
+        val (cleanMain, cleanTools) = sanitizeSheetLayout(mainOrder, toolsItems)
+        prefs.edit()
+            .putString(KEY_SHEET_MAIN_ORDER, cleanMain.joinToString(",") { it.name })
+            .putString(KEY_SHEET_TOOLS_ITEMS, cleanTools.joinToString(",") { it.name })
+            .apply()
+    }
+
+    fun resetSheetLayoutToDefault(): Pair<List<SheetTileId>, List<SheetTileId>> {
+        val main = DEFAULT_SHEET_MAIN_ORDER.toList()
+        val tools = DEFAULT_SHEET_TOOLS_ITEMS.toList()
+        saveSheetLayout(main, tools)
+        return main to tools
+    }
+
+    private fun parseTileList(raw: String?, fallback: List<SheetTileId>): List<SheetTileId> {
+        if (raw == null) return fallback.toList()
+        if (raw.isBlank()) return emptyList()
+        return raw.split(',')
+            .mapNotNull { token ->
+                val trimmed = token.trim()
+                SheetTileId.entries.firstOrNull { it.name == trimmed }
+            }
+    }
+
+    private fun sanitizeSheetLayout(
+        mainInput: List<SheetTileId>,
+        toolsInput: List<SheetTileId>
+    ): Pair<List<SheetTileId>, List<SheetTileId>> {
+        val seen = HashSet<SheetTileId>()
+        val cleanMain = mutableListOf<SheetTileId>()
+        val cleanTools = mutableListOf<SheetTileId>()
+
+        // Tools itself can be reordered in main grid, never nested inside Tools or deleted.
+        for (id in mainInput) {
+            if (seen.add(id)) {
+                cleanMain.add(id)
+            }
+        }
+        if (SheetTileId.TOOLS !in seen) {
+            seen.add(SheetTileId.TOOLS)
+            cleanMain.add(0, SheetTileId.TOOLS)
+        }
+
+        for (id in toolsInput) {
+            if (id != SheetTileId.TOOLS && seen.add(id)) {
+                cleanTools.add(id)
+            }
+        }
+
+        for (id in DEFAULT_SHEET_MAIN_ORDER) {
+            if (seen.add(id)) {
+                cleanMain.add(id)
+            }
+        }
+        for (id in DEFAULT_SHEET_TOOLS_ITEMS) {
+            if (id != SheetTileId.TOOLS && seen.add(id)) {
+                cleanTools.add(id)
+            }
+        }
+        for (id in SheetTileId.entries) {
+            if (seen.add(id)) {
+                cleanMain.add(id)
+            }
+        }
+        return cleanMain to cleanTools
     }
 
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
@@ -1169,6 +1240,8 @@ class PrefsManager(context: Context) {
             SheetTileId.SAVED_PASSWORDS,
             SheetTileId.SITE_SETTINGS
         )
+        private const val KEY_SHEET_MAIN_ORDER = "sheet_main_order_v1"
+        private const val KEY_SHEET_TOOLS_ITEMS = "sheet_tools_folder_v1"
         private const val KEY_BAR_PLACEMENT_MODE = "bar_placement_mode"
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
         private const val KEY_BAR_STYLE = "bar_style"
