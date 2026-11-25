@@ -276,7 +276,7 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putString(KEY_TAB_SWITCHER_BG, value.name).apply()
 
     var autofillPasswordsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_AUTOFILL_PASSWORDS, false)
+        get() = prefs.getBoolean(KEY_AUTOFILL_PASSWORDS, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTOFILL_PASSWORDS, value).apply()
 
     fun getSheetLayout(): Pair<List<SheetTileId>, List<SheetTileId>> {

@@ -63,6 +63,7 @@ import android.view.inputmethod.InputMethodManager
 import android.view.textclassifier.TextClassifier
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import com.evo.evorez.security.PasswordVault
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
@@ -283,6 +284,16 @@ class BrowserActivity : AppCompatActivity() {
     private var isToolsFolderOpen: Boolean = false
     private var lastBottomBarLayout: PrefsManager.BrowserBarLayout = PrefsManager.BrowserBarLayout.COMPACT
     private var addressBarPosPopup: android.widget.PopupWindow? = null
+    private var pendingSaveUrl: String = ""
+    private var pendingSaveDomain: String = ""
+    private var pendingSaveUsername: String = ""
+    private var pendingSavePassword: String = ""
+    private var isAutofillBarShownForTab: Boolean = false
+    private val hideAutofillBarRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            hideAutofillBar()
+        }
+    }
     private val sheetMainTiles = mutableListOf<PrefsManager.SheetTileId>()
     private val sheetToolsTiles = mutableListOf<PrefsManager.SheetTileId>()
     private var sheetMainAdapter: SheetTileGridAdapter? = null
@@ -431,6 +442,221 @@ class BrowserActivity : AppCompatActivity() {
                 lastSentMs = now;
                 window.__evoScrollBridge.onInnerScroll(Math.round(dy), Math.round(curTop), false);
             }, { passive: true, capture: true });
+        })();
+    """.trimIndent()
+
+    private inner class PasswordJsBridge(private val ownerTab: BrowserTab) {
+        @JavascriptInterface
+        fun onFormSubmitted(username: String?, password: String?) {
+            if (ownerTab.isIncognito || !prefs.autofillPasswordsEnabled) return
+            val pass = password ?: return
+            if (pass.isEmpty()) return
+            val user = username?.trim().orEmpty()
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (ownerTab != activeTab() || ownerTab.isIncognito || ownerTab.isHome) return@post
+                val realUrl = ownerTab.webView?.url ?: ownerTab.savedUrl
+                if (!PasswordVault.isWebHttpUrl(realUrl)) return@post
+                val domain = PasswordVault.normalizeDomain(realUrl)
+                if (domain.isEmpty() || PasswordVault.isDomainNeverSaved(this@BrowserActivity, domain)) return@post
+                if (PasswordVault.hasExactCredential(this@BrowserActivity, domain, user, pass)) return@post
+                val alreadyHasAccount = PasswordVault.getCredentialsForHost(this@BrowserActivity, domain)
+                    .any { it.username.equals(user, ignoreCase = true) }
+                showSavePasswordBanner(
+                    pageUrl = realUrl,
+                    domain = domain,
+                    username = user,
+                    password = pass,
+                    isUpdate = alreadyHasAccount
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun onLoginFieldFocused() {
+            if (ownerTab.isIncognito || !prefs.autofillPasswordsEnabled) return
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (ownerTab != activeTab() || ownerTab.isIncognito || ownerTab.isHome) return@post
+                mainHandler.removeCallbacks(hideAutofillBarRunnable)
+                val realUrl = ownerTab.webView?.url ?: ownerTab.savedUrl
+                if (!PasswordVault.isWebHttpUrl(realUrl)) return@post
+                val matches = PasswordVault.getCredentialsForHost(this@BrowserActivity, realUrl)
+                if (matches.isEmpty()) {
+                    hideAutofillBar()
+                } else {
+                    showAutofillBar(matches)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun onLoginFieldBlurred() {
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                mainHandler.removeCallbacks(hideAutofillBarRunnable)
+                mainHandler.postDelayed(hideAutofillBarRunnable, 180L)
+            }
+        }
+    }
+
+    private val passwordBridgeScript: String = """
+        (function() {
+            if (window.__evoPassMgrInit) return;
+            window.__evoPassMgrInit = true;
+            var lastSubmittedSig = '';
+            var lastSubmittedAt = 0;
+
+            function isVisible(el) {
+                if (!el || el.disabled) return false;
+                var type = (el.type || '').toLowerCase();
+                if (type === 'hidden') return false;
+                var rect = el.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0;
+            }
+
+            function findUsernameForPassword(pwEl, scope) {
+                var root = scope || pwEl.form || document;
+                var inputs = Array.prototype.slice.call(root.querySelectorAll('input'));
+                var pwIdx = inputs.indexOf(pwEl);
+                var best = '';
+                for (var i = 0; i < inputs.length; i++) {
+                    var inp = inputs[i];
+                    if (inp === pwEl || !isVisible(inp)) continue;
+                    var t = (inp.type || 'text').toLowerCase();
+                    if (t !== 'text' && t !== 'email' && t !== 'tel' && t !== 'search' && t !== 'url') continue;
+                    if (pwIdx >= 0 && i > pwIdx) continue;
+                    var ac = (inp.getAttribute('autocomplete') || '').toLowerCase();
+                    var hint = ((inp.name || '') + ' ' + (inp.id || '') + ' ' + (inp.placeholder || '')).toLowerCase();
+                    var val = (inp.value || '').trim();
+                    if (!val) continue;
+                    if (t === 'email' || ac.indexOf('username') >= 0 || ac.indexOf('email') >= 0 ||
+                        /user|email|login|account|phone|id/.test(hint)) {
+                        return val;
+                    }
+                    best = val;
+                }
+                return best;
+            }
+
+            function captureFromScope(scope) {
+                if (!window.__evoPassMgr) return;
+                var root = scope || document;
+                var pwInputs = root.querySelectorAll('input[type="password"]');
+                for (var i = 0; i < pwInputs.length; i++) {
+                    var pwEl = pwInputs[i];
+                    var pass = pwEl.value || '';
+                    if (!pass) continue;
+                    var user = findUsernameForPassword(pwEl, root);
+                    var sig = user + '\u0000' + pass.length;
+                    var now = Date.now();
+                    if (sig === lastSubmittedSig && (now - lastSubmittedAt) < 1200) return;
+                    lastSubmittedSig = sig;
+                    lastSubmittedAt = now;
+                    try {
+                        window.__evoPassMgr.onFormSubmitted(user, pass);
+                    } catch (e) {}
+                    return;
+                }
+            }
+
+            document.addEventListener('submit', function(e) {
+                captureFromScope(e && e.target ? e.target : document);
+            }, true);
+
+            document.addEventListener('click', function(e) {
+                var t = e && e.target;
+                if (!t || !t.closest) return;
+                var btn = t.closest('button, input[type="submit"], [role="button"]');
+                if (!btn) return;
+                var scope = btn.form || btn.closest('form') || document;
+                if (scope.querySelector && scope.querySelector('input[type="password"]')) {
+                    setTimeout(function() { captureFromScope(scope); }, 60);
+                }
+            }, true);
+
+            document.addEventListener('keydown', function(e) {
+                if (!e || e.key !== 'Enter') return;
+                var t = e.target;
+                if (t && t.tagName === 'INPUT' && (t.type || '').toLowerCase() === 'password') {
+                    var scope = t.form || t.closest('form') || document;
+                    setTimeout(function() { captureFromScope(scope); }, 60);
+                }
+            }, true);
+
+            function isLoginField(el) {
+                if (!el || el.tagName !== 'INPUT' || !isVisible(el)) return false;
+                var t = (el.type || 'text').toLowerCase();
+                if (t === 'password') return true;
+                if (t !== 'text' && t !== 'email' && t !== 'tel') return false;
+                var scope = el.form || el.closest('form') || document;
+                if (scope.querySelector && scope.querySelector('input[type="password"]')) return true;
+                var ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+                return ac.indexOf('username') >= 0 || ac.indexOf('email') >= 0;
+            }
+
+            var activeLoginInput = null;
+            document.addEventListener('focusin', function(e) {
+                if (!window.__evoPassMgr) return;
+                var t = e && e.target;
+                if (isLoginField(t)) {
+                    activeLoginInput = t;
+                    try { window.__evoPassMgr.onLoginFieldFocused(); } catch (err) {}
+                }
+            }, true);
+
+            document.addEventListener('focusout', function(e) {
+                if (!window.__evoPassMgr) return;
+                var t = e && e.target;
+                if (t === activeLoginInput) {
+                    try { window.__evoPassMgr.onLoginFieldBlurred(); } catch (err) {}
+                }
+            }, true);
+
+            function setNativeValue(el, val) {
+                try {
+                    var desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+                    if (desc && desc.set) {
+                        desc.set.call(el, val);
+                    } else {
+                        el.value = val;
+                    }
+                } catch (e) {
+                    el.value = val;
+                }
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+
+            window.__evoFillLogin = function(username, password) {
+                var scope = (activeLoginInput && (activeLoginInput.form || activeLoginInput.closest('form'))) || document;
+                var pwEl = scope.querySelector('input[type="password"]') || document.querySelector('input[type="password"]');
+                var userEl = null;
+                if (pwEl) {
+                    var formScope = pwEl.form || pwEl.closest('form') || scope;
+                    var inputs = Array.prototype.slice.call(formScope.querySelectorAll('input'));
+                    var pwIdx = inputs.indexOf(pwEl);
+                    for (var i = 0; i < inputs.length; i++) {
+                        var inp = inputs[i];
+                        if (inp === pwEl || !isVisible(inp)) continue;
+                        var t = (inp.type || 'text').toLowerCase();
+                        if (t !== 'text' && t !== 'email' && t !== 'tel' && t !== 'search') continue;
+                        if (pwIdx >= 0 && i > pwIdx) continue;
+                        userEl = inp;
+                        var ac = (inp.getAttribute('autocomplete') || '').toLowerCase();
+                        if (t === 'email' || ac.indexOf('username') >= 0 || ac.indexOf('email') >= 0) break;
+                    }
+                } else if (activeLoginInput && (activeLoginInput.type || '').toLowerCase() !== 'password') {
+                    userEl = activeLoginInput;
+                }
+                if (userEl && username) {
+                    setNativeValue(userEl, username);
+                }
+                if (pwEl && password) {
+                    setNativeValue(pwEl, password);
+                }
+                return Boolean(pwEl || userEl);
+            };
         })();
     """.trimIndent()
 
@@ -1115,6 +1341,7 @@ class BrowserActivity : AppCompatActivity() {
                 bottom = sheetBottomInsetPx + (12 * density).toInt()
             )
             updateBottomSheetMetrics()
+            updatePasswordOverlayPositions()
             insets
         }
 
@@ -1947,7 +2174,8 @@ class BrowserActivity : AppCompatActivity() {
             R.id.customModalFooter,
             R.id.sheetMenuRecycler,
             R.id.toolsFolderRecycler,
-            R.id.sheetDragHandle
+            R.id.sheetDragHandle,
+            R.id.passwordAutofillChipsRow
         )
         EvoGlassHelper.applyTextAndIconTheme(
             root = binding.browserHomeView,
@@ -1959,6 +2187,8 @@ class BrowserActivity : AppCompatActivity() {
         listOf(
             binding.evoToolbarContainer,
             binding.blurFindInPageBar,
+            binding.blurPasswordSaveBanner,
+            binding.blurPasswordAutofillBar,
             binding.tabSwitcherOverlay,
             binding.shieldsOverlay,
             binding.managerOverlay,
@@ -2246,6 +2476,15 @@ class BrowserActivity : AppCompatActivity() {
         )
         EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, if (effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE) 3f else 4f)
 
+        configurePasswordOverlaysGlass(
+            style = effectiveStyle,
+            isDark = dark,
+            isIncognito = isIncognito,
+            opaqueColor = opaqueColor,
+            accentColor = accentColor,
+            accentTint = accentTint
+        )
+
         val dockCornerDp = if (layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) 28f else 999f
         val showGlow = searchStyle == PrefsManager.SurfaceStyle.OPAQUE &&
             prefs.bottomSearchBarGlow &&
@@ -2421,6 +2660,215 @@ class BrowserActivity : AppCompatActivity() {
             binding.btnMiniToolbarPill.visibility = View.GONE
         }
         updateWebContainerBounds()
+        updatePasswordOverlayPositions()
+    }
+
+    private fun configurePasswordOverlaysGlass(
+        style: PrefsManager.SurfaceStyle,
+        isDark: Boolean,
+        isIncognito: Boolean,
+        opaqueColor: Int,
+        accentColor: Int,
+        accentTint: Int?
+    ) {
+        val backdropSource = binding.browserBackdropSource
+        EvoGlassHelper.applyFrostedBackdropSurface(
+            view = binding.blurPasswordSaveBanner,
+            backdropSource = backdropSource,
+            style = style,
+            isDark = isDark,
+            isIncognito = isIncognito,
+            opaqueSurfaceColor = opaqueColor,
+            blurRadiusDp = 28f,
+            topCornerRadiusDp = 20f,
+            bottomCornerRadiusDp = 20f,
+            borderMode = FrostedBackdropView.BorderMode.ALL,
+            accentTintColor = accentTint
+        )
+        EvoGlassHelper.applySoftShadow(binding.blurPasswordSaveBanner, 6f)
+
+        EvoGlassHelper.applyFrostedBackdropSurface(
+            view = binding.blurPasswordAutofillBar,
+            backdropSource = backdropSource,
+            style = style,
+            isDark = isDark,
+            isIncognito = isIncognito,
+            opaqueSurfaceColor = opaqueColor,
+            blurRadiusDp = 26f,
+            topCornerRadiusDp = 999f,
+            bottomCornerRadiusDp = 999f,
+            borderMode = FrostedBackdropView.BorderMode.ALL,
+            accentTintColor = accentTint
+        )
+        EvoGlassHelper.applySoftShadow(binding.blurPasswordAutofillBar, 5f)
+
+        binding.ivPasswordBannerIcon.imageTintList = ColorStateList.valueOf(accentColor)
+        binding.ivAutofillKeyIcon.imageTintList = ColorStateList.valueOf(accentColor)
+        val density = resources.displayMetrics.density
+        val btnFg = if (accentColor == Color.WHITE && isDark) Color.BLACK else Color.WHITE
+        binding.btnPasswordSaveConfirm.setTextColor(btnFg)
+        binding.btnPasswordSaveConfirm.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 17f * density
+            setColor(accentColor)
+        }
+    }
+
+    private fun updatePasswordOverlayPositions() {
+        val density = resources.displayMetrics.density
+        (binding.blurPasswordSaveBanner.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            val topExtra = if (prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP &&
+                binding.evoToolbarContainer.visibility == View.VISIBLE
+            ) {
+                measuredBarHeightPx(PrefsManager.BrowserBarLayout.TOP) + (8 * density).toInt()
+            } else {
+                (10 * density).toInt()
+            }
+            val desiredTop = lastInsetTopPx + topExtra
+            val desiredLeft = lastInsetLeftPx + (14 * density).toInt()
+            val desiredRight = lastInsetRightPx + (14 * density).toInt()
+            if (lp.topMargin != desiredTop || lp.leftMargin != desiredLeft || lp.rightMargin != desiredRight) {
+                lp.topMargin = desiredTop
+                lp.leftMargin = desiredLeft
+                lp.rightMargin = desiredRight
+                binding.blurPasswordSaveBanner.layoutParams = lp
+            }
+        }
+        (binding.blurPasswordAutofillBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            val desiredBottom = if (lastImeBottomPx > 0) {
+                lastImeBottomPx + (8 * density).toInt()
+            } else if (prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP &&
+                binding.evoToolbarContainer.visibility == View.VISIBLE
+            ) {
+                bottomToolbarGapPx() + measuredBarHeightPx(prefs.browserBarLayout) + (8 * density).toInt()
+            } else {
+                lastSystemBottomPx + (12 * density).toInt()
+            }
+            if (lp.bottomMargin != desiredBottom) {
+                lp.bottomMargin = desiredBottom
+                binding.blurPasswordAutofillBar.layoutParams = lp
+            }
+        }
+    }
+
+    private fun showSavePasswordBanner(
+        pageUrl: String,
+        domain: String,
+        username: String,
+        password: String,
+        isUpdate: Boolean
+    ) {
+        pendingSaveUrl = pageUrl
+        pendingSaveDomain = domain
+        pendingSaveUsername = username
+        pendingSavePassword = password
+        binding.tvPasswordSaveTitle.text = getString(
+            if (isUpdate) R.string.password_update_prompt_title else R.string.password_save_prompt_title,
+            domain
+        )
+        binding.tvPasswordSaveSubtitle.text = if (username.isNotBlank()) {
+            "$username · ${"•".repeat(password.length.coerceIn(6, 12))}"
+        } else {
+            "•".repeat(password.length.coerceIn(6, 12))
+        }
+        binding.btnPasswordSaveConfirm.text = if (isUpdate) "Update" else getString(R.string.password_save_btn)
+        updatePasswordOverlayPositions()
+        if (binding.blurPasswordSaveBanner.visibility != View.VISIBLE) {
+            binding.blurPasswordSaveBanner.alpha = 0f
+            binding.blurPasswordSaveBanner.translationY = -18f * resources.displayMetrics.density
+            binding.blurPasswordSaveBanner.visibility = View.VISIBLE
+            binding.blurPasswordSaveBanner.bringToFront()
+            binding.blurPasswordSaveBanner.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(200L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            binding.blurPasswordSaveBanner.bringToFront()
+        }
+    }
+
+    private fun hideSavePasswordBanner() {
+        pendingSaveUrl = ""
+        pendingSaveDomain = ""
+        pendingSaveUsername = ""
+        pendingSavePassword = ""
+        if (binding.blurPasswordSaveBanner.visibility == View.VISIBLE) {
+            binding.blurPasswordSaveBanner.animate().cancel()
+            binding.blurPasswordSaveBanner.visibility = View.GONE
+            binding.blurPasswordSaveBanner.alpha = 1f
+            binding.blurPasswordSaveBanner.translationY = 0f
+        }
+    }
+
+    private fun showAutofillBar(credentials: List<PasswordVault.SavedCredential>) {
+        if (credentials.isEmpty()) {
+            hideAutofillBar()
+            return
+        }
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val accent = activeAccentColor()
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val chipBg = if (dark) Color.argb(38, 255, 255, 255) else Color.argb(20, 0, 0, 0)
+        val chipStroke = Color.argb(64, Color.red(accent), Color.green(accent), Color.blue(accent))
+
+        binding.passwordAutofillChipsRow.removeAllViews()
+        credentials.take(4).forEachIndexed { idx, cred ->
+            val label = if (cred.username.isNotBlank()) "Autofill · ${cred.username}" else "Autofill · ${cred.domain}"
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 12.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(primary)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.MIDDLE
+                maxWidth = (210 * density).toInt()
+                setPadding((11 * density).toInt(), (5 * density).toInt(), (11 * density).toInt(), (5 * density).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 15f * density
+                    setColor(chipBg)
+                    setStroke((0.8f * density).toInt().coerceAtLeast(1), chipStroke)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (idx > 0) marginStart = (6 * density).toInt()
+                }
+                setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    val u = org.json.JSONObject.quote(cred.username)
+                    val p = org.json.JSONObject.quote(cred.password)
+                    activeWebView()?.evaluateJavascript("window.__evoFillLogin && window.__evoFillLogin($u, $p);", null)
+                    hideAutofillBar()
+                }
+            }
+            binding.passwordAutofillChipsRow.addView(chip)
+        }
+        isAutofillBarShownForTab = true
+        updatePasswordOverlayPositions()
+        if (binding.blurPasswordAutofillBar.visibility != View.VISIBLE) {
+            binding.blurPasswordAutofillBar.alpha = 0f
+            binding.blurPasswordAutofillBar.visibility = View.VISIBLE
+            binding.blurPasswordAutofillBar.bringToFront()
+            binding.blurPasswordAutofillBar.animate().alpha(1f).setDuration(150L).start()
+        } else {
+            binding.blurPasswordAutofillBar.bringToFront()
+        }
+    }
+
+    private fun hideAutofillBar() {
+        isAutofillBarShownForTab = false
+        mainHandler.removeCallbacks(hideAutofillBarRunnable)
+        binding.passwordAutofillChipsRow.removeAllViews()
+        if (binding.blurPasswordAutofillBar.visibility == View.VISIBLE) {
+            binding.blurPasswordAutofillBar.animate().cancel()
+            binding.blurPasswordAutofillBar.visibility = View.GONE
+            binding.blurPasswordAutofillBar.alpha = 1f
+        }
     }
 
     private fun applyHomepageCustomization() {
@@ -3189,6 +3637,9 @@ class BrowserActivity : AppCompatActivity() {
 
         wv.addJavascriptInterface(AdBlockJsBridge(tabRef), "__evoAdBlock")
         wv.addJavascriptInterface(EvoScrollJsBridge(tabRef), "__evoScrollBridge")
+        if (!isIncognito) {
+            wv.addJavascriptInterface(PasswordJsBridge(tabRef), "__evoPassMgr")
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(wv, documentStartScript, setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(wv, scrollCaptureScript, setOf("*"))
@@ -3415,6 +3866,7 @@ class BrowserActivity : AppCompatActivity() {
                     view?.evaluateJavascript(scrollCaptureScript, null)
                 }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
+                    if (isAutofillBarShownForTab) hideAutofillBar()
                     setBarHiddenByScroll(hidden = false, animate = false)
                     binding.browserProgress.visibility = View.VISIBLE
                     updateMiniPillContent()
@@ -3489,6 +3941,12 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 if (prefs.isSiteShieldsEnabled(tabRef.currentHost)) {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
+                }
+                if (!tabRef.isIncognito &&
+                    prefs.autofillPasswordsEnabled &&
+                    PasswordVault.isWebHttpUrl(url)
+                ) {
+                    view?.evaluateJavascript(passwordBridgeScript, null)
                 }
                 if (!url.isNullOrBlank()) {
                     val sanitized = TabSessionStore.sanitizeRestorableUrl(url)
@@ -4611,6 +5069,8 @@ class BrowserActivity : AppCompatActivity() {
             if (!prev.isHome) captureTabThumbnail(prev)
         }
         activeTabIndex = index
+        hideSavePasswordBanner()
+        hideAutofillBar()
         setBarHiddenByScroll(hidden = false, animate = false)
         val active = activeTab() ?: return
         val activeWv = ensureTabWebView(active)
@@ -4651,6 +5111,8 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showHomeOnActiveTab() {
         val tab = activeTab() ?: return
+        hideSavePasswordBanner()
+        hideAutofillBar()
         if (!tab.isHome) captureTabThumbnail(tab)
         tab.isHome = true
         tab.savedUrl = ""
@@ -6070,7 +6532,7 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.SheetTileId.BOOKMARKS -> SheetTileSpec(id, "Bookmarks", R.drawable.ic_bookmark)
             PrefsManager.SheetTileId.HISTORY -> SheetTileSpec(id, "History", R.drawable.ic_history)
             PrefsManager.SheetTileId.DOWNLOADS -> SheetTileSpec(id, "Downloads", R.drawable.ic_download)
-            PrefsManager.SheetTileId.SAVED_PASSWORDS -> SheetTileSpec(id, "Passwords & Autofill", R.drawable.ic_key)
+            PrefsManager.SheetTileId.SAVED_PASSWORDS -> SheetTileSpec(id, getString(R.string.saved_passwords_title), R.drawable.ic_key)
             PrefsManager.SheetTileId.SITE_SETTINGS -> SheetTileSpec(id, "Page Info & Site Settings", R.drawable.ic_info)
         }
     }
@@ -6243,7 +6705,7 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.SheetTileId.SAVED_PASSWORDS -> {
                 closeToolsFolderOverlay(immediate = true)
                 closeBottomSheetMenu(immediate = true)
-                showSavedPasswordsAutofillModal()
+                startActivity(Intent(this, SavedPasswordsActivity::class.java))
             }
             PrefsManager.SheetTileId.SITE_SETTINGS -> {
                 closeToolsFolderOverlay(immediate = true)
@@ -6592,100 +7054,6 @@ class BrowserActivity : AppCompatActivity() {
         } catch (_: Exception) {
             Toast.makeText(this, "No app found to open ${entry.fileName}", Toast.LENGTH_SHORT).show()
         }
-    }
-
-    private fun showSavedPasswordsAutofillModal() {
-        val density = resources.displayMetrics.density
-        val dark = isDarkUi() || activeTab()?.isIncognito == true
-        val primary = if (dark) Color.WHITE else Color.BLACK
-        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
-        val danger = Color.parseColor("#FF3B30")
-        val accent = activeAccentColor()
-
-        val webDb = try {
-            android.webkit.WebViewDatabase.getInstance(this)
-        } catch (_: Exception) {
-            null
-        }
-        val hasSavedHttpAuth = try {
-            webDb?.hasHttpAuthUsernamePassword() == true
-        } catch (_: Exception) {
-            false
-        }
-
-        showStyledModal(
-            title = "Passwords & Autofill",
-            buildBody = { body ->
-                val infoTv = TextView(this).apply {
-                    text = "Evo delegates password autofill to your Android system Autofill service and keeps Private tab forms unstored."
-                    textSize = 13f
-                    setTextColor(secondary)
-                }
-                body.addView(infoTv)
-
-                val swAutofill = androidx.appcompat.widget.SwitchCompat(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = (14 * density).toInt() }
-                    text = "Allow form & password autofill"
-                    textSize = 14f
-                    setTextColor(primary)
-                    isChecked = prefs.autofillPasswordsEnabled
-                    setOnCheckedChangeListener { _, checked ->
-                        prefs.autofillPasswordsEnabled = checked
-                        activeWebView()?.settings?.saveFormData = checked && activeTab()?.isIncognito != true
-                    }
-                }
-                body.addView(swAutofill)
-
-                val authRow = TextView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = (10 * density).toInt() }
-                    text = if (hasSavedHttpAuth) {
-                        "Saved HTTP auth credentials: Present"
-                    } else {
-                        "Saved HTTP auth credentials: None"
-                    }
-                    textSize = 12.5f
-                    setTextColor(secondary)
-                }
-                body.addView(authRow)
-            },
-            buildFooter = { footer ->
-                footer.addView(makeModalButton("Clear Stored", danger, danger) {
-                    try {
-                        webDb?.clearHttpAuthUsernamePassword()
-                        @Suppress("DEPRECATION")
-                        webDb?.clearFormData()
-                    } catch (_: Exception) {
-                    }
-                    Toast.makeText(this, "Cleared saved credentials & form data", Toast.LENGTH_SHORT).show()
-                    closeCustomModal()
-                })
-                footer.addView(makeModalButton("Autofill Service", accent, accent) {
-                    closeCustomModal()
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startActivity(
-                                Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
-                                    data = Uri.parse("package:$packageName")
-                                }
-                            )
-                        } else {
-                            startActivity(Intent(this, PrivacySearchSettingsActivity::class.java))
-                        }
-                    } catch (_: Exception) {
-                        startActivity(Intent(this, PrivacySearchSettingsActivity::class.java))
-                    }
-                })
-                footer.addView(makeModalButton("Done", secondary, secondary) {
-                    closeCustomModal()
-                })
-            }
-        )
     }
 
     private fun showPageInfoSiteSettingsModal() {
@@ -9041,6 +9409,38 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnYoutubeToggle.setOnClickListener {
             prefs.youtubeSearchMode = !prefs.youtubeSearchMode
             updateYoutubeToggleUi()
+        }
+
+        binding.btnPasswordSaveConfirm.setOnClickListener {
+            if (pendingSaveUrl.isNotBlank() && pendingSavePassword.isNotEmpty() && activeTab()?.isIncognito != true) {
+                val outcome = PasswordVault.saveOrUpdateCredential(
+                    context = this,
+                    pageUrl = pendingSaveUrl,
+                    username = pendingSaveUsername,
+                    password = pendingSavePassword
+                )
+                if (outcome == PasswordVault.SaveOutcome.ADDED || outcome == PasswordVault.SaveOutcome.UPDATED) {
+                    Toast.makeText(
+                        this,
+                        if (outcome == PasswordVault.SaveOutcome.UPDATED) "Password updated" else "Password saved",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            hideSavePasswordBanner()
+        }
+        binding.btnPasswordNeverSite.setOnClickListener {
+            if (pendingSaveDomain.isNotBlank()) {
+                PasswordVault.markDomainNeverSaved(this, pendingSaveDomain)
+                Toast.makeText(this, "Won't save passwords for $pendingSaveDomain", Toast.LENGTH_SHORT).show()
+            }
+            hideSavePasswordBanner()
+        }
+        binding.btnPasswordSaveDismiss.setOnClickListener {
+            hideSavePasswordBanner()
+        }
+        binding.btnAutofillDismiss.setOnClickListener {
+            hideAutofillBar()
         }
 
         binding.btnBarEdgeHandle.setOnClickListener {

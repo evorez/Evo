@@ -177,4 +177,10 @@
     <string name="pref_search_bar_glow_title">Glow</string>
     <string name="pref_search_bar_glow_desc">Soft accent-colored outer halo around the opaque bottom search bar.</string>
     <string name="pref_surface_style_desc">Blur renders frosted glass over the page behind it (higher-alpha tint on Android 11 and below). Opaque uses a solid theme surface with zero transparency.</string>
+    <string name="saved_passwords_title">Saved Passwords</string>
+    <string name="saved_passwords_subtitle">Biometric-protected encrypted password vault</string>
+    <string name="password_save_prompt_title">Save password for %1$s?</string>
+    <string name="password_update_prompt_title">Update password for %1$s?</string>
+    <string name="password_save_btn">Save</string>
+    <string name="password_never_btn">Never for this site</string>
 </resources>

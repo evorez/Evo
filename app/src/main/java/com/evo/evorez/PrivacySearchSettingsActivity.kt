@@ -237,5 +237,9 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         binding.switchHttpsOnly.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.httpsOnlyMode = isChecked
         }
+
+        binding.rowSavedPasswords.setOnClickListener {
+            startActivity(android.content.Intent(this, SavedPasswordsActivity::class.java))
+        }
     }
 }

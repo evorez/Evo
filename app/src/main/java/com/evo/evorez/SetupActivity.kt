@@ -444,6 +444,10 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(this, PrivacySearchSettingsActivity::class.java))
         }
 
+        binding.rowSavedPasswords.setOnClickListener {
+            startActivity(Intent(this, SavedPasswordsActivity::class.java))
+        }
+
         binding.rowStartPageCustomize.setOnClickListener {
             startActivity(Intent(this, StartPageSettingsActivity::class.java))
         }
