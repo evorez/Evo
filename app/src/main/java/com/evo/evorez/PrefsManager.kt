@@ -795,6 +795,10 @@ class PrefsManager(context: Context) {
             if (!value) youtubeSearchMode = false
         }
 
+    var showStartPageDnsChip: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_START_PAGE_DNS_CHIP, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_START_PAGE_DNS_CHIP, value).apply()
+
     var lastFilterUpdateAt: Long
         get() = prefs.getLong(KEY_LAST_FILTER_UPDATE, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_FILTER_UPDATE, value).apply()
@@ -1093,6 +1097,7 @@ class PrefsManager(context: Context) {
         clearWallpaper(context)
         clearProfile(context)
         showYoutubeSearchChip = true
+        showStartPageDnsChip = true
         applyHomepagePreset(HomepageLayout.COMPACT)
         prefs.edit()
             .remove(KEY_HOME_CUSTOM_TITLE)
@@ -1398,6 +1403,7 @@ class PrefsManager(context: Context) {
         private const val KEY_WALLPAPER_BLUR_RADIUS = "wallpaper_blur_radius"
         private const val KEY_YOUTUBE_SEARCH_MODE = "youtube_search_mode"
         private const val KEY_SHOW_YOUTUBE_CHIP = "show_youtube_search_chip"
+        const val KEY_SHOW_START_PAGE_DNS_CHIP = "show_start_page_dns_chip"
         private const val KEY_LAST_FILTER_UPDATE = "last_filter_update_at"
         private const val KEY_DISABLED_SHIELD_HOSTS = "disabled_shield_hosts"
         private const val KEY_AUTO_FULLSCREEN_ENABLED = "auto_fullscreen_app_mode_enabled"

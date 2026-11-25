@@ -404,6 +404,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
 
         binding.toggleFavColumns.check(if (prefs.homeFavoritesColumns == 5) R.id.btnFavCols5 else R.id.btnFavCols4)
         binding.switchFavLabels.isChecked = prefs.homeFavoritesLabels
+        binding.switchShowDnsChip.isChecked = prefs.showStartPageDnsChip
 
         when (prefs.homeFrequentCount) {
             0 -> binding.toggleFrequentCount.check(R.id.btnFreq0)
@@ -558,6 +559,11 @@ class StartPageSettingsActivity : AppCompatActivity() {
             if (isBindingState) return@setOnCheckedChangeListener
             prefs.homeFavoritesLabels = isChecked
             markCustomPresetUi()
+        }
+
+        binding.switchShowDnsChip.setOnCheckedChangeListener { _, isChecked ->
+            if (isBindingState) return@setOnCheckedChangeListener
+            prefs.showStartPageDnsChip = isChecked
         }
 
         binding.toggleFrequentCount.addOnButtonCheckedListener { _, checkedId, isChecked ->

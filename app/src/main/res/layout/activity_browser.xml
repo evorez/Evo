@@ -257,37 +257,77 @@
                                     app:tint="?android:attr/textColorSecondary" />
                             </LinearLayout>
 
-                            <!-- Small YouTube Search Mode Toggle Directly Below Search Bar -->
+                            <!-- Search Mode & Quick DNS Chips Row Directly Below Search Bar -->
                             <LinearLayout
-                                android:id="@+id/btnYoutubeToggle"
+                                android:id="@+id/homeSearchChipsRow"
                                 android:layout_width="wrap_content"
-                                android:layout_height="30dp"
+                                android:layout_height="wrap_content"
                                 android:layout_marginTop="10dp"
-                                android:clickable="true"
-                                android:focusable="true"
                                 android:gravity="center"
-                                android:orientation="horizontal"
-                                android:paddingStart="12dp"
-                                android:paddingEnd="12dp">
+                                android:orientation="horizontal">
 
-                                <ImageView
-                                    android:id="@+id/ivYoutubeToggleIcon"
-                                    android:layout_width="16dp"
-                                    android:layout_height="16dp"
-                                    android:contentDescription="@string/browser_youtube_mode_on"
-                                    android:src="@drawable/ic_youtube"
-                                    android:tag="keep"
-                                    app:tint="?android:attr/textColorSecondary" />
-
-                                <TextView
-                                    android:id="@+id/tvYoutubeToggleLabel"
+                                <LinearLayout
+                                    android:id="@+id/btnYoutubeToggle"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="6dp"
-                                    android:tag="keep"
-                                    android:text="YouTube"
-                                    android:textColor="?android:attr/textColorSecondary"
-                                    android:textSize="11.5sp" />
+                                    android:layout_height="30dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="horizontal"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp">
+
+                                    <ImageView
+                                        android:id="@+id/ivYoutubeToggleIcon"
+                                        android:layout_width="16dp"
+                                        android:layout_height="16dp"
+                                        android:contentDescription="@string/browser_youtube_mode_on"
+                                        android:src="@drawable/ic_youtube"
+                                        android:tag="keep"
+                                        app:tint="?android:attr/textColorSecondary" />
+
+                                    <TextView
+                                        android:id="@+id/tvYoutubeToggleLabel"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="6dp"
+                                        android:tag="keep"
+                                        android:text="YouTube"
+                                        android:textColor="?android:attr/textColorSecondary"
+                                        android:textSize="11.5sp" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:id="@+id/btnStartPageDnsChip"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="30dp"
+                                    android:layout_marginStart="8dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="horizontal"
+                                    android:paddingStart="11dp"
+                                    android:paddingEnd="12dp">
+
+                                    <ImageView
+                                        android:id="@+id/ivStartPageDnsIcon"
+                                        android:layout_width="14dp"
+                                        android:layout_height="14dp"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_shield"
+                                        android:tag="keep"
+                                        app:tint="?android:attr/textColorSecondary" />
+
+                                    <TextView
+                                        android:id="@+id/tvStartPageDnsLabel"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="6dp"
+                                        android:tag="keep"
+                                        android:text="DNS: System"
+                                        android:textColor="?android:attr/textColorSecondary"
+                                        android:textSize="11.5sp" />
+                                </LinearLayout>
                             </LinearLayout>
 
                             <!-- Favorites Section -->
@@ -2538,6 +2578,130 @@
                 android:clipToPadding="false"
                 android:focusable="false" />
         </com.evo.evorez.ui.SheetDragHostFrameLayout>
+
+        <!-- Compact Frosted Glass DNS Quick-Switcher Bottom Sheet -->
+        <FrameLayout
+            android:id="@+id/dnsSheetOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#66000000"
+            android:clickable="true"
+            android:elevation="25dp"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <com.evo.evorez.ui.FrostedBackdropView
+                android:id="@+id/blurDnsSheetCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom">
+
+                <LinearLayout
+                    android:id="@+id/dnsSheetContent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="18dp">
+
+                    <View
+                        android:layout_width="36dp"
+                        android:layout_height="4dp"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginBottom="12dp"
+                        android:background="#4D8E8E93"
+                        android:tag="keep" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:id="@+id/ivDnsSheetShield"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_shield"
+                            android:tag="keep"
+                            app:tint="#0A84FF" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="Secure DNS (DoH)"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <ImageButton
+                            android:id="@+id/btnDnsSheetClose"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@android:string/cancel"
+                            android:padding="7dp"
+                            android:src="@drawable/ic_close"
+                            android:tag="secondary"
+                            app:tint="?android:attr/textColorSecondary" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/dnsSheetProvidersContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical" />
+
+                    <LinearLayout
+                        android:id="@+id/dnsSheetCustomRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <EditText
+                            android:id="@+id/etDnsSheetCustomUrl"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:hint="https://dns.example.com/dns-query"
+                            android:imeOptions="actionDone"
+                            android:inputType="textUri"
+                            android:maxLines="1"
+                            android:singleLine="true"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:textColorHint="?android:attr/textColorSecondary"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/btnDnsSheetApplyCustom"
+                            android:layout_width="wrap_content"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="8dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="14dp"
+                            android:tag="keep"
+                            android:text="Apply"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.evo.evorez.ui.FrostedBackdropView>
+        </FrameLayout>
 
     </FrameLayout>
 

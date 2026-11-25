@@ -331,6 +331,21 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.KEY_SECURE_DNS_PROVIDER,
             PrefsManager.KEY_SECURE_DNS_CUSTOM_URL -> {
                 SecureDnsEngine.apply(this@BrowserActivity)
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        updateStartPageDnsChipUi()
+                        if (binding.dnsSheetOverlay.visibility == View.VISIBLE) {
+                            renderDnsQuickSwitcherRows()
+                        }
+                    }
+                }
+            }
+            PrefsManager.KEY_SHOW_START_PAGE_DNS_CHIP -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        applyHomepageCustomization()
+                    }
+                }
             }
         }
     }
@@ -1066,6 +1081,8 @@ class BrowserActivity : AppCompatActivity() {
         }
         updateBarVisibilityForActiveTab()
         applyBrowserPreferencesToTabs()
+        applyHomepageCustomization()
+        updateStartPageDnsChipUi()
         renderHomeShortcuts()
         renderFrequentlyVisited()
         updateHomePasteButtonVisibility()
@@ -1345,6 +1362,12 @@ class BrowserActivity : AppCompatActivity() {
                 top = (10 * density).toInt(),
                 right = bars.right + (14 * density).toInt(),
                 bottom = sheetBottomInsetPx + (12 * density).toInt()
+            )
+            binding.dnsSheetContent.updatePadding(
+                left = bars.left + (18 * density).toInt(),
+                top = (14 * density).toInt(),
+                right = bars.right + (18 * density).toInt(),
+                bottom = maxOf(sheetBottomInsetPx, ime.bottom) + (16 * density).toInt()
             )
             updateBottomSheetMetrics()
             updatePasswordOverlayPositions()
@@ -2181,7 +2204,8 @@ class BrowserActivity : AppCompatActivity() {
             R.id.sheetMenuRecycler,
             R.id.toolsFolderRecycler,
             R.id.sheetDragHandle,
-            R.id.passwordAutofillChipsRow
+            R.id.passwordAutofillChipsRow,
+            R.id.dnsSheetProvidersContainer
         )
         EvoGlassHelper.applyTextAndIconTheme(
             root = binding.browserHomeView,
@@ -2201,7 +2225,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.pageSourceOverlay,
             binding.customModalOverlay,
             binding.bottomSheetContent,
-            binding.toolsFolderCard
+            binding.toolsFolderCard,
+            binding.dnsSheetContent
         ).forEach { rootView ->
             EvoGlassHelper.applyTextAndIconTheme(
                 root = rootView,
@@ -2586,10 +2611,13 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun updateYoutubeToggleUi() {
-        if (!prefs.showYoutubeSearchChip) {
-            if (prefs.youtubeSearchMode) prefs.youtubeSearchMode = false
+        val showYt = prefs.showYoutubeSearchChip &&
+            prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.YOUTUBE_CHIP)
+        if (!showYt) {
+            if (!prefs.showYoutubeSearchChip && prefs.youtubeSearchMode) prefs.youtubeSearchMode = false
             binding.btnYoutubeToggle.visibility = View.GONE
             binding.etHomeUrl.hint = getString(R.string.browser_search_hint)
+            updateSearchChipsRowVisibility()
             return
         }
         binding.btnYoutubeToggle.visibility = View.VISIBLE
@@ -2611,6 +2639,48 @@ class BrowserActivity : AppCompatActivity() {
             binding.tvYoutubeToggleLabel.text = "YouTube"
             binding.etHomeUrl.hint = getString(R.string.browser_search_hint)
         }
+        updateSearchChipsRowVisibility()
+    }
+
+    private fun updateStartPageDnsChipUi() {
+        if (!prefs.showStartPageDnsChip) {
+            binding.btnStartPageDnsChip.visibility = View.GONE
+            updateSearchChipsRowVisibility()
+            return
+        }
+        binding.btnStartPageDnsChip.visibility = View.VISIBLE
+        val isActiveDoh = prefs.activeSecureDnsEndpoint() != null
+        val shortName = prefs.activeSecureDnsShortName()
+        binding.tvStartPageDnsLabel.text = "DNS: $shortName"
+
+        val dark = isDarkUi() || activeTab()?.isIncognito == true
+        val accent = activeAccentColor()
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val density = resources.displayMetrics.density
+        (binding.btnStartPageDnsChip.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            val needStartMargin = binding.btnYoutubeToggle.visibility == View.VISIBLE
+            val desired = if (needStartMargin) (8 * density).toInt() else 0
+            if (lp.marginStart != desired) {
+                lp.marginStart = desired
+                binding.btnStartPageDnsChip.layoutParams = lp
+            }
+        }
+        if (isActiveDoh) {
+            binding.btnStartPageDnsChip.background = makeGlassCardDrawable(dark, accent, 14f, 150)
+            binding.ivStartPageDnsIcon.imageTintList = ColorStateList.valueOf(accent)
+            binding.tvStartPageDnsLabel.setTextColor(accent)
+        } else {
+            binding.btnStartPageDnsChip.background = makeGlassCardDrawable(dark, secondary, 14f, 28)
+            binding.ivStartPageDnsIcon.imageTintList = ColorStateList.valueOf(secondary)
+            binding.tvStartPageDnsLabel.setTextColor(secondary)
+        }
+        updateSearchChipsRowVisibility()
+    }
+
+    private fun updateSearchChipsRowVisibility() {
+        val anyVisible = binding.btnYoutubeToggle.visibility == View.VISIBLE ||
+            binding.btnStartPageDnsChip.visibility == View.VISIBLE
+        binding.homeSearchChipsRow.visibility = if (anyVisible) View.VISIBLE else View.GONE
     }
 
     private fun updateBarVisibilityForActiveTab() {
@@ -3107,20 +3177,24 @@ class BrowserActivity : AppCompatActivity() {
 
         // 4. Section visibility & ordering + Search Bar Position (TOP / CENTER / BOTTOM)
         val searchEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.SEARCH)
-        val ytEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.YOUTUBE_CHIP)
+        val ytEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.YOUTUBE_CHIP) &&
+            prefs.showYoutubeSearchChip
+        val dnsChipEnabled = prefs.showStartPageDnsChip
         val favEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.FAVORITES)
         val privacyEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.PRIVACY_REPORT)
         val quickEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.QUICK_BUTTONS)
 
         binding.homeSearchPill.visibility = if (searchEnabled) View.VISIBLE else View.GONE
         binding.btnYoutubeToggle.visibility = if (ytEnabled) View.VISIBLE else View.GONE
+        binding.btnStartPageDnsChip.visibility = if (dnsChipEnabled) View.VISIBLE else View.GONE
+        updateSearchChipsRowVisibility()
         binding.homeFavoritesSection.visibility = if (favEnabled) View.VISIBLE else View.GONE
         binding.homePrivacySection.visibility = if (privacyEnabled) View.VISIBLE else View.GONE
         binding.homeQuickAccessRow.visibility = if (quickEnabled) View.VISIBLE else View.GONE
 
         val sectionMap = mapOf(
             PrefsManager.HomeSectionId.SEARCH to binding.homeSearchPill,
-            PrefsManager.HomeSectionId.YOUTUBE_CHIP to binding.btnYoutubeToggle,
+            PrefsManager.HomeSectionId.YOUTUBE_CHIP to binding.homeSearchChipsRow,
             PrefsManager.HomeSectionId.FAVORITES to binding.homeFavoritesSection,
             PrefsManager.HomeSectionId.PRIVACY_REPORT to binding.homePrivacySection,
             PrefsManager.HomeSectionId.QUICK_BUTTONS to binding.homeQuickAccessRow,
@@ -3138,14 +3212,28 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.HomeSearchPosition.TOP -> {
                 binding.homeTopSpacer.visibility = View.GONE
                 binding.homeBottomSpacer.visibility = View.GONE
-                order.forEach { id -> sectionMap[id]?.let { desiredChildren.add(it) } }
+                var addedChipsRow = false
+                order.forEach { id ->
+                    sectionMap[id]?.let { v ->
+                        desiredChildren.add(v)
+                        if (v === binding.homeSearchChipsRow) addedChipsRow = true
+                    }
+                }
+                if (!addedChipsRow) {
+                    val searchIdx = desiredChildren.indexOf(binding.homeSearchPill)
+                    if (searchIdx >= 0) {
+                        desiredChildren.add(searchIdx + 1, binding.homeSearchChipsRow)
+                    } else {
+                        desiredChildren.add(binding.homeSearchChipsRow)
+                    }
+                }
             }
             PrefsManager.HomeSearchPosition.CENTER -> {
                 binding.homeTopSpacer.visibility = View.VISIBLE
                 binding.homeBottomSpacer.visibility = View.VISIBLE
                 desiredChildren.add(binding.homeTopSpacer)
                 desiredChildren.add(binding.homeSearchPill)
-                desiredChildren.add(binding.btnYoutubeToggle)
+                desiredChildren.add(binding.homeSearchChipsRow)
                 desiredChildren.add(binding.homeBottomSpacer)
                 desiredChildren.addAll(nonSearchViews)
             }
@@ -3155,7 +3243,7 @@ class BrowserActivity : AppCompatActivity() {
                 desiredChildren.addAll(nonSearchViews)
                 desiredChildren.add(binding.homeTopSpacer)
                 desiredChildren.add(binding.homeSearchPill)
-                desiredChildren.add(binding.btnYoutubeToggle)
+                desiredChildren.add(binding.homeSearchChipsRow)
             }
         }
         desiredChildren.add(binding.homeBottomSpacer)
@@ -3168,6 +3256,7 @@ class BrowserActivity : AppCompatActivity() {
             uniqueDesired.forEach { binding.homeContentColumn.addView(it) }
         }
         updateYoutubeToggleUi()
+        updateStartPageDnsChipUi()
         renderFrequentlyVisited()
     }
 
@@ -9416,6 +9505,29 @@ class BrowserActivity : AppCompatActivity() {
             prefs.youtubeSearchMode = !prefs.youtubeSearchMode
             updateYoutubeToggleUi()
         }
+        binding.btnStartPageDnsChip.setOnClickListener {
+            openDnsQuickSwitcherSheet()
+        }
+        binding.dnsSheetOverlay.setOnClickListener {
+            closeDnsQuickSwitcherSheet()
+        }
+        binding.dnsSheetContent.setOnClickListener { }
+        binding.btnDnsSheetClose.setOnClickListener {
+            closeDnsQuickSwitcherSheet()
+        }
+        binding.btnDnsSheetApplyCustom.setOnClickListener {
+            val raw = binding.etDnsSheetCustomUrl.text?.toString()?.trim().orEmpty()
+            if (!prefs.isValidCustomDohUrl(raw)) {
+                Toast.makeText(this, "Enter a valid https://.../dns-query URL", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            prefs.secureDnsCustomUrl = raw
+            prefs.secureDnsProvider = PrefsManager.SecureDnsProvider.CUSTOM
+            SecureDnsEngine.apply(this)
+            updateStartPageDnsChipUi()
+            closeDnsQuickSwitcherSheet()
+            Toast.makeText(this, "DNS: Custom DoH active", Toast.LENGTH_SHORT).show()
+        }
 
         binding.btnPasswordSaveConfirm.setOnClickListener {
             if (pendingSaveUrl.isNotBlank() && pendingSavePassword.isNotEmpty() && activeTab()?.isIncognito != true) {
@@ -9710,7 +9822,191 @@ class BrowserActivity : AppCompatActivity() {
         binding.blurSuggestionsCard.bringToFront()
     }
 
+    private fun openDnsQuickSwitcherSheet() {
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        val accentColor = activeAccentColor()
+        val sheetStyle = prefs.menuSheetStyle
+        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle == PrefsManager.SurfaceStyle.BLUR
+        val effectiveStyle = if (allowLiveBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
+        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+
+        EvoGlassHelper.applyFrostedBackdropSurface(
+            view = binding.blurDnsSheetCard,
+            backdropSource = binding.browserBackdropSource,
+            style = effectiveStyle,
+            isDark = dark,
+            isIncognito = isIncognito,
+            opaqueSurfaceColor = opaqueColor,
+            blurRadiusDp = 30f,
+            topCornerRadiusDp = 28f,
+            bottomCornerRadiusDp = 0f,
+            borderMode = FrostedBackdropView.BorderMode.TOP_AND_SIDES,
+            accentTintColor = accentTint
+        )
+        EvoGlassHelper.applySoftShadow(binding.blurDnsSheetCard, 8f)
+        binding.ivDnsSheetShield.imageTintList = ColorStateList.valueOf(accentColor)
+        val density = resources.displayMetrics.density
+        val btnFg = if (accentColor == Color.WHITE && dark) Color.BLACK else Color.WHITE
+        binding.btnDnsSheetApplyCustom.setTextColor(btnFg)
+        binding.btnDnsSheetApplyCustom.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 17f * density
+            setColor(accentColor)
+        }
+
+        renderDnsQuickSwitcherRows()
+        binding.dnsSheetOverlay.alpha = 0f
+        binding.dnsSheetOverlay.visibility = View.VISIBLE
+        binding.dnsSheetOverlay.bringToFront()
+        binding.blurDnsSheetCard.translationY = 80f * density
+        binding.dnsSheetOverlay.animate().alpha(1f).setDuration(160L).start()
+        binding.blurDnsSheetCard.animate()
+            .translationY(0f)
+            .setDuration(200L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun closeDnsQuickSwitcherSheet() {
+        if (binding.dnsSheetOverlay.visibility != View.VISIBLE) return
+        hideKeyboard()
+        binding.dnsSheetOverlay.animate().cancel()
+        binding.blurDnsSheetCard.animate().cancel()
+        binding.dnsSheetOverlay.animate()
+            .alpha(0f)
+            .setDuration(140L)
+            .withEndAction {
+                binding.dnsSheetOverlay.visibility = View.GONE
+                binding.dnsSheetOverlay.alpha = 1f
+                binding.blurDnsSheetCard.translationY = 0f
+            }
+            .start()
+    }
+
+    private fun renderDnsQuickSwitcherRows() {
+        val container = binding.dnsSheetProvidersContainer
+        container.removeAllViews()
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi() || isIncognito
+        val accent = activeAccentColor()
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val density = resources.displayMetrics.density
+        val activeProvider = prefs.secureDnsProvider
+
+        PrefsManager.SecureDnsProvider.entries.forEachIndexed { idx, provider ->
+            val selected = provider == activeProvider
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(
+                    (12 * density).toInt(),
+                    (10 * density).toInt(),
+                    (12 * density).toInt(),
+                    (10 * density).toInt()
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (idx > 0) topMargin = (6 * density).toInt()
+                }
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 14f * density
+                    if (selected) {
+                        setColor(Color.argb(38, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                        setStroke((1f * density).toInt().coerceAtLeast(1), Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                    } else {
+                        setColor(if (dark) Color.argb(18, 255, 255, 255) else Color.argb(12, 0, 0, 0))
+                    }
+                }
+                setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    if (provider == PrefsManager.SecureDnsProvider.CUSTOM) {
+                        val existingCustom = prefs.secureDnsCustomUrl
+                        if (prefs.isValidCustomDohUrl(existingCustom) && binding.dnsSheetCustomRow.visibility == View.VISIBLE) {
+                            prefs.secureDnsProvider = provider
+                            SecureDnsEngine.apply(this@BrowserActivity)
+                            updateStartPageDnsChipUi()
+                            closeDnsQuickSwitcherSheet()
+                        } else {
+                            prefs.secureDnsProvider = provider
+                            binding.dnsSheetCustomRow.visibility = View.VISIBLE
+                            if (binding.etDnsSheetCustomUrl.text.isNullOrBlank() && existingCustom.isNotBlank()) {
+                                binding.etDnsSheetCustomUrl.setText(existingCustom)
+                            }
+                            renderDnsQuickSwitcherRows()
+                            binding.etDnsSheetCustomUrl.requestFocus()
+                            if (prefs.isValidCustomDohUrl(existingCustom)) {
+                                SecureDnsEngine.apply(this@BrowserActivity)
+                                updateStartPageDnsChipUi()
+                            }
+                        }
+                    } else {
+                        prefs.secureDnsProvider = provider
+                        SecureDnsEngine.apply(this@BrowserActivity)
+                        updateStartPageDnsChipUi()
+                        closeDnsQuickSwitcherSheet()
+                        Toast.makeText(
+                            this@BrowserActivity,
+                            "DNS: ${provider.shortLabel}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            textCol.addView(TextView(this).apply {
+                text = provider.label
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (selected) accent else primary)
+            })
+            textCol.addView(TextView(this).apply {
+                text = if (provider == PrefsManager.SecureDnsProvider.CUSTOM && prefs.isValidCustomDohUrl(prefs.secureDnsCustomUrl)) {
+                    prefs.secureDnsCustomUrl
+                } else {
+                    provider.subtitle
+                }
+                textSize = 11.5f
+                setTextColor(secondary)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.MIDDLE
+            })
+            row.addView(textCol)
+
+            if (selected) {
+                row.addView(ImageView(this).apply {
+                    val sz = (18 * density).toInt()
+                    layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                        marginStart = (8 * density).toInt()
+                    }
+                    setImageResource(R.drawable.ic_check)
+                    imageTintList = ColorStateList.valueOf(accent)
+                })
+            }
+            container.addView(row)
+        }
+
+        val showCustom = activeProvider == PrefsManager.SecureDnsProvider.CUSTOM
+        binding.dnsSheetCustomRow.visibility = if (showCustom) View.VISIBLE else View.GONE
+        if (showCustom && binding.etDnsSheetCustomUrl.text.isNullOrBlank() && prefs.secureDnsCustomUrl.isNotBlank()) {
+            binding.etDnsSheetCustomUrl.setText(prefs.secureDnsCustomUrl)
+        }
+    }
+
     private fun handleBackStep(): Boolean {
+        if (binding.dnsSheetOverlay.visibility == View.VISIBLE) {
+            closeDnsQuickSwitcherSheet()
+            return true
+        }
         // 1. Exit fullscreen video, close open overlays/menus/sheets, find-in-page, or web fullscreen
         if (isFullscreenVideoActive()) {
             exitFullscreenVideo()
