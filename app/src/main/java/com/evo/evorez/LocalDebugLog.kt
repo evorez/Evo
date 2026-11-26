@@ -118,7 +118,9 @@ object LocalDebugLog {
         } catch (_: Exception) {
             null
         }
-        val versionName = pkgInfo?.versionName ?: "?"
+        val versionName = (pkgInfo?.versionName ?: "?")
+            .replace("-debug", "", ignoreCase = true)
+            .trim()
         @Suppress("DEPRECATION")
         val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             pkgInfo?.longVersionCode ?: 0L

@@ -301,13 +301,22 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             setColor(Color.argb(32, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
         }
 
-        // Mock device viewport & webpage content
-        val frameBg = if (isNight) Color.parseColor("#0D0F14") else Color.parseColor("#E9ECF2")
+        // Tight cropped toolbar-only preview strip (no start-page widgets)
         val frameStroke = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(34, 0, 0, 0)
+        val ambientStart = if (isNight) {
+            Color.argb(44, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        } else {
+            Color.argb(40, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        }
+        val ambientEnd = if (isNight) Color.parseColor("#111319") else Color.parseColor("#ECEFF5")
+        preview.previewAmbientBackdrop.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(ambientStart, ambientEnd)
+        )
         preview.previewDeviceFrame.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 18f * density
-            setColor(frameBg)
+            setColor(ambientEnd)
             setStroke((1f * density).roundToInt().coerceAtLeast(1), frameStroke)
         }
         preview.previewDeviceFrame.clipToOutline = true
@@ -317,47 +326,26 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             }
         }
 
-        val cardBg = if (isNight) Color.argb(26, 255, 255, 255) else Color.argb(215, 255, 255, 255)
-        val blockShape: (Int, Float) -> GradientDrawable = { color, radiusDp ->
-            GradientDrawable().apply {
+        val lineColor = if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
+        listOf(preview.previewDockGestureBar, preview.previewFloatingGestureBar).forEach { bar ->
+            bar.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = radiusDp * density
-                setColor(color)
+                cornerRadius = 999f
+                setColor(lineColor)
             }
         }
-        preview.previewWebHeroCard.background = blockShape(cardBg, 14f)
-        preview.previewWebLowerBlock.background = blockShape(cardBg, 14f)
-
-        val lineColor = if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
-        listOf(
-            preview.previewStatusTime,
-            preview.previewStatusIcons,
-            preview.previewMockLine1,
-            preview.previewMockLine2,
-            preview.previewMockLine3,
-            preview.previewMockLine4,
-            preview.previewDockGestureBar,
-            preview.previewFloatingGestureBar
-        ).forEach { v ->
-            v.background = blockShape(lineColor, 99f)
-        }
-
-        preview.previewAccentAvatar.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.argb(64, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
-            setStroke((1.5f * density).roundToInt().coerceAtLeast(1), accentColor)
-        }
-        preview.previewAccentPillChip.background = blockShape(accentColor, 99f)
-        preview.previewAccentDot.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(accentColor)
-        }
-        preview.previewAccentProgressLine.background = blockShape(accentColor, 99f)
 
         // Preview toolbar placement & glass/dock surface
         preview.previewNavRow.visibility = if (isTwoRow) View.VISIBLE else View.GONE
         preview.previewDockGestureBar.visibility = if (isDock && !isTop) View.VISIBLE else View.GONE
         preview.previewFloatingGestureBar.visibility = if (!isDock && !isTop) View.VISIBLE else View.GONE
+
+        val frameLp = preview.previewDeviceFrame.layoutParams
+        val targetFrameH = if (isTwoRow) (122f * density).roundToInt() else (92f * density).roundToInt()
+        if (frameLp.height != targetFrameH) {
+            frameLp.height = targetFrameH
+            preview.previewDeviceFrame.layoutParams = frameLp
+        }
 
         val lp = preview.previewToolbarContainer.layoutParams as FrameLayout.LayoutParams
         if (isDock) {
@@ -381,7 +369,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             lp.marginEnd = hMargin
             if (isTop) {
                 lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                lp.topMargin = (10f * density).roundToInt()
+                lp.topMargin = (12f * density).roundToInt()
                 lp.bottomMargin = 0
             } else {
                 lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -400,7 +388,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 Color.blue(accentColor)
             )
             isNight -> Color.argb(176, 22, 24, 30)
-            else -> Color.argb(198, 252, 253, 255)
+            else -> Color.argb(206, 252, 253, 255)
         }
         val barStroke = if (isNight) Color.parseColor("#20FFFFFF") else Color.argb(46, 0, 0, 0)
         val previewSurface = GradientDrawable().apply {
@@ -419,10 +407,49 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             setStroke((1f * density).roundToInt().coerceAtLeast(1), barStroke)
         }
         preview.previewToolbarSurface.background = previewSurface
+        preview.previewToolbarSurface.clipToOutline = true
+        preview.previewToolbarSurface.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                val w = view.width
+                val h = view.height
+                if (w <= 0 || h <= 0) return
+                if (!isDock) {
+                    val radiusPx = if (isTwoRow) 24f * density else minOf(w, h) / 2f
+                    outline.setRoundRect(0, 0, w, h, radiusPx)
+                } else {
+                    val r = (18f * density).roundToInt()
+                    if (isTop) {
+                        outline.setRoundRect(0, -r, w, h, r.toFloat())
+                    } else {
+                        outline.setRoundRect(0, 0, w, h + r, r.toFloat())
+                    }
+                }
+            }
+        }
 
         val barTextColor = if (isNight || useAccentTint) Color.WHITE else Color.parseColor("#1C1C1E")
+        val chipBgColor = if (isNight || useAccentTint) Color.argb(26, 255, 255, 255) else Color.argb(16, 0, 0, 0)
+        listOf(
+            preview.previewTabsChipBg,
+            preview.previewShareChipBg,
+            preview.previewReloadChipBg,
+            preview.previewMenuChipBg
+        ).forEach { chip ->
+            chip.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(chipBgColor)
+            }
+        }
+
+        preview.previewTabsCount.setTextColor(barTextColor)
         preview.previewUrlText.setTextColor(barTextColor)
-        listOf(preview.previewTabDot, preview.previewLockIcon, preview.previewMenuIcon).forEach { iv ->
+        listOf(
+            preview.previewTabsIcon,
+            preview.previewShareIcon,
+            preview.previewSearchIcon,
+            preview.previewReloadIcon,
+            preview.previewMenuIcon
+        ).forEach { iv ->
             iv.imageTintList = ColorStateList.valueOf(barTextColor)
         }
         for (i in 0 until preview.previewNavRow.childCount) {

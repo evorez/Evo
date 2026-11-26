@@ -1061,9 +1061,19 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
-                    android:text="Evo Browser"
+                    android:text="Version 2.4.11"
                     android:textColor="?android:attr/textColorPrimary"
                     android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvAboutPackageName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:tag="secondary"
+                    android:text="com.evo.evorez"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/tvDebugLogStatus"

@@ -40,6 +40,23 @@ object EvoUpdateChecker {
         val releaseNotes: String
     )
 
+    fun cleanVersionName(context: Context): String {
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    android.content.pm.PackageManager.PackageInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            (info.versionName ?: "0.0.0").replace("-debug", "", ignoreCase = true).trim()
+        } catch (_: Exception) {
+            "2.4.11"
+        }
+    }
+
     fun currentVersionLabel(context: Context): String {
         return try {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -51,7 +68,7 @@ object EvoUpdateChecker {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-            val vName = (info.versionName ?: "0.0.0").removeSuffix("-debug")
+            val vName = (info.versionName ?: "0.0.0").replace("-debug", "", ignoreCase = true).trim()
             val vCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 info.longVersionCode
             } else {
@@ -302,7 +319,9 @@ object EvoUpdateChecker {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-            val installedName = (info.versionName ?: "0.0.0").removeSuffix("-debug").trim()
+            val installedName = (info.versionName ?: "0.0.0")
+                .replace("-debug", "", ignoreCase = true)
+                .trim()
             val cmp = compareSemVer(release.cleanVersion, installedName)
             if (cmp != 0) return cmp > 0
 

@@ -631,7 +631,9 @@ class SetupActivity : AppCompatActivity() {
 
     private fun updateAboutDebugLogUi() {
         val count = LocalDebugLog.count(this)
-        binding.tvAboutVersion.text = "Evo ${EvoUpdateChecker.currentVersionLabel(this)}"
+        val cleanVersion = EvoUpdateChecker.cleanVersionName(this)
+        binding.tvAboutVersion.text = "Version $cleanVersion"
+        binding.tvAboutPackageName.text = "com.evo.evorez"
         binding.tvDebugLogStatus.text = if (count == 0) {
             "Local error log · No caught exceptions"
         } else {

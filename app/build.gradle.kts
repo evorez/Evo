@@ -12,7 +12,7 @@ android {
         applicationId = "com.evo.evorez"
         minSdk = 26
         targetSdk = 34
-        val baseVersionCode = 83
+        val baseVersionCode = 84
         val ciVersionCode = (project.findProperty("evoVersionCode")?.toString()?.toIntOrNull()
             ?: System.getenv("EVO_VERSION_CODE")?.toIntOrNull())
             ?.coerceAtLeast(baseVersionCode)
@@ -41,7 +41,6 @@ android {
         }
         debug {
             signingConfig = signingConfigs.getByName("debug")
-            versionNameSuffix = "-debug"
         }
     }
 
