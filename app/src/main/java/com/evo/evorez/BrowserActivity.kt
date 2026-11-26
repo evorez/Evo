@@ -371,6 +371,28 @@ class BrowserActivity : AppCompatActivity() {
     private var tabBarDragZones: Map<PrefsManager.TabBarPlacement, View> = emptyMap()
     private var hoveredTabBarPlacement: PrefsManager.TabBarPlacement? = null
     private var tabBarDragAccentColor: Int = Color.parseColor("#0A84FF")
+    private var isTabChipDragging: Boolean = false
+    private var tabChipDragTabId: String? = null
+    private var tabChipDragGroupId: String? = null
+    private var tabChipDragSourceView: GroupTabChipView? = null
+    private var tabChipDragOverlay: FrameLayout? = null
+    private var tabChipDragGhost: FrameLayout? = null
+    private var tabChipDragTrashPill: FrameLayout? = null
+    private var tabChipDragTrashIcon: ImageView? = null
+    private var tabChipDragTrashLabel: TextView? = null
+    private var tabChipDragTrashHovered: Boolean = false
+    private var tabChipDragAccentColor: Int = Color.parseColor("#0A84FF")
+    private var tabChipDragIsVertical: Boolean = false
+    private var tabChipDragOriginalIndex: Int = 0
+    private var tabChipDragCurrentIndex: Int = 0
+    private var tabChipDragSlotStepPx: Float = 0f
+    private var tabChipDragPointerOffsetX: Float = 0f
+    private var tabChipDragPointerOffsetY: Float = 0f
+    private var tabChipDownRawX: Float = 0f
+    private var tabChipDownRawY: Float = 0f
+    private val tabChipDragSlotViews = mutableListOf<GroupTabChipView>()
+    private val tabChipDragOrderedTabIds = mutableListOf<String>()
+    private val tabChipDragSlotCenters = mutableListOf<Float>()
     private var pendingSaveUrl: String = ""
     private var pendingSaveDomain: String = ""
     private var pendingSaveUsername: String = ""
@@ -1287,6 +1309,9 @@ class BrowserActivity : AppCompatActivity() {
         dismissGroupChipTrashPopup()
         isTabBarDragging = false
         cleanupTabBarDragOverlay()
+        if (isTabChipDragging) {
+            finishTabChipDrag(commit = false, rawX = 0f, rawY = 0f)
+        }
         if (isAddressBarDragging) {
             finishAddressBarDragReposition(commit = false, rawY = 0f)
         }
@@ -1627,7 +1652,7 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.managerOverlay.visibility == View.VISIBLE) return false
         if (binding.pageSourceOverlay.visibility == View.VISIBLE) return false
         if (binding.externalRedirectSheetOverlay.visibility == View.VISIBLE) return false
-        if (isAddressBarDragging || isTabBarDragging) return false
+        if (isAddressBarDragging || isTabBarDragging || isTabChipDragging) return false
         return true
     }
 
@@ -1680,6 +1705,22 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (isTabChipDragging) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    updateTabChipDragPosition(ev.rawX, ev.rawY)
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    finishTabChipDrag(commit = true, rawX = ev.rawX, rawY = ev.rawY)
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    finishTabChipDrag(commit = false, rawX = ev.rawX, rawY = ev.rawY)
+                    return true
+                }
+            }
+        }
         if (isAddressBarDragging) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_MOVE -> {
@@ -6262,7 +6303,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun renderGroupTabStrip() {
-        if (isTabBarDragging) return
+        if (isTabBarDragging || isTabChipDragging) return
         val active = activeTab()
         val groupId = active?.groupId
         val group = groupId?.let { gid -> tabGroups.firstOrNull { it.id == gid } }
@@ -6389,17 +6430,36 @@ class BrowserActivity : AppCompatActivity() {
                 )
                 isClickable = true
                 isFocusable = true
+                isLongClickable = true
                 contentDescription = tabDisplayTitle(tab)
+                setOnTouchListener { _, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        tabChipDownRawX = event.rawX
+                        tabChipDownRawY = event.rawY
+                    }
+                    false
+                }
                 setOnClickListener {
-                    dismissGroupChipTrashPopup()
-                    val liveIdx = tabs.indexOfFirst { it.id == tab.id }
-                    if (liveIdx >= 0 && liveIdx != activeTabIndex) {
-                        switchToTab(liveIdx)
+                    if (!isTabChipDragging && !isTabBarDragging) {
+                        dismissGroupChipTrashPopup()
+                        val liveIdx = tabs.indexOfFirst { it.id == tab.id }
+                        if (liveIdx >= 0 && liveIdx != activeTabIndex) {
+                            switchToTab(liveIdx)
+                        }
                     }
                 }
                 setOnLongClickListener { view ->
-                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    showGroupChipTrashPopup(view, tab)
+                    if (isTabBarDragging || isAddressBarDragging) return@setOnLongClickListener false
+                    val chipView = view as? GroupTabChipView ?: return@setOnLongClickListener false
+                    chipView.parent?.requestDisallowInterceptTouchEvent(true)
+                    startTabChipDrag(
+                        anchorChip = chipView,
+                        tab = tab,
+                        group = group,
+                        orderedGroupTabs = orderedGroupTabs.map { it.value },
+                        row = row,
+                        isVertical = isVertical
+                    )
                     true
                 }
             }
@@ -6791,6 +6851,587 @@ class BrowserActivity : AppCompatActivity() {
         }
         renderGroupTabStrip()
         updateUndoCloseBannerPosition()
+    }
+
+    private fun startTabChipDrag(
+        anchorChip: GroupTabChipView,
+        tab: BrowserTab,
+        group: TabGroup,
+        orderedGroupTabs: List<BrowserTab>,
+        row: LinearLayout,
+        isVertical: Boolean
+    ) {
+        if (isFinishing || isDestroyed || isTabChipDragging) return
+        dismissGroupChipTrashPopup()
+        cleanupTabChipDragOverlay()
+
+        val host = binding.browserFrameWrapper
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi()
+        val primaryText = if (dark) Color.WHITE else Color.parseColor("#111114")
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val dangerColor = Color.parseColor("#FF3B30")
+
+        anchorChip.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        cancelIdleAutoMinimize()
+
+        val slotViews = mutableListOf<GroupTabChipView>()
+        val slotCenters = mutableListOf<Float>()
+        val locTmp = IntArray(2)
+        for (i in 0 until row.childCount) {
+            val child = row.getChildAt(i) as? GroupTabChipView ?: continue
+            child.animate().cancel()
+            child.translationX = 0f
+            child.translationY = 0f
+            child.getLocationOnScreen(locTmp)
+            slotViews.add(child)
+            val center = if (isVertical) {
+                locTmp[1] + child.height * 0.5f
+            } else {
+                locTmp[0] + child.width * 0.5f
+            }
+            slotCenters.add(center)
+        }
+        val origIdx = slotViews.indexOf(anchorChip)
+        if (origIdx < 0 || orderedGroupTabs.size != slotViews.size) {
+            return
+        }
+
+        isTabChipDragging = true
+        tabChipDragTabId = tab.id
+        tabChipDragGroupId = group.id
+        tabChipDragSourceView = anchorChip
+        tabChipDragAccentColor = group.color
+        tabChipDragIsVertical = isVertical
+        tabChipDragOriginalIndex = origIdx
+        tabChipDragCurrentIndex = origIdx
+        tabChipDragTrashHovered = false
+        tabChipDragSlotViews.clear()
+        tabChipDragSlotViews.addAll(slotViews)
+        tabChipDragOrderedTabIds.clear()
+        tabChipDragOrderedTabIds.addAll(orderedGroupTabs.map { it.id })
+        tabChipDragSlotCenters.clear()
+        tabChipDragSlotCenters.addAll(slotCenters)
+        tabChipDragSlotStepPx = if (slotCenters.size >= 2) {
+            (slotCenters[1] - slotCenters[0]).coerceAtLeast(1f)
+        } else {
+            (anchorChip.width.takeIf { it > 0 } ?: (32 * density).toInt()) + (6 * density)
+        }
+
+        val anchorLoc = IntArray(2)
+        anchorChip.getLocationOnScreen(anchorLoc)
+        val anchorCenterX = anchorLoc[0] + anchorChip.width * 0.5f
+        val anchorCenterY = anchorLoc[1] + anchorChip.height * 0.5f
+        tabChipDragPointerOffsetX = if (tabChipDownRawX > 0f) (tabChipDownRawX - anchorCenterX) else 0f
+        tabChipDragPointerOffsetY = if (tabChipDownRawY > 0f) (tabChipDownRawY - anchorCenterY) else 0f
+
+        val overlay = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.TRANSPARENT)
+            elevation = 34f * density
+            isClickable = false
+            isFocusable = false
+        }
+
+        val layoutMode = prefs.browserBarLayout
+        val barH = measuredBarHeightPx(layoutMode)
+        val placement = prefs.tabBarPlacement
+        val trashW = (146 * density).toInt()
+        val trashH = (44 * density).toInt()
+        val trashLp = FrameLayout.LayoutParams(trashW, trashH)
+        when (placement) {
+            PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL -> {
+                trashLp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                trashLp.topMargin = if (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
+                    binding.evoToolbarContainer.visibility == View.VISIBLE
+                ) {
+                    lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + (14 * density).toInt()
+                } else {
+                    lastInsetTopPx + (18 * density).toInt()
+                }
+            }
+            PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> {
+                trashLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                trashLp.bottomMargin = if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
+                    binding.evoToolbarContainer.visibility == View.VISIBLE
+                ) {
+                    bottomToolbarGapPx() + barH + (14 * density).toInt()
+                } else {
+                    lastSystemBottomPx + (22 * density).toInt()
+                }
+            }
+            PrefsManager.TabBarPlacement.LEFT_VERTICAL -> {
+                trashLp.gravity = Gravity.BOTTOM or Gravity.END
+                trashLp.marginEnd = maxOf(lastInsetRightPx, (16 * density).toInt())
+                trashLp.bottomMargin = if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
+                    binding.evoToolbarContainer.visibility == View.VISIBLE
+                ) {
+                    bottomToolbarGapPx() + barH + (14 * density).toInt()
+                } else {
+                    lastSystemBottomPx + (22 * density).toInt()
+                }
+            }
+            PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> {
+                trashLp.gravity = Gravity.BOTTOM or Gravity.START
+                trashLp.marginStart = maxOf(lastInsetLeftPx, (16 * density).toInt())
+                trashLp.bottomMargin = if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
+                    binding.evoToolbarContainer.visibility == View.VISIBLE
+                ) {
+                    bottomToolbarGapPx() + barH + (14 * density).toInt()
+                } else {
+                    lastSystemBottomPx + (22 * density).toInt()
+                }
+            }
+        }
+
+        val trashPill = FrameLayout(this).apply {
+            layoutParams = trashLp
+            elevation = 35f * density
+            isClickable = false
+            isFocusable = false
+        }
+        val trashRow = LinearLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val trashIcon = ImageView(this).apply {
+            val iconSz = (18 * density).toInt()
+            layoutParams = LinearLayout.LayoutParams(iconSz, iconSz).apply {
+                marginEnd = (6 * density).toInt()
+            }
+            setImageResource(R.drawable.ic_delete)
+            imageTintList = ColorStateList.valueOf(dangerColor)
+        }
+        val trashLabel = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            text = "Close tab"
+            textSize = 12.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(dangerColor)
+        }
+        trashRow.addView(trashIcon)
+        trashRow.addView(trashLabel)
+        trashPill.addView(trashRow)
+        overlay.addView(trashPill)
+
+        val ghostW = anchorChip.width.coerceAtLeast((32 * density).toInt())
+        val ghostH = anchorChip.height.coerceAtLeast((32 * density).toInt())
+        val ghost = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(ghostW, ghostH, Gravity.TOP or Gravity.START)
+            elevation = 36f * density
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                outlineAmbientShadowColor = ColorUtils.setAlphaComponent(group.color, 180)
+                outlineSpotShadowColor = ColorUtils.setAlphaComponent(group.color, 210)
+            }
+        }
+        val ghostChip = GroupTabChipView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            configureChip(
+                active = tab.id == activeTab()?.id,
+                dark = dark,
+                accent = group.color,
+                style = prefs.tabBarProgressStyle,
+                loading = tab.isLoading,
+                progress = tab.loadProgress
+            )
+        }
+        val faviconSize = (18 * density).toInt()
+        val ghostFavicon = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(faviconSize, faviconSize, Gravity.CENTER)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            val urlStr = tab.webView?.url ?: tab.savedUrl
+            val cached = if (!tab.isHome && urlStr.isNotBlank()) loadCachedFavicon(urlStr) else null
+            val webFav = if (!tab.isHome) tab.webView?.favicon else null
+            when {
+                tab.isIncognito -> {
+                    setImageResource(R.drawable.ic_incognito)
+                    imageTintList = ColorStateList.valueOf(privateAccentColor(dark))
+                }
+                tab.isHome -> {
+                    setImageResource(R.drawable.ic_brand_square)
+                    imageTintList = null
+                }
+                webFav != null && !webFav.isRecycled -> {
+                    setImageBitmap(webFav)
+                    imageTintList = null
+                }
+                cached != null && !cached.isRecycled -> {
+                    setImageBitmap(cached)
+                    imageTintList = null
+                }
+                else -> {
+                    setImageResource(R.drawable.ic_globe)
+                    imageTintList = ColorStateList.valueOf(secondaryText)
+                }
+            }
+        }
+        ghostChip.addView(ghostFavicon)
+        ghost.addView(ghostChip)
+        overlay.addView(ghost)
+
+        val hostLoc = IntArray(2)
+        host.getLocationOnScreen(hostLoc)
+        ghost.translationX = (anchorLoc[0] - hostLoc[0]).toFloat()
+        ghost.translationY = (anchorLoc[1] - hostLoc[1]).toFloat()
+
+        host.addView(overlay)
+        tabChipDragOverlay = overlay
+        tabChipDragGhost = ghost
+        tabChipDragTrashPill = trashPill
+        tabChipDragTrashIcon = trashIcon
+        tabChipDragTrashLabel = trashLabel
+
+        applyTabChipTrashHoverState(hovered = false, animated = false)
+        anchorChip.alpha = 0f
+
+        showDragBackdropBlur(
+            focusedView = binding.groupTabStripBar,
+            extraBringToFrontView = overlay
+        )
+        overlay.alpha = 0f
+        overlay.animate().alpha(1f).setDuration(150L).start()
+
+        ghost.scaleX = 1f
+        ghost.scaleY = 1f
+        ghost.animate()
+            .scaleX(1.12f)
+            .scaleY(1.12f)
+            .setDuration(120L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun applyTabChipTrashHoverState(hovered: Boolean, animated: Boolean = true) {
+        val pill = tabChipDragTrashPill ?: return
+        val icon = tabChipDragTrashIcon
+        val label = tabChipDragTrashLabel
+        val dark = isDarkUi()
+        val dangerColor = Color.parseColor("#FF3B30")
+        val fill = if (hovered) {
+            dangerColor
+        } else {
+            if (dark) Color.argb(228, 42, 24, 28) else Color.argb(240, 255, 240, 242)
+        }
+        pill.background = EvoGlassHelper.makeGlassSurface(
+            context = this,
+            isDark = dark,
+            cornerDp = 22f,
+            accentColor = dangerColor,
+            borderAlpha = if (hovered) 255 else 150,
+            isIncognito = false,
+            fillOverride = fill
+        )
+        val fgColor = if (hovered) Color.WHITE else dangerColor
+        icon?.imageTintList = ColorStateList.valueOf(fgColor)
+        label?.setTextColor(fgColor)
+
+        val targetScale = if (hovered) 1.14f else 1f
+        if (animated) {
+            pill.animate()
+                .scaleX(targetScale)
+                .scaleY(targetScale)
+                .setDuration(130L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+            tabChipDragGhost?.animate()
+                ?.scaleX(if (hovered) 0.90f else 1.12f)
+                ?.scaleY(if (hovered) 0.90f else 1.12f)
+                ?.alpha(if (hovered) 0.85f else 1f)
+                ?.setDuration(130L)
+                ?.start()
+        } else {
+            pill.scaleX = targetScale
+            pill.scaleY = targetScale
+        }
+    }
+
+    private fun isPointInTabChipTrashZone(rawX: Float, rawY: Float): Boolean {
+        val pill = tabChipDragTrashPill ?: return false
+        if (pill.width <= 0 || pill.height <= 0) return false
+        val loc = IntArray(2)
+        pill.getLocationOnScreen(loc)
+        val pad = (14 * resources.displayMetrics.density).toInt()
+        val rect = Rect(
+            loc[0] - pad,
+            loc[1] - pad,
+            loc[0] + pill.width + pad,
+            loc[1] + pill.height + pad
+        )
+        return rect.contains(rawX.toInt(), rawY.toInt())
+    }
+
+    private fun animateTabChipSlotsForIndex(targetIndex: Int) {
+        val orig = tabChipDragOriginalIndex
+        val step = tabChipDragSlotStepPx
+        val interp = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+        tabChipDragSlotViews.forEachIndexed { idx, chip ->
+            if (idx == orig) return@forEachIndexed
+            val shift = when {
+                orig < targetIndex && idx in (orig + 1)..targetIndex -> -step
+                orig > targetIndex && idx in targetIndex until orig -> step
+                else -> 0f
+            }
+            val anim = chip.animate().setDuration(160L).setInterpolator(interp)
+            if (tabChipDragIsVertical) {
+                anim.translationY(shift)
+            } else {
+                anim.translationX(shift)
+            }
+            anim.start()
+        }
+    }
+
+    private fun updateTabChipDragPosition(rawX: Float, rawY: Float) {
+        if (!isTabChipDragging) return
+        val overlay = tabChipDragOverlay ?: return
+        val ghost = tabChipDragGhost ?: return
+        val overlayLoc = IntArray(2)
+        overlay.getLocationOnScreen(overlayLoc)
+
+        val desiredCenterScreenX = rawX - tabChipDragPointerOffsetX
+        val desiredCenterScreenY = rawY - tabChipDragPointerOffsetY
+        ghost.translationX = (desiredCenterScreenX - overlayLoc[0]) - ghost.width * 0.5f
+        ghost.translationY = (desiredCenterScreenY - overlayLoc[1]) - ghost.height * 0.5f
+
+        val inTrash = isPointInTabChipTrashZone(rawX, rawY)
+        if (inTrash != tabChipDragTrashHovered) {
+            tabChipDragTrashHovered = inTrash
+            applyTabChipTrashHoverState(hovered = inTrash, animated = true)
+            overlay.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+
+        if (inTrash) {
+            if (tabChipDragCurrentIndex != tabChipDragOriginalIndex) {
+                tabChipDragCurrentIndex = tabChipDragOriginalIndex
+                animateTabChipSlotsForIndex(tabChipDragOriginalIndex)
+            }
+            return
+        }
+
+        if (tabChipDragSlotCenters.size <= 1) return
+
+        val stripLoc = IntArray(2)
+        binding.groupTabStripBar.getLocationOnScreen(stripLoc)
+        val density = resources.displayMetrics.density
+        val stripCenterPerp = if (tabChipDragIsVertical) {
+            stripLoc[0] + binding.groupTabStripBar.width * 0.5f
+        } else {
+            stripLoc[1] + binding.groupTabStripBar.height * 0.5f
+        }
+        val pointerPerp = if (tabChipDragIsVertical) desiredCenterScreenX else desiredCenterScreenY
+        val perpDist = kotlin.math.abs(pointerPerp - stripCenterPerp)
+
+        val nextIdx = if (perpDist > 84f * density) {
+            tabChipDragOriginalIndex
+        } else {
+            val axisPos = if (tabChipDragIsVertical) desiredCenterScreenY else desiredCenterScreenX
+            var bestIdx = tabChipDragCurrentIndex
+            var bestDist = Float.MAX_VALUE
+            tabChipDragSlotCenters.forEachIndexed { idx, center ->
+                val d = kotlin.math.abs(axisPos - center)
+                if (d < bestDist) {
+                    bestDist = d
+                    bestIdx = idx
+                }
+            }
+            bestIdx
+        }
+
+        if (nextIdx != tabChipDragCurrentIndex) {
+            tabChipDragCurrentIndex = nextIdx
+            animateTabChipSlotsForIndex(nextIdx)
+            overlay.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    private fun reorderTabInGroup(
+        groupId: String,
+        orderedIds: List<String>,
+        fromIndex: Int,
+        toIndex: Int
+    ) {
+        if (fromIndex == toIndex) return
+        if (fromIndex !in orderedIds.indices || toIndex !in orderedIds.indices) return
+        val group = tabGroups.firstOrNull { it.id == groupId } ?: return
+        val mutableIds = orderedIds.toMutableList()
+        val movedId = mutableIds.removeAt(fromIndex)
+        mutableIds.add(toIndex, movedId)
+
+        group.tabIds.clear()
+        group.tabIds.addAll(mutableIds)
+
+        val currentActive = activeTab()
+        val groupTabIndices = tabs.indices.filter { tabs[it].groupId == groupId }
+        val reorderedGroupTabs = mutableIds.mapNotNull { tid -> tabs.firstOrNull { it.id == tid && it.groupId == groupId } }
+        if (groupTabIndices.size == reorderedGroupTabs.size) {
+            for (k in groupTabIndices.indices) {
+                tabs[groupTabIndices[k]] = reorderedGroupTabs[k]
+            }
+            currentActive?.let { active ->
+                val updatedIdx = tabs.indexOf(active)
+                if (updatedIdx >= 0) {
+                    activeTabIndex = updatedIdx
+                }
+            }
+        }
+        schedulePersistTabs(delayMs = 150L)
+    }
+
+    private fun finishTabChipDrag(commit: Boolean, rawX: Float, rawY: Float) {
+        if (!isTabChipDragging) return
+        val draggedTabId = tabChipDragTabId
+        val groupId = tabChipDragGroupId
+        val origIdx = tabChipDragOriginalIndex
+        val targetIdx = tabChipDragCurrentIndex
+        val orderedIds = tabChipDragOrderedTabIds.toList()
+        val dropInTrash = commit && (tabChipDragTrashHovered || isPointInTabChipTrashZone(rawX, rawY))
+        val ghost = tabChipDragGhost
+        val overlay = tabChipDragOverlay
+        val trashPill = tabChipDragTrashPill
+
+        isTabChipDragging = false
+        hideDragBackdropBlur(binding.groupTabStripBar)
+
+        if (dropInTrash && draggedTabId != null) {
+            val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.KEYBOARD_TAP
+            }
+            (overlay ?: binding.groupTabStripBar).performHapticFeedback(haptic)
+            trashPill?.animate()?.alpha(0f)?.setDuration(140L)?.start()
+
+            if (ghost != null && overlay != null && trashPill != null && trashPill.width > 0) {
+                val overlayLoc = IntArray(2)
+                val trashLoc = IntArray(2)
+                overlay.getLocationOnScreen(overlayLoc)
+                trashPill.getLocationOnScreen(trashLoc)
+                val destX = (trashLoc[0] - overlayLoc[0]) + (trashPill.width - ghost.width) * 0.5f
+                val destY = (trashLoc[1] - overlayLoc[1]) + (trashPill.height - ghost.height) * 0.5f
+                ghost.animate()
+                    .translationX(destX)
+                    .translationY(destY)
+                    .scaleX(0.25f)
+                    .scaleY(0.25f)
+                    .alpha(0f)
+                    .setDuration(140L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction {
+                        cleanupTabChipDragOverlay()
+                        val liveIdx = tabs.indexOfFirst { it.id == draggedTabId }
+                        if (liveIdx >= 0) {
+                            closeTab(liveIdx, allowUndo = true)
+                        } else {
+                            renderGroupTabStrip()
+                        }
+                    }
+                    .start()
+            } else {
+                cleanupTabChipDragOverlay()
+                val liveIdx = tabs.indexOfFirst { it.id == draggedTabId }
+                if (liveIdx >= 0) {
+                    closeTab(liveIdx, allowUndo = true)
+                } else {
+                    renderGroupTabStrip()
+                }
+            }
+            scheduleIdleAutoMinimize()
+            return
+        }
+
+        if (commit && groupId != null && targetIdx != origIdx) {
+            reorderTabInGroup(
+                groupId = groupId,
+                orderedIds = orderedIds,
+                fromIndex = origIdx,
+                toIndex = targetIdx
+            )
+            (overlay ?: binding.groupTabStripBar).performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+
+        val settleSlot = tabChipDragSlotViews.getOrNull(if (commit) targetIdx else origIdx)
+        trashPill?.animate()?.alpha(0f)?.setDuration(120L)?.start()
+        if (commit && ghost != null && overlay != null && settleSlot != null) {
+            val overlayLoc = IntArray(2)
+            val slotLoc = IntArray(2)
+            overlay.getLocationOnScreen(overlayLoc)
+            val slotCenterAxis = tabChipDragSlotCenters.getOrNull(targetIdx)
+            settleSlot.getLocationOnScreen(slotLoc)
+        val destX = if (!tabChipDragIsVertical && slotCenterAxis != null) {
+                (slotCenterAxis - overlayLoc[0]) - ghost.width * 0.5f
+            } else {
+                (slotLoc[0] - overlayLoc[0]).toFloat()
+            }
+            val destY = if (tabChipDragIsVertical && slotCenterAxis != null) {
+                (slotCenterAxis - overlayLoc[1]) - ghost.height * 0.5f
+            } else {
+                (slotLoc[1] - overlayLoc[1]).toFloat()
+            }
+            ghost.animate()
+                .translationX(destX)
+                .translationY(destY)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(135L)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction {
+                    cleanupTabChipDragOverlay()
+                    renderGroupTabStrip()
+                }
+                .start()
+        } else {
+            cleanupTabChipDragOverlay()
+            renderGroupTabStrip()
+        }
+        scheduleIdleAutoMinimize()
+    }
+
+    private fun cleanupTabChipDragOverlay() {
+        if (dragBlurFocusedView === binding.groupTabStripBar) {
+            hideDragBackdropBlur(binding.groupTabStripBar)
+        }
+        tabChipDragSourceView?.alpha = 1f
+        tabChipDragSourceView = null
+        tabChipDragSlotViews.forEach { chip ->
+            chip.animate().cancel()
+            chip.translationX = 0f
+            chip.translationY = 0f
+        }
+        tabChipDragSlotViews.clear()
+        tabChipDragOrderedTabIds.clear()
+        tabChipDragSlotCenters.clear()
+        tabChipDragOverlay?.let { overlay ->
+            overlay.animate().cancel()
+            (overlay.parent as? ViewGroup)?.removeView(overlay)
+        }
+        tabChipDragOverlay = null
+        tabChipDragGhost = null
+        tabChipDragTrashPill = null
+        tabChipDragTrashIcon = null
+        tabChipDragTrashLabel = null
+        tabChipDragTabId = null
+        tabChipDragGroupId = null
+        tabChipDragTrashHovered = false
     }
 
     private fun cleanupTabBarDragOverlay() {
@@ -13233,6 +13874,10 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun handleBackStep(): Boolean {
+        if (isTabChipDragging) {
+            finishTabChipDrag(commit = false, rawX = 0f, rawY = 0f)
+            return true
+        }
         if (isAddressBarDragging) {
             finishAddressBarDragReposition(commit = false, rawY = 0f)
             return true
