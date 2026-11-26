@@ -47,6 +47,7 @@ import android.text.TextWatcher
 import android.text.format.DateUtils
 import android.util.Patterns
 import android.util.Rational
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -1687,7 +1688,7 @@ class BrowserActivity : AppCompatActivity() {
                     updateGroupTabStripPosition()
                 }
             }
-            if ((right - left) != (oldRight - oldLeft)) {
+            if ((right - left) != (oldRight - oldLeft) || top != oldTop || bottom != oldBottom) {
                 addressBarMorphController.refreshLayoutIfSettled()
             }
         }
@@ -2249,22 +2250,27 @@ class BrowserActivity : AppCompatActivity() {
     private fun bottomToolbarGapPx(): Int {
         val density = resources.displayMetrics.density
         val maxDockSafeMargin = (8f * density).roundToInt()
+        val elevatedOffsetPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            10f,
+            resources.displayMetrics
+        ).roundToInt()
         if (lastImeBottomPx > 0) {
-            return lastImeBottomPx + maxDockSafeMargin
+            return lastImeBottomPx + maxDockSafeMargin + elevatedOffsetPx
         }
         return when (prefs.barStyle) {
             // In DOCK mode: clear 3-button nav if present (tappable > 0), otherwise seat flush
-            // against the bottom gesture line with at most 8dp safe margin (zero dead space).
+            // against the bottom gesture line with at most 8dp safe margin, shifted +10dp upward.
             PrefsManager.BarStyle.DOCK -> when {
-                lastTappableBottomPx > 0 -> lastTappableBottomPx
-                lastSystemBottomPx > 0 -> minOf(lastSystemBottomPx, maxDockSafeMargin)
-                else -> (6f * density).roundToInt()
+                lastTappableBottomPx > 0 -> lastTappableBottomPx + elevatedOffsetPx
+                lastSystemBottomPx > 0 -> minOf(lastSystemBottomPx, maxDockSafeMargin) + elevatedOffsetPx
+                else -> (6f * density).roundToInt() + elevatedOffsetPx
             }
-            // In FLOATING mode: clear 3-button nav or gesture line cleanly while WebView renders edge-to-edge.
+            // In FLOATING mode: clear 3-button nav or gesture line cleanly + 10dp upward shift.
             PrefsManager.BarStyle.FLOATING -> when {
-                lastTappableBottomPx > 0 -> lastTappableBottomPx + (6f * density).roundToInt()
-                lastSystemBottomPx > 0 -> (12f * density).roundToInt()
-                else -> maxDockSafeMargin
+                lastTappableBottomPx > 0 -> lastTappableBottomPx + (6f * density).roundToInt() + elevatedOffsetPx
+                lastSystemBottomPx > 0 -> (12f * density).roundToInt() + elevatedOffsetPx
+                else -> maxDockSafeMargin + elevatedOffsetPx
             }
         }
     }

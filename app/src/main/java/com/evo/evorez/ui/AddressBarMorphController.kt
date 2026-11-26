@@ -399,17 +399,27 @@ class AddressBarMorphController(
         }
         chromeRow.translationY = rowDropPx * (1f - morphFraction)
         innerClipContainer.translationY = (pillH - curH) * 0.5f
+        pillContainer.pivotY = pillH
 
+        val touchExpandTop = if (settledMinimized) verticalTouchExpandPx.toFloat() else 0f
         if (settledExpanded) {
             pillContainer.clearMorphDrawBounds()
         } else if (pillContainer.width > 0 && pillContainer.height > 0) {
-            pillContainer.setMorphDrawBounds(drawLeft, drawTop, drawRight, drawBottom, capsuleRadiusPx)
+            pillContainer.setMorphDrawBounds(
+                left = drawLeft,
+                top = drawTop,
+                right = drawRight,
+                bottom = drawBottom,
+                cornerRadiusPx = capsuleRadiusPx,
+                touchExpandTopPx = touchExpandTop
+            )
         }
 
         if (isDockStyle && !settledExpanded) {
             val flushW = flushSurface.width.toFloat()
             val flushH = flushSurface.height.toFloat()
             if (flushW > 0f && flushH > 0f) {
+                flushSurface.pivotY = flushH
                 val minFlushW = minW.coerceAtMost(flushW)
                 val flushCurW = lerpFloat(minFlushW, flushW, morphFraction)
                 val flushCurH = lerpFloat(minHeightPx.toFloat().coerceAtMost(flushH), flushH, morphFraction)
@@ -422,7 +432,6 @@ class AddressBarMorphController(
                 } else {
                     minOf(flushCurW, flushCurH) * 0.5f
                 }
-                val touchExpandTop = if (settledMinimized) (10f * density) else 0f
                 flushSurface.setMorphDrawBounds(
                     left = flushLeft,
                     top = flushTop,
