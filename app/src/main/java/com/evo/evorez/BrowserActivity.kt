@@ -176,6 +176,7 @@ class BrowserActivity : AppCompatActivity() {
         @Volatile var isLoading: Boolean = false,
         @Volatile var loadProgress: Int = 0,
         @Volatile var hasInnerScrollContainer: Boolean = false,
+        var isImmersiveFullscreen: Boolean = false,
         var lastAppModeRule: String? = null,
         val blockedOnPage: AtomicInteger = AtomicInteger(0)
     )
@@ -1213,7 +1214,7 @@ class BrowserActivity : AppCompatActivity() {
         activeTab()?.let { tab ->
             evaluateAppModeForTab(tab, tab.webView?.url ?: tab.savedUrl, isFirstStartOfLoad = false)
         }
-        if (prefs.immersiveMode || isAppModeFullscreenActive) {
+        if (isFullscreenActiveForActiveTab()) {
             hideSystemBars()
         } else if (!isFullscreenVideoActive()) {
             WindowCompat.getInsetsController(window, window.decorView)
@@ -1240,7 +1241,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            if (prefs.immersiveMode || isAppModeFullscreenActive) {
+            if (isFullscreenActiveForActiveTab()) {
                 hideSystemBars()
             }
         } else {
@@ -1684,46 +1685,14 @@ class BrowserActivity : AppCompatActivity() {
         url: String?,
         isFirstStartOfLoad: Boolean
     ) {
-        val matchedRule = if (!tab.isHome && !tab.hasSecurityError) {
-            prefs.matchedAutoFullscreenRule(url)
-        } else {
-            null
-        }
-
-        if (matchedRule == null) {
-            tab.lastAppModeRule = null
-            if (tab == activeTab()) {
-                val wasActive = isAppModeFullscreenActive
-                mainHandler.removeCallbacks(appModeHideRunnable)
-                isAppModeFullscreenActive = false
-                isAppModeBarTemporarilyRevealed = false
-                if (wasActive && !prefs.immersiveMode && customVideoView == null) {
-                    WindowCompat.getInsetsController(window, window.decorView)
-                        .show(WindowInsetsCompat.Type.systemBars())
-                }
-                updateBarVisibilityForActiveTab()
-            }
-            return
-        }
-
-        val isNewHostEntry = tab.lastAppModeRule != matchedRule
-        tab.lastAppModeRule = matchedRule
-        if (tab != activeTab()) return
-
-        val wasActive = isAppModeFullscreenActive
-        isAppModeFullscreenActive = true
-        isBarHiddenByScroll = false
-        hideSystemBars()
-
-        if (!canAutoHideAppModeBar()) {
+        // Fullscreen / immersive mode is strictly manual via the "..." toolbar menu;
+        // never auto-trigger fullscreen on page load.
+        tab.lastAppModeRule = null
+        if (tab == activeTab()) {
             mainHandler.removeCallbacks(appModeHideRunnable)
-            updateBarVisibilityForActiveTab()
-            return
-        }
-
-        if ((isFirstStartOfLoad && isNewHostEntry) || (!wasActive && isNewHostEntry)) {
-            revealAppModeBarTemporarily(2000L)
-        } else if (!isAppModeBarTemporarilyRevealed) {
+            isAppModeFullscreenActive = false
+            isAppModeBarTemporarilyRevealed = false
+            applyImmersiveSystemBarsForActiveTab()
             updateBarVisibilityForActiveTab()
         }
     }
@@ -2417,17 +2386,34 @@ class BrowserActivity : AppCompatActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
+    private fun isFullscreenActiveForActiveTab(): Boolean {
+        return prefs.immersiveMode || activeTab()?.isImmersiveFullscreen == true || isAppModeFullscreenActive
+    }
+
+    private fun applyImmersiveSystemBarsForActiveTab() {
+        if (isFullscreenActiveForActiveTab()) {
+            hideSystemBars()
+        } else if (!isFullscreenVideoActive()) {
+            WindowCompat.getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     private fun toggleImmersiveFullscreenMode() {
-        val currentlyFullscreen = prefs.immersiveMode || isAppModeFullscreenActive
+        val currentTab = activeTab()
+        val currentlyFullscreen = isFullscreenActiveForActiveTab()
         val enable = !currentlyFullscreen
-        prefs.immersiveMode = enable
         if (enable) {
+            if (currentTab != null) {
+                currentTab.isImmersiveFullscreen = true
+            } else {
+                prefs.immersiveMode = true
+            }
             hideSystemBars()
         } else {
-            val currentTab = activeTab()
-            val activeHost = currentTab?.currentHost?.lowercase(Locale.US)?.trimEnd('.')
-            if (isAppModeFullscreenActive && activeHost != null && prefs.isHostInAutoFullscreenAllowlist(activeHost)) {
-                prefs.setAutoFullscreenSiteExcluded(activeHost, true)
+            currentTab?.isImmersiveFullscreen = false
+            if (prefs.immersiveMode) {
+                prefs.immersiveMode = false
             }
             isAppModeFullscreenActive = false
             isAppModeBarTemporarilyRevealed = false
@@ -2511,7 +2497,7 @@ class BrowserActivity : AppCompatActivity() {
         val homeDark = dark || hasWallpaperForeground
         val activeIsHome = activeTab()?.isHome == true
 
-        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
+        if (!isFullscreenActiveForActiveTab()) {
             WindowInsetsControllerCompat(window, window.decorView).apply {
                 isAppearanceLightStatusBars = if (activeIsHome) !homeDark else !dark
                 isAppearanceLightNavigationBars = !dark
@@ -5450,7 +5436,7 @@ class BrowserActivity : AppCompatActivity() {
 
         clearWindowBrightnessOverride()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
+        if (!isFullscreenActiveForActiveTab()) {
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
         }
@@ -5721,7 +5707,7 @@ class BrowserActivity : AppCompatActivity() {
         if (!prefs.keepScreenOn) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
+        if (!isFullscreenActiveForActiveTab()) {
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
         }
@@ -8325,7 +8311,7 @@ class BrowserActivity : AppCompatActivity() {
                 title = getString(R.string.browser_menu_fullscreen),
                 iconRes = R.drawable.ic_fullscreen,
                 isToggle = true,
-                isChecked = prefs.immersiveMode || isAppModeFullscreenActive
+                isChecked = isFullscreenActiveForActiveTab()
             )
             PrefsManager.SheetTileId.BLOCK_IMAGES -> SheetTileSpec(id, "Block Images", R.drawable.ic_data_saver, isToggle = true, isChecked = prefs.dataSaverEnabled)
             PrefsManager.SheetTileId.CLEAR_DATA -> SheetTileSpec(id, getString(R.string.browser_clear_cache), R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30"))
