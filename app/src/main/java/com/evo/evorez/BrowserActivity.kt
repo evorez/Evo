@@ -304,6 +304,7 @@ class BrowserActivity : AppCompatActivity() {
     private var lastInsetTopPx: Int = 0
     private var lastInsetBottomPx: Int = 0
     private var lastSystemBottomPx: Int = 0
+    private var lastTappableBottomPx: Int = 0
     private var lastImeBottomPx: Int = 0
     private var lastInsetLeftPx: Int = 0
     private var lastInsetRightPx: Int = 0
@@ -1428,14 +1429,17 @@ class BrowserActivity : AppCompatActivity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            val tappable = insets.getInsets(WindowInsetsCompat.Type.tappableElement())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            // Use systemBars bottom directly (avoid mandatorySystemGestures 32-48dp inflation).
+            // Use tappableElement().bottom to distinguish 3-button nav (>0) from gesture/hidden nav (0)
+            // so gesture navigationbars() inset never adds a 24-48dp dead gap beneath the dock.
             val systemBottomPad = bars.bottom
             val bottomPad = maxOf(systemBottomPad, ime.bottom)
             val density = resources.displayMetrics.density
             lastInsetTopPx = bars.top
             lastSystemBottomPx = systemBottomPad
-            sheetBottomInsetPx = systemBottomPad
+            lastTappableBottomPx = tappable.bottom
+            sheetBottomInsetPx = if (tappable.bottom > 0) tappable.bottom else (8 * density).toInt()
             lastImeBottomPx = ime.bottom
             if (ime.bottom > 0) {
                 cancelIdleAutoMinimize()
@@ -1544,23 +1548,6 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.BOTTOM -> (118 * density).toInt()
             PrefsManager.BrowserBarLayout.TOP -> (if (prefs.barStyle == PrefsManager.BarStyle.DOCK) 60 else 48).let { (it * density).toInt() }
         }
-    }
-
-    private fun isVideoOverlayPageActive(): Boolean {
-        val tab = activeTab() ?: return false
-        if (tab.isHome) return false
-        return tab.hasVideoContent || isLikelyVideoPage(tab.webView?.url ?: tab.savedUrl)
-    }
-
-    private fun isDockedPlacementActive(): Boolean {
-        val tab = activeTab() ?: return false
-        if (tab.isHome || isAppModeFullscreenActive || isFullscreenVideoActive()) return false
-        if (prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP &&
-            prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR
-        ) {
-            return false
-        }
-        return !isVideoOverlayPageActive()
     }
 
     private fun canAutoHideActiveTab(): Boolean {
@@ -1995,17 +1982,23 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun bottomToolbarGapPx(): Int {
         val density = resources.displayMetrics.density
-        val minGestureGap = (8 * density).toInt()
+        val maxDockSafeMargin = (8 * density).toInt()
         if (lastImeBottomPx > 0) {
-            return lastImeBottomPx + minGestureGap
+            return lastImeBottomPx + maxDockSafeMargin
         }
         return when (prefs.barStyle) {
-            // Strictly equal to lastSystemBottomPx (or 8dp when in gesture/immersive nav with 0 inset).
-            PrefsManager.BarStyle.DOCK -> if (lastSystemBottomPx > 0) lastSystemBottomPx else minGestureGap
-            PrefsManager.BarStyle.FLOATING -> if (lastSystemBottomPx > 0) {
-                lastSystemBottomPx + (6 * density).toInt()
-            } else {
-                minGestureGap
+            // In DOCK mode: clear 3-button nav if present (tappable > 0), otherwise seat flush
+            // against the bottom gesture line with at most 8dp safe margin (zero dead space).
+            PrefsManager.BarStyle.DOCK -> when {
+                lastTappableBottomPx > 0 -> lastTappableBottomPx
+                lastSystemBottomPx > 0 -> minOf(lastSystemBottomPx, maxDockSafeMargin)
+                else -> (6 * density).toInt()
+            }
+            // In FLOATING mode: clear 3-button nav or gesture line cleanly while WebView renders edge-to-edge.
+            PrefsManager.BarStyle.FLOATING -> when {
+                lastTappableBottomPx > 0 -> lastTappableBottomPx + (6 * density).toInt()
+                lastSystemBottomPx > 0 -> (12 * density).toInt()
+                else -> maxDockSafeMargin
             }
         }
     }
@@ -2014,43 +2007,22 @@ class BrowserActivity : AppCompatActivity() {
         val topInset = lastInsetTopPx
         val imeBottom = lastImeBottomPx
         val layoutMode = prefs.browserBarLayout
-        val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
         val barVisible = binding.evoToolbarContainer.visibility != View.GONE
         val edgeMargin = barVerticalGapPx(layoutMode)
+        val isHome = activeTab()?.isHome == true
 
-        if (!isDockedPlacementActive() || !barVisible) {
-            val isHome = activeTab()?.isHome == true
-            val topPad = if (isHome) {
-                0
-            } else if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
+        val topPad = when {
+            isHome -> 0
+            layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible -> {
                 val barHeight = measuredBarHeightPx(layoutMode)
                 topInset + barHeight + edgeMargin
-            } else {
-                topInset
             }
-            binding.browserRoot.updatePadding(top = topPad, bottom = imeBottom)
-            return
+            else -> topInset
         }
 
-        val barHeight = measuredBarHeightPx(layoutMode)
-        when (layoutMode) {
-            PrefsManager.BrowserBarLayout.COMPACT,
-            PrefsManager.BrowserBarLayout.BOTTOM -> {
-                val dockBottomOffset = if (useUnifiedSurface) bottomToolbarGapPx() else imeBottom
-                val barTotalBottom = barHeight + dockBottomOffset
-                binding.browserRoot.updatePadding(
-                    top = topInset,
-                    bottom = maxOf(barTotalBottom, imeBottom)
-                )
-            }
-            PrefsManager.BrowserBarLayout.TOP -> {
-                val topReserve = topInset + edgeMargin + barHeight
-                binding.browserRoot.updatePadding(
-                    top = topReserve,
-                    bottom = imeBottom
-                )
-            }
-        }
+        // Extend WebView edge-to-edge to the bottom of the display in both DOCK and FLOATING modes
+        // (only reserving IME height when the keyboard is open) so no dead black void leaks beneath the bar.
+        binding.browserRoot.updatePadding(top = topPad, bottom = imeBottom)
     }
 
     private fun applyToolbarLayout() {
@@ -2116,9 +2088,10 @@ class BrowserActivity : AppCompatActivity() {
                     binding.edgeHandlePill.layoutParams = p
                 }
             } else {
+                val safeEdgeBottom = if (lastTappableBottomPx > 0) lastTappableBottomPx else 0
                 lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 lp.topMargin = 0
-                lp.bottomMargin = lastSystemBottomPx
+                lp.bottomMargin = safeEdgeBottom
                 pillLp?.let { p ->
                     p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     p.topMargin = 0
@@ -2134,9 +2107,10 @@ class BrowserActivity : AppCompatActivity() {
                 lp.topMargin = topInset + (4 * density).toInt()
                 lp.bottomMargin = 0
             } else {
+                val safeEdgeBottom = if (lastTappableBottomPx > 0) lastTappableBottomPx else (4 * density).toInt()
                 lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 lp.topMargin = 0
-                lp.bottomMargin = lastSystemBottomPx + (4 * density).toInt()
+                lp.bottomMargin = safeEdgeBottom + (4 * density).toInt()
             }
             binding.btnMiniToolbarPill.layoutParams = lp
         }
