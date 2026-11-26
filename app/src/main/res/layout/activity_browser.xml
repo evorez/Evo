@@ -184,6 +184,51 @@
                                 android:textSize="12sp"
                                 android:visibility="gone" />
 
+                            <!-- Editorial Date & Greeting Header -->
+                            <LinearLayout
+                                android:id="@+id/homeGreetingBlock"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="14dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/tvHomeDateLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:letterSpacing="0.08"
+                                    android:tag="keep_font"
+                                    android:text="THURSDAY, NOVEMBER 26"
+                                    android:textAllCaps="true"
+                                    android:textColor="#8E8E93"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/tvHomeEditorialGreeting"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="3dp"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:letterSpacing="-0.02"
+                                    android:tag="keep_font"
+                                    android:text="Good afternoon."
+                                    android:textColor="?android:attr/textColorPrimary"
+                                    android:textSize="24sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvHomeEditorialSubtitle"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:fontFamily="sans-serif"
+                                    android:tag="keep_font"
+                                    android:text="A little less noise. A little more possibility."
+                                    android:textColor="?android:attr/textColorSecondary"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+
                             <View
                                 android:id="@+id/homeTopSpacer"
                                 android:layout_width="match_parent"
@@ -348,21 +393,45 @@
                                 android:layout_height="wrap_content"
                                 android:orientation="vertical">
 
-                                <TextView
-                                    android:id="@+id/tvFavoritesHeading"
+                                <LinearLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="2dp"
                                     android:layout_marginTop="22dp"
                                     android:layout_marginBottom="10dp"
-                                    android:fontFamily="sans-serif-medium"
-                                    android:letterSpacing="0.06"
-                                    android:tag="keep_font"
-                                    android:text="@string/browser_favorites"
-                                    android:textAllCaps="true"
-                                    android:textColor="#8E8E93"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold" />
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:id="@+id/tvFavoritesHeading"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="2dp"
+                                        android:layout_weight="1"
+                                        android:fontFamily="sans-serif-medium"
+                                        android:letterSpacing="0.06"
+                                        android:tag="keep_font"
+                                        android:text="@string/browser_favorites"
+                                        android:textAllCaps="true"
+                                        android:textColor="#8E8E93"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/btnFavoritesEdit"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:clickable="true"
+                                        android:focusable="true"
+                                        android:fontFamily="sans-serif-medium"
+                                        android:paddingStart="10dp"
+                                        android:paddingTop="4dp"
+                                        android:paddingEnd="10dp"
+                                        android:paddingBottom="4dp"
+                                        android:tag="keep_font"
+                                        android:text="Edit"
+                                        android:textColor="#8E8E93"
+                                        android:textSize="11.5sp" />
+                                </LinearLayout>
 
                                 <LinearLayout
                                     android:id="@+id/homeShortcutsContainer"
@@ -576,6 +645,60 @@
                                 android:layout_height="0dp"
                                 android:layout_weight="0.55"
                                 android:visibility="gone" />
+
+                            <!-- Subtle Editorial Footer & Customize Action -->
+                            <LinearLayout
+                                android:id="@+id/homeFooterRow"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="24dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/tvHomeFooterNote"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:alpha="0.72"
+                                    android:fontFamily="sans-serif"
+                                    android:tag="keep_font"
+                                    android:text="Room to breathe. Space to explore."
+                                    android:textColor="?android:attr/textColorSecondary"
+                                    android:textSize="11.5sp" />
+
+                                <LinearLayout
+                                    android:id="@+id/btnHomeCustomize"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="32dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="horizontal"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp">
+
+                                    <ImageView
+                                        android:id="@+id/ivHomeCustomizeIcon"
+                                        android:layout_width="13dp"
+                                        android:layout_height="13dp"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_appearance"
+                                        android:tag="secondary"
+                                        app:tint="?android:attr/textColorSecondary" />
+
+                                    <TextView
+                                        android:id="@+id/tvHomeCustomizeLabel"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="6dp"
+                                        android:fontFamily="sans-serif-medium"
+                                        android:tag="keep_font"
+                                        android:text="Customize"
+                                        android:textColor="?android:attr/textColorPrimary"
+                                        android:textSize="11.5sp" />
+                                </LinearLayout>
+                            </LinearLayout>
 
                         </LinearLayout>
                     </ScrollView>

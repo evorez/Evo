@@ -3,6 +3,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:clickable="true"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:focusable="true"
     android:gravity="center_horizontal"
     android:orientation="vertical"
@@ -12,46 +14,72 @@
     android:paddingBottom="4dp">
 
     <FrameLayout
-        android:id="@+id/favoriteSquircleIconFrame"
-        android:layout_width="48dp"
-        android:layout_height="48dp">
+        android:layout_width="56dp"
+        android:layout_height="54dp"
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
-        <ImageView
-            android:id="@+id/ivFavoriteFavicon"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:contentDescription="@null"
-            android:padding="10dp"
-            android:scaleType="fitCenter"
-            android:visibility="gone" />
+        <FrameLayout
+            android:id="@+id/favoriteSquircleIconFrame"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="bottom|center_horizontal">
 
-        <TextView
-            android:id="@+id/tvFavoriteMonogram"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:fontFamily="sans-serif-medium"
-            android:gravity="center"
-            android:tag="keep_font"
-            android:text="W"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            <ImageView
+                android:id="@+id/ivFavoriteFavicon"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
 
-        <ImageView
-            android:id="@+id/ivFavoriteAddPlus"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:contentDescription="@null"
-            android:padding="15dp"
-            android:src="@drawable/ic_plus"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/tvFavoriteMonogram"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:tag="keep_font"
+                android:text="W"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/ivFavoriteAddPlus"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:padding="15dp"
+                android:src="@drawable/ic_plus"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/btnFavoriteRemoveBadge"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="top|end"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/ivFavoriteRemoveIcon"
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/browser_remove"
+                android:src="@drawable/ic_close" />
+        </FrameLayout>
     </FrameLayout>
 
     <TextView
         android:id="@+id/tvFavoriteLabel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="5dp"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
         android:gravity="center"

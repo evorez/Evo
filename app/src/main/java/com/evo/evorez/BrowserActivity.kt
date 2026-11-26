@@ -329,6 +329,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var toolbarContrastController: ToolbarContrastController
     private var isTabSessionReady = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var isHomeFavoritesEditing: Boolean = false
     private val persistTabsRunnable = Runnable {
         persistTabsNow()
     }
@@ -3188,6 +3189,9 @@ class BrowserActivity : AppCompatActivity() {
         binding.privacyDashboardCard.ivPrivacyChevron.imageTintList = ColorStateList.valueOf(homeSecondaryText)
         binding.privacyDashboardCard.tvPrivacyReportSummary.setTextColor(homePrimaryText)
         binding.privacyDashboardCard.tvPrivacyReportSubtitle.setTextColor(homeSecondaryText)
+        binding.privacyDashboardCard.tvPrivacyReportLink.setTextColor(homeSecondaryText)
+        binding.privacyDashboardCard.tvPrivacyReassurance.setTextColor(homeSecondaryText)
+        binding.privacyDashboardCard.ivPrivacyLockReassurance.imageTintList = ColorStateList.valueOf(homeSecondaryText)
         binding.privacyDashboardCard.homePrivacyReportCard.background = makeStartPageGlassDrawable(homeDark, 18f)
         binding.privacyDashboardCard.homePrivacyReportCard.clipToOutline = true
         binding.privacyDashboardCard.homePrivacyReportCard.outlineProvider = object : android.view.ViewOutlineProvider() {
@@ -3199,6 +3203,14 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvHomeTechTitle.setTextColor(homePrimaryText)
         binding.tvHomeProfileGreeting.setTextColor(homePrimaryText)
         binding.tvHomeProfileTagline.setTextColor(homeSecondaryText)
+        binding.tvHomeDateLabel.setTextColor(homeSectionHeaderColor)
+        binding.tvHomeEditorialGreeting.setTextColor(homePrimaryText)
+        binding.tvHomeEditorialSubtitle.setTextColor(homeSecondaryText)
+        binding.tvHomeFooterNote.setTextColor(homeSecondaryText)
+        binding.btnHomeCustomize.background = makeStartPageGlassDrawable(homeDark, 999f)
+        binding.ivHomeCustomizeIcon.imageTintList = ColorStateList.valueOf(homePrimaryText)
+        binding.tvHomeCustomizeLabel.setTextColor(homePrimaryText)
+        updateFavoritesEditButtonStyle(homeDark, accentColor, homeSectionHeaderColor)
         binding.etHomeUrl.setTextColor(homePrimaryText)
         binding.etHomeUrl.setHintTextColor(homeSecondaryText)
         listOf(
@@ -4245,6 +4257,28 @@ class BrowserActivity : AppCompatActivity() {
             binding.tvHomeProfileTagline.visibility == View.VISIBLE
         binding.homeHeaderRow.visibility = if (headerVisible) View.VISIBLE else View.GONE
 
+        // Editorial Date & Time Greeting (hidden if Profile Greeting is already displayed)
+        val showEditorialGreeting = binding.tvHomeProfileGreeting.visibility != View.VISIBLE &&
+            prefs.homepageLayout != PrefsManager.HomepageLayout.MINIMAL
+        binding.homeGreetingBlock.visibility = if (showEditorialGreeting) View.VISIBLE else View.GONE
+        if (showEditorialGreeting) {
+            binding.tvHomeDateLabel.text = java.text.SimpleDateFormat("EEEE, MMMM d", Locale.getDefault())
+                .format(java.util.Date())
+                .uppercase(Locale.getDefault())
+            val greetingText = "${buildTimeGreeting(prefs.homeProfileName)}."
+            val spannable = android.text.SpannableString(greetingText)
+            spannable.setSpan(
+                android.text.style.ForegroundColorSpan(accent),
+                greetingText.length - 1,
+                greetingText.length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            binding.tvHomeEditorialGreeting.text = spannable
+            binding.tvHomeEditorialSubtitle.text = prefs.homeProfileTagline.ifBlank {
+                "A little less noise. A little more possibility."
+            }
+        }
+
         // 3. Top padding by preset (includes status bar / top bar inset so background stays edge-to-edge)
         applyHomeContentPadding()
 
@@ -4281,7 +4315,11 @@ class BrowserActivity : AppCompatActivity() {
             .filter { it != PrefsManager.HomeSectionId.SEARCH && it != PrefsManager.HomeSectionId.YOUTUBE_CHIP }
             .mapNotNull { sectionMap[it] }
 
-        val desiredChildren = mutableListOf<View>(binding.homeHeaderRow, binding.tvHomeIncognitoNote)
+        val desiredChildren = mutableListOf<View>(
+            binding.homeHeaderRow,
+            binding.tvHomeIncognitoNote,
+            binding.homeGreetingBlock
+        )
         if (!searchEnabled) {
             binding.homeTopSpacer.visibility = View.GONE
             binding.homeBottomSpacer.visibility = View.GONE
@@ -4337,6 +4375,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             desiredChildren.add(binding.homeBottomSpacer)
         }
+        desiredChildren.add(binding.homeFooterRow)
         val uniqueDesired = desiredChildren.distinct()
         val currentChildren = (0 until binding.homeContentColumn.childCount).map {
             binding.homeContentColumn.getChildAt(it)
@@ -9594,9 +9633,30 @@ class BrowserActivity : AppCompatActivity() {
         tileBinding.tvFavoriteLabel.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         tileBinding.tvFavoriteLabel.visibility = if (prefs.homeFavoritesLabels) View.VISIBLE else View.GONE
 
+        val showRemoveBadge = isHomeFavoritesEditing && !item.isAddButton
+        tileBinding.btnFavoriteRemoveBadge.visibility = if (showRemoveBadge) View.VISIBLE else View.GONE
+        if (showRemoveBadge) {
+            tileBinding.btnFavoriteRemoveBadge.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#FF3B30"))
+                setStroke((1.5f * density).toInt().coerceAtLeast(1), if (homeDark) Color.BLACK else Color.WHITE)
+            }
+            tileBinding.ivFavoriteRemoveIcon.imageTintList = ColorStateList.valueOf(Color.WHITE)
+            tileBinding.btnFavoriteRemoveBadge.setOnClickListener {
+                val updated = loadCustomShortcuts().filterNot { it.id == item.id }
+                saveCustomShortcuts(updated)
+                renderHomeShortcuts()
+                renderFrequentlyVisited()
+            }
+        } else {
+            tileBinding.btnFavoriteRemoveBadge.setOnClickListener(null)
+        }
+
         tileBinding.root.setOnClickListener {
             if (item.isAddButton) {
                 showShortcutEditorModal(existing = null)
+            } else if (isHomeFavoritesEditing) {
+                showShortcutEditorModal(existing = item)
             } else {
                 loadInputOrUrl(item.url)
             }
@@ -9610,6 +9670,23 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         return tileBinding.root
+    }
+
+    private fun updateFavoritesEditButtonStyle(
+        homeDark: Boolean,
+        accentColor: Int,
+        mutedColor: Int = if (homeDark) Color.parseColor("#98989D") else Color.parseColor("#8E8E93")
+    ) {
+        if (isHomeFavoritesEditing) {
+            binding.btnFavoritesEdit.text = "Done"
+            binding.btnFavoritesEdit.setTextColor(accentColor)
+            val fill = Color.argb(38, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+            binding.btnFavoritesEdit.background = makeStartPageGlassDrawable(homeDark, 999f, accentColor, fill)
+        } else {
+            binding.btnFavoritesEdit.text = "Edit"
+            binding.btnFavoritesEdit.setTextColor(mutedColor)
+            binding.btnFavoritesEdit.background = makeStartPageGlassDrawable(homeDark, 999f)
+        }
     }
 
     private fun setupCustomModalOverlay() {
@@ -14066,6 +14143,22 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         binding.privacyDashboardCard.homePrivacyReportCard.setOnClickListener { openShieldsPanel() }
+
+        binding.btnFavoritesEdit.setOnClickListener {
+            isHomeFavoritesEditing = !isHomeFavoritesEditing
+            val homeDark = isDarkUi() || (
+                prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+                    prefs.homepageBgUri.isNotBlank() &&
+                    activeTab()?.isIncognito != true &&
+                    prefs.wallpaperDimPercent >= 20
+                )
+            updateFavoritesEditButtonStyle(homeDark, activeAccentColor())
+            renderHomeShortcuts()
+        }
+
+        binding.btnHomeCustomize.setOnClickListener {
+            startActivity(Intent(this, StartPageSettingsActivity::class.java))
+        }
 
         binding.btnHomePaste.setOnClickListener {
             val pasted = readClipboardTextOnUserTap()
