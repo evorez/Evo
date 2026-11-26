@@ -339,6 +339,12 @@ class BrowserActivity : AppCompatActivity() {
     }
     private var lastGroupStripActiveTabId: String? = null
     private var activeGroupChipView: GroupTabChipView? = null
+    private var isTabBarDragging: Boolean = false
+    private var tabBarDragOverlay: FrameLayout? = null
+    private var tabBarDragGhost: FrameLayout? = null
+    private var tabBarDragZones: Map<PrefsManager.TabBarPlacement, View> = emptyMap()
+    private var hoveredTabBarPlacement: PrefsManager.TabBarPlacement? = null
+    private var tabBarDragAccentColor: Int = Color.parseColor("#0A84FF")
     private var pendingSaveUrl: String = ""
     private var pendingSaveDomain: String = ""
     private var pendingSaveUsername: String = ""
@@ -1245,6 +1251,8 @@ class BrowserActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         dismissGroupChipTrashPopup()
+        isTabBarDragging = false
+        cleanupTabBarDragOverlay()
         cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
         CookieManager.getInstance().flush()
@@ -6001,27 +6009,37 @@ class BrowserActivity : AppCompatActivity() {
         val barH = measuredBarHeightPx(layoutMode)
         val gap = (8 * density).toInt()
 
-        if (placement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL) {
+        if (placement == PrefsManager.TabBarPlacement.LEFT_VERTICAL ||
+            placement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+        ) {
+            val isLeft = placement == PrefsManager.TabBarPlacement.LEFT_VERTICAL
             val railW = (48 * density).toInt()
-            val sideEdgeMargin = maxOf(lastInsetRightPx, (8 * density).toInt()) + (4 * density).toInt()
+            val sideEdgeMargin = if (isLeft) {
+                maxOf(lastInsetLeftPx, (8 * density).toInt()) + (4 * density).toInt()
+            } else {
+                maxOf(lastInsetRightPx, (8 * density).toInt()) + (4 * density).toInt()
+            }
+            val desiredGravity = (if (isLeft) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
+            val desiredMarginStart = if (isLeft) sideEdgeMargin else 0
+            val desiredMarginEnd = if (isLeft) 0 else sideEdgeMargin
             val desiredHeight = when {
                 verticalMaxHeightPx > 0 -> verticalMaxHeightPx
                 lp.width == railW && lp.height > 0 -> lp.height
                 else -> ViewGroup.LayoutParams.WRAP_CONTENT
             }
-            if (lp.gravity != (Gravity.END or Gravity.CENTER_VERTICAL) ||
+            if (lp.gravity != desiredGravity ||
                 lp.width != railW ||
                 lp.height != desiredHeight ||
-                lp.marginEnd != sideEdgeMargin ||
-                lp.marginStart != 0 ||
+                lp.marginStart != desiredMarginStart ||
+                lp.marginEnd != desiredMarginEnd ||
                 lp.topMargin != 0 ||
                 lp.bottomMargin != 0
             ) {
-                lp.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                lp.gravity = desiredGravity
                 lp.width = railW
                 lp.height = desiredHeight
-                lp.marginStart = 0
-                lp.marginEnd = sideEdgeMargin
+                lp.marginStart = desiredMarginStart
+                lp.marginEnd = desiredMarginEnd
                 lp.topMargin = 0
                 lp.bottomMargin = 0
                 binding.groupTabStripBar.layoutParams = lp
@@ -6031,8 +6049,14 @@ class BrowserActivity : AppCompatActivity() {
 
         val horizontalH = (42 * density).toInt()
         val sideMarginH = (16 * density).toInt()
-        if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
-            val desiredTop = lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + gap
+        if (placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL) {
+            val desiredTop = if (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
+                binding.evoToolbarContainer.visibility == View.VISIBLE
+            ) {
+                lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + gap
+            } else {
+                lastInsetTopPx + (10 * density).toInt()
+            }
             if (lp.gravity != (Gravity.TOP or Gravity.CENTER_HORIZONTAL) ||
                 lp.width != ViewGroup.LayoutParams.WRAP_CONTENT ||
                 lp.height != horizontalH ||
@@ -6051,7 +6075,13 @@ class BrowserActivity : AppCompatActivity() {
                 binding.groupTabStripBar.layoutParams = lp
             }
         } else {
-            val desiredBottom = bottomToolbarGapPx() + barH + gap
+            val desiredBottom = if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
+                binding.evoToolbarContainer.visibility == View.VISIBLE
+            ) {
+                bottomToolbarGapPx() + barH + gap
+            } else {
+                lastSystemBottomPx + (12 * density).toInt()
+            }
             if (lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) ||
                 lp.width != ViewGroup.LayoutParams.WRAP_CONTENT ||
                 lp.height != horizontalH ||
@@ -6073,16 +6103,24 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun renderGroupTabStrip() {
+        if (isTabBarDragging) return
         val active = activeTab()
         val groupId = active?.groupId
         val group = groupId?.let { gid -> tabGroups.firstOrNull { it.id == gid } }
-        val isVertical = prefs.tabBarPlacement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+        val placement = prefs.tabBarPlacement
+        val isVertical = placement == PrefsManager.TabBarPlacement.LEFT_VERTICAL ||
+            placement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+        val attachedToToolbarEdge =
+            (placement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL &&
+                prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP) ||
+                (placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL &&
+                    prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP)
         val shouldHide = active == null ||
             group == null ||
             isFullscreenVideoActive() ||
             isInPictureInPictureMode ||
             shouldHideBarForIme() ||
-            (!isVertical && (isBarHiddenByScroll || binding.evoToolbarContainer.visibility != View.VISIBLE)) ||
+            (attachedToToolbarEdge && (isBarHiddenByScroll || binding.evoToolbarContainer.visibility != View.VISIBLE)) ||
             binding.tabSwitcherOverlay.visibility == View.VISIBLE ||
             binding.bottomSheetMenuOverlay.visibility == View.VISIBLE ||
             binding.shieldsOverlay.visibility == View.VISIBLE ||
@@ -6249,7 +6287,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        // Trailing "+" chip to open a new tab directly inside this group
+        // Trailing "+" chip to open a new tab directly inside this group, or long-press to drag-reposition
         val addChip = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(chipSize, chipSize).apply {
                 if (isVertical) {
@@ -6267,14 +6305,42 @@ class BrowserActivity : AppCompatActivity() {
             }
             isClickable = true
             isFocusable = true
+            isLongClickable = true
             contentDescription = "New tab in group"
             setOnClickListener {
-                openNewTab(
-                    url = null,
-                    switchTo = true,
-                    isIncognito = active.isIncognito,
-                    groupId = group.id
-                )
+                if (!isTabBarDragging) {
+                    openNewTab(
+                        url = null,
+                        switchTo = true,
+                        isIncognito = active.isIncognito,
+                        groupId = group.id
+                    )
+                }
+            }
+            setOnLongClickListener { view ->
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                view.parent?.requestDisallowInterceptTouchEvent(true)
+                startTabBarDragReposition(view, active.isIncognito, group.color)
+                true
+            }
+            setOnTouchListener { view, event ->
+                if (!isTabBarDragging) return@setOnTouchListener false
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> {
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                        updateTabBarDragPosition(event.rawX, event.rawY)
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        finishTabBarDragReposition(view, commit = true, rawX = event.rawX, rawY = event.rawY)
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        finishTabBarDragReposition(view, commit = false, rawX = event.rawX, rawY = event.rawY)
+                        true
+                    }
+                    else -> false
+                }
             }
         }
         val plusIcon = ImageView(this).apply {
@@ -6329,6 +6395,252 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun startTabBarDragReposition(
+        anchorView: View,
+        isIncognito: Boolean,
+        groupColor: Int
+    ) {
+        if (isFinishing || isDestroyed) return
+        dismissGroupChipTrashPopup()
+        cleanupTabBarDragOverlay()
+
+        val host = binding.browserFrameWrapper
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi()
+        val primaryText = if (dark) Color.WHITE else Color.parseColor("#111114")
+        val layoutMode = prefs.browserBarLayout
+        val barH = measuredBarHeightPx(layoutMode)
+        val gap = (8 * density).toInt()
+
+        isTabBarDragging = true
+        tabBarDragAccentColor = groupColor
+
+        val overlay = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.argb(if (dark) 72 else 44, 0, 0, 0))
+            elevation = 30f * density
+            isClickable = false
+            isFocusable = false
+        }
+
+        fun makeSnapZone(
+            label: String,
+            widthDp: Int,
+            heightDp: Int,
+            gravity: Int,
+            marginStartPx: Int = 0,
+            marginTopPx: Int = 0,
+            marginEndPx: Int = 0,
+            marginBottomPx: Int = 0
+        ): TextView {
+            return TextView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    (widthDp * density).toInt(),
+                    (heightDp * density).toInt(),
+                    gravity
+                ).apply {
+                    marginStart = marginStartPx
+                    topMargin = marginTopPx
+                    marginEnd = marginEndPx
+                    bottomMargin = marginBottomPx
+                }
+                text = label
+                textSize = 11.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(primaryText)
+                this.gravity = Gravity.CENTER
+            }
+        }
+
+        val topMarginZone = if (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
+            binding.evoToolbarContainer.visibility == View.VISIBLE
+        ) {
+            lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + gap
+        } else {
+            lastInsetTopPx + (10 * density).toInt()
+        }
+        val bottomMarginZone = if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
+            binding.evoToolbarContainer.visibility == View.VISIBLE
+        ) {
+            bottomToolbarGapPx() + barH + gap
+        } else {
+            lastSystemBottomPx + (12 * density).toInt()
+        }
+        val leftMarginZone = maxOf(lastInsetLeftPx, (8 * density).toInt()) + (4 * density).toInt()
+        val rightMarginZone = maxOf(lastInsetRightPx, (8 * density).toInt()) + (4 * density).toInt()
+
+        val zoneTop = makeSnapZone("Top", 196, 42, Gravity.TOP or Gravity.CENTER_HORIZONTAL, marginTopPx = topMarginZone)
+        val zoneBottom = makeSnapZone("Bottom", 196, 42, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, marginBottomPx = bottomMarginZone)
+        val zoneLeft = makeSnapZone("L", 48, 176, Gravity.START or Gravity.CENTER_VERTICAL, marginStartPx = leftMarginZone)
+        val zoneRight = makeSnapZone("R", 48, 176, Gravity.END or Gravity.CENTER_VERTICAL, marginEndPx = rightMarginZone)
+
+        val zones = mapOf(
+            PrefsManager.TabBarPlacement.TOP_HORIZONTAL to zoneTop,
+            PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL to zoneBottom,
+            PrefsManager.TabBarPlacement.LEFT_VERTICAL to zoneLeft,
+            PrefsManager.TabBarPlacement.RIGHT_VERTICAL to zoneRight
+        )
+        zones.values.forEach { overlay.addView(it) }
+
+        val ghostSize = (46 * density).toInt()
+        val ghost = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(ghostSize, ghostSize, Gravity.TOP or Gravity.START)
+            background = EvoGlassHelper.makeGlassSurface(
+                context = this@BrowserActivity,
+                isDark = dark,
+                cornerDp = 23f,
+                accentColor = groupColor,
+                borderAlpha = 210,
+                isIncognito = isIncognito,
+                fillOverride = ColorUtils.blendARGB(
+                    if (dark) Color.argb(230, 30, 30, 36) else Color.argb(242, 248, 248, 252),
+                    groupColor,
+                    0.22f
+                )
+            )
+            elevation = 34f * density
+            scaleX = 1.12f
+            scaleY = 1.12f
+        }
+        val ghostIcon = ImageView(this).apply {
+            val iconSz = (18 * density).toInt()
+            layoutParams = FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER)
+            setImageResource(R.drawable.ic_plus)
+            imageTintList = ColorStateList.valueOf(primaryText)
+        }
+        ghost.addView(ghostIcon)
+        overlay.addView(ghost)
+
+        val hostLoc = IntArray(2)
+        val anchorLoc = IntArray(2)
+        host.getLocationOnScreen(hostLoc)
+        anchorView.getLocationOnScreen(anchorLoc)
+        ghost.translationX = (anchorLoc[0] - hostLoc[0] + (anchorView.width - ghostSize) / 2f)
+        ghost.translationY = (anchorLoc[1] - hostLoc[1] + (anchorView.height - ghostSize) / 2f)
+
+        host.addView(overlay)
+        tabBarDragOverlay = overlay
+        tabBarDragGhost = ghost
+        tabBarDragZones = zones
+        hoveredTabBarPlacement = prefs.tabBarPlacement
+        applyTabBarSnapZoneHighlight(prefs.tabBarPlacement)
+
+        overlay.alpha = 0f
+        overlay.animate().alpha(1f).setDuration(140L).start()
+    }
+
+    private fun resolveTabBarSnapPlacement(rawX: Float, rawY: Float): PrefsManager.TabBarPlacement {
+        val overlay = tabBarDragOverlay ?: return prefs.tabBarPlacement
+        val w = overlay.width.coerceAtLeast(1).toFloat()
+        val h = overlay.height.coerceAtLeast(1).toFloat()
+        val loc = IntArray(2)
+        overlay.getLocationOnScreen(loc)
+        val lx = (rawX - loc[0]).coerceIn(0f, w)
+        val ly = (rawY - loc[1]).coerceIn(0f, h)
+
+        val dTop = ly / h
+        val dBottom = (h - ly) / h
+        val dLeft = lx / w
+        val dRight = (w - lx) / w
+
+        val candidates = listOf(
+            PrefsManager.TabBarPlacement.TOP_HORIZONTAL to dTop,
+            PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL to dBottom,
+            PrefsManager.TabBarPlacement.LEFT_VERTICAL to dLeft,
+            PrefsManager.TabBarPlacement.RIGHT_VERTICAL to dRight
+        )
+        return candidates.minByOrNull { it.second }?.first ?: prefs.tabBarPlacement
+    }
+
+    private fun applyTabBarSnapZoneHighlight(activePlacement: PrefsManager.TabBarPlacement) {
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi()
+        val accent = tabBarDragAccentColor
+        tabBarDragZones.forEach { (placement, view) ->
+            val isActive = placement == activePlacement
+            val isVert = placement == PrefsManager.TabBarPlacement.LEFT_VERTICAL ||
+                placement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+            val corner = if (isVert) 24f * density else 21f * density
+            val fill = if (isActive) {
+                ColorUtils.setAlphaComponent(accent, if (dark) 92 else 64)
+            } else {
+                if (dark) Color.argb(120, 32, 32, 40) else Color.argb(175, 244, 244, 248)
+            }
+            val strokeColor = if (isActive) accent else Color.parseColor("#45FFFFFF")
+            val strokeWidth = if (isActive) (1.75f * density).toInt().coerceAtLeast(2) else (0.75f * density).toInt().coerceAtLeast(1)
+            view.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = corner
+                setColor(fill)
+                setStroke(strokeWidth, strokeColor)
+            }
+            view.scaleX = if (isActive) 1.05f else 1f
+            view.scaleY = if (isActive) 1.05f else 1f
+            view.alpha = if (isActive) 1f else 0.72f
+        }
+    }
+
+    private fun updateTabBarDragPosition(rawX: Float, rawY: Float) {
+        val overlay = tabBarDragOverlay ?: return
+        val ghost = tabBarDragGhost ?: return
+        val loc = IntArray(2)
+        overlay.getLocationOnScreen(loc)
+        val lx = rawX - loc[0]
+        val ly = rawY - loc[1]
+        ghost.translationX = lx - ghost.width / 2f
+        ghost.translationY = ly - ghost.height / 2f
+
+        val next = resolveTabBarSnapPlacement(rawX, rawY)
+        if (next != hoveredTabBarPlacement) {
+            hoveredTabBarPlacement = next
+            applyTabBarSnapZoneHighlight(next)
+            overlay.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    private fun finishTabBarDragReposition(
+        sourceView: View,
+        commit: Boolean,
+        rawX: Float,
+        rawY: Float
+    ) {
+        if (!isTabBarDragging) return
+        val targetPlacement = if (commit) {
+            resolveTabBarSnapPlacement(rawX, rawY)
+        } else {
+            prefs.tabBarPlacement
+        }
+        isTabBarDragging = false
+        cleanupTabBarDragOverlay()
+        if (commit) {
+            val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.KEYBOARD_TAP
+            }
+            sourceView.performHapticFeedback(haptic)
+            if (prefs.tabBarPlacement != targetPlacement) {
+                prefs.tabBarPlacement = targetPlacement
+            }
+        }
+        renderGroupTabStrip()
+        updateUndoCloseBannerPosition()
+    }
+
+    private fun cleanupTabBarDragOverlay() {
+        tabBarDragOverlay?.let { overlay ->
+            overlay.animate().cancel()
+            (overlay.parent as? ViewGroup)?.removeView(overlay)
+        }
+        tabBarDragOverlay = null
+        tabBarDragGhost = null
+        tabBarDragZones = emptyMap()
+        hoveredTabBarPlacement = null
+    }
+
     private fun dismissGroupChipTrashPopup() {
         mainHandler.removeCallbacks(dismissGroupChipTrashRunnable)
         groupChipTrashPopup?.dismiss()
@@ -6343,8 +6655,10 @@ class BrowserActivity : AppCompatActivity() {
             val density = resources.displayMetrics.density
             val dark = isDarkUi()
             val dangerColor = Color.parseColor("#FF3B30")
-            val isVertical = prefs.tabBarPlacement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
-            val isTopBar = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
+            val placement = prefs.tabBarPlacement
+            val isVertical = placement == PrefsManager.TabBarPlacement.LEFT_VERTICAL ||
+                placement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+            val isTopStrip = placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL
 
             val pillSizeW = (44 * density).toInt()
             val pillSizeH = (40 * density).toInt()
@@ -6412,7 +6726,11 @@ class BrowserActivity : AppCompatActivity() {
             val x: Int
             val y: Int
             if (isVertical) {
-                x = (loc[0] - pillSizeW - gap).coerceIn(margin, (screenW - pillSizeW - margin).coerceAtLeast(margin))
+                x = if (placement == PrefsManager.TabBarPlacement.LEFT_VERTICAL) {
+                    (loc[0] + anchor.width + gap).coerceIn(margin, (screenW - pillSizeW - margin).coerceAtLeast(margin))
+                } else {
+                    (loc[0] - pillSizeW - gap).coerceIn(margin, (screenW - pillSizeW - margin).coerceAtLeast(margin))
+                }
                 y = (loc[1] + (anchor.height - pillSizeH) / 2).coerceIn(
                     lastInsetTopPx + margin,
                     (screenH - lastSystemBottomPx - pillSizeH - margin).coerceAtLeast(lastInsetTopPx + margin)
@@ -6422,7 +6740,7 @@ class BrowserActivity : AppCompatActivity() {
                     margin,
                     (screenW - pillSizeW - margin).coerceAtLeast(margin)
                 )
-                y = if (isTopBar) {
+                y = if (isTopStrip) {
                     (loc[1] + anchor.height + gap).coerceAtMost(
                         (screenH - lastSystemBottomPx - pillSizeH - margin).coerceAtLeast(lastInsetTopPx + margin)
                     )
@@ -6447,7 +6765,7 @@ class BrowserActivity : AppCompatActivity() {
             val isBottomBarVisible = binding.evoToolbarContainer.visibility == View.VISIBLE &&
                 prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
             val groupStripExtra = if (binding.groupTabStripBar.visibility == View.VISIBLE &&
-                prefs.tabBarPlacement == PrefsManager.TabBarPlacement.CENTER_HORIZONTAL &&
+                prefs.tabBarPlacement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL &&
                 prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
             ) {
                 (50 * density).toInt()

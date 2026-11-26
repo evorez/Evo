@@ -125,7 +125,9 @@ class PrefsManager(context: Context) {
     }
 
     enum class TabBarPlacement {
-        CENTER_HORIZONTAL,
+        TOP_HORIZONTAL,
+        BOTTOM_HORIZONTAL,
+        LEFT_VERTICAL,
         RIGHT_VERTICAL
     }
 
@@ -449,8 +451,16 @@ class PrefsManager(context: Context) {
 
     var tabBarPlacement: TabBarPlacement
         get() {
-            val raw = prefs.getString(KEY_TAB_BAR_PLACEMENT, TabBarPlacement.CENTER_HORIZONTAL.name)
-            return TabBarPlacement.entries.firstOrNull { it.name == raw } ?: TabBarPlacement.CENTER_HORIZONTAL
+            val defaultPlacement = if (browserBarLayout == BrowserBarLayout.TOP) {
+                TabBarPlacement.TOP_HORIZONTAL
+            } else {
+                TabBarPlacement.BOTTOM_HORIZONTAL
+            }
+            val raw = prefs.getString(KEY_TAB_BAR_PLACEMENT, null) ?: return defaultPlacement
+            if (raw == "CENTER_HORIZONTAL") {
+                return defaultPlacement
+            }
+            return TabBarPlacement.entries.firstOrNull { it.name == raw } ?: defaultPlacement
         }
         set(value) = prefs.edit().putString(KEY_TAB_BAR_PLACEMENT, value.name).apply()
 

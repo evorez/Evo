@@ -44,6 +44,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        bindInitialState()
         FontManager.applyToViewTree(window.decorView, this)
     }
 
@@ -198,8 +199,10 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
         binding.switchAutoMinimizeIdle.isChecked = prefs.autoMinimizeToolbarIdle
         when (prefs.tabBarPlacement) {
-            PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarRightVertical)
-            PrefsManager.TabBarPlacement.CENTER_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarCenterHorizontal)
+            PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarTop)
+            PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarBottom)
+            PrefsManager.TabBarPlacement.LEFT_VERTICAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarLeft)
+            PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarRight)
         }
         when (prefs.tabBarStyle) {
             PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleTabBarStyle.check(R.id.btnTabBarStyleOpaque)
@@ -280,8 +283,10 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.toggleTabBarPlacement.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
             prefs.tabBarPlacement = when (checkedId) {
-                R.id.btnTabBarRightVertical -> PrefsManager.TabBarPlacement.RIGHT_VERTICAL
-                else -> PrefsManager.TabBarPlacement.CENTER_HORIZONTAL
+                R.id.btnTabBarTop -> PrefsManager.TabBarPlacement.TOP_HORIZONTAL
+                R.id.btnTabBarLeft -> PrefsManager.TabBarPlacement.LEFT_VERTICAL
+                R.id.btnTabBarRight -> PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+                else -> PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL
             }
         }
 

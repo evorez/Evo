@@ -178,9 +178,13 @@
     <string name="pref_auto_minimize_idle_title">Auto-minimize toolbar</string>
     <string name="pref_auto_minimize_idle_desc">Collapse back to pill after 4 seconds of inactivity</string>
     <string name="pref_tab_bar_position_title">Tab bar position</string>
+    <string name="tab_bar_pos_top">Top</string>
+    <string name="tab_bar_pos_bottom">Bottom</string>
+    <string name="tab_bar_pos_left">Left</string>
+    <string name="tab_bar_pos_right">Right</string>
     <string name="tab_bar_pos_above">Above Address Bar</string>
     <string name="tab_bar_pos_right_rail">Right Vertical Rail</string>
-    <string name="pref_tab_bar_position_desc">Show grouped tabs centered above the address bar or as a slim vertical rail along the right edge.</string>
+    <string name="pref_tab_bar_position_desc">Snap the grouped tab bar to Top, Bottom, Left, or Right — or long-press + in the tab bar to drag it directly.</string>
     <string name="pref_tab_bar_bg_title">Tab bar background</string>
     <string name="tab_bar_bg_blur">Blur</string>
     <string name="tab_bar_bg_opaque">Opaque</string>
