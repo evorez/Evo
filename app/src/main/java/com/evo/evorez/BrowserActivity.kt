@@ -262,6 +262,12 @@ class BrowserActivity : AppCompatActivity() {
     private var lastBridgeScrollEventMs = 0L
     private var dragBlurFocusedView: View? = null
     private var dragBlurSavedElevation = 0f
+    private var isAddressBarDragging = false
+    private var addressBarDragAnchorRawY = 0f
+    private var addressBarDragOverlay: FrameLayout? = null
+    private var addressBarDragZoneTop: TextView? = null
+    private var addressBarDragZoneBottom: TextView? = null
+    private var hoveredAddressBarTop = false
 
     private data class PendingExternalRedirect(
         val tabId: String,
@@ -1281,6 +1287,9 @@ class BrowserActivity : AppCompatActivity() {
         dismissGroupChipTrashPopup()
         isTabBarDragging = false
         cleanupTabBarDragOverlay()
+        if (isAddressBarDragging) {
+            finishAddressBarDragReposition(commit = false, rawY = 0f)
+        }
         cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
         CookieManager.getInstance().flush()
@@ -1608,6 +1617,7 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.managerOverlay.visibility == View.VISIBLE) return false
         if (binding.pageSourceOverlay.visibility == View.VISIBLE) return false
         if (binding.externalRedirectSheetOverlay.visibility == View.VISIBLE) return false
+        if (isAddressBarDragging || isTabBarDragging) return false
         return true
     }
 
@@ -1660,6 +1670,22 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (isAddressBarDragging) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    updateAddressBarDragPosition(ev.rawY)
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    finishAddressBarDragReposition(commit = true, rawY = ev.rawY)
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    finishAddressBarDragReposition(commit = false, rawY = ev.rawY)
+                    return true
+                }
+            }
+        }
         val rawX = ev.rawX
         val rawY = ev.rawY
         if (isTouchOnToolbarOrSheet(rawX, rawY)) {
@@ -6827,6 +6853,211 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             .start()
+    }
+
+    private fun startAddressBarDragReposition(anchor: View) {
+        if (isFinishing || isDestroyed || isAddressBarDragging) return
+        if (isOmniboxEditing || binding.etBrowserUrl.hasFocus()) return
+
+        cancelIdleAutoMinimize()
+        val bar = binding.evoToolbarContainer
+        bar.animate().cancel()
+        anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        anchor.parent?.requestDisallowInterceptTouchEvent(true)
+
+        isAddressBarDragging = true
+        binding.evoToolbarInner.isMorphing = true
+        bar.isDragInterceptActive = true
+
+        val host = binding.browserFrameWrapper
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi()
+        val primaryText = if (dark) Color.WHITE else Color.parseColor("#111114")
+
+        val loc = IntArray(2)
+        bar.getLocationOnScreen(loc)
+        val fallbackY = loc[1] + bar.height * 0.5f
+        addressBarDragAnchorRawY = bar.lastDownRawY.takeIf { it > 0f } ?: fallbackY
+
+        val overlay = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.TRANSPARENT)
+            elevation = 29f * density
+            isClickable = false
+            isFocusable = false
+        }
+
+        val barH = measuredBarHeightPx(prefs.browserBarLayout)
+        val zoneTop = TextView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                (220 * density).toInt(),
+                barH.coerceAtLeast((42 * density).toInt()),
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                topMargin = lastInsetTopPx + barVerticalGapPx(PrefsManager.BrowserBarLayout.TOP)
+            }
+            text = "↑ Top"
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(primaryText)
+            gravity = Gravity.CENTER
+        }
+        val zoneBottom = TextView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                (220 * density).toInt(),
+                barH.coerceAtLeast((42 * density).toInt()),
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = bottomToolbarGapPx()
+            }
+            text = "↓ Bottom"
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(primaryText)
+            gravity = Gravity.CENTER
+        }
+
+        overlay.addView(zoneTop)
+        overlay.addView(zoneBottom)
+        host.addView(overlay)
+
+        addressBarDragOverlay = overlay
+        addressBarDragZoneTop = zoneTop
+        addressBarDragZoneBottom = zoneBottom
+        hoveredAddressBarTop = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
+        applyAddressBarSnapZoneHighlight(hoveredAddressBarTop)
+
+        showDragBackdropBlur(focusedView = bar, extraBringToFrontView = null)
+        overlay.alpha = 0f
+        overlay.animate().alpha(1f).setDuration(150L).start()
+
+        bar.animate()
+            .scaleX(1.05f)
+            .scaleY(1.05f)
+            .setDuration(130L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun applyAddressBarSnapZoneHighlight(isTop: Boolean) {
+        val density = resources.displayMetrics.density
+        val dark = isDarkUi()
+        val accent = activeAccentColor()
+
+        fun styleZone(view: TextView?, active: Boolean) {
+            view ?: return
+            val fill = if (active) {
+                ColorUtils.setAlphaComponent(accent, if (dark) 92 else 64)
+            } else {
+                if (dark) Color.argb(120, 32, 32, 40) else Color.argb(175, 244, 244, 248)
+            }
+            val strokeColor = if (active) accent else Color.parseColor("#45FFFFFF")
+            val strokeWidth = if (active) (1.75f * density).toInt().coerceAtLeast(2) else (0.75f * density).toInt().coerceAtLeast(1)
+            view.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = 22f * density
+                setColor(fill)
+                setStroke(strokeWidth, strokeColor)
+            }
+            view.scaleX = if (active) 1.04f else 1f
+            view.scaleY = if (active) 1.04f else 1f
+            view.alpha = if (active) 1f else 0.72f
+        }
+
+        styleZone(addressBarDragZoneTop, isTop)
+        styleZone(addressBarDragZoneBottom, !isTop)
+    }
+
+    private fun updateAddressBarDragPosition(rawY: Float) {
+        if (!isAddressBarDragging) return
+        val bar = binding.evoToolbarContainer
+        val host = binding.browserFrameWrapper
+        val hostHeight = host.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        val hostLoc = IntArray(2)
+        host.getLocationOnScreen(hostLoc)
+
+        val deltaY = rawY - addressBarDragAnchorRawY
+        val maxDown = (hostHeight - bar.top - bar.height - bottomToolbarGapPx()).toFloat()
+        val minUp = (lastInsetTopPx + barVerticalGapPx(PrefsManager.BrowserBarLayout.TOP) - bar.top).toFloat()
+        val low = minOf(minUp, maxDown)
+        val high = maxOf(minUp, maxDown)
+        bar.translationY = deltaY.coerceIn(low, high)
+
+        val localY = rawY - hostLoc[1]
+        val isTopHalf = localY < hostHeight * 0.5f
+        if (isTopHalf != hoveredAddressBarTop) {
+            hoveredAddressBarTop = isTopHalf
+            applyAddressBarSnapZoneHighlight(isTopHalf)
+            bar.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    private fun finishAddressBarDragReposition(commit: Boolean, rawY: Float) {
+        if (!isAddressBarDragging) return
+        val bar = binding.evoToolbarContainer
+        val host = binding.browserFrameWrapper
+        val hostHeight = host.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        val hostLoc = IntArray(2)
+        host.getLocationOnScreen(hostLoc)
+        val targetTop = if (commit) (rawY - hostLoc[1]) < hostHeight * 0.5f else (prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP)
+
+        isAddressBarDragging = false
+        bar.isDragInterceptActive = false
+        binding.evoToolbarInner.isMorphing = false
+
+        addressBarDragOverlay?.let { overlay ->
+            overlay.animate().cancel()
+            (overlay.parent as? ViewGroup)?.removeView(overlay)
+        }
+        addressBarDragOverlay = null
+        addressBarDragZoneTop = null
+        addressBarDragZoneBottom = null
+
+        hideDragBackdropBlur(bar)
+
+        if (commit) {
+            val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.KEYBOARD_TAP
+            }
+            bar.performHapticFeedback(haptic)
+
+            val currentlyTop = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
+            if (targetTop && !currentlyTop) {
+                lastBottomBarLayout = prefs.browserBarLayout
+                prefs.toolbarPosition = PrefsManager.BrowserBarLayout.TOP
+            } else if (!targetTop && currentlyTop) {
+                val restoredBottom = if (lastBottomBarLayout == PrefsManager.BrowserBarLayout.TOP) {
+                    PrefsManager.BrowserBarLayout.COMPACT
+                } else {
+                    lastBottomBarLayout
+                }
+                prefs.toolbarPosition = restoredBottom
+            }
+            bar.animate().cancel()
+            bar.translationY = 0f
+            bar.scaleX = 1f
+            bar.scaleY = 1f
+            applyToolbarLayout()
+            updateWebContainerBounds()
+            applyGlassBarSurfaceForActiveTab()
+            updateBarVisibilityForActiveTab()
+            renderGroupTabStrip()
+            updateUndoCloseBannerPosition()
+        } else {
+            bar.animate()
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(150L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+        scheduleIdleAutoMinimize()
     }
 
     private fun dismissGroupChipTrashPopup() {
@@ -12083,23 +12314,27 @@ class BrowserActivity : AppCompatActivity() {
         if (prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP) {
             lastBottomBarLayout = prefs.browserBarLayout
         }
-        val showBarPosAction: (View) -> Boolean = { anchor ->
-            showAddressBarPositionMenu(anchor)
-            true
-        }
-        binding.tvBrowserUrlDisplay.setOnLongClickListener(showBarPosAction)
-        binding.blurOmniboxPill.setOnLongClickListener(showBarPosAction)
-        binding.omniboxPill.setOnLongClickListener(showBarPosAction)
-        binding.etBrowserUrl.setOnLongClickListener { v ->
-            if (!binding.etBrowserUrl.hasFocus()) {
-                showAddressBarPositionMenu(binding.blurOmniboxPill)
+        val startBarDragAction: (View) -> Boolean = { anchor ->
+            if (!isOmniboxEditing && !binding.etBrowserUrl.hasFocus()) {
+                startAddressBarDragReposition(anchor)
                 true
             } else {
                 false
             }
         }
-        binding.btnMiniToolbarPill.setOnLongClickListener(showBarPosAction)
-        binding.blurMiniToolbarPill.setOnLongClickListener(showBarPosAction)
+        binding.tvBrowserUrlDisplay.setOnLongClickListener(startBarDragAction)
+        binding.blurOmniboxPill.setOnLongClickListener(startBarDragAction)
+        binding.omniboxPill.setOnLongClickListener(startBarDragAction)
+        binding.etBrowserUrl.setOnLongClickListener { v ->
+            if (!binding.etBrowserUrl.hasFocus() && !isOmniboxEditing) {
+                startAddressBarDragReposition(v)
+                true
+            } else {
+                false
+            }
+        }
+        binding.btnMiniToolbarPill.setOnLongClickListener(startBarDragAction)
+        binding.blurMiniToolbarPill.setOnLongClickListener(startBarDragAction)
 
         binding.btnYoutubeToggle.setOnClickListener {
             prefs.youtubeSearchMode = !prefs.youtubeSearchMode
@@ -12954,6 +13189,10 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun handleBackStep(): Boolean {
+        if (isAddressBarDragging) {
+            finishAddressBarDragReposition(commit = false, rawY = 0f)
+            return true
+        }
         if (binding.externalRedirectSheetOverlay.visibility == View.VISIBLE) {
             dismissExternalRedirectSheet(recordDismiss = true)
             return true

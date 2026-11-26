@@ -765,6 +765,12 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_BROWSER_BAR_LAYOUT, value.name).apply()
 
+    var toolbarPosition: BrowserBarLayout
+        get() = browserBarLayout
+        set(value) {
+            browserBarLayout = value
+        }
+
     var cookiePolicy: CookiePolicy
         get() {
             val raw = prefs.getString(KEY_COOKIE_POLICY, CookiePolicy.ALLOW_ALL.name)

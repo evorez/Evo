@@ -1,5 +1,6 @@
 package com.evo.evorez
 
+import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -27,6 +28,17 @@ class ToolbarSettingsActivity : AppCompatActivity() {
     private lateinit var prefs: PrefsManager
     private var isBindingState = false
 
+    private val barPositionListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
+        if (key == PrefsManager.KEY_BROWSER_BAR_LAYOUT) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    bindInitialState()
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         FontManager.installFactory(this)
         prefs = PrefsManager(this)
@@ -40,6 +52,12 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         bindInitialState()
         applyVisualTheme()
         setupListeners()
+        prefs.registerListener(barPositionListener)
+    }
+
+    override fun onDestroy() {
+        prefs.unregisterListener(barPositionListener)
+        super.onDestroy()
     }
 
     override fun onResume() {
