@@ -58,6 +58,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.PathInterpolator
@@ -115,8 +116,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -147,6 +150,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -173,6 +177,8 @@ class BrowserActivity : AppCompatActivity() {
         var parentTab: BrowserTab? = null,
         var groupId: String? = null,
         var thumbnail: Bitmap? = null,
+        var favicon: Bitmap? = null,
+        var faviconVersion: Int = 0,
         @Volatile var currentHost: String? = null,
         @Volatile var savedUrl: String = "",
         @Volatile var savedTitle: String = "",
@@ -184,6 +190,25 @@ class BrowserActivity : AppCompatActivity() {
         @Volatile var hasInnerScrollContainer: Boolean = false,
         var lastAppModeRule: String? = null,
         val blockedOnPage: AtomicInteger = AtomicInteger(0)
+    )
+
+    private data class GroupTabStripItemSnapshot(
+        val tabId: String,
+        val isActive: Boolean,
+        val isHome: Boolean,
+        val isIncognito: Boolean,
+        val isLoading: Boolean,
+        val loadProgress: Int,
+        val url: String,
+        val faviconVersion: Int
+    )
+
+    private data class GroupTabStripSnapshot(
+        val groupId: String?,
+        val activeTabId: String?,
+        val items: List<GroupTabStripItemSnapshot>,
+        val pendingScrollToTabId: String? = null,
+        val generation: Long = 0L
     )
 
     private data class TabGroup(
@@ -372,7 +397,12 @@ class BrowserActivity : AppCompatActivity() {
         dismissGroupChipTrashPopup()
     }
     private var lastGroupStripActiveTabId: String? = null
+    private var lastGroupStripTabIds: List<String> = emptyList()
     private var activeGroupChipView: GroupTabChipView? = null
+    private val groupTabChipViewsById = HashMap<String, Pair<GroupTabChipView, ImageView>>()
+    private val groupTabsStateFlow = MutableStateFlow(GroupTabStripSnapshot(null, null, emptyList()))
+    private var groupTabsRenderGeneration: Long = 0L
+    private var lastAppliedGroupStripGeneration: Long = -1L
     private var isTabBarDragging: Boolean = false
     private var tabBarDragOverlay: FrameLayout? = null
     private var tabBarDragGhost: FrameLayout? = null
@@ -1316,6 +1346,15 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun observeViewModel() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                groupTabsStateFlow.collect { snapshot ->
+                    if (snapshot.generation != lastAppliedGroupStripGeneration) {
+                        renderGroupTabStrip(scrollToTabId = snapshot.pendingScrollToTabId, fromStateCollector = true)
+                    }
+                }
+            }
+        }
         lifecycleScope.launch {
             viewModel.bookmarks.collect { list ->
                 latestBookmarks = list
@@ -5093,17 +5132,26 @@ class BrowserActivity : AppCompatActivity() {
 
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                val previousHost = tabRef.currentHost
                 tabRef.hasSecurityError = false
                 if (!url.isNullOrBlank()) {
                     val sanitized = TabSessionStore.sanitizeRestorableUrl(url)
                     if (sanitized.isNotEmpty()) tabRef.savedUrl = sanitized
                 }
-                tabRef.currentHost = url?.let {
+                val newHost = url?.let {
                     try {
                         Uri.parse(it).host
                     } catch (_: Exception) {
                         null
                     }
+                }
+                tabRef.currentHost = newHost
+                if (favicon != null && !favicon.isRecycled) {
+                    tabRef.favicon = favicon
+                    tabRef.faviconVersion++
+                } else if (!newHost.equals(previousHost, ignoreCase = true)) {
+                    tabRef.favicon = null
+                    tabRef.faviconVersion++
                 }
                 view?.settings?.let { applyDesktopModeSettings(it, prefs.browserDesktopMode) }
                 tabRef.isLoading = true
@@ -5114,6 +5162,9 @@ class BrowserActivity : AppCompatActivity() {
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                     view?.evaluateJavascript(documentStartScript, null)
                     view?.evaluateJavascript(scrollCaptureScript, null)
+                }
+                if (tabRef.groupId != null && tabRef.groupId == activeTab()?.groupId) {
+                    updateGroupTabChipState(tabRef)
                 }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     if (isAutofillBarShownForTab) hideAutofillBar()
@@ -5197,6 +5248,12 @@ class BrowserActivity : AppCompatActivity() {
                 if (prefs.browserDesktopMode) {
                     applyDesktopViewportJs(view, desktopEnabled = true)
                 }
+                val viewFav = view?.favicon?.takeIf { !it.isRecycled }
+                if (viewFav != null && tabRef.favicon == null) {
+                    tabRef.favicon = viewFav
+                    tabRef.faviconVersion++
+                    persistTabFaviconAsync(tabRef, url ?: tabRef.savedUrl, viewFav)
+                }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     binding.browserProgress.visibility = View.GONE
                     updatePillLoadingProgress(100)
@@ -5207,9 +5264,9 @@ class BrowserActivity : AppCompatActivity() {
                     updateOmniboxSecurityIcon()
                     updateNavButtons()
                     scheduleIdleAutoMinimize()
-                    if (tabRef.groupId != null && tabRef.groupId == activeTab()?.groupId) {
-                        renderGroupTabStrip()
-                    }
+                }
+                if (tabRef.groupId != null && tabRef.groupId == activeTab()?.groupId) {
+                    updateGroupTabChipState(tabRef)
                 }
                 toolbarContrastController.evaluateForWebView(
                     tabId = tabRef.id,
@@ -5410,8 +5467,23 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
                 super.onReceivedIcon(view, icon)
+                if (icon != null && !icon.isRecycled) {
+                    val stored = try {
+                        val cfg = icon.config
+                        if (cfg != null && cfg != Bitmap.Config.HARDWARE) {
+                            icon.copy(cfg, false)
+                        } else {
+                            icon
+                        }
+                    } catch (_: Throwable) {
+                        icon
+                    }
+                    tabRef.favicon = stored
+                    tabRef.faviconVersion++
+                    persistTabFaviconAsync(tabRef, view?.url ?: tabRef.savedUrl, stored)
+                }
                 if (tabRef.groupId != null && tabRef.groupId == activeTab()?.groupId) {
-                    renderGroupTabStrip()
+                    updateGroupTabChipFavicon(tabRef)
                 }
             }
 
@@ -5444,7 +5516,8 @@ class BrowserActivity : AppCompatActivity() {
                     switchTo = true,
                     openAsWebPage = true,
                     isIncognito = sourceTab?.isIncognito == true,
-                    parentTab = sourceTab
+                    parentTab = sourceTab,
+                    groupId = sourceTab?.groupId
                 )
                 transport.webView = newTab
                 resultMsg.sendToTarget()
@@ -6334,6 +6407,7 @@ class BrowserActivity : AppCompatActivity() {
             parentTab = parentTab,
             groupId = groupId
         )
+        val createdTab = tabs.lastOrNull()
         binding.webContainer.addView(wv, 0)
         if (switchTo) {
             switchToTab(tabs.lastIndex)
@@ -6342,9 +6416,15 @@ class BrowserActivity : AppCompatActivity() {
             wv.isClickable = false
             wv.isFocusable = false
             updateTabCount()
+            if (createdTab?.groupId != null && createdTab.groupId == activeTab()?.groupId) {
+                renderGroupTabStrip(scrollToTabId = createdTab.id)
+            }
         }
-        if (!url.isNullOrBlank()) {
-            loadInputOrUrl(url, tabs.last())
+        if (!url.isNullOrBlank() && createdTab != null) {
+            loadInputOrUrl(url, createdTab)
+        }
+        if (createdTab?.groupId != null && createdTab.groupId == activeTab()?.groupId) {
+            renderGroupTabStrip(scrollToTabId = createdTab.id)
         }
         schedulePersistTabs()
         return wv
@@ -6375,6 +6455,17 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
 
+        val clonedFavicon = sourceTab.favicon
+            ?.takeIf { !it.isRecycled }
+            ?.let { bmp ->
+                try {
+                    val cfg = bmp.config
+                    if (cfg != null && cfg != Bitmap.Config.HARDWARE) bmp.copy(cfg, false) else bmp
+                } catch (_: Throwable) {
+                    bmp
+                }
+            }
+
         val dupTab = BrowserTab(
             webView = null,
             isHome = sourceTab.isHome,
@@ -6382,6 +6473,8 @@ class BrowserActivity : AppCompatActivity() {
             parentTab = sourceTab,
             groupId = validGroup?.id,
             thumbnail = clonedThumb,
+            favicon = clonedFavicon,
+            faviconVersion = sourceTab.faviconVersion,
             currentHost = sourceTab.currentHost,
             savedUrl = sourceUrl,
             savedTitle = sourceTitle
@@ -6421,7 +6514,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         updateTabCount()
-        renderGroupTabStrip()
+        renderGroupTabStrip(scrollToTabId = dupTab.id)
         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
             renderTabCards()
         }
@@ -6499,6 +6592,8 @@ class BrowserActivity : AppCompatActivity() {
         tab.isHome = true
         tab.isLoading = false
         tab.loadProgress = 0
+        tab.favicon = null
+        tab.faviconVersion++
         tab.savedUrl = ""
         tab.savedTitle = ""
         tab.pendingStateRestore = false
@@ -6534,7 +6629,12 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun leaveHomeOnTab(tab: BrowserTab) {
+        val wasHome = tab.isHome
         tab.isHome = false
+        if (wasHome) {
+            tab.favicon = null
+            tab.faviconVersion++
+        }
         val wv = ensureTabWebView(tab)
         if (tab == activeTab()) {
             binding.browserHomeView.visibility = View.GONE
@@ -6549,6 +6649,9 @@ class BrowserActivity : AppCompatActivity() {
         updateBarVisibilityForActiveTab()
         applyGlassBarSurfaceForActiveTab()
         updateNavButtons()
+        if (tab.groupId != null && tab.groupId == activeTab()?.groupId) {
+            updateGroupTabChipState(tab)
+        }
         schedulePersistTabs()
     }
 
@@ -6558,6 +6661,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         tab.thumbnail?.recycle()
         tab.thumbnail = null
+        tab.favicon = null
         tab.webView?.let { wv ->
             VideoJsBridge.detachFromWebView(wv)
             binding.webContainer.removeView(wv)
@@ -6672,7 +6776,250 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderGroupTabStrip() {
+    private fun bindGroupTabChipFavicon(
+        iv: ImageView,
+        tab: BrowserTab,
+        dark: Boolean,
+        secondaryText: Int
+    ) {
+        val urlStr = tab.webView?.url ?: tab.savedUrl
+        val liveFav = if (!tab.isHome) tab.favicon?.takeIf { !it.isRecycled } else null
+        val webFav = if (!tab.isHome) tab.webView?.favicon?.takeIf { !it.isRecycled } else null
+        val cached = if (!tab.isHome && liveFav == null && webFav == null && urlStr.isNotBlank()) {
+            loadCachedFavicon(urlStr)?.takeIf { !it.isRecycled }
+        } else {
+            null
+        }
+        when {
+            tab.isIncognito -> {
+                iv.setImageResource(R.drawable.ic_incognito)
+                iv.imageTintList = ColorStateList.valueOf(privateAccentColor(dark))
+            }
+            tab.isHome -> {
+                iv.setImageResource(R.drawable.ic_brand_square)
+                iv.imageTintList = null
+            }
+            liveFav != null -> {
+                iv.setImageBitmap(liveFav)
+                iv.imageTintList = null
+            }
+            webFav != null -> {
+                iv.setImageBitmap(webFav)
+                iv.imageTintList = null
+            }
+            cached != null -> {
+                iv.setImageBitmap(cached)
+                iv.imageTintList = null
+            }
+            else -> {
+                iv.setImageResource(R.drawable.ic_globe)
+                iv.imageTintList = ColorStateList.valueOf(secondaryText)
+            }
+        }
+    }
+
+    private fun persistTabFaviconAsync(tab: BrowserTab, rawUrl: String?, icon: Bitmap) {
+        if (tab.isIncognito || rawUrl.isNullOrBlank() || icon.isRecycled) return
+        val host = try {
+            Uri.parse(rawUrl).host?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        } ?: return
+        val copyForIo = try {
+            val cfg = icon.config
+            if (cfg != null && cfg != Bitmap.Config.HARDWARE) {
+                icon.copy(cfg, false)
+            } else {
+                Bitmap.createBitmap(icon.width.coerceAtLeast(1), icon.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { dst ->
+                    android.graphics.Canvas(dst).drawBitmap(icon, 0f, 0f, null)
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        } ?: return
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val file = faviconFileForHost(host)
+                FileOutputStream(file).use { out ->
+                    copyForIo.compress(Bitmap.CompressFormat.PNG, 95, out)
+                }
+            } catch (_: Exception) {
+            } finally {
+                copyForIo.recycle()
+            }
+        }
+    }
+
+    private fun publishGroupTabStripSnapshot(
+        groupId: String?,
+        activeTabId: String?,
+        orderedTabs: List<BrowserTab>,
+        pendingScrollToTabId: String? = null
+    ) {
+        val nextGen = ++groupTabsRenderGeneration
+        lastAppliedGroupStripGeneration = nextGen
+        val items = orderedTabs.map { tab ->
+            GroupTabStripItemSnapshot(
+                tabId = tab.id,
+                isActive = tab.id == activeTabId,
+                isHome = tab.isHome,
+                isIncognito = tab.isIncognito,
+                isLoading = tab.isLoading,
+                loadProgress = tab.loadProgress,
+                url = tab.webView?.url ?: tab.savedUrl,
+                faviconVersion = tab.faviconVersion
+            )
+        }.toList()
+        groupTabsStateFlow.value = GroupTabStripSnapshot(
+            groupId = groupId,
+            activeTabId = activeTabId,
+            items = items,
+            pendingScrollToTabId = pendingScrollToTabId,
+            generation = nextGen
+        )
+    }
+
+    private fun updateGroupTabChipFavicon(tab: BrowserTab) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            runOnUiThread { updateGroupTabChipFavicon(tab) }
+            return
+        }
+        if (isFinishing || isDestroyed) return
+        val active = activeTab()
+        val pair = groupTabChipViewsById[tab.id]
+        if (pair != null &&
+            binding.groupTabStripBar.visibility == View.VISIBLE &&
+            active?.groupId != null &&
+            tab.groupId == active.groupId &&
+            !isTabBarDragging &&
+            !isTabChipDragging
+        ) {
+            val dark = isDarkUi()
+            val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+            val (chip, ivFavicon) = pair
+            chip.contentDescription = tabDisplayTitle(tab)
+            bindGroupTabChipFavicon(ivFavicon, tab, dark, secondaryText)
+            val group = tabGroups.firstOrNull { it.id == active.groupId }
+            if (group != null) {
+                val ordered = orderedTabsForGroup(group)
+                publishGroupTabStripSnapshot(group.id, active.id, ordered)
+            }
+            return
+        }
+        renderGroupTabStrip()
+    }
+
+    private fun updateGroupTabChipState(tab: BrowserTab) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            runOnUiThread { updateGroupTabChipState(tab) }
+            return
+        }
+        if (isFinishing || isDestroyed) return
+        val active = activeTab()
+        val pair = groupTabChipViewsById[tab.id]
+        if (pair != null &&
+            binding.groupTabStripBar.visibility == View.VISIBLE &&
+            active?.groupId != null &&
+            tab.groupId == active.groupId &&
+            !isTabBarDragging &&
+            !isTabChipDragging
+        ) {
+            val dark = isDarkUi()
+            val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+            val group = tabGroups.firstOrNull { it.id == active.groupId } ?: return
+            val (chip, ivFavicon) = pair
+            chip.configureChip(
+                active = tab.id == active.id,
+                dark = dark,
+                accent = group.color,
+                style = prefs.tabBarProgressStyle,
+                loading = tab.isLoading,
+                progress = tab.loadProgress
+            )
+            chip.contentDescription = tabDisplayTitle(tab)
+            bindGroupTabChipFavicon(ivFavicon, tab, dark, secondaryText)
+            publishGroupTabStripSnapshot(group.id, active.id, orderedTabsForGroup(group))
+            return
+        }
+        renderGroupTabStrip()
+    }
+
+    private fun orderedTabsForGroup(group: TabGroup): List<BrowserTab> {
+        val seen = HashSet<String>()
+        val result = ArrayList<BrowserTab>(group.tabIds.size)
+        for (tid in group.tabIds) {
+            val t = tabs.firstOrNull { it.id == tid && it.groupId == group.id }
+            if (t != null && seen.add(tid)) {
+                result.add(t)
+            }
+        }
+        for (t in tabs) {
+            if (t.groupId == group.id && seen.add(t.id)) {
+                result.add(t)
+            }
+        }
+        return result
+    }
+
+    private fun scrollGroupStripToTab(
+        row: LinearLayout,
+        targetChip: View,
+        revealTrailingAddChip: Boolean,
+        isVertical: Boolean
+    ) {
+        val scrollAction = Runnable {
+            if (isFinishing || isDestroyed) return@Runnable
+            if (isVertical) {
+                val sv = binding.groupTabStripVerticalScroll
+                val scrollH = sv.height
+                val rowH = row.height
+                if (scrollH > 0 && rowH > scrollH) {
+                    val targetY = if (revealTrailingAddChip) {
+                        (rowH - scrollH).coerceAtLeast(0)
+                    } else {
+                        (targetChip.top + targetChip.height / 2 - scrollH / 2).coerceAtLeast(0)
+                    }
+                    sv.smoothScrollTo(0, targetY)
+                }
+            } else {
+                val hsv = binding.groupTabStripScroll
+                val scrollW = hsv.width
+                val rowW = row.width
+                if (scrollW > 0 && rowW > scrollW) {
+                    val targetX = if (revealTrailingAddChip) {
+                        (rowW - scrollW).coerceAtLeast(0)
+                    } else {
+                        (targetChip.left + targetChip.width / 2 - scrollW / 2).coerceAtLeast(0)
+                    }
+                    hsv.smoothScrollTo(targetX, 0)
+                }
+            }
+        }
+
+        val viewport = if (isVertical) binding.groupTabStripVerticalScroll else binding.groupTabStripScroll
+        if (row.isLayoutRequested || viewport.height == 0 || viewport.width == 0 || row.childCount == 0) {
+            row.viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    if (row.viewTreeObserver.isAlive) {
+                        row.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    }
+                    viewport.post(scrollAction)
+                }
+            })
+        } else {
+            viewport.post(scrollAction)
+        }
+    }
+
+    private fun renderGroupTabStrip(
+        scrollToTabId: String? = null,
+        fromStateCollector: Boolean = false
+    ) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            runOnUiThread { renderGroupTabStrip(scrollToTabId, fromStateCollector) }
+            return
+        }
+        if (isFinishing || isDestroyed) return
         if (isTabBarDragging || isTabChipDragging) return
         val active = activeTab()
         val groupId = active?.groupId
@@ -6700,31 +7047,28 @@ class BrowserActivity : AppCompatActivity() {
             if (binding.groupTabStripBar.visibility != View.GONE) {
                 binding.groupTabStripBar.visibility = View.GONE
             }
+            groupTabChipViewsById.clear()
             activeGroupChipView = null
             lastGroupStripActiveTabId = null
+            lastGroupStripTabIds = emptyList()
+            if (!fromStateCollector) {
+                publishGroupTabStripSnapshot(null, null, emptyList())
+            }
             updateUndoCloseBannerPosition()
             return
         }
 
-        val orderedGroupTabs = buildList<IndexedValue<BrowserTab>> {
-            val seen = HashSet<String>()
-            for (tid in group.tabIds) {
-                val idx = tabs.indexOfFirst { it.id == tid && it.groupId == group.id }
-                if (idx >= 0 && seen.add(tid)) {
-                    add(IndexedValue(idx, tabs[idx]))
-                }
-            }
-            tabs.forEachIndexed { idx, tab ->
-                if (tab.groupId == group.id && seen.add(tab.id)) {
-                    add(IndexedValue(idx, tab))
-                }
-            }
-        }
+        val orderedGroupTabs = orderedTabsForGroup(group)
 
         if (orderedGroupTabs.isEmpty()) {
             binding.groupTabStripBar.visibility = View.GONE
+            groupTabChipViewsById.clear()
             activeGroupChipView = null
             lastGroupStripActiveTabId = null
+            lastGroupStripTabIds = emptyList()
+            if (!fromStateCollector) {
+                publishGroupTabStripSnapshot(group.id, active.id, emptyList())
+            }
             updateUndoCloseBannerPosition()
             return
         }
@@ -6772,13 +7116,17 @@ class BrowserActivity : AppCompatActivity() {
         val row = if (isVertical) binding.groupTabStripVerticalRow else binding.groupTabStripRow
         binding.groupTabStripRow.removeAllViews()
         binding.groupTabStripVerticalRow.removeAllViews()
+        groupTabChipViewsById.clear()
 
+        val prevTabIds = lastGroupStripTabIds
+        val currentTabIds = orderedGroupTabs.map { it.id }
+        val newlyInsertedTabId = currentTabIds.lastOrNull { it !in prevTabIds }
         val chipSize = if (isVertical) (34 * density).toInt() else (30 * density).toInt()
         val faviconSize = (18 * density).toInt()
         val chipGap = (3 * density).toInt()
         var activeChipView: GroupTabChipView? = null
 
-        orderedGroupTabs.forEach { (_, tab) ->
+        orderedGroupTabs.forEach { tab ->
             val isActiveChip = tab.id == active.id
             val chip = GroupTabChipView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(chipSize, chipSize).apply {
@@ -6826,7 +7174,7 @@ class BrowserActivity : AppCompatActivity() {
                         anchorChip = chipView,
                         tab = tab,
                         group = group,
-                        orderedGroupTabs = orderedGroupTabs.map { it.value },
+                        orderedGroupTabs = orderedGroupTabs,
                         row = row,
                         isVertical = isVertical
                     )
@@ -6843,34 +7191,22 @@ class BrowserActivity : AppCompatActivity() {
                         outline.setOval(0, 0, view.width, view.height)
                     }
                 }
-                val urlStr = tab.webView?.url ?: tab.savedUrl
-                val cached = if (!tab.isHome && urlStr.isNotBlank()) loadCachedFavicon(urlStr) else null
-                val webFav = if (!tab.isHome) tab.webView?.favicon else null
-                when {
-                    tab.isIncognito -> {
-                        setImageResource(R.drawable.ic_incognito)
-                        imageTintList = ColorStateList.valueOf(privateAccentColor(dark))
-                    }
-                    tab.isHome -> {
-                        setImageResource(R.drawable.ic_brand_square)
-                        imageTintList = null
-                    }
-                    webFav != null && !webFav.isRecycled -> {
-                        setImageBitmap(webFav)
-                        imageTintList = null
-                    }
-                    cached != null && !cached.isRecycled -> {
-                        setImageBitmap(cached)
-                        imageTintList = null
-                    }
-                    else -> {
-                        setImageResource(R.drawable.ic_globe)
-                        imageTintList = ColorStateList.valueOf(secondaryText)
-                    }
-                }
+                bindGroupTabChipFavicon(this, tab, dark, secondaryText)
             }
             chip.addView(ivFavicon)
             row.addView(chip)
+            groupTabChipViewsById[tab.id] = chip to ivFavicon
+            if (tab.id == newlyInsertedTabId && prevTabIds.isNotEmpty()) {
+                chip.scaleX = 0.78f
+                chip.scaleY = 0.78f
+                chip.alpha = 0f
+                chip.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .alpha(1f)
+                    .setDuration(140L)
+                    .start()
+            }
             if (isActiveChip) {
                 activeChipView = chip
             }
@@ -6956,30 +7292,35 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.groupTabStripBar.visibility != View.VISIBLE) {
             binding.groupTabStripBar.visibility = View.VISIBLE
         }
+        row.requestLayout()
         updateUndoCloseBannerPosition()
 
         activeGroupChipView = activeChipView
         val activeChanged = lastGroupStripActiveTabId != active.id
         lastGroupStripActiveTabId = active.id
-        if (activeChanged) {
-            activeChipView?.let { targetChip ->
-                if (isVertical) {
-                    binding.groupTabStripVerticalScroll.post {
-                        val scrollH = binding.groupTabStripVerticalScroll.height
-                        if (scrollH > 0) {
-                            val targetY = (targetChip.top + targetChip.height / 2 - scrollH / 2).coerceAtLeast(0)
-                            binding.groupTabStripVerticalScroll.smoothScrollTo(0, targetY)
-                        }
-                    }
-                } else {
-                    binding.groupTabStripScroll.post {
-                        val scrollW = binding.groupTabStripScroll.width
-                        if (scrollW > 0) {
-                            val targetX = (targetChip.left + targetChip.width / 2 - scrollW / 2).coerceAtLeast(0)
-                            binding.groupTabStripScroll.smoothScrollTo(targetX, 0)
-                        }
-                    }
-                }
+        lastGroupStripTabIds = currentTabIds
+
+        if (!fromStateCollector) {
+            publishGroupTabStripSnapshot(
+                groupId = group.id,
+                activeTabId = active.id,
+                orderedTabs = orderedGroupTabs,
+                pendingScrollToTabId = scrollToTabId ?: newlyInsertedTabId
+            )
+        }
+
+        val targetIdToScroll = scrollToTabId ?: newlyInsertedTabId ?: if (activeChanged) active.id else null
+        if (targetIdToScroll != null) {
+            val targetChip = groupTabChipViewsById[targetIdToScroll]?.first
+            if (targetChip != null) {
+                val isLastChipInGroup = targetIdToScroll == currentTabIds.lastOrNull() &&
+                    (scrollToTabId != null || newlyInsertedTabId != null)
+                scrollGroupStripToTab(
+                    row = row,
+                    targetChip = targetChip,
+                    revealTrailingAddChip = isLastChipInGroup,
+                    isVertical = isVertical
+                )
             }
         }
     }
@@ -7422,31 +7763,7 @@ class BrowserActivity : AppCompatActivity() {
                     outline.setOval(0, 0, view.width, view.height)
                 }
             }
-            val urlStr = tab.webView?.url ?: tab.savedUrl
-            val cached = if (!tab.isHome && urlStr.isNotBlank()) loadCachedFavicon(urlStr) else null
-            val webFav = if (!tab.isHome) tab.webView?.favicon else null
-            when {
-                tab.isIncognito -> {
-                    setImageResource(R.drawable.ic_incognito)
-                    imageTintList = ColorStateList.valueOf(privateAccentColor(dark))
-                }
-                tab.isHome -> {
-                    setImageResource(R.drawable.ic_brand_square)
-                    imageTintList = null
-                }
-                webFav != null && !webFav.isRecycled -> {
-                    setImageBitmap(webFav)
-                    imageTintList = null
-                }
-                cached != null && !cached.isRecycled -> {
-                    setImageBitmap(cached)
-                    imageTintList = null
-                }
-                else -> {
-                    setImageResource(R.drawable.ic_globe)
-                    imageTintList = ColorStateList.valueOf(secondaryText)
-                }
-            }
+            bindGroupTabChipFavicon(this, tab, dark, secondaryText)
         }
         ghostChip.addView(ghostFavicon)
         ghost.addView(ghostChip)
@@ -8460,18 +8777,20 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun removeTabFromGroup(tab: BrowserTab) {
+    private fun removeTabFromGroup(tab: BrowserTab, notifyStrip: Boolean = true) {
         val gId = tab.groupId ?: return
         tab.groupId = null
         val group = tabGroups.firstOrNull { it.id == gId } ?: return
         group.tabIds.remove(tab.id)
         cleanupEmptyGroups()
-        renderGroupTabStrip()
+        if (notifyStrip) {
+            renderGroupTabStrip()
+        }
     }
 
     private fun assignTabToGroup(tab: BrowserTab, targetGroupId: String?) {
         if (tab.groupId == targetGroupId) return
-        removeTabFromGroup(tab)
+        removeTabFromGroup(tab, notifyStrip = false)
         if (targetGroupId != null) {
             val group = tabGroups.firstOrNull { it.id == targetGroupId } ?: return
             tab.groupId = group.id
@@ -8479,7 +8798,7 @@ class BrowserActivity : AppCompatActivity() {
                 group.tabIds.add(tab.id)
             }
         }
-        renderGroupTabStrip()
+        renderGroupTabStrip(scrollToTabId = if (targetGroupId != null && targetGroupId == activeTab()?.groupId) tab.id else null)
         schedulePersistTabs()
     }
 
@@ -8801,8 +9120,28 @@ class BrowserActivity : AppCompatActivity() {
                     }
                     savedBmp.recycle()
                     withContext(Dispatchers.Main) {
-                        if (!isFinishing && !isDestroyed && activeTab()?.isHome == true) {
-                            renderHomeShortcuts()
+                        if (!isFinishing && !isDestroyed) {
+                            if (activeTab()?.isHome == true) {
+                                renderHomeShortcuts()
+                            }
+                            val activeGid = activeTab()?.groupId
+                            if (activeGid != null) {
+                                val matchingTab = tabs.firstOrNull { tab ->
+                                    tab.groupId == activeGid && !tab.isHome && !tab.isIncognito &&
+                                        run {
+                                            val u = tab.webView?.url ?: tab.savedUrl
+                                            try {
+                                                Uri.parse(u).host.equals(host, ignoreCase = true)
+                                            } catch (_: Exception) {
+                                                false
+                                            }
+                                        }
+                                }
+                                if (matchingTab != null) {
+                                    matchingTab.faviconVersion++
+                                    updateGroupTabChipFavicon(matchingTab)
+                                }
+                            }
                         }
                     }
                 }
