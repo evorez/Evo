@@ -1557,10 +1557,12 @@ class BrowserActivity : AppCompatActivity() {
         val measured = binding.evoToolbarContainer.height
         if (measured > 0) return measured
         val density = resources.displayMetrics.density
+        val maxPillH = AddressBarMorphController.maximizedHeightPx(density)
+        val dockPad = if (prefs.barStyle == PrefsManager.BarStyle.DOCK) (4 * density).toInt() else 0
         return when (layoutMode) {
-            PrefsManager.BrowserBarLayout.COMPACT -> (if (prefs.barStyle == PrefsManager.BarStyle.DOCK) 60 else 48).let { (it * density).toInt() }
-            PrefsManager.BrowserBarLayout.BOTTOM -> (118 * density).toInt()
-            PrefsManager.BrowserBarLayout.TOP -> (if (prefs.barStyle == PrefsManager.BarStyle.DOCK) 60 else 48).let { (it * density).toInt() }
+            PrefsManager.BrowserBarLayout.COMPACT -> maxPillH + dockPad * 2
+            PrefsManager.BrowserBarLayout.BOTTOM -> (maxPillH * 2) + ((if (prefs.barStyle == PrefsManager.BarStyle.DOCK) 6 else 8) * density).toInt() + dockPad * 2
+            PrefsManager.BrowserBarLayout.TOP -> maxPillH + dockPad * 2
         }
     }
 
@@ -2061,12 +2063,13 @@ class BrowserActivity : AppCompatActivity() {
         }
         val sideChromePad = (8 * density).toInt()
         val dockSideChromePad = (6 * density).toInt()
-        val basePillHeightPx = (48 * density).toInt()
+        val minPillHeightPx = AddressBarMorphController.minimalHeightPx(density)
+        val basePillHeightPx = AddressBarMorphController.maximizedHeightPx(density)
 
         dedicatedPillBottomInsetPx = 0
         dedicatedPillTopInsetPx = 0
 
-        val dockInnerVerticalPad = if (isDockStyle) (6 * density).toInt() else 0
+        val dockInnerVerticalPad = if (isDockStyle) (4 * density).toInt() else 0
 
         val cornerLeft = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
             horizontalCornerInsetPx(lastCornerTopLeftPx, topInset + edgeMargin)
@@ -2168,12 +2171,13 @@ class BrowserActivity : AppCompatActivity() {
                     0
                 )
                 tabsPillLp?.let {
+                    it.width = pillHeight
                     it.height = pillHeight
                     binding.blurTabsPill.layoutParams = it
                 }
                 binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
                 omniboxSlotLp?.let {
-                    it.height = if (isMorphMinimized) (34 * density).toInt() else pillHeight
+                    it.height = if (isMorphMinimized) minPillHeightPx else pillHeight
                     val gapPx = if (editing || isMorphMinimized || !isDockStyle) 0 else (6 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
@@ -2181,6 +2185,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.blurOmniboxPill.updatePadding(top = 0, bottom = pillBottomPad)
                 menuPillLp?.let {
+                    it.width = pillHeight
                     it.height = pillHeight
                     binding.blurMenuPill.layoutParams = it
                 }
@@ -2222,11 +2227,13 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurMenuPill.visibility = View.GONE
                 binding.blurExpandedNavRow.visibility = if (editing || isMorphMinimized) View.GONE else View.VISIBLE
                 tabsPillLp?.let {
+                    it.width = basePillHeightPx
                     it.height = basePillHeightPx
                     binding.blurTabsPill.layoutParams = it
                 }
                 binding.blurTabsPill.updatePadding(top = 0, bottom = 0)
                 menuPillLp?.let {
+                    it.width = basePillHeightPx
                     it.height = basePillHeightPx
                     binding.blurMenuPill.layoutParams = it
                 }
@@ -2247,7 +2254,7 @@ class BrowserActivity : AppCompatActivity() {
                     0
                 )
                 omniboxSlotLp?.let {
-                    it.height = if (isMorphMinimized) (34 * density).toInt() else basePillHeightPx
+                    it.height = if (isMorphMinimized) minPillHeightPx else basePillHeightPx
                     it.marginStart = 0
                     it.marginEnd = 0
                     binding.omniboxSlot.layoutParams = it
@@ -2297,12 +2304,13 @@ class BrowserActivity : AppCompatActivity() {
                     0
                 )
                 tabsPillLp?.let {
+                    it.width = pillHeight
                     it.height = pillHeight
                     binding.blurTabsPill.layoutParams = it
                 }
                 binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
                 omniboxSlotLp?.let {
-                    it.height = if (isMorphMinimized) (34 * density).toInt() else pillHeight
+                    it.height = if (isMorphMinimized) minPillHeightPx else pillHeight
                     val gapPx = if (editing || isMorphMinimized || !isDockStyle) 0 else (6 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
@@ -2310,6 +2318,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.blurOmniboxPill.updatePadding(top = pillTopPad, bottom = 0)
                 menuPillLp?.let {
+                    it.width = pillHeight
                     it.height = pillHeight
                     binding.blurMenuPill.layoutParams = it
                 }
@@ -2963,8 +2972,9 @@ class BrowserActivity : AppCompatActivity() {
             binding.evoToolbarInner.background = null
             binding.omniboxPill.background = null
             binding.expandedNavRowContent.background = null
+            val maxCornerDp = AddressBarMorphController.MAXIMIZED_HEIGHT_DP * 0.5f
             val omniboxCornerDp = (binding.blurOmniboxPill.height.takeIf { it > 0 }?.toFloat()?.div(resources.displayMetrics.density)
-                ?: if (addressBarMorphController.isExpanded) 48f else 34f) * 0.5f
+                ?: if (addressBarMorphController.isExpanded) AddressBarMorphController.MAXIMIZED_HEIGHT_DP else AddressBarMorphController.MINIMAL_HEIGHT_DP) * 0.5f
             listOf(
                 binding.blurTabsPill,
                 binding.blurOmniboxPill,
@@ -2972,6 +2982,12 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurExpandedNavRow
             ).forEach { pill ->
                 val isMinimizedDockPill = pill === binding.blurOmniboxPill && !addressBarMorphController.isExpanded
+                val pillCornerDp = if (pill === binding.blurOmniboxPill) {
+                    omniboxCornerDp
+                } else {
+                    (pill.height.takeIf { it > 0 }?.toFloat()?.div(resources.displayMetrics.density)
+                        ?.times(0.5f)) ?: maxCornerDp
+                }
                 clearFrostedBackdropToDrawable(
                     view = pill,
                     drawable = when {
@@ -2980,7 +2996,7 @@ class BrowserActivity : AppCompatActivity() {
                             context = this,
                             mode = innerCapsuleMode,
                             isDark = dark,
-                            cornerDp = if (pill === binding.blurOmniboxPill) omniboxCornerDp else 24f,
+                            cornerDp = pillCornerDp,
                             isIncognito = isIncognito
                         )
                     },
@@ -2995,8 +3011,9 @@ class BrowserActivity : AppCompatActivity() {
         binding.blurFlushBarSurface.clearLoadingProgress()
         updateBarProgressForMorphState()
 
+        val maxCornerDp = AddressBarMorphController.MAXIMIZED_HEIGHT_DP * 0.5f
         val omniboxCornerDp = (binding.blurOmniboxPill.height.takeIf { it > 0 }?.toFloat()?.div(resources.displayMetrics.density)
-            ?: if (addressBarMorphController.isExpanded) 48f else 34f) * 0.5f
+            ?: if (addressBarMorphController.isExpanded) AddressBarMorphController.MAXIMIZED_HEIGHT_DP else AddressBarMorphController.MINIMAL_HEIGHT_DP) * 0.5f
         listOf(
             binding.blurTabsPill,
             binding.blurOmniboxPill,
@@ -3004,7 +3021,12 @@ class BrowserActivity : AppCompatActivity() {
             binding.blurExpandedNavRow
         ).forEach { pill ->
             pill.background = null
-            val pillCornerDp = if (pill === binding.blurOmniboxPill) omniboxCornerDp else 24f
+            val pillCornerDp = if (pill === binding.blurOmniboxPill) {
+                omniboxCornerDp
+            } else {
+                (pill.height.takeIf { it > 0 }?.toFloat()?.div(resources.displayMetrics.density)
+                    ?.times(0.5f)) ?: maxCornerDp
+            }
             EvoGlassHelper.applyFrostedBackdropSurface(
                 view = pill,
                 backdropSource = backdropSource,

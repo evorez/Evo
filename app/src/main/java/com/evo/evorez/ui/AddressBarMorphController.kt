@@ -44,6 +44,14 @@ class AddressBarMorphController(
 ) {
 
     companion object {
+        const val MINIMAL_HEIGHT_DP = 34f
+        const val MAXIMIZED_HEIGHT_SCALE = 1.15f
+        const val MAXIMIZED_HEIGHT_DP = MINIMAL_HEIGHT_DP * MAXIMIZED_HEIGHT_SCALE
+
+        fun minimalHeightPx(density: Float): Int = (MINIMAL_HEIGHT_DP * density).roundToInt()
+
+        fun maximizedHeightPx(density: Float): Int = (minimalHeightPx(density) * MAXIMIZED_HEIGHT_SCALE).roundToInt()
+
         private const val EXPAND_DURATION_MS = 260L
         private const val COLLAPSE_DURATION_MS = 220L
         private val MORPH_INTERPOLATOR = PathInterpolator(0.32f, 0.72f, 0f, 1f)
@@ -78,10 +86,10 @@ class AddressBarMorphController(
         get() = pillContainer.resources.displayMetrics.density
 
     private val minHeightPx: Int
-        get() = (34f * density).roundToInt()
+        get() = minimalHeightPx(density)
 
     private val maxHeightPx: Int
-        get() = (48f * density).roundToInt()
+        get() = maximizedHeightPx(density)
 
     private val dockFloatingMarginPx: Int
         get() = (6f * density).roundToInt()
