@@ -50,10 +50,16 @@ jobs:
       - name: Build Debug APK
         run: |
           if ! gradle assembleDebug -PevoVersionCode="${{ steps.ver.outputs.version_code }}" --no-daemon > build.log 2>&1; then
-            grep -E "e:|ERROR:|FAILURE:|What went wrong" -A 4 build.log | head -n 40 | while IFS= read -r line; do
+            exit 1
+          fi
+
+      - name: Report Build Failure
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            grep -E "^e:|ERROR:|FAILURE:|What went wrong|\* Exception is:" -A 2 build.log | head -n 10 | while IFS= read -r line; do
               echo "::error::$line"
             done
-            exit 1
           fi
 
       - name: Prepare Release APK
