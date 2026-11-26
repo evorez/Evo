@@ -1804,7 +1804,6 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun canAutoHideIdleToolbar(): Boolean {
-        if (!prefs.autoMinimizeToolbarIdle) return false
         if (isOmniboxEditing || isToolbarOrSheetTouchActive) return false
         if (binding.toolsFolderOverlay.visibility == View.VISIBLE) return false
         if (binding.dnsSheetOverlay.visibility == View.VISIBLE) return false
@@ -1814,6 +1813,7 @@ class BrowserActivity : AppCompatActivity() {
             val tab = activeTab() ?: return false
             return !tab.isHome && !isFullscreenVideoActive() && lastImeBottomPx == 0 && !binding.etBrowserUrl.hasFocus()
         }
+        if (!prefs.autoMinimizeToolbarIdle) return false
         return canAutoHideActiveTab()
     }
 
@@ -2047,7 +2047,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             binding.evoToolbarContainer.translationY = 0f
             binding.evoToolbarContainer.alpha = 1f
-            addressBarMorphController.setExpanded(false, animated = !immersiveLockedMini)
+            addressBarMorphController.setExpanded(false, animated = true)
         } else if (!showHandle) {
             addressBarMorphController.setExpanded(true, animated = false)
         }
@@ -2392,7 +2392,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val topPad = when {
             isHome -> 0
-            isSiteFullscreen && prefs.immersiveMode -> 0
+            isSiteFullscreen -> if (prefs.immersiveMode) 0 else topInset
             layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible -> {
                 val barHeight = measuredBarHeightPx(layoutMode)
                 if (prefs.barStyle == PrefsManager.BarStyle.DOCK) {
@@ -3427,11 +3427,10 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyOmniboxDockPillVisualState(isSettled: Boolean) {
+    private fun applyOmniboxDockPillVisualState(@Suppress("UNUSED_PARAMETER") isSettled: Boolean) {
         if (!shouldUseUnifiedDockBarSurface()) return
         // In DOCK mode, blurFlushBarSurface is the single unified bar surface; keep inner pills
         // strictly transparent at all times to prevent overlapping double-bars or 2nd-line artifacts.
-        if (!isSettled) return
         listOf(
             binding.blurTabsPill,
             binding.blurOmniboxPill,

@@ -535,15 +535,61 @@ class FrostedBackdropView @JvmOverloads constructor(
                 BorderMode.TOP_AND_SIDES -> {
                     borderPaint.color = borderColor
                     borderPaint.strokeWidth = strokePx
-                    borderRect.set(activeLeft + half, activeTop + half, activeRight - half, activeBottom + strokePx)
-                    buildShapePath(borderRect, half, shapePath)
+                    val left = activeLeft + half
+                    val top = activeTop + half
+                    val right = activeRight - half
+                    val bottom = activeBottom
+                    val maxR = minOf((right - left) * 0.5f, (bottom - top) * 0.5f)
+                    val r = if (morphDrawBoundsActive) {
+                        (morphCornerRadiusPx - half).coerceIn(0f, maxR)
+                    } else {
+                        ((if (topCornerDp >= 900f) maxR else topCornerDp * density) - half).coerceIn(0f, maxR)
+                    }
+                    shapePath.reset()
+                    shapePath.moveTo(left, bottom)
+                    if (r > 0.5f) {
+                        shapePath.lineTo(left, top + r)
+                        borderRect.set(left, top, left + r * 2f, top + r * 2f)
+                        shapePath.arcTo(borderRect, 180f, 90f, false)
+                        shapePath.lineTo(right - r, top)
+                        borderRect.set(right - r * 2f, top, right, top + r * 2f)
+                        shapePath.arcTo(borderRect, 270f, 90f, false)
+                        shapePath.lineTo(right, bottom)
+                    } else {
+                        shapePath.lineTo(left, top)
+                        shapePath.lineTo(right, top)
+                        shapePath.lineTo(right, bottom)
+                    }
                     canvas.drawPath(shapePath, borderPaint)
                 }
                 BorderMode.BOTTOM_AND_SIDES -> {
                     borderPaint.color = borderColor
                     borderPaint.strokeWidth = strokePx
-                    borderRect.set(activeLeft + half, activeTop - strokePx, activeRight - half, activeBottom - half)
-                    buildShapePath(borderRect, half, shapePath)
+                    val left = activeLeft + half
+                    val top = activeTop
+                    val right = activeRight - half
+                    val bottom = activeBottom - half
+                    val maxR = minOf((right - left) * 0.5f, (bottom - top) * 0.5f)
+                    val r = if (morphDrawBoundsActive) {
+                        (morphCornerRadiusPx - half).coerceIn(0f, maxR)
+                    } else {
+                        ((if (bottomCornerDp >= 900f) maxR else bottomCornerDp * density) - half).coerceIn(0f, maxR)
+                    }
+                    shapePath.reset()
+                    shapePath.moveTo(left, top)
+                    if (r > 0.5f) {
+                        shapePath.lineTo(left, bottom - r)
+                        borderRect.set(left, bottom - r * 2f, left + r * 2f, bottom)
+                        shapePath.arcTo(borderRect, 180f, -90f, false)
+                        shapePath.lineTo(right - r, bottom)
+                        borderRect.set(right - r * 2f, bottom - r * 2f, right, bottom)
+                        shapePath.arcTo(borderRect, 90f, -90f, false)
+                        shapePath.lineTo(right, top)
+                    } else {
+                        shapePath.lineTo(left, bottom)
+                        shapePath.lineTo(right, bottom)
+                        shapePath.lineTo(right, top)
+                    }
                     canvas.drawPath(shapePath, borderPaint)
                 }
                 BorderMode.ALL -> {

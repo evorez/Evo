@@ -341,10 +341,36 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         preview.previewFloatingGestureBar.visibility = if (!isDock && !isTop) View.VISIBLE else View.GONE
 
         val frameLp = preview.previewDeviceFrame.layoutParams
-        val targetFrameH = if (isTwoRow) (122f * density).roundToInt() else (92f * density).roundToInt()
+        val targetFrameH = if (isTwoRow) (136f * density).roundToInt() else (112f * density).roundToInt()
         if (frameLp.height != targetFrameH) {
             frameLp.height = targetFrameH
             preview.previewDeviceFrame.layoutParams = frameLp
+        }
+
+        // Mock webpage content behind translucent bar
+        preview.previewMockWebpageContent.gravity = if (isTop) Gravity.BOTTOM else Gravity.TOP
+        preview.previewMockWebpageContent.setPadding(
+            (16f * density).roundToInt(),
+            if (isTop) 0 else (12f * density).roundToInt(),
+            (16f * density).roundToInt(),
+            if (isTop) (12f * density).roundToInt() else 0
+        )
+        preview.previewMockPageChip.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 999f
+            setColor(Color.argb(120, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+        }
+        val lineTint = if (isNight) Color.argb(38, 255, 255, 255) else Color.argb(24, 0, 0, 0)
+        preview.previewMockPageLine1.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 999f
+            setColor(lineTint)
+        }
+        preview.previewMockPageCard.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 10f * density
+            setColor(if (isNight) Color.argb(24, 255, 255, 255) else Color.argb(18, 0, 0, 0))
+            setStroke((0.75f * density).roundToInt().coerceAtLeast(1), lineTint)
         }
 
         val lp = preview.previewToolbarContainer.layoutParams as FrameLayout.LayoutParams
