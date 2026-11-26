@@ -7,10 +7,9 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
-import android.transition.ChangeBounds
-import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -22,12 +21,15 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import com.evo.evorez.databinding.ActivityToolbarSettingsBinding
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.ui.FontManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlin.math.roundToInt
 
 class ToolbarSettingsActivity : AppCompatActivity() {
 
@@ -37,10 +39,17 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
     private val barPositionListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
-        if (key == PrefsManager.KEY_BROWSER_BAR_LAYOUT || key == PrefsManager.KEY_BAR_STYLE) {
+        if (key == PrefsManager.KEY_BROWSER_BAR_LAYOUT ||
+            key == "bar_style" ||
+            key == "glass_bar_mode" ||
+            key == "bottom_search_bar_surface_style" ||
+            key == "glass_tint_mode" ||
+            key == "accent_theme"
+        ) {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     bindInitialState()
+                    applyVisualTheme()
                 }
             }
         }
@@ -134,7 +143,13 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             dividerColor = dividerColor
         )
 
-        val btnBg = resolveAccentColor(isNight, accent)
+        val btnBg = when (accent) {
+            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
+            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
+            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
+            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
+            PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
+        }
 
         val toggleBg = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
@@ -162,309 +177,257 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             }
         }
 
-        stylePreviewViewportStatic(isNight, btnBg, primaryText)
-        updateStyleCardsAndPreview(animated = false)
+        updateBarStyleRadioCards(isNight = isNight, accentColor = btnBg)
+        updateLivePreviewCard(isNight = isNight, accentColor = btnBg, animated = false)
     }
 
-    private fun isNightUi(): Boolean {
-        return when (prefs.themeMode) {
-            PrefsManager.ThemeMode.DARK -> true
-            PrefsManager.ThemeMode.LIGHT -> false
-            PrefsManager.ThemeMode.SYSTEM -> {
-                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-            }
-        }
-    }
-
-    private fun resolveAccentColor(isNight: Boolean, accent: PrefsManager.AccentTheme): Int {
-        return when (accent) {
-            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
-            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
-            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
-            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
-            PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
+    private fun isNightTheme(): Boolean = when (prefs.themeMode) {
+        PrefsManager.ThemeMode.DARK -> true
+        PrefsManager.ThemeMode.LIGHT -> false
+        PrefsManager.ThemeMode.SYSTEM -> {
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
         }
     }
 
-    private fun dpF(dp: Float): Float = dp * resources.displayMetrics.density
-
-    private fun dpI(dp: Float): Int = dpF(dp).toInt()
-
-    private fun stylePreviewViewportStatic(isNight: Boolean, accentColor: Int, primaryText: Int) {
-        val preview = binding.toolbarPreviewCard
-        val viewportBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpF(16f)
-            setColor(if (isNight) Color.parseColor("#0D0D12") else Color.parseColor("#FFFFFF"))
-            setStroke(
-                dpI(1f).coerceAtLeast(1),
-                if (isNight) Color.parseColor("#24FFFFFF") else Color.parseColor("#18000000")
-            )
-        }
-        preview.previewViewportFrame.background = viewportBg
-        preview.previewViewportFrame.clipToOutline = true
-
-        preview.previewStatusTime.setTextColor(primaryText)
-        val dotColor = if (isNight) Color.parseColor("#66FFFFFF") else Color.parseColor("#55000000")
-        listOf(preview.previewStatusDot1, preview.previewStatusDot2).forEach { v ->
-            v.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpF(3f)
-                setColor(dotColor)
-            }
-        }
-
-        preview.previewHeroCard.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpF(12f)
-            setColor(
-                Color.argb(
-                    if (isNight) 34 else 22,
-                    Color.red(accentColor),
-                    Color.green(accentColor),
-                    Color.blue(accentColor)
-                )
-            )
-        }
-        preview.previewAccentBadge.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(accentColor)
-        }
-        preview.previewAccentChip.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpF(9f)
-            setColor(accentColor)
-        }
-
-        val skeletonStrong = if (isNight) Color.parseColor("#38FFFFFF") else Color.parseColor("#22000000")
-        val skeletonSoft = if (isNight) Color.parseColor("#20FFFFFF") else Color.parseColor("#12000000")
-        preview.previewHeroLine1.background = GradientDrawable().apply {
-            cornerRadius = dpF(4f)
-            setColor(skeletonStrong)
-        }
-        preview.previewHeroLine2.background = GradientDrawable().apply {
-            cornerRadius = dpF(3f)
-            setColor(skeletonSoft)
-        }
-        listOf(preview.previewTextLine1, preview.previewTextLine2, preview.previewTextLine3).forEachIndexed { idx, line ->
-            line.background = GradientDrawable().apply {
-                cornerRadius = dpF(4f)
-                setColor(if (idx == 0) skeletonStrong else skeletonSoft)
-            }
-        }
+    private fun activeAccentColorForUi(isNight: Boolean): Int = when (prefs.accentTheme) {
+        PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
+        PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
+        PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
+        PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
+        PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
     }
 
-    private fun updateStyleCardsAndPreview(animated: Boolean) {
-        val isNight = isNightUi()
-        val accentColor = resolveAccentColor(isNight, prefs.accentTheme)
-        val primaryText = if (isNight) Color.WHITE else Color.BLACK
-        val style = prefs.barStyle
-        val isFloating = style == PrefsManager.BarStyle.FLOATING
-        val isDock = style == PrefsManager.BarStyle.DOCK
+    private fun updateBarStyleRadioCards(isNight: Boolean, accentColor: Int) {
+        val density = resources.displayMetrics.density
+        val floatingSelected = prefs.barStyle == PrefsManager.BarStyle.FLOATING
+        val dockSelected = prefs.barStyle == PrefsManager.BarStyle.DOCK
 
-        // Style the Floating & Dock visual radio cards
-        fun bindStyleCard(
-            card: LinearLayout,
-            ring: FrameLayout,
-            check: View,
-            iconBox: FrameLayout,
-            iconBar: View,
-            selected: Boolean,
-            pillShape: Boolean
-        ) {
-            val cardStroke = if (selected) {
-                accentColor
-            } else if (isNight) {
-                Color.parseColor("#26FFFFFF")
-            } else {
-                Color.parseColor("#1A000000")
-            }
-            val cardFill = if (selected) {
-                Color.argb(
-                    if (isNight) 38 else 24,
-                    Color.red(accentColor),
-                    Color.green(accentColor),
-                    Color.blue(accentColor)
-                )
-            } else if (isNight) {
-                Color.parseColor("#12FFFFFF")
-            } else {
-                Color.parseColor("#B0FFFFFF")
-            }
+        val unselectedFill = if (isNight) Color.argb(20, 255, 255, 255) else Color.argb(14, 0, 0, 0)
+        val unselectedStroke = if (isNight) Color.argb(40, 255, 255, 255) else Color.argb(28, 0, 0, 0)
+        val selectedFill = Color.argb(34, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+
+        fun styleCard(card: LinearLayout, selected: Boolean) {
             card.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpF(16f)
-                setColor(cardFill)
-                setStroke(dpI(if (selected) 1.5f else 1f).coerceAtLeast(1), cardStroke)
+                cornerRadius = 16f * density
+                setColor(if (selected) selectedFill else unselectedFill)
+                setStroke(
+                    ((if (selected) 1.5f else 1f) * density).roundToInt().coerceAtLeast(1),
+                    if (selected) accentColor else unselectedStroke
+                )
             }
+        }
 
-            ring.background = GradientDrawable().apply {
+        styleCard(binding.cardStyleFloating, floatingSelected)
+        styleCard(binding.cardStyleDock, dockSelected)
+
+        val checkIconTint = if (isNight && prefs.accentTheme == PrefsManager.AccentTheme.BLACK_WHITE) {
+            Color.BLACK
+        } else {
+            Color.WHITE
+        }
+
+        fun styleRadio(outer: FrameLayout, check: View, selected: Boolean) {
+            outer.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 if (selected) {
                     setColor(accentColor)
+                    setStroke(0, Color.TRANSPARENT)
                 } else {
                     setColor(Color.TRANSPARENT)
-                    setStroke(
-                        dpI(1.5f).coerceAtLeast(1),
-                        if (isNight) Color.parseColor("#55FFFFFF") else Color.parseColor("#44000000")
-                    )
+                    setStroke((1.5f * density).roundToInt().coerceAtLeast(1), unselectedStroke)
                 }
             }
             check.visibility = if (selected) View.VISIBLE else View.GONE
             if (check is android.widget.ImageView) {
-                val checkTint = if (isNight && prefs.accentTheme == PrefsManager.AccentTheme.BLACK_WHITE) {
-                    Color.BLACK
-                } else {
-                    Color.WHITE
-                }
-                check.imageTintList = ColorStateList.valueOf(checkTint)
-            }
-
-            iconBox.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpF(7f)
-                setColor(if (isNight) Color.parseColor("#18FFFFFF") else Color.parseColor("#14000000"))
-                setStroke(
-                    1,
-                    if (isNight) Color.parseColor("#24FFFFFF") else Color.parseColor("#1A000000")
-                )
-            }
-            iconBox.clipToOutline = true
-            iconBar.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = if (pillShape) {
-                    val r = dpF(5f)
-                    floatArrayOf(r, r, r, r, r, r, r, r)
-                } else {
-                    val r = dpF(5f)
-                    floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                }
-                setColor(if (selected) accentColor else if (isNight) Color.parseColor("#AAFFFFFF") else Color.parseColor("#99000000"))
+                check.imageTintList = ColorStateList.valueOf(checkIconTint)
             }
         }
 
-        bindStyleCard(
-            card = binding.cardStyleFloating,
-            ring = binding.radioFloatingRing,
-            check = binding.radioFloatingCheck,
-            iconBox = binding.iconFloatingBox,
-            iconBar = binding.iconFloatingPill,
-            selected = isFloating,
-            pillShape = true
-        )
-        bindStyleCard(
-            card = binding.cardStyleDock,
-            ring = binding.radioDockRing,
-            check = binding.radioDockCheck,
-            iconBox = binding.iconDockBox,
-            iconBar = binding.iconDockBar,
-            selected = isDock,
-            pillShape = false
-        )
+        styleRadio(binding.radioFloatingOuter, binding.radioFloatingCheck, floatingSelected)
+        styleRadio(binding.radioDockOuter, binding.radioDockCheck, dockSelected)
 
-        // Update Live Preview Card
-        val preview = binding.toolbarPreviewCard
-        preview.tvPreviewStyleBadge.setText(
-            if (isFloating) R.string.bar_style_floating else R.string.bar_style_dock
-        )
-        preview.tvPreviewStyleBadge.background = GradientDrawable().apply {
+        // Wireframe diagrams inside cards
+        val frameStroke = if (isNight) Color.argb(56, 255, 255, 255) else Color.argb(46, 0, 0, 0)
+        val frameBg = if (isNight) Color.argb(36, 0, 0, 0) else Color.argb(20, 0, 0, 0)
+        listOf(binding.diagramFloatingBox, binding.diagramDockBox).forEach { box ->
+            box.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 8f * density
+                setColor(frameBg)
+                setStroke((1f * density).roundToInt().coerceAtLeast(1), frameStroke)
+            }
+        }
+        binding.diagramFloatingPill.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpF(999f)
-            setColor(
-                Color.argb(
-                    if (isNight) 44 else 28,
-                    Color.red(accentColor),
-                    Color.green(accentColor),
-                    Color.blue(accentColor)
-                )
-            )
+            cornerRadius = 999f
+            setColor(if (floatingSelected) accentColor else unselectedStroke)
         }
-        preview.tvPreviewStyleBadge.setTextColor(accentColor)
+        binding.diagramDockBar.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            val r = 6f * density
+            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            setColor(if (dockSelected) accentColor else unselectedStroke)
+        }
+    }
+
+    private fun updateLivePreviewCard(isNight: Boolean, accentColor: Int, animated: Boolean) {
+        val density = resources.displayMetrics.density
+        val preview = binding.toolbarPreviewCard
+        val isDock = prefs.barStyle == PrefsManager.BarStyle.DOCK
+        val layoutMode = prefs.browserBarLayout
+        val isTop = layoutMode == PrefsManager.BrowserBarLayout.TOP
+        val isTwoRow = layoutMode == PrefsManager.BrowserBarLayout.BOTTOM
+        val isGlass = prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR
+        val useAccentTint = prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT
 
         if (animated) {
-            TransitionManager.beginDelayedTransition(
-                preview.previewViewportFrame,
-                ChangeBounds().apply {
-                    duration = 240L
-                    interpolator = DecelerateInterpolator()
-                }
-            )
+            val transition = AutoTransition().apply {
+                duration = 260L
+                interpolator = DecelerateInterpolator()
+            }
+            TransitionManager.beginDelayedTransition(preview.previewDeviceFrame, transition)
         }
 
-        val isTopLayout = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
-        val barLp = preview.previewMockBarContainer.layoutParams as FrameLayout.LayoutParams
-        if (isFloating) {
-            barLp.height = dpI(34f)
-            barLp.gravity = (if (isTopLayout) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
-            barLp.marginStart = dpI(14f)
-            barLp.marginEnd = dpI(14f)
-            barLp.topMargin = if (isTopLayout) dpI(24f) else 0
-            barLp.bottomMargin = if (isTopLayout) 0 else dpI(10f)
-            preview.previewGestureBar.visibility = View.GONE
+        // Badge label
+        preview.tvPreviewModeBadge.text = getString(
+            if (isDock) R.string.bar_style_dock else R.string.bar_style_floating
+        )
+        preview.tvPreviewModeBadge.setTextColor(accentColor)
+        preview.tvPreviewModeBadge.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 999f
+            setColor(Color.argb(32, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+        }
+
+        // Mock device viewport & webpage content
+        val frameBg = if (isNight) Color.parseColor("#0D0F14") else Color.parseColor("#E9ECF2")
+        val frameStroke = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(34, 0, 0, 0)
+        preview.previewDeviceFrame.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 18f * density
+            setColor(frameBg)
+            setStroke((1f * density).roundToInt().coerceAtLeast(1), frameStroke)
+        }
+        preview.previewDeviceFrame.clipToOutline = true
+        preview.previewDeviceFrame.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, 18f * density)
+            }
+        }
+
+        val cardBg = if (isNight) Color.argb(26, 255, 255, 255) else Color.argb(215, 255, 255, 255)
+        val blockShape: (Int, Float) -> GradientDrawable = { color, radiusDp ->
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radiusDp * density
+                setColor(color)
+            }
+        }
+        preview.previewWebHeroCard.background = blockShape(cardBg, 14f)
+        preview.previewWebLowerBlock.background = blockShape(cardBg, 14f)
+
+        val lineColor = if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
+        listOf(
+            preview.previewStatusTime,
+            preview.previewStatusIcons,
+            preview.previewMockLine1,
+            preview.previewMockLine2,
+            preview.previewMockLine3,
+            preview.previewMockLine4,
+            preview.previewDockGestureBar,
+            preview.previewFloatingGestureBar
+        ).forEach { v ->
+            v.background = blockShape(lineColor, 99f)
+        }
+
+        preview.previewAccentAvatar.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.argb(64, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+            setStroke((1.5f * density).roundToInt().coerceAtLeast(1), accentColor)
+        }
+        preview.previewAccentPillChip.background = blockShape(accentColor, 99f)
+        preview.previewAccentDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(accentColor)
+        }
+        preview.previewAccentProgressLine.background = blockShape(accentColor, 99f)
+
+        // Preview toolbar placement & glass/dock surface
+        preview.previewNavRow.visibility = if (isTwoRow) View.VISIBLE else View.GONE
+        preview.previewDockGestureBar.visibility = if (isDock && !isTop) View.VISIBLE else View.GONE
+        preview.previewFloatingGestureBar.visibility = if (!isDock && !isTop) View.VISIBLE else View.GONE
+
+        val lp = preview.previewToolbarContainer.layoutParams as FrameLayout.LayoutParams
+        if (isDock) {
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.marginStart = 0
+            lp.marginEnd = 0
+            if (isTop) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = 0
+                lp.bottomMargin = 0
+            } else {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = 0
+                lp.bottomMargin = 0
+            }
         } else {
-            barLp.height = dpI(42f)
-            barLp.gravity = (if (isTopLayout) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
-            barLp.marginStart = 0
-            barLp.marginEnd = 0
-            barLp.topMargin = 0
-            barLp.bottomMargin = 0
-            preview.previewGestureBar.visibility = if (isTopLayout) View.GONE else View.VISIBLE
+            val hMargin = (14f * density).roundToInt()
+            val vMargin = (12f * density).roundToInt()
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.marginStart = hMargin
+            lp.marginEnd = hMargin
+            if (isTop) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = (10f * density).roundToInt()
+                lp.bottomMargin = 0
+            } else {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = 0
+                lp.bottomMargin = vMargin
+            }
         }
-        preview.previewMockBarContainer.layoutParams = barLp
+        preview.previewToolbarContainer.layoutParams = lp
 
-        val isGlass = prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR
-        val useAccentTint = isGlass && prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT
-        val barFillColor = when {
+        val barFill = when {
+            !isGlass -> if (isNight) Color.parseColor("#181A20") else Color.parseColor("#FFFFFF")
             useAccentTint -> Color.argb(
-                if (isNight) 136 else 188,
+                if (isNight) 172 else 196,
                 Color.red(accentColor),
                 Color.green(accentColor),
                 Color.blue(accentColor)
             )
-            isGlass && prefs.glassBarMode == PrefsManager.GlassBarMode.FROSTED -> {
-                if (isNight) Color.argb(206, 26, 26, 30) else Color.argb(214, 248, 248, 252)
-            }
-            isGlass -> {
-                if (isNight) Color.argb(156, 28, 28, 34) else Color.argb(182, 245, 245, 250)
-            }
-            else -> {
-                if (isNight) Color.parseColor("#FF1C1C1E") else Color.parseColor("#FFF2F2F7")
-            }
+            isNight -> Color.argb(176, 22, 24, 30)
+            else -> Color.argb(198, 252, 253, 255)
         }
-        val barStrokeColor = if (isNight) Color.parseColor("#20FFFFFF") else Color.parseColor("#1C000000")
-        val barCornerRadii = when {
-            isFloating -> {
-                val r = dpF(17f)
-                floatArrayOf(r, r, r, r, r, r, r, r)
-            }
-            isTopLayout -> {
-                val r = dpF(14f)
-                floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-            }
-            else -> {
-                val r = dpF(14f)
-                floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
-        }
-        preview.previewMockBarContainer.background = GradientDrawable().apply {
+        val barStroke = if (isNight) Color.parseColor("#20FFFFFF") else Color.argb(46, 0, 0, 0)
+        val previewSurface = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadii = barCornerRadii
-            setColor(barFillColor)
-            setStroke(1, barStrokeColor)
+            if (isDock) {
+                val r = 18f * density
+                cornerRadii = if (isTop) {
+                    floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+                } else {
+                    floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                }
+            } else {
+                cornerRadius = if (isTwoRow) 24f * density else 999f
+            }
+            setColor(barFill)
+            setStroke((1f * density).roundToInt().coerceAtLeast(1), barStroke)
         }
-        preview.previewMockBarContainer.clipToOutline = true
+        preview.previewToolbarSurface.background = previewSurface
 
-        preview.previewBarLock.imageTintList = ColorStateList.valueOf(primaryText)
-        preview.previewBarUrl.setTextColor(primaryText)
-        preview.previewBarAccentDot.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(accentColor)
+        val barTextColor = if (isNight || useAccentTint) Color.WHITE else Color.parseColor("#1C1C1E")
+        preview.previewUrlText.setTextColor(barTextColor)
+        listOf(preview.previewTabDot, preview.previewLockIcon, preview.previewMenuIcon).forEach { iv ->
+            iv.imageTintList = ColorStateList.valueOf(barTextColor)
         }
-        preview.previewGestureBar.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpF(2f)
-            setColor(if (isNight) Color.parseColor("#55FFFFFF") else Color.parseColor("#44000000"))
+        for (i in 0 until preview.previewNavRow.childCount) {
+            (preview.previewNavRow.getChildAt(i) as? android.widget.ImageView)?.imageTintList =
+                ColorStateList.valueOf(barTextColor)
         }
     }
 
@@ -508,7 +471,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             }
         }
         updateGlassBarDesc()
-        updateStyleCardsAndPreview(animated = false)
 
         when (prefs.scrollToolbarMode) {
             PrefsManager.ScrollToolbarMode.MINIMIZE -> binding.toggleScrollToolbarMode.check(R.id.btnScrollMinimize)
@@ -552,7 +514,8 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 R.id.btnBarTop -> PrefsManager.BrowserBarLayout.TOP
                 else -> PrefsManager.BrowserBarLayout.COMPACT
             }
-            updateStyleCardsAndPreview(animated = true)
+            val night = isNightTheme()
+            updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
         }
 
         binding.toggleGlassBarMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -572,22 +535,21 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 }
             }
             updateGlassBarDesc()
-            updateStyleCardsAndPreview(animated = false)
+            val night = isNightTheme()
+            updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
         }
 
-        binding.cardStyleFloating.setOnClickListener {
-            if (prefs.barStyle != PrefsManager.BarStyle.FLOATING) {
-                prefs.barStyle = PrefsManager.BarStyle.FLOATING
-                updateStyleCardsAndPreview(animated = true)
+        val selectBarStyle: (PrefsManager.BarStyle) -> Unit = { selected ->
+            if (prefs.barStyle != selected) {
+                prefs.barStyle = selected
             }
+            val night = isNightTheme()
+            val accentColor = activeAccentColorForUi(night)
+            updateBarStyleRadioCards(isNight = night, accentColor = accentColor)
+            updateLivePreviewCard(isNight = night, accentColor = accentColor, animated = true)
         }
-
-        binding.cardStyleDock.setOnClickListener {
-            if (prefs.barStyle != PrefsManager.BarStyle.DOCK) {
-                prefs.barStyle = PrefsManager.BarStyle.DOCK
-                updateStyleCardsAndPreview(animated = true)
-            }
-        }
+        binding.cardStyleFloating.setOnClickListener { selectBarStyle(PrefsManager.BarStyle.FLOATING) }
+        binding.cardStyleDock.setOnClickListener { selectBarStyle(PrefsManager.BarStyle.DOCK) }
 
         binding.toggleScrollToolbarMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener

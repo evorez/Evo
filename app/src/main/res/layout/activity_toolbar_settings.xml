@@ -228,9 +228,9 @@
                         android:textSize="14sp" />
 
                     <LinearLayout
-                        android:id="@+id/barStyleCardsRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:baselineAligned="false"
                         android:orientation="horizontal">
 
                         <!-- Floating Capsule Radio Card -->
@@ -251,20 +251,18 @@
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal">
 
+                                <!-- Mini wireframe diagram: floating pill above edge -->
                                 <FrameLayout
-                                    android:id="@+id/iconFloatingBox"
-                                    android:layout_width="42dp"
-                                    android:layout_height="26dp"
-                                    android:padding="4dp">
+                                    android:id="@+id/diagramFloatingBox"
+                                    android:layout_width="40dp"
+                                    android:layout_height="28dp">
 
                                     <View
-                                        android:id="@+id/iconFloatingPill"
-                                        android:layout_width="match_parent"
+                                        android:id="@+id/diagramFloatingPill"
+                                        android:layout_width="30dp"
                                         android:layout_height="10dp"
                                         android:layout_gravity="bottom|center_horizontal"
-                                        android:layout_marginStart="2dp"
-                                        android:layout_marginEnd="2dp"
-                                        android:layout_marginBottom="2dp" />
+                                        android:layout_marginBottom="5dp" />
                                 </FrameLayout>
 
                                 <Space
@@ -273,7 +271,7 @@
                                     android:layout_weight="1" />
 
                                 <FrameLayout
-                                    android:id="@+id/radioFloatingRing"
+                                    android:id="@+id/radioFloatingOuter"
                                     android:layout_width="20dp"
                                     android:layout_height="20dp">
 
@@ -283,23 +281,20 @@
                                         android:layout_height="12dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_check"
-                                        android:visibility="gone" />
+                                        android:src="@drawable/ic_check" />
                                 </FrameLayout>
                             </LinearLayout>
 
                             <TextView
-                                android:id="@+id/tvFloatingTitle"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="10dp"
                                 android:fontFamily="sans-serif-medium"
                                 android:text="@string/bar_style_floating"
                                 android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="13sp" />
+                                android:textSize="13.5sp" />
 
                             <TextView
-                                android:id="@+id/tvFloatingDesc"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="3dp"
@@ -307,7 +302,7 @@
                                 android:tag="secondary"
                                 android:text="@string/bar_style_floating_desc"
                                 android:textColor="?android:attr/textColorSecondary"
-                                android:textSize="11sp" />
+                                android:textSize="11.5sp" />
                         </LinearLayout>
 
                         <!-- Bottom Dock Radio Card -->
@@ -328,15 +323,16 @@
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal">
 
+                                <!-- Mini wireframe diagram: flush dock attached to bottom -->
                                 <FrameLayout
-                                    android:id="@+id/iconDockBox"
-                                    android:layout_width="42dp"
-                                    android:layout_height="26dp">
+                                    android:id="@+id/diagramDockBox"
+                                    android:layout_width="40dp"
+                                    android:layout_height="28dp">
 
                                     <View
-                                        android:id="@+id/iconDockBar"
+                                        android:id="@+id/diagramDockBar"
                                         android:layout_width="match_parent"
-                                        android:layout_height="11dp"
+                                        android:layout_height="13dp"
                                         android:layout_gravity="bottom" />
                                 </FrameLayout>
 
@@ -346,7 +342,7 @@
                                     android:layout_weight="1" />
 
                                 <FrameLayout
-                                    android:id="@+id/radioDockRing"
+                                    android:id="@+id/radioDockOuter"
                                     android:layout_width="20dp"
                                     android:layout_height="20dp">
 
@@ -356,23 +352,20 @@
                                         android:layout_height="12dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_check"
-                                        android:visibility="gone" />
+                                        android:src="@drawable/ic_check" />
                                 </FrameLayout>
                             </LinearLayout>
 
                             <TextView
-                                android:id="@+id/tvDockTitle"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="10dp"
                                 android:fontFamily="sans-serif-medium"
                                 android:text="@string/bar_style_dock"
                                 android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="13sp" />
+                                android:textSize="13.5sp" />
 
                             <TextView
-                                android:id="@+id/tvDockDesc"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="3dp"
@@ -380,7 +373,7 @@
                                 android:tag="secondary"
                                 android:text="@string/bar_style_dock_desc"
                                 android:textColor="?android:attr/textColorSecondary"
-                                android:textSize="11sp" />
+                                android:textSize="11.5sp" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>

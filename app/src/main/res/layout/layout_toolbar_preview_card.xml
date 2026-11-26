@@ -4,105 +4,101 @@
     android:id="@+id/cardToolbarLivePreview"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="18dp"
+    android:layout_marginTop="16dp"
     android:background="@drawable/bg_glass_card_blue"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="14dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="10dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
+            android:id="@+id/tvPreviewHeader"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.08"
+            android:letterSpacing="0.06"
             android:tag="secondary"
             android:text="@string/toolbar_live_preview_label"
+            android:textAllCaps="true"
             android:textColor="?android:attr/textColorSecondary"
             android:textSize="11sp" />
 
         <TextView
-            android:id="@+id/tvPreviewStyleBadge"
+            android:id="@+id/tvPreviewModeBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
             android:paddingStart="10dp"
-            android:paddingTop="4dp"
+            android:paddingTop="3dp"
             android:paddingEnd="10dp"
-            android:paddingBottom="4dp"
+            android:paddingBottom="3dp"
             android:text="@string/bar_style_floating"
-            android:textColor="?android:attr/textColorPrimary"
             android:textSize="11sp" />
     </LinearLayout>
 
+    <!-- Mock browser viewport -->
     <FrameLayout
-        android:id="@+id/previewViewportFrame"
+        android:id="@+id/previewDeviceFrame"
         android:layout_width="match_parent"
         android:layout_height="176dp"
         android:clipChildren="true"
-        android:clipToPadding="true">
+        android:clipToPadding="false">
 
-        <!-- Mock Webpage Content -->
+        <!-- Simulated webpage background & content that sits behind the glass bar -->
         <LinearLayout
             android:id="@+id/previewMockWebpage"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
-            android:paddingStart="14dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="14dp">
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp">
 
-            <!-- Mock Status Bar -->
+            <!-- Mock status bar row -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <TextView
+                <View
                     android:id="@+id/previewStatusTime"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="9:41"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="10sp" />
-
-                <View
-                    android:id="@+id/previewStatusDot1"
-                    android:layout_width="10dp"
+                    android:layout_width="28dp"
                     android:layout_height="5dp"
-                    android:layout_marginEnd="4dp" />
+                    android:alpha="0.45" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
                 <View
-                    android:id="@+id/previewStatusDot2"
-                    android:layout_width="14dp"
-                    android:layout_height="6dp" />
+                    android:id="@+id/previewStatusIcons"
+                    android:layout_width="34dp"
+                    android:layout_height="5dp"
+                    android:alpha="0.38" />
             </LinearLayout>
 
-            <!-- Mock Hero Card -->
+            <!-- Hero accent card behind the bar so glass/accent transparency is unmistakable -->
             <LinearLayout
-                android:id="@+id/previewHeroCard"
+                android:id="@+id/previewWebHeroCard"
                 android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:layout_marginTop="10dp"
+                android:layout_height="56dp"
+                android:layout_marginTop="14dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp">
+                android:padding="12dp">
 
                 <View
-                    android:id="@+id/previewAccentBadge"
-                    android:layout_width="26dp"
-                    android:layout_height="26dp" />
+                    android:id="@+id/previewAccentAvatar"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -112,95 +108,198 @@
                     android:orientation="vertical">
 
                     <View
-                        android:id="@+id/previewHeroLine1"
+                        android:id="@+id/previewMockLine1"
                         android:layout_width="112dp"
-                        android:layout_height="8dp" />
+                        android:layout_height="7dp"
+                        android:alpha="0.65" />
 
                     <View
-                        android:id="@+id/previewHeroLine2"
+                        android:id="@+id/previewMockLine2"
                         android:layout_width="76dp"
-                        android:layout_height="6dp"
-                        android:layout_marginTop="6dp" />
+                        android:layout_height="5dp"
+                        android:layout_marginTop="6dp"
+                        android:alpha="0.35" />
                 </LinearLayout>
 
                 <View
-                    android:id="@+id/previewAccentChip"
-                    android:layout_width="42dp"
+                    android:id="@+id/previewAccentPillChip"
+                    android:layout_width="38dp"
                     android:layout_height="18dp" />
             </LinearLayout>
 
-            <!-- Mock Article Lines -->
-            <View
-                android:id="@+id/previewTextLine1"
+            <!-- Lower content block directly under bottom toolbar for live translucency contrast -->
+            <LinearLayout
+                android:id="@+id/previewWebLowerBlock"
                 android:layout_width="match_parent"
-                android:layout_height="7dp"
-                android:layout_marginTop="12dp" />
+                android:layout_height="64dp"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical"
+                android:padding="12dp">
 
-            <View
-                android:id="@+id/previewTextLine2"
-                android:layout_width="210dp"
-                android:layout_height="7dp"
-                android:layout_marginTop="7dp" />
+                <View
+                    android:id="@+id/previewMockLine3"
+                    android:layout_width="148dp"
+                    android:layout_height="7dp"
+                    android:alpha="0.55" />
 
-            <View
-                android:id="@+id/previewTextLine3"
-                android:layout_width="156dp"
-                android:layout_height="7dp"
-                android:layout_marginTop="7dp" />
+                <View
+                    android:id="@+id/previewMockLine4"
+                    android:layout_width="196dp"
+                    android:layout_height="5dp"
+                    android:layout_marginTop="8dp"
+                    android:alpha="0.32" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Animated Mock Browser Bar -->
+        <!-- Animated live toolbar preview (Floating Pill <-> Bottom Dock <-> Top) -->
         <LinearLayout
-            android:id="@+id/previewMockBarContainer"
+            android:id="@+id/previewToolbarContainer"
             android:layout_width="match_parent"
-            android:layout_height="34dp"
+            android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
             android:layout_marginStart="14dp"
             android:layout_marginEnd="14dp"
-            android:layout_marginBottom="10dp"
-            android:gravity="center"
+            android:layout_marginBottom="12dp"
             android:orientation="vertical">
 
             <LinearLayout
-                android:id="@+id/previewMockBarRow"
+                android:id="@+id/previewToolbarSurface"
                 android:layout_width="match_parent"
-                android:layout_height="34dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp">
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingStart="10dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="6dp">
 
-                <ImageView
-                    android:id="@+id/previewBarLock"
-                    android:layout_width="11dp"
-                    android:layout_height="11dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_lock" />
-
-                <TextView
-                    android:id="@+id/previewBarUrl"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:fontFamily="sans-serif-medium"
+                <!-- Optional 2nd row for BOTTOM 2-row layout -->
+                <LinearLayout
+                    android:id="@+id/previewNavRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="22dp"
+                    android:layout_marginBottom="4dp"
                     android:gravity="center"
-                    android:text="evo.browser"
-                    android:textSize="11sp" />
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:layout_weight="1"
+                        android:alpha="0.72"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_back" />
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:layout_weight="1"
+                        android:alpha="0.72"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_forward" />
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:layout_weight="1"
+                        android:alpha="0.72"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_plus" />
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:layout_weight="1"
+                        android:alpha="0.72"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_refresh" />
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:layout_weight="1"
+                        android:alpha="0.72"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_more_horiz" />
+                </LinearLayout>
+
+                <!-- Primary address bar row -->
+                <LinearLayout
+                    android:id="@+id/previewAddressRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="28dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/previewTabDot"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:alpha="0.75"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_plus" />
+
+                    <ImageView
+                        android:id="@+id/previewLockIcon"
+                        android:layout_width="12dp"
+                        android:layout_height="12dp"
+                        android:layout_marginStart="8dp"
+                        android:alpha="0.82"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_lock" />
+
+                    <TextView
+                        android:id="@+id/previewUrlText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
+                        android:text="evobrowser.app"
+                        android:textSize="11.5sp" />
+
+                    <View
+                        android:id="@+id/previewAccentDot"
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
+                        android:layout_marginEnd="8dp" />
+
+                    <ImageView
+                        android:id="@+id/previewMenuIcon"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:alpha="0.82"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_more_horiz" />
+                </LinearLayout>
 
                 <View
-                    android:id="@+id/previewBarAccentDot"
-                    android:layout_width="8dp"
-                    android:layout_height="8dp" />
-            </LinearLayout>
+                    android:id="@+id/previewAccentProgressLine"
+                    android:layout_width="72dp"
+                    android:layout_height="2dp"
+                    android:layout_gravity="start"
+                    android:layout_marginTop="2dp" />
 
-            <View
-                android:id="@+id/previewGestureBar"
-                android:layout_width="64dp"
-                android:layout_height="3dp"
-                android:layout_marginTop="2dp"
-                android:layout_marginBottom="4dp"
-                android:visibility="gone" />
+                <!-- Gesture handle tucked inside Dock mode only -->
+                <View
+                    android:id="@+id/previewDockGestureBar"
+                    android:layout_width="44dp"
+                    android:layout_height="3dp"
+                    android:layout_marginTop="6dp"
+                    android:alpha="0.45"
+                    android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
+
+        <!-- Gesture handle visible below Floating Pill only -->
+        <View
+            android:id="@+id/previewFloatingGestureBar"
+            android:layout_width="44dp"
+            android:layout_height="3dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="4dp"
+            android:alpha="0.45" />
     </FrameLayout>
 </LinearLayout>

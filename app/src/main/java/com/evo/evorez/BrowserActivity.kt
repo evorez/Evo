@@ -502,6 +502,7 @@ class BrowserActivity : AppCompatActivity() {
                         applyVisualTheme()
                         applyToolbarLayout()
                         applyGlassBarSurfaceForActiveTab()
+                        updateWebContainerBounds()
                         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
                             configureBottomSheetGlassClipAndBase(
                                 isDark = isDarkUi(),
@@ -2742,7 +2743,11 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
                 binding.blurMenuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
-                val chromePad = if (isDockStyle) dockSideChromePad else sideChromePad
+                val chromePad = when {
+                    isDockStyle -> dockSideChromePad
+                    AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing -> 0
+                    else -> sideChromePad
+                }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 tabsPillLp?.let {
                     it.width = pillHeight
