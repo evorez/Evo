@@ -3545,7 +3545,7 @@ class BrowserActivity : AppCompatActivity() {
                 val initialsBmp = makeProfileInitialsBitmap(
                     prefs.homeProfileName.ifBlank { "E" },
                     accent,
-                    (220 * density).toInt()
+                    (110 * density).toInt()
                 )
                 binding.ivHomeProfileAvatar.imageTintList = null
                 binding.ivHomeProfileAvatar.setImageBitmap(initialsBmp)
@@ -3559,10 +3559,10 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         if (hasAvatar) {
-            val avatarDim = (220 * density).toInt()
+            val avatarDim = (110 * density).toInt()
             (binding.ivHomeProfileAvatar.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-                val topGap = (8 * density).toInt()
-                val bottomGap = (4 * density).toInt()
+                val topGap = (12 * density).toInt()
+                val bottomGap = (8 * density).toInt()
                 if (lp.width != avatarDim || lp.height != avatarDim || lp.topMargin != topGap || lp.bottomMargin != bottomGap) {
                     lp.width = avatarDim
                     lp.height = avatarDim
@@ -3618,7 +3618,7 @@ class BrowserActivity : AppCompatActivity() {
         (binding.homeHeaderTextCol.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
             lp.width = if (stackVertically) ViewGroup.LayoutParams.WRAP_CONTENT else 0
             lp.weight = if (stackVertically) 0f else 1f
-            lp.topMargin = if (hasAvatar) (12 * density).toInt() else 0
+            lp.topMargin = if (hasAvatar) (10 * density).toInt() else 0
             binding.homeHeaderTextCol.layoutParams = lp
         }
         (binding.tvHomeTechTitle.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
