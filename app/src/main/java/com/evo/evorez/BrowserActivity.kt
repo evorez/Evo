@@ -65,12 +65,14 @@ import android.view.inputmethod.InputMethodManager
 import android.view.textclassifier.TextClassifier
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import com.evo.evorez.downloads.EvoDownloadHandler
 import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.AddressBarMorphController
 import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.GroupTabChipView
 import com.evo.evorez.ui.PillProgressBorderDrawable
+import com.evo.evorez.ui.ToolbarContrastController
 import kotlin.math.roundToInt
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
@@ -256,6 +258,8 @@ class BrowserActivity : AppCompatActivity() {
     private var isAppModeBarTemporarilyRevealed = false
     private var activePermissionPromptCount = 0
     private var isBarHiddenByScroll = false
+    private var isImmersiveFullscreenLocked = false
+    private var isImmersiveBarExplicitlyExpanded = false
     private var barAnimGeneration = 0
     private var scrollAccumulatedDy = 0
     private var activeTouchGestureId = 0L
@@ -289,6 +293,7 @@ class BrowserActivity : AppCompatActivity() {
     private var lastTouchEventTimeMs = 0L
     private var suppressScrollEventsUntilMs = 0L
     private lateinit var addressBarMorphController: AddressBarMorphController
+    private lateinit var toolbarContrastController: ToolbarContrastController
     private var isTabSessionReady = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val persistTabsRunnable = Runnable {
@@ -1070,6 +1075,54 @@ class BrowserActivity : AppCompatActivity() {
             }
         )
 
+        toolbarContrastController = ToolbarContrastController(
+            primaryTextViews = listOf(
+                binding.unifiedCapsuleContent.tvUnifiedDomainDisplay,
+                binding.tvBrowserUrlDisplay,
+                binding.etBrowserUrl,
+                binding.unifiedCapsuleContent.tvCapsuleTabCount,
+                binding.tvCompactTabCount,
+                binding.tvNavBarTabCount
+            ),
+            tintableIcons = listOf(
+                binding.unifiedCapsuleContent.ivCapsuleTabsIcon,
+                binding.unifiedCapsuleContent.ivCapsuleShareIcon,
+                binding.unifiedCapsuleContent.ivCapsuleReloadIcon,
+                binding.unifiedCapsuleContent.ivCapsuleMenuIcon,
+                binding.ivCompactTabsIcon,
+                binding.btnBrowserMenu,
+                binding.btnOmniboxShare,
+                binding.btnBrowserReload,
+                binding.btnUrlClear,
+                binding.btnOmniboxPaste,
+                binding.btnVoiceSearch,
+                binding.ivNavBarTabsIcon,
+                binding.btnNavBarForward,
+                binding.btnNavBarHome,
+                binding.btnNavBarMenu
+            ),
+            neutralSearchIcons = listOf(
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon,
+                binding.ivOmniboxIcon
+            ),
+            domainShadowViews = listOf(
+                binding.unifiedCapsuleContent.tvUnifiedDomainDisplay,
+                binding.tvBrowserUrlDisplay,
+                binding.etBrowserUrl
+            ),
+            isSearchGlyphActive = {
+                val tab = activeTab()
+                if (tab == null || tab.isHome) {
+                    true
+                } else if (tab.isIncognito) {
+                    false
+                } else {
+                    val u = (tab.webView?.url ?: tab.savedUrl).orEmpty()
+                    !u.startsWith("https://", ignoreCase = true) && !u.startsWith("http://", ignoreCase = true)
+                }
+            }
+        )
+
         viewModel = ViewModelProvider(this)[BrowserViewModel::class.java]
         SecureDnsEngine.applyToWebView(this)
         AdBlockEngine.init(this)
@@ -1304,6 +1357,7 @@ class BrowserActivity : AppCompatActivity() {
         if (prefs.immersiveMode) {
             setImmersiveSystemBars(true)
         }
+        syncImmersiveScrollLockState(prefs.immersiveMode, animated = false)
         updateBarVisibilityForActiveTab()
         applyBrowserPreferencesToTabs()
         applyHomepageCustomization()
@@ -1851,6 +1905,12 @@ class BrowserActivity : AppCompatActivity() {
     private fun updateEdgeHandleVisibility() {
         val tab = activeTab()
         val scrollMode = prefs.scrollToolbarMode
+        val immersiveLockedMini = (isImmersiveFullscreenLocked || prefs.immersiveMode) &&
+            !isImmersiveBarExplicitlyExpanded &&
+            tab != null &&
+            !tab.isHome &&
+            customVideoView == null &&
+            lastImeBottomPx == 0
         val canShowMiniOrHandle = tab != null &&
             !tab.isHome &&
             customVideoView == null &&
@@ -1866,9 +1926,9 @@ class BrowserActivity : AppCompatActivity() {
             !isAppModeFullscreenActive &&
             isBarHiddenByScroll
 
-        val isCollapsed = showAppModeCollapsed || showScrollHidden
-        val showMiniPill = isCollapsed && scrollMode == PrefsManager.ScrollToolbarMode.MINIMIZE
-        val showHandle = isCollapsed && scrollMode == PrefsManager.ScrollToolbarMode.HIDE
+        val isCollapsed = immersiveLockedMini || showAppModeCollapsed || showScrollHidden
+        val showMiniPill = immersiveLockedMini || (isCollapsed && scrollMode == PrefsManager.ScrollToolbarMode.MINIMIZE)
+        val showHandle = !immersiveLockedMini && isCollapsed && scrollMode == PrefsManager.ScrollToolbarMode.HIDE
 
         binding.btnMiniToolbarPill.animate().cancel()
         binding.btnMiniToolbarPill.visibility = View.GONE
@@ -1881,7 +1941,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             binding.evoToolbarContainer.translationY = 0f
             binding.evoToolbarContainer.alpha = 1f
-            addressBarMorphController.setExpanded(false, animated = true)
+            addressBarMorphController.setExpanded(false, animated = !immersiveLockedMini)
         } else if (!showHandle) {
             addressBarMorphController.setExpanded(true, animated = false)
         }
@@ -1893,6 +1953,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun restoreToolbar(animated: Boolean = true) {
+        if (isImmersiveFullscreenLocked || prefs.immersiveMode) {
+            isImmersiveBarExplicitlyExpanded = true
+        }
         if (isAppModeFullscreenActive) {
             revealAppModeBarTemporarily(3500L)
         } else {
@@ -1902,6 +1965,25 @@ class BrowserActivity : AppCompatActivity() {
         binding.etBrowserUrl.clearFocus()
         hideKeyboard()
         scheduleIdleAutoMinimize()
+    }
+
+    private fun syncImmersiveScrollLockState(enabled: Boolean, animated: Boolean = true) {
+        isImmersiveFullscreenLocked = enabled
+        resetScrollMorphSequence()
+        if (enabled) {
+            isImmersiveBarExplicitlyExpanded = false
+            val tab = activeTab()
+            if (tab != null && !tab.isHome && !isOmniboxEditing && !binding.etBrowserUrl.hasFocus()) {
+                isBarHiddenByScroll = true
+                cancelIdleAutoMinimize()
+                addressBarMorphController.setExpanded(expanded = false, animated = animated)
+            }
+        } else {
+            isImmersiveBarExplicitlyExpanded = false
+            isBarHiddenByScroll = false
+            addressBarMorphController.setExpanded(expanded = true, animated = animated)
+        }
+        updateBarVisibilityForActiveTab()
     }
 
     private fun resetScrollMorphSequence() {
@@ -1921,6 +2003,16 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun handleScrollDirectionInput(dyPx: Int, isAtTop: Boolean, allowHide: Boolean) {
+        // Item 5: Freeze toolbar scroll handlers in Immersive Fullscreen Mode.
+        if (isImmersiveFullscreenLocked || prefs.immersiveMode) {
+            resetScrollMorphSequence()
+            if (isImmersiveBarExplicitlyExpanded && dyPx != 0 && !isOmniboxEditing && !binding.etBrowserUrl.hasFocus()) {
+                isImmersiveBarExplicitlyExpanded = false
+                isBarHiddenByScroll = true
+                addressBarMorphController.setExpanded(expanded = false, animated = true)
+            }
+            return
+        }
         if (!canAutoHideActiveTab()) return
         if (!isBarHiddenByScroll) {
             scheduleIdleAutoMinimize()
@@ -1976,7 +2068,16 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun setBarHiddenByScroll(hidden: Boolean, animate: Boolean = true) {
-        if (hidden && !canAutoHideActiveTab()) return
+        if ((isImmersiveFullscreenLocked || prefs.immersiveMode) &&
+            !hidden &&
+            !isImmersiveBarExplicitlyExpanded &&
+            activeTab()?.isHome == false &&
+            !isOmniboxEditing &&
+            !binding.etBrowserUrl.hasFocus()
+        ) {
+            return
+        }
+        if (hidden && !(isImmersiveFullscreenLocked || prefs.immersiveMode) && !canAutoHideActiveTab()) return
         val scrollMode = prefs.scrollToolbarMode
         if (scrollMode == PrefsManager.ScrollToolbarMode.MINIMIZE) {
             if (isBarHiddenByScroll == hidden &&
@@ -2211,7 +2312,7 @@ class BrowserActivity : AppCompatActivity() {
         val compactToolbarWidthPx = if (isEditingNow) {
             ViewGroup.LayoutParams.MATCH_PARENT
         } else {
-            (screenWidthPx * 0.88f).roundToInt()
+            (screenWidthPx * 0.80f).roundToInt()
                 .coerceIn((220f * density).roundToInt(), maxSafeToolbarWidth)
         }
         val sideChromePad = (8f * density).roundToInt()
@@ -2620,6 +2721,7 @@ class BrowserActivity : AppCompatActivity() {
         val enable = !prefs.immersiveMode
         prefs.immersiveMode = enable
         setImmersiveSystemBars(enable)
+        syncImmersiveScrollLockState(enable, animated = true)
         if (!enable) {
             val dark = isDarkUi()
             val hasWallpaperForeground = prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
@@ -2879,6 +2981,16 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnNavBarHome.imageTintList = toolbarTint
         binding.btnNavBarMenu.imageTintList = toolbarTint
         applyToolbarLayout()
+        val activeThemeTab = activeTab()
+        val isGlassToolbar = prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR &&
+            activeThemeTab?.isIncognito != true
+        toolbarContrastController.onTabSwitched(
+            tabId = activeThemeTab?.id,
+            webView = activeThemeTab?.webView,
+            isHome = activeThemeTab?.isHome != false,
+            isLightMode = !dark,
+            isGlassSurface = isGlassToolbar
+        )
         binding.btnTabsDone.setTextColor(accentColor)
         configureUndoCloseBannerSurface(dark)
         renderGroupTabStrip()
@@ -3407,6 +3519,20 @@ class BrowserActivity : AppCompatActivity() {
             binding.evoToolbarContainer.visibility = View.GONE
             binding.btnBarEdgeHandle.visibility = View.GONE
             binding.btnMiniToolbarPill.visibility = View.GONE
+        } else if ((isImmersiveFullscreenLocked || prefs.immersiveMode) &&
+            !isHome &&
+            !isImmersiveBarExplicitlyExpanded &&
+            !isOmniboxEditing &&
+            !binding.etBrowserUrl.hasFocus()
+        ) {
+            isBarHiddenByScroll = true
+            binding.evoToolbarContainer.animate().cancel()
+            binding.evoToolbarContainer.translationY = 0f
+            binding.evoToolbarContainer.alpha = 1f
+            binding.evoToolbarContainer.visibility = if (isSheetShowing) View.INVISIBLE else View.VISIBLE
+            binding.btnBarEdgeHandle.visibility = View.GONE
+            binding.btnMiniToolbarPill.visibility = View.GONE
+            addressBarMorphController.setExpanded(false, animated = false)
         } else if (isAppModeFullscreenActive && !isHome && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()) {
             binding.evoToolbarContainer.animate().cancel()
             binding.evoToolbarContainer.translationY = 0f
@@ -4418,6 +4544,10 @@ class BrowserActivity : AppCompatActivity() {
         if (clearFocus && binding.etBrowserUrl.hasFocus()) {
             binding.etBrowserUrl.clearFocus()
         }
+        if ((isImmersiveFullscreenLocked || prefs.immersiveMode) && activeTab()?.isHome == false) {
+            isImmersiveBarExplicitlyExpanded = false
+            isBarHiddenByScroll = true
+        }
         binding.blurSuggestionsCard.visibility = View.GONE
         updateAddressBarTextForCurrentFocus()
         applyToolbarLayout()
@@ -4446,12 +4576,17 @@ class BrowserActivity : AppCompatActivity() {
         if (AddressBarMorphController.UNIFIED_CAPSULE_BAR) {
             binding.omniboxLeftGroup.visibility = View.GONE
             binding.omniboxRightGroup.visibility = View.GONE
-            binding.unifiedCapsuleContent.btnUnifiedShield.visibility = if (isPage) View.VISIBLE else View.GONE
-            binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.visibility = View.VISIBLE
+            addressBarMorphController.setSecurityIconTargets(shieldVisible = isPage, lockVisible = true)
+            val hideMinimalSecurity = (1f - addressBarMorphController.morphFraction) >= 0.85f
+            binding.unifiedCapsuleContent.btnUnifiedShield.visibility =
+                if (!hideMinimalSecurity && isPage) View.VISIBLE else View.GONE
+            binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.visibility =
+                if (!hideMinimalSecurity) View.VISIBLE else View.GONE
             if (!isPage) {
                 val dark = isDarkUi()
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_search)
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(EvoGlassHelper.liquidGlassSecondaryColor(dark))
+                toolbarContrastController.reapplyNeutralIconTintIfNeeded()
                 return
             }
             if (tab?.isIncognito == true) {
@@ -4470,17 +4605,20 @@ class BrowserActivity : AppCompatActivity() {
                 val dark = isDarkUi()
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_search)
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(EvoGlassHelper.liquidGlassSecondaryColor(dark))
+                toolbarContrastController.reapplyNeutralIconTintIfNeeded()
             }
             return
         }
+        addressBarMorphController.setSecurityIconTargets(shieldVisible = isPage, lockVisible = isPage)
+        val hideMinimalSecurity = (1f - addressBarMorphController.morphFraction) >= 0.85f
         val isMorphMinimized = !addressBarMorphController.isTargetExpanded && !addressBarMorphController.isAnimating
         val showPageActions = isPage && !isMorphMinimized
         binding.omniboxRightGroup.visibility = if (showPageActions) View.VISIBLE else View.GONE
         binding.btnOmniboxShare.visibility = if (showPageActions) View.VISIBLE else View.GONE
         binding.btnBrowserReload.visibility = if (showPageActions) View.VISIBLE else View.GONE
         binding.btnVoiceSearch.visibility = View.GONE
-        binding.btnShield.visibility = if (isPage) View.VISIBLE else View.GONE
-        binding.ivOmniboxIcon.visibility = if (isPage) View.VISIBLE else View.GONE
+        binding.btnShield.visibility = if (!hideMinimalSecurity && isPage) View.VISIBLE else View.GONE
+        binding.ivOmniboxIcon.visibility = if (!hideMinimalSecurity && isPage) View.VISIBLE else View.GONE
 
         if (!isPage) {
             return
@@ -4927,35 +5065,25 @@ class BrowserActivity : AppCompatActivity() {
         // Preserve WebView IME / contenteditable touch focus + hybrid scroll detection (a) WebView, (b) touch delta, (c) JS bridge
         attachWebViewScrollAndTouchHandlers(wv, tabRef)
 
+        EvoDownloadHandler.attachBlobBridge(this, wv) { dlId, fileName ->
+            binding.punchHoleDownloadIndicator.onDownloadStarted(dlId, fileName)
+        }
+
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             if (tabRef == activeTab() && isAppModeFullscreenActive) {
                 revealAppModeBarTemporarily(3500L)
             }
-            val resolvedMime = mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
-            val fileName = URLUtil.guessFileName(url, contentDisposition, resolvedMime)
-            if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
-                val item = FastDownloadEngine.enqueue(
-                    context = this,
-                    url = url,
-                    fileName = fileName,
-                    mimeType = resolvedMime,
-                    userAgent = userAgent
-                )
-                binding.punchHoleDownloadIndicator.onDownloadStarted(item.id, item.fileName)
-            } else {
-                try {
-                    val request = DownloadManager.Request(Uri.parse(url))
-                    request.setMimeType(resolvedMime)
-                    request.setTitle(fileName)
-                    request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                    dm.enqueue(request)
-                    binding.punchHoleDownloadIndicator.onDownloadStarted(null, fileName)
-                } catch (_: Exception) {
-                    Toast.makeText(this, "Unsupported download URL", Toast.LENGTH_SHORT).show()
+            EvoDownloadHandler.handleDownload(
+                context = this,
+                webView = wv,
+                url = url,
+                userAgent = userAgent,
+                contentDisposition = contentDisposition,
+                mimeType = mimeType,
+                onDownloadStarted = { dlId, fileName ->
+                    binding.punchHoleDownloadIndicator.onDownloadStarted(dlId, fileName)
                 }
-            }
+            )
         }
 
         wv.webViewClient = object : WebViewClient() {
@@ -4984,7 +5112,13 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     if (isAutofillBarShownForTab) hideAutofillBar()
-                    setBarHiddenByScroll(hidden = false, animate = false)
+                    if (isImmersiveFullscreenLocked || prefs.immersiveMode) {
+                        isImmersiveBarExplicitlyExpanded = false
+                        isBarHiddenByScroll = true
+                        addressBarMorphController.setExpanded(expanded = false, animated = false)
+                    } else {
+                        setBarHiddenByScroll(hidden = false, animate = false)
+                    }
                     binding.browserProgress.visibility = View.GONE
                     updatePillLoadingProgress(10)
                     updateMiniPillContent()
@@ -5041,6 +5175,14 @@ class BrowserActivity : AppCompatActivity() {
                 ) {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
                 }
+                toolbarContrastController.evaluateForWebView(
+                    tabId = tabRef.id,
+                    webView = view,
+                    isActiveTab = (tabRef == activeTab()),
+                    isHome = tabRef.isHome,
+                    isLightMode = !isDarkUi(),
+                    isGlassSurface = prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR && !tabRef.isIncognito
+                )
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -5064,6 +5206,14 @@ class BrowserActivity : AppCompatActivity() {
                         renderGroupTabStrip()
                     }
                 }
+                toolbarContrastController.evaluateForWebView(
+                    tabId = tabRef.id,
+                    webView = view,
+                    isActiveTab = (tabRef == activeTab()),
+                    isHome = tabRef.isHome,
+                    isLightMode = !isDarkUi(),
+                    isGlassSurface = prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR && !tabRef.isIncognito
+                )
                 if (prefs.isSiteShieldsEnabled(tabRef.currentHost)) {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
                 }
@@ -6301,8 +6451,16 @@ class BrowserActivity : AppCompatActivity() {
         exitOmniboxEditState(clearFocus = true)
         hideSavePasswordBanner()
         hideAutofillBar()
-        setBarHiddenByScroll(hidden = false, animate = false)
-        val active = activeTab() ?: return
+        val switchedTab = activeTab()
+        if ((isImmersiveFullscreenLocked || prefs.immersiveMode) && switchedTab?.isHome == false) {
+            isImmersiveBarExplicitlyExpanded = false
+            isBarHiddenByScroll = true
+            addressBarMorphController.setExpanded(expanded = false, animated = false)
+        } else {
+            isImmersiveBarExplicitlyExpanded = false
+            setBarHiddenByScroll(hidden = false, animate = false)
+        }
+        val active = switchedTab ?: return
         val activeWv = ensureTabWebView(active)
         attachWebViewScrollAndTouchHandlers(activeWv, active)
 
@@ -6373,6 +6531,13 @@ class BrowserActivity : AppCompatActivity() {
         binding.etHomeUrl.setText("")
         hideKeyboard()
         evaluateAppModeForTab(tab, null, isFirstStartOfLoad = false)
+        toolbarContrastController.onTabSwitched(
+            tabId = tab.id,
+            webView = tab.webView,
+            isHome = true,
+            isLightMode = !isDarkUi(),
+            isGlassSurface = prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR && !tab.isIncognito
+        )
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
         applyGlassBarSurfaceForActiveTab()
@@ -7318,7 +7483,18 @@ class BrowserActivity : AppCompatActivity() {
             extraBringToFrontView = overlay
         )
         overlay.alpha = 0f
-        overlay.animate().alpha(1f).setDuration(150L).start()
+        overlay.animate().alpha(1f).setDuration(180L).start()
+
+        trashPill.scaleX = 0.6f
+        trashPill.scaleY = 0.6f
+        trashPill.alpha = 0f
+        trashPill.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .alpha(1f)
+            .setDuration(180L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
 
         ghost.scaleX = 1f
         ghost.scaleY = 1f
@@ -7354,14 +7530,21 @@ class BrowserActivity : AppCompatActivity() {
         icon?.imageTintList = ColorStateList.valueOf(fgColor)
         label?.setTextColor(fgColor)
 
-        val targetScale = if (hovered) 1.14f else 1f
+        val targetPillScale = if (hovered) 1.12f else 1f
+        val targetIconScale = if (hovered) 1.25f else 1f
         if (animated) {
             pill.animate()
-                .scaleX(targetScale)
-                .scaleY(targetScale)
+                .scaleX(targetPillScale)
+                .scaleY(targetPillScale)
                 .setDuration(130L)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
+            icon?.animate()
+                ?.scaleX(targetIconScale)
+                ?.scaleY(targetIconScale)
+                ?.setDuration(130L)
+                ?.setInterpolator(DecelerateInterpolator())
+                ?.start()
             tabChipDragGhost?.animate()
                 ?.scaleX(if (hovered) 0.90f else 1.12f)
                 ?.scaleY(if (hovered) 0.90f else 1.12f)
@@ -7369,8 +7552,10 @@ class BrowserActivity : AppCompatActivity() {
                 ?.setDuration(130L)
                 ?.start()
         } else {
-            pill.scaleX = targetScale
-            pill.scaleY = targetScale
+            pill.scaleX = targetPillScale
+            pill.scaleY = targetPillScale
+            icon?.scaleX = targetIconScale
+            icon?.scaleY = targetIconScale
         }
     }
 
@@ -7705,7 +7890,7 @@ class BrowserActivity : AppCompatActivity() {
 
         blurOverlay.animate()
             .alpha(1f)
-            .setDuration(150L)
+            .setDuration(180L)
             .start()
     }
 
@@ -8239,6 +8424,7 @@ class BrowserActivity : AppCompatActivity() {
         val prevGroupOrderIdx = prevGroup?.tabIds?.indexOf(tabs[index].id)?.coerceAtLeast(0) ?: 0
 
         val removed = tabs.removeAt(index)
+        toolbarContrastController.clearTabCache(removed.id)
         if (removed == customVideoOwnerTab && customVideoView != null) {
             exitFullscreenVideo()
         }
@@ -11942,7 +12128,7 @@ class BrowserActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setTextColor(group.color)
             setPadding((8 * density).toInt(), (2 * density).toInt(), (8 * density).toInt(), (2 * density).toInt())
-            contentDescription = "New Tab in Group"
+            contentDescription = getString(R.string.menu_open_tab_in_group)
             setOnClickListener {
                 exitTabSelectionMode(rerender = false)
                 binding.tabSortPopupOverlay.visibility = View.GONE
@@ -12042,6 +12228,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         showGroupPickerDialog(targetIncognito = isIncognito, includeUngroupOption = false) { chosenGroupId ->
             if (chosenGroupId != null) {
+                current?.let { assignTabToGroup(it, chosenGroupId) }
                 openNewTab(url = null, switchTo = true, isIncognito = isIncognito, groupId = chosenGroupId)
             }
         }
@@ -13118,7 +13305,7 @@ class BrowserActivity : AppCompatActivity() {
             addRow("New Tab", R.drawable.ic_plus, accent) {
                 openNewTab(url = null, switchTo = true, isIncognito = false)
             }
-            addRow("New Tab in Group", R.drawable.ic_tabs, accent) {
+            addRow(getString(R.string.menu_open_tab_in_group), R.drawable.ic_tabs, accent) {
                 openNewTabInActiveOrSelectedGroup()
             }
             addRow("New Private Tab", R.drawable.ic_incognito, privatePurple) {
@@ -14285,6 +14472,7 @@ class BrowserActivity : AppCompatActivity() {
         prefs.unregisterListener(surfacePrefListener)
         cancelIdleAutoMinimize()
         addressBarMorphController.cancelAnimator()
+        toolbarContrastController.cancel()
         finalizePendingClosedTab()
         mainHandler.removeCallbacksAndMessages(null)
         addressBarPosPopup?.dismiss()

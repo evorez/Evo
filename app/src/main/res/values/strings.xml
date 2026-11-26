@@ -90,6 +90,7 @@
     <string name="browser_home">Start Page</string>
     <string name="browser_tabs">Tabs</string>
     <string name="browser_new_tab">New Tab</string>
+    <string name="menu_open_tab_in_group">Open tab in group</string>
     <string name="browser_desktop_site">Request Desktop Site</string>
     <string name="browser_share">Share</string>
     <string name="browser_clear_cache">Clear history &amp; cache</string>

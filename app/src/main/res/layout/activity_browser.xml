@@ -676,8 +676,8 @@
             <!-- Separate Round Glass Tabs Button -->
             <com.evo.evorez.ui.FrostedBackdropView
                 android:id="@+id/blurTabsPill"
-                android:layout_width="43dp"
-                android:layout_height="43dp">
+                android:layout_width="42dp"
+                android:layout_height="42dp">
 
                 <FrameLayout
                     android:id="@+id/btnCompactTabs"
@@ -707,7 +707,7 @@
                         android:includeFontPadding="false"
                         android:text="1"
                         android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="9.5sp"
+                        android:textSize="9sp"
                         android:textStyle="bold" />
                 </FrameLayout>
             </com.evo.evorez.ui.FrostedBackdropView>
@@ -716,7 +716,7 @@
             <FrameLayout
                 android:id="@+id/omniboxSlot"
                 android:layout_width="0dp"
-                android:layout_height="43dp"
+                android:layout_height="42dp"
                 android:layout_weight="1"
                 android:clipChildren="false"
                 android:clipToPadding="false">
@@ -725,7 +725,7 @@
                 <com.evo.evorez.ui.FrostedBackdropView
                     android:id="@+id/blurOmniboxPill"
                     android:layout_width="match_parent"
-                    android:layout_height="43dp"
+                    android:layout_height="42dp"
                     android:layout_gravity="center"
                     android:layout_marginStart="6dp"
                     android:layout_marginEnd="6dp"
@@ -763,7 +763,7 @@
                                 android:singleLine="true"
                                 android:textColor="?android:attr/textColorPrimary"
                                 android:textColorHint="?android:attr/textColorSecondary"
-                                android:textSize="14.5sp" />
+                                android:textSize="13.5sp" />
 
                             <TextView
                                 android:id="@+id/tvBrowserUrlDisplay"
@@ -779,7 +779,7 @@
                                 android:paddingBottom="4dp"
                                 android:singleLine="true"
                                 android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="14.5sp"
+                                android:textSize="13.5sp"
                                 android:visibility="gone" />
                         </FrameLayout>
 
@@ -796,7 +796,7 @@
 
                             <FrameLayout
                                 android:id="@+id/btnShield"
-                                android:layout_width="33dp"
+                                android:layout_width="38dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:clickable="true"
@@ -805,10 +805,11 @@
 
                                 <ImageView
                                     android:id="@+id/ivShield"
-                                    android:layout_width="16.5dp"
-                                    android:layout_height="16.5dp"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
                                     android:layout_gravity="center"
                                     android:contentDescription="@null"
+                                    android:padding="2dp"
                                     android:src="@drawable/ic_shield"
                                     android:tag="keep"
                                     app:tint="#10B981" />
@@ -828,8 +829,8 @@
 
                             <ImageView
                                 android:id="@+id/ivOmniboxIcon"
-                                android:layout_width="14dp"
-                                android:layout_height="14dp"
+                                android:layout_width="13dp"
+                                android:layout_height="13dp"
                                 android:layout_marginStart="2dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_lock"
@@ -850,11 +851,11 @@
 
                             <ImageButton
                                 android:id="@+id/btnUrlClear"
-                                android:layout_width="31dp"
+                                android:layout_width="38dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_clear_list"
-                                android:padding="6dp"
+                                android:padding="9dp"
                                 android:src="@drawable/ic_close"
                                 android:tag="secondary"
                                 android:visibility="gone"
@@ -862,11 +863,11 @@
 
                             <ImageButton
                                 android:id="@+id/btnOmniboxPaste"
-                                android:layout_width="31dp"
+                                android:layout_width="38dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_paste"
-                                android:padding="6dp"
+                                android:padding="9dp"
                                 android:src="@drawable/ic_paste"
                                 android:tag="secondary"
                                 android:visibility="gone"
@@ -874,11 +875,11 @@
 
                             <ImageButton
                                 android:id="@+id/btnVoiceSearch"
-                                android:layout_width="31dp"
+                                android:layout_width="38dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_voice_search"
-                                android:padding="6dp"
+                                android:padding="9dp"
                                 android:src="@drawable/ic_mic"
                                 android:tag="secondary"
                                 android:visibility="gone"
@@ -886,22 +887,22 @@
 
                             <ImageButton
                                 android:id="@+id/btnOmniboxShare"
-                                android:layout_width="31dp"
+                                android:layout_width="38dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_share"
-                                android:padding="6dp"
+                                android:padding="9dp"
                                 android:src="@drawable/ic_share"
                                 android:tag="secondary"
                                 app:tint="?android:attr/textColorSecondary" />
 
                             <ImageButton
                                 android:id="@+id/btnBrowserReload"
-                                android:layout_width="33dp"
+                                android:layout_width="38dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/menu_refresh"
-                                android:padding="6dp"
+                                android:padding="9dp"
                                 android:src="@drawable/ic_refresh"
                                 android:tag="secondary"
                                 app:tint="?android:attr/textColorSecondary" />
@@ -919,8 +920,8 @@
             <!-- Separate Round Glass Menu (...) Button -->
             <com.evo.evorez.ui.FrostedBackdropView
                 android:id="@+id/blurMenuPill"
-                android:layout_width="43dp"
-                android:layout_height="43dp">
+                android:layout_width="42dp"
+                android:layout_height="42dp">
 
                 <ImageButton
                     android:id="@+id/btnBrowserMenu"
@@ -928,7 +929,7 @@
                     android:layout_height="match_parent"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/browser_menu_open"
-                    android:padding="10dp"
+                    android:padding="11dp"
                     android:src="@drawable/ic_more_horiz"
                     app:tint="?android:attr/textColorPrimary" />
             </com.evo.evorez.ui.FrostedBackdropView>
@@ -938,7 +939,7 @@
         <com.evo.evorez.ui.FrostedBackdropView
             android:id="@+id/blurExpandedNavRow"
             android:layout_width="match_parent"
-            android:layout_height="43dp"
+            android:layout_height="42dp"
             android:layout_marginStart="14dp"
             android:layout_marginEnd="14dp"
             android:layout_marginBottom="10dp"
@@ -982,7 +983,7 @@
                         android:includeFontPadding="false"
                         android:text="1"
                         android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="9.5sp"
+                        android:textSize="9sp"
                         android:textStyle="bold" />
                 </FrameLayout>
 
@@ -993,7 +994,7 @@
                     android:layout_weight="1"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/browser_forward"
-                    android:padding="8dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_forward"
                     app:tint="?android:attr/textColorPrimary" />
 
@@ -1004,7 +1005,7 @@
                     android:layout_weight="1"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/browser_home"
-                    android:padding="8dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_home"
                     app:tint="?android:attr/textColorPrimary" />
 
@@ -1015,7 +1016,7 @@
                     android:layout_weight="1"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/browser_menu_open"
-                    android:padding="8dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_more_horiz"
                     app:tint="?android:attr/textColorPrimary" />
             </LinearLayout>

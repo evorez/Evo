@@ -869,18 +869,116 @@ object FastDownloadEngine {
         return item
     }
 
+    fun beginExternalDownload(
+        context: Context,
+        url: String,
+        fileName: String,
+        mimeType: String,
+        totalBytes: Long = -1L,
+        userAgent: String = "Evo-Blob"
+    ): DownloadItem {
+        ensureLoaded(context)
+        val id = "dl_ext_${System.currentTimeMillis()}_${(1000..9999).random()}"
+        val item = DownloadItem(
+            id = id,
+            url = url,
+            fileName = fileName,
+            mimeType = mimeType,
+            userAgent = userAgent,
+            category = detectCategory(fileName, mimeType),
+            totalBytes = totalBytes,
+            downloadedBytes = 0L,
+            status = Status.DOWNLOADING
+        )
+        itemsMap[id] = item
+        persist(context)
+        syncToRoom(context, item)
+        notifyListeners()
+        DownloadNotificationHelper.updateProgress(context.applicationContext, item)
+        return item
+    }
+
+    fun updateExternalDownloadProgress(
+        context: Context,
+        id: String,
+        downloadedBytes: Long,
+        totalBytes: Long
+    ) {
+        val prev = itemsMap[id] ?: return
+        val updated = prev.copy(
+            downloadedBytes = downloadedBytes,
+            totalBytes = if (totalBytes > 0L) totalBytes else prev.totalBytes,
+            status = Status.DOWNLOADING
+        )
+        itemsMap[id] = updated
+        notifyListeners()
+        DownloadNotificationHelper.updateProgress(context.applicationContext, updated)
+    }
+
+    fun completeExternalDownload(
+        context: Context,
+        id: String,
+        sourceTempFile: File
+    ): DownloadItem? {
+        val prev = itemsMap[id] ?: return null
+        val savedUri = saveTempToDownloads(
+            context = context,
+            tempFile = sourceTempFile,
+            fileName = prev.fileName,
+            mimeType = prev.mimeType,
+            subDir = "Evo"
+        )
+        val size = sourceTempFile.length().coerceAtLeast(prev.downloadedBytes)
+        val updated = prev.copy(
+            totalBytes = size,
+            downloadedBytes = size,
+            status = Status.COMPLETED,
+            contentUri = savedUri.toString(),
+            errorMessage = ""
+        )
+        itemsMap[id] = updated
+        persist(context)
+        syncToRoom(context, updated)
+        notifyListeners()
+        DownloadNotificationHelper.updateProgress(context.applicationContext, updated)
+        return updated
+    }
+
+    fun failExternalDownload(
+        context: Context,
+        id: String,
+        errorMessage: String
+    ) {
+        val prev = itemsMap[id] ?: return
+        val updated = prev.copy(
+            status = Status.FAILED,
+            errorMessage = errorMessage
+        )
+        itemsMap[id] = updated
+        persist(context)
+        syncToRoom(context, updated)
+        notifyListeners()
+        DownloadNotificationHelper.updateProgress(context.applicationContext, updated)
+    }
+
     private fun saveTempToDownloads(
         context: Context,
         tempFile: File,
         fileName: String,
-        mimeType: String
+        mimeType: String,
+        subDir: String? = null
     ): Uri {
         val safeName = fileName.ifBlank { "download_${System.currentTimeMillis()}" }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val relativePath = if (subDir.isNullOrBlank()) {
+                Environment.DIRECTORY_DOWNLOADS
+            } else {
+                "${Environment.DIRECTORY_DOWNLOADS}/$subDir"
+            }
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, safeName)
                 put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val resolver = context.contentResolver
@@ -905,11 +1003,12 @@ object FastDownloadEngine {
                 context,
                 Manifest.permission.WRITE_EXTERNAL_STORAGE
             ) == PackageManager.PERMISSION_GRANTED
-            val downloadsDir = if (hasLegacyStorage) {
+            val baseDownloadsDir = if (hasLegacyStorage) {
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             } else {
                 context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
             }
+            val downloadsDir = if (subDir.isNullOrBlank()) baseDownloadsDir else File(baseDownloadsDir, subDir)
             if (!downloadsDir.exists()) downloadsDir.mkdirs()
             var target = File(downloadsDir, safeName)
             if (target.exists()) {

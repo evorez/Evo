@@ -51,13 +51,13 @@ class AddressBarMorphController(
 
     companion object {
         const val UNIFIED_CAPSULE_BAR = true
-        const val MINIMAL_HEIGHT_DP = 34f
-        const val MAXIMIZED_HEIGHT_SCALE = 1.265f
-        const val MAXIMIZED_HEIGHT_DP = MINIMAL_HEIGHT_DP * MAXIMIZED_HEIGHT_SCALE
+        const val MINIMAL_HEIGHT_DP = 36f
+        const val MAXIMIZED_HEIGHT_DP = 42f
+        const val MAXIMIZED_HEIGHT_SCALE = MAXIMIZED_HEIGHT_DP / MINIMAL_HEIGHT_DP
 
         fun minimalHeightPx(density: Float): Int = (MINIMAL_HEIGHT_DP * density).roundToInt()
 
-        fun maximizedHeightPx(density: Float): Int = (minimalHeightPx(density) * MAXIMIZED_HEIGHT_SCALE).roundToInt()
+        fun maximizedHeightPx(density: Float): Int = (MAXIMIZED_HEIGHT_DP * density).roundToInt()
 
         private const val EXPAND_DURATION_MS = 260L
         private const val COLLAPSE_DURATION_MS = 220L
@@ -89,6 +89,8 @@ class AddressBarMorphController(
     private var isTopPlacement: Boolean = false
     private var isTwoRowBottom: Boolean = false
     private var isEditing: Boolean = false
+    private var wantsShieldVisible: Boolean = true
+    private var wantsLockVisible: Boolean = true
     private var navRowGapPx: Int = 0
     private var chromeSidePadPx: Int = 0
     private var dockInnerVerticalPadPx: Int = 0
@@ -109,7 +111,7 @@ class AddressBarMorphController(
         get() = (24f * density).roundToInt()
 
     private val verticalTouchExpandPx: Int
-        get() = (20f * density).roundToInt()
+        get() = (18f * density).roundToInt()
 
     private val hitRect = Rect()
     private val slotScreenLoc = IntArray(2)
@@ -273,6 +275,29 @@ class AddressBarMorphController(
         onPrepareExpandActions?.invoke()
     }
 
+    fun setSecurityIconTargets(shieldVisible: Boolean, lockVisible: Boolean) {
+        wantsShieldVisible = shieldVisible
+        wantsLockVisible = lockVisible
+        if (!isEditing) {
+            val hideSecurityIcons = (1f - morphFraction) >= 0.85f
+            if (UNIFIED_CAPSULE_BAR) {
+                val desiredShield = if (!hideSecurityIcons && shieldVisible) View.VISIBLE else View.GONE
+                val desiredLock = if (!hideSecurityIcons && lockVisible) View.VISIBLE else View.GONE
+                if (unifiedShieldIcon != null && unifiedShieldIcon.visibility != desiredShield) {
+                    unifiedShieldIcon.visibility = desiredShield
+                }
+                if (unifiedLockIcon != null && unifiedLockIcon.visibility != desiredLock) {
+                    unifiedLockIcon.visibility = desiredLock
+                }
+            } else {
+                val desiredLeft = if (!hideSecurityIcons && shieldVisible) View.VISIBLE else View.GONE
+                if (leftIconsGroup.visibility != desiredLeft) {
+                    leftIconsGroup.visibility = desiredLeft
+                }
+            }
+        }
+    }
+
     fun refreshLayoutIfSettled() {
         if (!isAnimating) {
             applyFraction(morphFraction, allowTextMaxWidthUpdate = true)
@@ -314,16 +339,9 @@ class AddressBarMorphController(
         val activeDisplay = if (UNIFIED_CAPSULE_BAR) (unifiedDomainDisplay ?: domainDisplay) else domainDisplay
         val text = activeDisplay.text?.toString().orEmpty()
         val textW = if (text.isBlank()) 0f else activeDisplay.paint.measureText(text)
-        val leftReserve = if (UNIFIED_CAPSULE_BAR) {
-            val shieldW = if (unifiedShieldIcon?.visibility == View.VISIBLE) (28f * density) else 0f
-            val lockW = if (unifiedLockIcon?.visibility == View.VISIBLE) (19.5f * density) else 0f
-            (shieldW + lockW + 14f * density).coerceAtLeast(14f * density)
-        } else if (leftVisible) {
-            leftWidthPx.toFloat()
-        } else {
-            (14f * density)
-        }
-        val endPadPx = if (UNIFIED_CAPSULE_BAR) (14f * density) else (16f * density)
+        // Minimized capsule hides lock & shield icons and shows only the centered domain.
+        val leftReserve = 14f * density
+        val endPadPx = 14f * density
         val floorPx = (108f * density).roundToInt()
         val chromeW = chromeRow.width
         val maxScreenAllowance = if (chromeW > 0) {
@@ -422,8 +440,8 @@ class AddressBarMorphController(
             if (tabsPill.visibility != View.GONE) tabsPill.visibility = View.GONE
             if (menuPill.visibility != View.GONE) menuPill.visibility = View.GONE
 
-            val leftClusterW = unifiedLeftCluster?.width?.takeIf { it > 0 }?.toFloat() ?: (83f * density)
-            val rightClusterW = unifiedRightCluster?.width?.takeIf { it > 0 }?.toFloat() ?: (83f * density)
+            val leftClusterW = unifiedLeftCluster?.width?.takeIf { it > 0 }?.toFloat() ?: (80f * density)
+            val rightClusterW = unifiedRightCluster?.width?.takeIf { it > 0 }?.toFloat() ?: (80f * density)
             val shrinkRight = pillW - drawRight
             unifiedLeftCluster?.translationX = drawLeft - leftClusterW * (1f - morphFraction)
             unifiedRightCluster?.translationX = -shrinkRight + rightClusterW * (1f - morphFraction)
@@ -436,10 +454,28 @@ class AddressBarMorphController(
                 unifiedRightCluster.visibility = clusterVis
             }
 
+            // Item 2: In minimal state (minimalProgress >= 0.85f), remove Lock & Shield icons
+            // so the solitary pill displays only the centered domain across its full width.
+            val minimalProgress = 1f - morphFraction
+            val hideSecurityIcons = minimalProgress >= 0.85f
+            val desiredShieldVis = if (!hideSecurityIcons && wantsShieldVisible) View.VISIBLE else View.GONE
+            val desiredLockVis = if (!hideSecurityIcons && wantsLockVisible) View.VISIBLE else View.GONE
+            if (unifiedShieldIcon != null && unifiedShieldIcon.visibility != desiredShieldVis) {
+                unifiedShieldIcon.visibility = desiredShieldVis
+            }
+            if (unifiedLockIcon != null && unifiedLockIcon.visibility != desiredLockVis) {
+                unifiedLockIcon.visibility = desiredLockVis
+            }
+
             val domainScale = 0.94f + 0.06f * morphFraction
             unifiedDomainGroup?.translationX = 0f
             unifiedDomainGroup?.scaleX = domainScale
             unifiedDomainGroup?.scaleY = domainScale
+            unifiedDomainDisplay?.let { display ->
+                if (display.gravity != android.view.Gravity.CENTER) {
+                    display.gravity = android.view.Gravity.CENTER
+                }
+            }
 
             val buttonsInteractive = settledExpanded
             for (v in unifiedInteractiveViews) {
@@ -448,12 +484,12 @@ class AddressBarMorphController(
             }
 
             if (allowTextMaxWidthUpdate && !isAnimating) {
-                val shieldReserve = if (unifiedShieldIcon?.visibility == View.VISIBLE) (28f * density).roundToInt() else 0
-                val lockReserve = if (unifiedLockIcon?.visibility == View.VISIBLE) (19.5f * density).roundToInt() else 0
+                val shieldReserve = if (!hideSecurityIcons && wantsShieldVisible) (28f * density).roundToInt() else 0
+                val lockReserve = if (!hideSecurityIcons && wantsLockVisible) (19.5f * density).roundToInt() else 0
                 val innerIconsReserve = shieldReserve + lockReserve + (14f * density).roundToInt()
                 val expandedMaxTextW = (pillWInt - leftClusterW.roundToInt() - rightClusterW.roundToInt() - innerIconsReserve - (8f * density).roundToInt())
                     .coerceAtLeast((56f * density).roundToInt())
-                val minimalMaxTextW = (pillWInt - innerIconsReserve - (8f * density).roundToInt())
+                val minimalMaxTextW = (pillWInt - (16f * density).roundToInt())
                     .coerceAtLeast((52f * density).roundToInt())
                 val desiredUnifiedMaxW = if (morphFraction >= 0.5f) expandedMaxTextW else minimalMaxTextW
                 unifiedDomainDisplay?.let { display ->
@@ -463,6 +499,13 @@ class AddressBarMorphController(
                 }
             }
         } else {
+            val minimalProgress = 1f - morphFraction
+            val hideSecurityIcons = minimalProgress >= 0.85f
+            val desiredLeftVis = if (!hideSecurityIcons && wantsShieldVisible) View.VISIBLE else View.GONE
+            if (leftIconsGroup.visibility != desiredLeftVis) {
+                leftIconsGroup.visibility = desiredLeftVis
+            }
+
             val iconScale = 0.94f + 0.06f * morphFraction
             leftIconsGroup.translationX = 0f
             leftIconsGroup.scaleX = iconScale
@@ -484,17 +527,12 @@ class AddressBarMorphController(
             val scale = 0.94f + 0.06f * morphFraction
             domainDisplay.scaleX = scale
             domainDisplay.scaleY = scale
-            val minimalDomainShiftX = if (leftVisible) {
-                ((leftW - 14f * density) * 0.5f) * (1f - morphFraction)
-            } else {
-                0f
-            }
-            domainDisplay.translationX = minimalDomainShiftX
+            domainDisplay.translationX = 0f
 
             if (allowTextMaxWidthUpdate && !isAnimating) {
                 val expandedMaxTextW = (pillWInt - maxOf(leftW, rightW) * 2 - (20f * density).roundToInt())
                     .coerceAtLeast((64f * density).roundToInt())
-                val minimalMaxTextW = (pillWInt - (if (leftVisible) leftW else 0) - (16f * density).roundToInt())
+                val minimalMaxTextW = (pillWInt - (16f * density).roundToInt())
                     .coerceAtLeast((56f * density).roundToInt())
                 val desiredMaxTextW = if (morphFraction >= 0.5f) expandedMaxTextW else minimalMaxTextW
                 if (domainDisplay.maxWidth != desiredMaxTextW) {
