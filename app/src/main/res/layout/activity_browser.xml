@@ -2983,6 +2983,18 @@
             </ScrollView>
         </com.evo.evorez.ui.FrostedBackdropView>
 
+        <!-- Full-Screen Backdrop Blur Overlay for Long-Press Drag Repositioning -->
+        <eightbitlab.com.blurview.BlurView
+            android:id="@+id/dragBackdropBlurOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0"
+            android:background="#33000000"
+            android:clickable="false"
+            android:elevation="27dp"
+            android:focusable="false"
+            android:visibility="gone" />
+
         <!-- Single-Tab Close Undo Bar (Blurry Liquid Glass Capsule, 3.5s deferred WebView disposal) -->
         <com.evo.evorez.ui.FrostedBackdropView
             android:id="@+id/undoCloseTabBanner"

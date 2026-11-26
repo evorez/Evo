@@ -260,6 +260,8 @@ class BrowserActivity : AppCompatActivity() {
     private var activeTouchGestureId = 0L
     private var lastNativeScrollEventMs = 0L
     private var lastBridgeScrollEventMs = 0L
+    private var dragBlurFocusedView: View? = null
+    private var dragBlurSavedElevation = 0f
 
     private data class PendingExternalRedirect(
         val tabId: String,
@@ -6518,8 +6520,8 @@ class BrowserActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.argb(if (dark) 72 else 44, 0, 0, 0))
-            elevation = 30f * density
+            setBackgroundColor(Color.TRANSPARENT)
+            elevation = 34f * density
             isClickable = false
             isFocusable = false
         }
@@ -6626,8 +6628,12 @@ class BrowserActivity : AppCompatActivity() {
         hoveredTabBarPlacement = prefs.tabBarPlacement
         applyTabBarSnapZoneHighlight(prefs.tabBarPlacement)
 
+        showDragBackdropBlur(
+            focusedView = binding.groupTabStripBar,
+            extraBringToFrontView = overlay
+        )
         overlay.alpha = 0f
-        overlay.animate().alpha(1f).setDuration(140L).start()
+        overlay.animate().alpha(1f).setDuration(150L).start()
     }
 
     private fun resolveTabBarSnapPlacement(rawX: Float, rawY: Float): PrefsManager.TabBarPlacement {
@@ -6729,6 +6735,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun cleanupTabBarDragOverlay() {
+        hideDragBackdropBlur(binding.groupTabStripBar)
         tabBarDragOverlay?.let { overlay ->
             overlay.animate().cancel()
             (overlay.parent as? ViewGroup)?.removeView(overlay)
@@ -6737,6 +6744,89 @@ class BrowserActivity : AppCompatActivity() {
         tabBarDragGhost = null
         tabBarDragZones = emptyMap()
         hoveredTabBarPlacement = null
+    }
+
+    private fun showDragBackdropBlur(
+        focusedView: View?,
+        extraBringToFrontView: View? = null
+    ) {
+        val density = resources.displayMetrics.density
+        val blurOverlay = binding.dragBackdropBlurOverlay
+        blurOverlay.animate().cancel()
+
+        val canHardwareBlur = EvoGlassHelper.canUseBarBackdropBlur(this)
+        if (canHardwareBlur) {
+            if (blurOverlay.getTag(R.id.tag_blur_initialized) != true) {
+                val facade = blurOverlay.setupWith(binding.browserBlurTarget)
+                    .setBlurRadius(20f)
+                    .setBlurAutoUpdate(true)
+                window.decorView.background?.let { facade.setFrameClearDrawable(it) }
+                blurOverlay.setTag(R.id.tag_blur_initialized, true)
+            }
+            blurOverlay.background = null
+            blurOverlay.setBlurEnabled(true)
+            blurOverlay.setBlurAutoUpdate(true)
+            blurOverlay.setBlurRadius(20f)
+            blurOverlay.setOverlayColor(Color.parseColor("#33000000"))
+        } else {
+            if (blurOverlay.getTag(R.id.tag_blur_initialized) == true) {
+                blurOverlay.setBlurAutoUpdate(false)
+            }
+            blurOverlay.setBlurEnabled(false)
+            blurOverlay.setBackgroundColor(Color.parseColor("#66000000"))
+        }
+
+        if (blurOverlay.visibility != View.VISIBLE) {
+            blurOverlay.alpha = 0f
+            blurOverlay.visibility = View.VISIBLE
+        }
+        blurOverlay.elevation = 27f * density
+        blurOverlay.bringToFront()
+
+        if (focusedView != null) {
+            if (dragBlurFocusedView !== focusedView) {
+                dragBlurFocusedView?.elevation = dragBlurSavedElevation
+                dragBlurSavedElevation = focusedView.elevation
+                dragBlurFocusedView = focusedView
+            }
+            focusedView.elevation = 32f * density
+            focusedView.bringToFront()
+        }
+        extraBringToFrontView?.bringToFront()
+
+        blurOverlay.animate()
+            .alpha(1f)
+            .setDuration(150L)
+            .start()
+    }
+
+    private fun hideDragBackdropBlur(focusedView: View? = dragBlurFocusedView) {
+        val blurOverlay = binding.dragBackdropBlurOverlay
+        blurOverlay.animate().cancel()
+        val target = focusedView ?: dragBlurFocusedView
+        if (target != null && target === dragBlurFocusedView) {
+            target.elevation = dragBlurSavedElevation
+            dragBlurFocusedView = null
+        }
+        if (blurOverlay.visibility != View.VISIBLE) {
+            if (blurOverlay.getTag(R.id.tag_blur_initialized) == true) {
+                blurOverlay.setBlurAutoUpdate(false)
+                blurOverlay.setBlurEnabled(false)
+            }
+            return
+        }
+        blurOverlay.animate()
+            .alpha(0f)
+            .setDuration(150L)
+            .withEndAction {
+                blurOverlay.visibility = View.GONE
+                blurOverlay.alpha = 0f
+                if (blurOverlay.getTag(R.id.tag_blur_initialized) == true) {
+                    blurOverlay.setBlurAutoUpdate(false)
+                    blurOverlay.setBlurEnabled(false)
+                }
+            }
+            .start()
     }
 
     private fun dismissGroupChipTrashPopup() {
