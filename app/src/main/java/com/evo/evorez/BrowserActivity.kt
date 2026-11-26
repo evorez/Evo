@@ -2843,6 +2843,12 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             0
         }
+        val isLeftVerticalTabBarVisible = binding.groupTabStripBar.visibility == View.VISIBLE &&
+            prefs.tabBarPlacement == PrefsManager.TabBarPlacement.LEFT_VERTICAL
+        val isRightVerticalTabBarVisible = binding.groupTabStripBar.visibility == View.VISIBLE &&
+            prefs.tabBarPlacement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+        val leftSidePad = if (isLeftVerticalTabBarVisible) (56 * density).toInt() else sidePad
+        val rightSidePad = if (isRightVerticalTabBarVisible) (56 * density).toInt() else sidePad
         val safeTopPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
             lastInsetTopPx + barVerticalGapPx(layoutMode) + measuredBarHeightPx(layoutMode) + groupStripTopClearance
         } else {
@@ -2854,9 +2860,9 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.TOP -> 32
         }
         binding.homeContentColumn.updatePadding(
-            left = lastInsetLeftPx + sidePad,
+            left = lastInsetLeftPx + leftSidePad,
             top = safeTopPx + (baseTopDp * density).toInt(),
-            right = lastInsetRightPx + sidePad,
+            right = lastInsetRightPx + rightSidePad,
             bottom = bottomPad + (bottomChromePadDp * density).toInt()
         )
     }
@@ -3182,34 +3188,26 @@ class BrowserActivity : AppCompatActivity() {
         val emeraldShield = Color.parseColor("#34C759")
         binding.privacyDashboardCard.privacyShieldGlowBg.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.argb(40, Color.red(emeraldShield), Color.green(emeraldShield), Color.blue(emeraldShield)))
-            setStroke((1f * density).toInt().coerceAtLeast(1), Color.argb(85, Color.red(emeraldShield), Color.green(emeraldShield), Color.blue(emeraldShield)))
+            setColor(Color.argb(38, Color.red(emeraldShield), Color.green(emeraldShield), Color.blue(emeraldShield)))
+            setStroke((1f * density).toInt().coerceAtLeast(1), Color.argb(80, Color.red(emeraldShield), Color.green(emeraldShield), Color.blue(emeraldShield)))
         }
         binding.privacyDashboardCard.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(emeraldShield)
         binding.privacyDashboardCard.ivPrivacyChevron.imageTintList = ColorStateList.valueOf(homeSecondaryText)
         binding.privacyDashboardCard.tvPrivacyReportSummary.setTextColor(homePrimaryText)
-        binding.privacyDashboardCard.tvPrivacyReportSubtitle.setTextColor(homeSecondaryText)
-        binding.privacyDashboardCard.tvPrivacyReportLink.setTextColor(homeSecondaryText)
-        binding.privacyDashboardCard.tvPrivacyReassurance.setTextColor(homeSecondaryText)
-        binding.privacyDashboardCard.ivPrivacyLockReassurance.imageTintList = ColorStateList.valueOf(homeSecondaryText)
-        binding.privacyDashboardCard.homePrivacyReportCard.background = makeStartPageGlassDrawable(homeDark, 18f)
+        binding.privacyDashboardCard.homePrivacyReportCard.background = makeStartPageGlassDrawable(homeDark, 22f)
         binding.privacyDashboardCard.homePrivacyReportCard.clipToOutline = true
         binding.privacyDashboardCard.homePrivacyReportCard.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, 18f * density)
+                outline.setRoundRect(0, 0, view.width, view.height, 22f * density)
             }
         }
 
+        val greetingColor = if (homeDark) Color.parseColor("#F2F2F7") else Color.parseColor("#1C1C1E")
         binding.tvHomeTechTitle.setTextColor(homePrimaryText)
         binding.tvHomeProfileGreeting.setTextColor(homePrimaryText)
         binding.tvHomeProfileTagline.setTextColor(homeSecondaryText)
-        binding.homeEditorialHeader.tvHomeDateLabel.setTextColor(homeSectionHeaderColor)
-        binding.homeEditorialHeader.tvHomeEditorialGreeting.setTextColor(homePrimaryText)
-        binding.homeEditorialHeader.tvHomeEditorialSubtitle.setTextColor(homeSecondaryText)
-        binding.homeFooter.tvHomeFooterNote.setTextColor(homeSecondaryText)
-        binding.homeFooter.btnHomeCustomize.background = makeStartPageGlassDrawable(homeDark, 999f)
-        binding.homeFooter.ivHomeCustomizeIcon.imageTintList = ColorStateList.valueOf(homePrimaryText)
-        binding.homeFooter.tvHomeCustomizeLabel.setTextColor(homePrimaryText)
+        binding.homeEditorialHeader.tvHomeEditorialGreeting.setTextColor(greetingColor)
+        binding.homeEditorialHeader.tvHomeDateLabel.setTextColor(Color.parseColor("#8E8E93"))
         updateFavoritesEditButtonStyle(homeDark, accentColor, homeSectionHeaderColor)
         binding.etHomeUrl.setTextColor(homePrimaryText)
         binding.etHomeUrl.setHintTextColor(homeSecondaryText)
@@ -3226,11 +3224,11 @@ class BrowserActivity : AppCompatActivity() {
         binding.tabSwipeHud.setTextColor(primaryText)
         EvoGlassHelper.applySoftShadow(binding.tabSwipeHud, 3f)
 
-        binding.homeQuickAccessDock.homeQuickAccessCard.background = makeStartPageGlassDrawable(homeDark, 18f)
+        binding.homeQuickAccessDock.homeQuickAccessCard.background = makeStartPageGlassDrawable(homeDark, 21f)
         binding.homeQuickAccessDock.homeQuickAccessCard.clipToOutline = true
         binding.homeQuickAccessDock.homeQuickAccessCard.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, 18f * density)
+                outline.setRoundRect(0, 0, view.width, view.height, 21f * density)
             }
         }
         val quickDividerColor = if (homeDark) Color.parseColor("#30FFFFFF") else Color.parseColor("#15000000")
@@ -3611,11 +3609,6 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updatePrivacyReportCard() {
         val count = prefs.totalBlockedLifetime + totalBlockedCount.get()
-        binding.privacyDashboardCard.tvPrivacyReportSummary.text = if (count == 1L) {
-            "1 Tracker & Ad Blocked"
-        } else {
-            "$count Trackers & Ads Blocked"
-        }
         val savedBytes = count * 4300L
         val savedLabel = when {
             savedBytes >= 1024L * 1024L -> {
@@ -3626,7 +3619,35 @@ class BrowserActivity : AppCompatActivity() {
             }
             else -> "0 KB"
         }
-        binding.privacyDashboardCard.tvPrivacyReportSubtitle.text = "$savedLabel Data Saved • Clean Browsing"
+        binding.privacyDashboardCard.tvPrivacyReportSummary.text = "$count Blocked  •  $savedLabel Saved"
+    }
+
+    private fun styleFrostedStatusChip(
+        chip: View,
+        icon: ImageView,
+        label: TextView,
+        active: Boolean,
+        dark: Boolean,
+        accent: Int
+    ) {
+        val density = resources.displayMetrics.density
+        val fill = if (dark) Color.parseColor("#25FFFFFF") else Color.parseColor("#1F000000")
+        val border = if (active) {
+            ColorUtils.setAlphaComponent(accent, if (dark) 96 else 84)
+        } else {
+            if (dark) Color.parseColor("#28FFFFFF") else Color.parseColor("#1A000000")
+        }
+        chip.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 15f * density
+            setColor(fill)
+            setStroke((1f * density).roundToInt().coerceAtLeast(1), border)
+        }
+        val activeText = if (dark) Color.parseColor("#F2F2F7") else Color.parseColor("#1C1C1E")
+        val inactiveText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val mutedAccent = ColorUtils.setAlphaComponent(accent, 210)
+        icon.imageTintList = ColorStateList.valueOf(if (active) mutedAccent else inactiveText)
+        label.setTextColor(if (active) activeText else inactiveText)
     }
 
     private fun updateYoutubeToggleUi() {
@@ -3642,20 +3663,19 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnYoutubeToggle.visibility = View.VISIBLE
         val active = prefs.youtubeSearchMode
         val dark = isDarkUi()
-        val ytRed = Color.parseColor("#FF3B30")
-        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
-
+        val accent = activeAccentColor()
+        styleFrostedStatusChip(
+            chip = binding.btnYoutubeToggle,
+            icon = binding.ivYoutubeToggleIcon,
+            label = binding.tvYoutubeToggleLabel,
+            active = active,
+            dark = dark,
+            accent = accent
+        )
         if (active) {
-            val ytGlassFill = Color.argb(46, Color.red(ytRed), Color.green(ytRed), Color.blue(ytRed))
-            binding.btnYoutubeToggle.background = makeStartPageGlassDrawable(dark, 15f, ytRed, ytGlassFill)
-            binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(ytRed)
-            binding.tvYoutubeToggleLabel.setTextColor(ytRed)
             binding.tvYoutubeToggleLabel.text = getString(R.string.browser_youtube_mode_on)
             binding.etHomeUrl.hint = getString(R.string.browser_youtube_search_hint)
         } else {
-            binding.btnYoutubeToggle.background = makeStartPageGlassDrawable(dark, 15f)
-            binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(secondary)
-            binding.tvYoutubeToggleLabel.setTextColor(secondary)
             binding.tvYoutubeToggleLabel.text = "YouTube"
             binding.etHomeUrl.hint = getString(R.string.browser_search_hint)
         }
@@ -3675,7 +3695,6 @@ class BrowserActivity : AppCompatActivity() {
 
         val dark = isDarkUi()
         val accent = activeAccentColor()
-        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val density = resources.displayMetrics.density
         (binding.btnStartPageDnsChip.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
             val needStartMargin = binding.btnYoutubeToggle.visibility == View.VISIBLE
@@ -3685,16 +3704,14 @@ class BrowserActivity : AppCompatActivity() {
                 binding.btnStartPageDnsChip.layoutParams = lp
             }
         }
-        if (isActiveDoh) {
-            val dohFill = Color.argb(46, Color.red(accent), Color.green(accent), Color.blue(accent))
-            binding.btnStartPageDnsChip.background = makeStartPageGlassDrawable(dark, 15f, accent, dohFill)
-            binding.ivStartPageDnsIcon.imageTintList = ColorStateList.valueOf(accent)
-            binding.tvStartPageDnsLabel.setTextColor(accent)
-        } else {
-            binding.btnStartPageDnsChip.background = makeStartPageGlassDrawable(dark, 15f)
-            binding.ivStartPageDnsIcon.imageTintList = ColorStateList.valueOf(secondary)
-            binding.tvStartPageDnsLabel.setTextColor(secondary)
-        }
+        styleFrostedStatusChip(
+            chip = binding.btnStartPageDnsChip,
+            icon = binding.ivStartPageDnsIcon,
+            label = binding.tvStartPageDnsLabel,
+            active = isActiveDoh,
+            dark = dark,
+            accent = accent
+        )
         updateSearchChipsRowVisibility()
     }
 
@@ -4200,7 +4217,11 @@ class BrowserActivity : AppCompatActivity() {
             binding.ivHomeProfileAvatar.foreground = null
         }
 
-        val showTitle = prefs.homeTitleVisible
+        val showTitle = prefs.homeTitleVisible && (
+            prefs.homeCustomTitle.isNotBlank() ||
+                headerMode == PrefsManager.HomeHeaderMode.LOGO ||
+                headerMode == PrefsManager.HomeHeaderMode.PROFILE
+            )
         binding.tvHomeTechTitle.visibility = if (showTitle) View.VISIBLE else View.GONE
         binding.tvHomeTechTitle.text = prefs.homeCustomTitle.ifBlank { getString(R.string.browser_home_title) }
 
@@ -4261,21 +4282,9 @@ class BrowserActivity : AppCompatActivity() {
             prefs.homepageLayout != PrefsManager.HomepageLayout.MINIMAL
         binding.homeEditorialHeader.root.visibility = if (showEditorialGreeting) View.VISIBLE else View.GONE
         if (showEditorialGreeting) {
-            binding.homeEditorialHeader.tvHomeDateLabel.text = java.text.SimpleDateFormat("EEEE, MMMM d", Locale.getDefault())
+            binding.homeEditorialHeader.tvHomeEditorialGreeting.text = buildTimeGreeting(prefs.homeProfileName)
+            binding.homeEditorialHeader.tvHomeDateLabel.text = java.text.SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
                 .format(java.util.Date())
-                .uppercase(Locale.getDefault())
-            val greetingText = "${buildTimeGreeting(prefs.homeProfileName)}."
-            val spannable = android.text.SpannableString(greetingText)
-            spannable.setSpan(
-                android.text.style.ForegroundColorSpan(accent),
-                greetingText.length - 1,
-                greetingText.length,
-                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            binding.homeEditorialHeader.tvHomeEditorialGreeting.text = spannable
-            binding.homeEditorialHeader.tvHomeEditorialSubtitle.text = prefs.homeProfileTagline.ifBlank {
-                "A little less noise. A little more possibility."
-            }
         }
 
         // 3. Top padding by preset (includes status bar / top bar inset so background stays edge-to-edge)
@@ -4374,7 +4383,6 @@ class BrowserActivity : AppCompatActivity() {
             }
             desiredChildren.add(binding.homeBottomSpacer)
         }
-        desiredChildren.add(binding.homeFooter.root)
         val uniqueDesired = desiredChildren.distinct()
         val currentChildren = (0 until binding.homeContentColumn.childCount).map {
             binding.homeContentColumn.getChildAt(it)
@@ -7233,8 +7241,12 @@ class BrowserActivity : AppCompatActivity() {
             binding.managerOverlay.visibility == View.VISIBLE
 
         if (shouldHide || group == null) {
+            val wasVisible = binding.groupTabStripBar.visibility == View.VISIBLE
             if (binding.groupTabStripBar.visibility != View.GONE) {
                 binding.groupTabStripBar.visibility = View.GONE
+            }
+            if (wasVisible) {
+                applyHomeContentPadding()
             }
             groupTabChipViewsById.clear()
             activeGroupChipView = null
@@ -7478,8 +7490,12 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         updateGroupTabStripPosition(verticalRailHeightPx)
-        if (binding.groupTabStripBar.visibility != View.VISIBLE) {
+        val wasGone = binding.groupTabStripBar.visibility != View.VISIBLE
+        if (wasGone) {
             binding.groupTabStripBar.visibility = View.VISIBLE
+        }
+        if (wasGone || isVertical) {
+            applyHomeContentPadding()
         }
         row.requestLayout()
         updateUndoCloseBannerPosition()
@@ -10441,6 +10457,7 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.SheetTileId.SAVED_PASSWORDS -> SheetTileSpec(id, getString(R.string.saved_passwords_title), R.drawable.ic_key)
             PrefsManager.SheetTileId.SITE_SETTINGS -> SheetTileSpec(id, "Page Info & Site Settings", R.drawable.ic_info)
             PrefsManager.SheetTileId.SECURE_DNS -> SheetTileSpec(id, "Secure DNS", R.drawable.ic_shield, fixedTint = activeAccentColor())
+            PrefsManager.SheetTileId.CUSTOMIZE_START_PAGE -> SheetTileSpec(id, "Customize Start Page", R.drawable.ic_appearance)
         }
     }
 
@@ -10609,6 +10626,11 @@ class BrowserActivity : AppCompatActivity() {
                 closeToolsFolderOverlay(immediate = true)
                 closeBottomSheetMenu(immediate = true)
                 openDnsQuickSwitcherSheet()
+            }
+            PrefsManager.SheetTileId.CUSTOMIZE_START_PAGE -> {
+                closeToolsFolderOverlay(immediate = true)
+                closeBottomSheetMenu(immediate = true)
+                startActivity(Intent(this, StartPageSettingsActivity::class.java))
             }
         }
     }
@@ -13914,6 +13936,9 @@ class BrowserActivity : AppCompatActivity() {
             addRow("New Private Tab", R.drawable.ic_incognito, privatePurple) {
                 openNewTab(url = null, switchTo = true, isIncognito = true)
             }
+            addRow("Customize Start Page", R.drawable.ic_appearance, accent) {
+                startActivity(Intent(this@BrowserActivity, StartPageSettingsActivity::class.java))
+            }
 
             card.measure(
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
@@ -14155,8 +14180,10 @@ class BrowserActivity : AppCompatActivity() {
             renderHomeShortcuts()
         }
 
-        binding.homeFooter.btnHomeCustomize.setOnClickListener {
+        binding.homeContentColumn.setOnLongClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             startActivity(Intent(this, StartPageSettingsActivity::class.java))
+            true
         }
 
         binding.btnHomePaste.setOnClickListener {

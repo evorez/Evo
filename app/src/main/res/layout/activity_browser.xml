@@ -307,10 +307,11 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginStart="6dp"
-                                        android:tag="keep"
+                                        android:fontFamily="sans-serif-medium"
+                                        android:tag="keep_font"
                                         android:text="YouTube"
                                         android:textColor="?android:attr/textColorSecondary"
-                                        android:textSize="11.5sp" />
+                                        android:textSize="11sp" />
                                 </LinearLayout>
 
                                 <LinearLayout
@@ -339,10 +340,11 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginStart="6dp"
-                                        android:tag="keep"
+                                        android:fontFamily="sans-serif-medium"
+                                        android:tag="keep_font"
                                         android:text="DNS: System"
                                         android:textColor="?android:attr/textColorSecondary"
-                                        android:textSize="11.5sp" />
+                                        android:textSize="11sp" />
                                 </LinearLayout>
                             </LinearLayout>
 
@@ -470,11 +472,6 @@
                                 android:layout_height="0dp"
                                 android:layout_weight="0.55"
                                 android:visibility="gone" />
-
-                            <!-- Subtle Editorial Footer & Customize Action -->
-                            <include
-                                android:id="@+id/homeFooter"
-                                layout="@layout/layout_home_footer" />
 
                         </LinearLayout>
                     </ScrollView>

@@ -25,25 +25,27 @@
     <LinearLayout
         android:id="@+id/homeQuickAccessCard"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="42dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <LinearLayout
             android:id="@+id/btnQuickBookmarks"
             android:layout_width="0dp"
-            android:layout_height="64dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:clickable="true"
             android:focusable="true"
             android:foreground="?attr/selectableItemBackground"
             android:gravity="center"
-            android:orientation="vertical">
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
             <ImageView
                 android:id="@+id/ivQuickBookmarks"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_bookmark"
                 android:tag="keep"
@@ -53,8 +55,10 @@
                 android:id="@+id/tvQuickBookmarksLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
                 android:tag="keep_font"
                 android:text="@string/browser_bookmarks"
                 android:textColor="?android:attr/textColorPrimary"
@@ -64,24 +68,26 @@
         <View
             android:id="@+id/quickAccessDiv1"
             android:layout_width="0.5dp"
-            android:layout_height="30dp"
+            android:layout_height="18dp"
             android:background="#208E8E93" />
 
         <LinearLayout
             android:id="@+id/btnQuickHistory"
             android:layout_width="0dp"
-            android:layout_height="64dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:clickable="true"
             android:focusable="true"
             android:foreground="?attr/selectableItemBackground"
             android:gravity="center"
-            android:orientation="vertical">
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
             <ImageView
                 android:id="@+id/ivQuickHistory"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_history"
                 android:tag="keep"
@@ -91,8 +97,10 @@
                 android:id="@+id/tvQuickHistoryLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
                 android:tag="keep_font"
                 android:text="@string/browser_history"
                 android:textColor="?android:attr/textColorPrimary"
@@ -102,24 +110,26 @@
         <View
             android:id="@+id/quickAccessDiv2"
             android:layout_width="0.5dp"
-            android:layout_height="30dp"
+            android:layout_height="18dp"
             android:background="#208E8E93" />
 
         <LinearLayout
             android:id="@+id/btnQuickDownloads"
             android:layout_width="0dp"
-            android:layout_height="64dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:clickable="true"
             android:focusable="true"
             android:foreground="?attr/selectableItemBackground"
             android:gravity="center"
-            android:orientation="vertical">
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
             <ImageView
                 android:id="@+id/ivQuickDownloads"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_download"
                 android:tag="keep"
@@ -129,8 +139,10 @@
                 android:id="@+id/tvQuickDownloadsLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
                 android:tag="keep_font"
                 android:text="@string/browser_downloads_mgr"
                 android:textColor="?android:attr/textColorPrimary"
