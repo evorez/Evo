@@ -74,6 +74,7 @@ import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.GroupTabChipView
 import com.evo.evorez.ui.PillProgressBorderDrawable
 import com.evo.evorez.ui.ToolbarContrastController
+import com.evo.evorez.video.VideoJsBridge
 import kotlin.math.roundToInt
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
@@ -1422,10 +1423,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         if (pipSessionActive && !isInPictureInPictureMode) {
             pipSessionActive = false
-            activeWebView()?.evaluateJavascript(
-                "try{document.querySelectorAll('video').forEach(function(v){v.pause();});}catch(e){}",
-                null
-            )
+            VideoJsBridge.pauseAll(activeWebView())
             if (customVideoView != null) {
                 exitFullscreenVideo()
             }
@@ -5024,6 +5022,7 @@ class BrowserActivity : AppCompatActivity() {
             WebViewCompat.addDocumentStartJavaScript(wv, documentStartScript, setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(wv, scrollCaptureScript, setOf("*"))
         }
+        VideoJsBridge.attachToWebView(wv)
 
         wv.settings.apply {
             javaScriptEnabled = true
@@ -5984,10 +5983,7 @@ class BrowserActivity : AppCompatActivity() {
                 enterVideoPictureInPicture(showUnsupportedToast = true)
             }
             binding.btnMiniPlayerClose.setOnClickListener {
-                customVideoOwnerTab?.webView?.evaluateJavascript(
-                    "try{document.querySelectorAll('video').forEach(function(v){v.pause();});}catch(e){}",
-                    null
-                )
+                VideoJsBridge.pauseAll(customVideoOwnerTab?.webView)
                 exitFullscreenVideo()
             }
         }
@@ -6145,23 +6141,7 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         pendingPopupModeAfterFullscreen = targetMode
-        val js = """
-            (function() {
-                var ytBtn = document.querySelector('.ytp-fullscreen-button, button[aria-label*="Full screen" i], button[aria-label*="Fullscreen" i]');
-                var vids = Array.prototype.slice.call(document.querySelectorAll('video'));
-                var target = vids.find(function(v){ return !v.paused && v.readyState > 0; }) || vids[0];
-                if (!target && !ytBtn) return 'none';
-                try {
-                    if (ytBtn) { ytBtn.click(); return 'clicked'; }
-                    if (target.requestFullscreen) { target.requestFullscreen(); return 'fs'; }
-                    if (target.webkitRequestFullscreen) { target.webkitRequestFullscreen(); return 'fs'; }
-                    if (target.webkitEnterFullscreen) { target.webkitEnterFullscreen(); return 'fs'; }
-                } catch(e) {}
-                return 'none';
-            })();
-        """.trimIndent()
-        wv.evaluateJavascript(js) { res ->
-            val clean = res?.trim('"') ?: "none"
+        VideoJsBridge.requestFullscreen(wv) { clean ->
             if (clean == "none") {
                 pendingPopupModeAfterFullscreen = null
                 Toast.makeText(this, "Tap the video fullscreen button first for Pop-up Video", Toast.LENGTH_SHORT).show()
@@ -6579,6 +6559,7 @@ class BrowserActivity : AppCompatActivity() {
         tab.thumbnail?.recycle()
         tab.thumbnail = null
         tab.webView?.let { wv ->
+            VideoJsBridge.detachFromWebView(wv)
             binding.webContainer.removeView(wv)
             if (tab.isIncognito) {
                 wv.clearHistory()
