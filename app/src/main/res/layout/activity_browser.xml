@@ -550,7 +550,7 @@
             android:id="@+id/evoToolbarContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
+            android:layout_gravity="bottom|center_horizontal"
             android:clipChildren="false"
             android:clipToPadding="false">
 

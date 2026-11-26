@@ -1525,12 +1525,15 @@ class BrowserActivity : AppCompatActivity() {
             insets
         }
 
-        binding.evoToolbarContainer.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+        binding.evoToolbarContainer.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (!isFullscreenVideoActive() && !isInPictureInPictureMode && (bottom - top) != (oldBottom - oldTop)) {
                 updateWebContainerBounds()
                 if (binding.groupTabStripBar.visibility == View.VISIBLE) {
                     updateGroupTabStripPosition()
                 }
+            }
+            if ((right - left) != (oldRight - oldLeft)) {
+                addressBarMorphController.refreshLayoutIfSettled()
             }
         }
 
@@ -2037,7 +2040,15 @@ class BrowserActivity : AppCompatActivity() {
         lastUnifiedDockSurfaceApplied = useUnifiedSurface
         val edgeMargin = barVerticalGapPx(layoutMode)
         val bottomToolbarMargin = bottomToolbarGapPx()
-        val sideChromePad = (14 * density).toInt()
+        val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+        val screenWidthPx = binding.browserFrameWrapper.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        val compactToolbarWidthPx = if (isEditingNow) {
+            ViewGroup.LayoutParams.MATCH_PARENT
+        } else {
+            (screenWidthPx * 0.80f).toInt().coerceAtLeast((220 * density).toInt())
+        }
+        val sideChromePad = (8 * density).toInt()
         val dockSideChromePad = (6 * density).toInt()
         val basePillHeightPx = (48 * density).toInt()
 
@@ -2060,9 +2071,9 @@ class BrowserActivity : AppCompatActivity() {
         val innerLeftPad = maxOf(lastInsetLeftPx, cornerLeft)
         val innerRightPad = maxOf(lastInsetRightPx, cornerRight)
         binding.evoToolbarContainer.updatePadding(
-            left = if (isDockStyle) innerLeftPad + edgeMargin else 0,
+            left = if (isDockStyle && isEditingNow) innerLeftPad + edgeMargin else 0,
             top = 0,
-            right = if (isDockStyle) innerRightPad + edgeMargin else 0,
+            right = if (isDockStyle && isEditingNow) innerRightPad + edgeMargin else 0,
             bottom = 0
         )
 
@@ -2119,20 +2130,21 @@ class BrowserActivity : AppCompatActivity() {
 
         when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> {
-                val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+                val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillBottomPad = 0
                 val hideSidePills = editing || isMorphMinimized
                 toolbarLp?.let {
-                    it.gravity = Gravity.BOTTOM
+                    it.width = compactToolbarWidthPx
+                    it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     it.topMargin = 0
                     it.bottomMargin = bottomToolbarMargin
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 binding.evoToolbarInner.updatePadding(
-                    left = if (isDockStyle) 0 else innerLeftPad,
+                    left = if (isDockStyle || !editing) 0 else innerLeftPad,
                     top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
-                    right = if (isDockStyle) 0 else innerRightPad,
+                    right = if (isDockStyle || !editing) 0 else innerRightPad,
                     bottom = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
@@ -2181,17 +2193,18 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             PrefsManager.BrowserBarLayout.BOTTOM -> {
-                val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+                val editing = isEditingNow
                 toolbarLp?.let {
-                    it.gravity = Gravity.BOTTOM
+                    it.width = compactToolbarWidthPx
+                    it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     it.topMargin = 0
                     it.bottomMargin = bottomToolbarMargin
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 binding.evoToolbarInner.updatePadding(
-                    left = if (isDockStyle) 0 else innerLeftPad,
+                    left = if (isDockStyle || !editing) 0 else innerLeftPad,
                     top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
-                    right = if (isDockStyle) 0 else innerRightPad,
+                    right = if (isDockStyle || !editing) 0 else innerRightPad,
                     bottom = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = View.GONE
@@ -2246,20 +2259,21 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             PrefsManager.BrowserBarLayout.TOP -> {
-                val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+                val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillTopPad = 0
                 val hideSidePills = editing || isMorphMinimized
                 toolbarLp?.let {
-                    it.gravity = Gravity.TOP
+                    it.width = compactToolbarWidthPx
+                    it.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                     it.topMargin = topInset + edgeMargin
                     it.bottomMargin = 0
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 binding.evoToolbarInner.updatePadding(
-                    left = if (isDockStyle) 0 else innerLeftPad,
+                    left = if (isDockStyle || !editing) 0 else innerLeftPad,
                     top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
-                    right = if (isDockStyle) 0 else innerRightPad,
+                    right = if (isDockStyle || !editing) 0 else innerRightPad,
                     bottom = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
@@ -2305,7 +2319,6 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
         val navGapPx = if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
-        val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
         addressBarMorphController.configurePlacement(
             dockStyle = isDockStyle,
             topPlacement = layoutMode == PrefsManager.BrowserBarLayout.TOP,

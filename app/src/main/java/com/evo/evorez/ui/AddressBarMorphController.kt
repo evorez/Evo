@@ -84,7 +84,7 @@ class AddressBarMorphController(
         get() = (48f * density).roundToInt()
 
     private val dockFloatingMarginPx: Int
-        get() = (8f * density).roundToInt()
+        get() = (6f * density).roundToInt()
 
     private val edgeSwipeSafeRightPx: Int
         get() = (24f * density).roundToInt()
