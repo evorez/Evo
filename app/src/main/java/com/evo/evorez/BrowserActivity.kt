@@ -255,6 +255,12 @@ class BrowserActivity : AppCompatActivity() {
     private var isBarHiddenByScroll = false
     private var barAnimGeneration = 0
     private var scrollAccumulatedDy = 0
+    private var activeTouchGestureId = 0L
+    private var lastStrokeGestureId = -1L
+    private var lastScrollStrokeTimeMs = 0L
+    private var consecutiveScrollDir = 0
+    private var consecutiveScrollCount = 0
+    private var lastTouchEventTimeMs = 0L
     private var suppressScrollEventsUntilMs = 0L
     private lateinit var addressBarMorphController: AddressBarMorphController
     private var isTabSessionReady = false
@@ -1788,6 +1794,13 @@ class BrowserActivity : AppCompatActivity() {
         scheduleIdleAutoMinimize()
     }
 
+    private fun resetScrollMorphSequence() {
+        scrollAccumulatedDy = 0
+        consecutiveScrollDir = 0
+        consecutiveScrollCount = 0
+        lastScrollStrokeTimeMs = 0L
+    }
+
     private fun handleScrollDirectionInput(dyPx: Int, isAtTop: Boolean, allowHide: Boolean) {
         if (!canAutoHideActiveTab()) return
         if (!isBarHiddenByScroll) {
@@ -1795,27 +1808,55 @@ class BrowserActivity : AppCompatActivity() {
         }
         val now = SystemClock.uptimeMillis()
         if (now < suppressScrollEventsUntilMs) return
+        if (dyPx == 0) return
 
         val density = resources.displayMetrics.density
-        val triggerPx = (14 * density).toInt()
-
-        if (isAtTop) {
-            scrollAccumulatedDy = 0
-            if (isBarHiddenByScroll) {
-                setBarHiddenByScroll(hidden = false, animate = true)
-            }
-            return
-        }
+        val triggerPx = (16 * density).toInt()
 
         if ((dyPx > 0 && scrollAccumulatedDy < 0) || (dyPx < 0 && scrollAccumulatedDy > 0)) {
             scrollAccumulatedDy = 0
         }
         scrollAccumulatedDy += dyPx
 
-        if (scrollAccumulatedDy >= triggerPx && allowHide && !isBarHiddenByScroll) {
-            setBarHiddenByScroll(hidden = true, animate = true)
-        } else if (scrollAccumulatedDy <= -triggerPx && isBarHiddenByScroll) {
-            setBarHiddenByScroll(hidden = false, animate = true)
+        val dir = when {
+            scrollAccumulatedDy >= triggerPx -> 1
+            scrollAccumulatedDy <= -triggerPx -> -1
+            else -> return
+        }
+        scrollAccumulatedDy = 0
+
+        if (dir > 0 && (isBarHiddenByScroll || !allowHide || isAtTop)) {
+            if (!isBarHiddenByScroll && isAtTop) {
+                resetScrollMorphSequence()
+            }
+            return
+        }
+        if (dir < 0 && !isBarHiddenByScroll) {
+            resetScrollMorphSequence()
+            return
+        }
+
+        // A single finger drag + momentum fling shares one activeTouchGestureId;
+        // ignore repeated callbacks within that same gesture cycle.
+        val isNewTouchGesture = activeTouchGestureId != lastStrokeGestureId
+        val isDiscreteNonTouchScroll =
+            (now - lastTouchEventTimeMs) > 450L && (now - lastScrollStrokeTimeMs) >= 160L
+        if (!isNewTouchGesture && !isDiscreteNonTouchScroll) {
+            return
+        }
+        lastStrokeGestureId = activeTouchGestureId
+
+        if (dir == consecutiveScrollDir && (now - lastScrollStrokeTimeMs) <= 800L) {
+            consecutiveScrollCount++
+        } else {
+            consecutiveScrollDir = dir
+            consecutiveScrollCount = 1
+        }
+        lastScrollStrokeTimeMs = now
+
+        if (consecutiveScrollCount >= 2) {
+            resetScrollMorphSequence()
+            setBarHiddenByScroll(hidden = dir > 0, animate = true)
         }
     }
 
@@ -1835,7 +1876,7 @@ class BrowserActivity : AppCompatActivity() {
                 DebugPerfMonitor.barHiddenHint = hidden ||
                     (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
             }
-            scrollAccumulatedDy = 0
+            resetScrollMorphSequence()
             binding.evoToolbarContainer.animate().cancel()
             binding.btnBarEdgeHandle.visibility = View.GONE
             binding.btnMiniToolbarPill.animate().cancel()
@@ -1871,7 +1912,7 @@ class BrowserActivity : AppCompatActivity() {
         if (DebugPerfMonitor.isEnabled) {
             DebugPerfMonitor.barHiddenHint = hidden || (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
         }
-        scrollAccumulatedDy = 0
+        resetScrollMorphSequence()
         val gen = ++barAnimGeneration
         val density = resources.displayMetrics.density
         val layoutMode = prefs.browserBarLayout
@@ -4375,6 +4416,8 @@ class BrowserActivity : AppCompatActivity() {
             val touchScrollTriggerPx = 14f * density
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    activeTouchGestureId++
+                    lastTouchEventTimeMs = SystemClock.uptimeMillis()
                     edgeStartX = event.x
                     edgeStartY = event.y
                     touchStartRawX = event.rawX
@@ -4397,6 +4440,7 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    lastTouchEventTimeMs = SystemClock.uptimeMillis()
                     touchVelocityTracker?.addMovement(event)
                     if (trackingEdge == 3 && (event.y - edgeStartY) >= appModeSwipeThresholdPx) {
                         trackingEdge = 0
@@ -4405,11 +4449,14 @@ class BrowserActivity : AppCompatActivity() {
                         trackingEdge = 0
                         revealAppModeBarTemporarily(3500L)
                     } else if (trackingEdge == 0 && !touchDirectionDecided && event.pointerCount == 1 &&
-                        wv == activeWebView() && !wv.canScrollVertically(1) && !wv.canScrollVertically(-1)
+                        wv == activeWebView()
                     ) {
                         val totalDx = kotlin.math.abs(event.rawX - touchStartRawX)
                         val totalDy = touchStartRawY - event.rawY // >0 means scrolling down
-                        if (kotlin.math.abs(totalDy) >= touchScrollTriggerPx &&
+                        val unscrollablePage = !wv.canScrollVertically(1) && !wv.canScrollVertically(-1)
+                        val atTopTryingExpand = isBarHiddenByScroll && !wv.canScrollVertically(-1) && totalDy < 0
+                        if ((unscrollablePage || atTopTryingExpand) &&
+                            kotlin.math.abs(totalDy) >= touchScrollTriggerPx &&
                             kotlin.math.abs(totalDy) > totalDx * 1.4f
                         ) {
                             touchDirectionDecided = true
@@ -4424,6 +4471,7 @@ class BrowserActivity : AppCompatActivity() {
                     touchLastRawY = event.rawY
                 }
                 MotionEvent.ACTION_UP -> {
+                    lastTouchEventTimeMs = SystemClock.uptimeMillis()
                     if (trackingEdge == 1 || trackingEdge == 2) {
                         val dx = event.x - edgeStartX
                         val dy = kotlin.math.abs(event.y - edgeStartY)
@@ -4434,20 +4482,24 @@ class BrowserActivity : AppCompatActivity() {
                                 wv.goForward()
                             }
                         }
-                    } else if (trackingEdge == 0 && !touchDirectionDecided && wv == activeWebView() &&
-                        !wv.canScrollVertically(1) && !wv.canScrollVertically(-1)
-                    ) {
-                        touchVelocityTracker?.let { vt ->
-                            vt.addMovement(event)
-                            vt.computeCurrentVelocity(1000)
-                            val vy = -vt.yVelocity // >0 means fling scroll down
-                            val minFlingPxPerSec = 260f * density
-                            if (kotlin.math.abs(vy) >= minFlingPxPerSec) {
-                                handleScrollDirectionInput(
-                                    dyPx = if (vy > 0) (16 * density).toInt() else -(16 * density).toInt(),
-                                    isAtTop = false,
-                                    allowHide = true
-                                )
+                    } else if (trackingEdge == 0 && !touchDirectionDecided && wv == activeWebView()) {
+                        val unscrollablePage = !wv.canScrollVertically(1) && !wv.canScrollVertically(-1)
+                        val atTopTryingExpand = isBarHiddenByScroll && !wv.canScrollVertically(-1)
+                        if (unscrollablePage || atTopTryingExpand) {
+                            touchVelocityTracker?.let { vt ->
+                                vt.addMovement(event)
+                                vt.computeCurrentVelocity(1000)
+                                val vy = -vt.yVelocity // >0 means fling scroll down
+                                val minFlingPxPerSec = 260f * density
+                                if (kotlin.math.abs(vy) >= minFlingPxPerSec &&
+                                    (unscrollablePage || vy < 0f)
+                                ) {
+                                    handleScrollDirectionInput(
+                                        dyPx = if (vy > 0) (18 * density).toInt() else -(18 * density).toInt(),
+                                        isAtTop = false,
+                                        allowHide = true
+                                    )
+                                }
                             }
                         }
                     }
@@ -5871,6 +5923,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showHomeOnActiveTab() {
         val tab = activeTab() ?: return
+        resetScrollMorphSequence()
         hideSavePasswordBanner()
         hideAutofillBar()
         if (!tab.isHome) captureTabThumbnail(tab)
