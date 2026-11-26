@@ -3179,7 +3179,6 @@ class BrowserActivity : AppCompatActivity() {
         binding.ivShieldsPanelIcon.imageTintList = ColorStateList.valueOf(shieldStateColor())
 
         val emeraldShield = Color.parseColor("#34C759")
-        val density = resources.displayMetrics.density
         binding.privacyDashboardCard.privacyShieldGlowBg.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.argb(40, Color.red(emeraldShield), Color.green(emeraldShield), Color.blue(emeraldShield)))
