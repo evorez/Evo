@@ -374,8 +374,13 @@ class AddressBarMorphController(
                 val flushLp = flushSurface.layoutParams as? FrameLayout.LayoutParams
                 if (flushLp != null) {
                     var flushChanged = false
-                    if (flushLp.gravity != Gravity.CENTER_HORIZONTAL) {
-                        flushLp.gravity = Gravity.CENTER_HORIZONTAL
+                    val desiredFlushGravity = if (isTopPlacement) {
+                        Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    } else {
+                        Gravity.CENTER_HORIZONTAL
+                    }
+                    if (flushLp.gravity != desiredFlushGravity) {
+                        flushLp.gravity = desiredFlushGravity
                         flushChanged = true
                     }
                     val desiredFlushW = when {
@@ -402,9 +407,25 @@ class AddressBarMorphController(
                 }
             } else {
                 val flushLp = flushSurface.layoutParams as? FrameLayout.LayoutParams
-                if (flushLp != null && flushLp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
-                    flushLp.width = ViewGroup.LayoutParams.MATCH_PARENT
-                    flushSurface.layoutParams = flushLp
+                if (flushLp != null) {
+                    var flushChanged = false
+                    val desiredFlushGravity = if (isTopPlacement) {
+                        Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    } else {
+                        Gravity.CENTER_HORIZONTAL
+                    }
+                    if (flushLp.gravity != desiredFlushGravity) {
+                        flushLp.gravity = desiredFlushGravity
+                        flushChanged = true
+                    }
+                    if (flushLp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                        flushLp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                        flushChanged = true
+                    }
+                    if (flushChanged) {
+                        flushSurface.layoutParams = flushLp
+                        flushSurface.requestLayout()
+                    }
                 }
             }
         }

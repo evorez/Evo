@@ -1587,7 +1587,17 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun topMaximizedBarHeightPx(): Int {
+        val density = resources.displayMetrics.density
+        val maxPillH = AddressBarMorphController.maximizedHeightPx(density)
+        val dockPad = if (prefs.barStyle == PrefsManager.BarStyle.DOCK) (4 * density).toInt() else 0
+        return maxPillH + dockPad * 2
+    }
+
     private fun measuredBarHeightPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
+        if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+            return topMaximizedBarHeightPx()
+        }
         val measured = binding.evoToolbarContainer.height
         if (measured > 0) return measured
         val density = resources.displayMetrics.density
@@ -1654,7 +1664,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun isTouchOnToolbarOrSheet(rawX: Float, rawY: Float): Boolean {
-        return isTouchInsideView(binding.evoToolbarContainer, rawX, rawY) ||
+        return isTouchInsideView(binding.blurFlushBarSurface, rawX, rawY) ||
             isTouchInsideView(binding.groupTabStripBar, rawX, rawY) ||
             isTouchInsideView(binding.bottomSheetMenuOverlay, rawX, rawY) ||
             isTouchInsideView(binding.toolsFolderOverlay, rawX, rawY) ||
@@ -2134,6 +2144,7 @@ class BrowserActivity : AppCompatActivity() {
         )
 
         val toolbarLp = binding.evoToolbarContainer.layoutParams as? FrameLayout.LayoutParams
+        val flushBarLp = binding.blurFlushBarSurface.layoutParams as? FrameLayout.LayoutParams
         val tabsPillLp = binding.blurTabsPill.layoutParams as? LinearLayout.LayoutParams
         val omniboxSlotLp = binding.omniboxSlot.layoutParams as? LinearLayout.LayoutParams
         val menuPillLp = binding.blurMenuPill.layoutParams as? LinearLayout.LayoutParams
@@ -2192,11 +2203,17 @@ class BrowserActivity : AppCompatActivity() {
                 val hideSidePills = editing || isMorphMinimized
                 toolbarLp?.let {
                     it.width = compactToolbarWidthPx
+                    it.height = ViewGroup.LayoutParams.WRAP_CONTENT
                     it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     it.topMargin = 0
                     it.bottomMargin = bottomToolbarMargin
                     binding.evoToolbarContainer.layoutParams = it
                 }
+                flushBarLp?.let {
+                    it.gravity = Gravity.CENTER_HORIZONTAL
+                    binding.blurFlushBarSurface.layoutParams = it
+                }
+                binding.evoBottomChrome.gravity = Gravity.CENTER_VERTICAL
                 binding.evoToolbarInner.updatePadding(
                     left = if (isDockStyle || !editing) 0 else innerLeftPad,
                     top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
@@ -2254,11 +2271,17 @@ class BrowserActivity : AppCompatActivity() {
                 val editing = isEditingNow
                 toolbarLp?.let {
                     it.width = compactToolbarWidthPx
+                    it.height = ViewGroup.LayoutParams.WRAP_CONTENT
                     it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     it.topMargin = 0
                     it.bottomMargin = bottomToolbarMargin
                     binding.evoToolbarContainer.layoutParams = it
                 }
+                flushBarLp?.let {
+                    it.gravity = Gravity.CENTER_HORIZONTAL
+                    binding.blurFlushBarSurface.layoutParams = it
+                }
+                binding.evoBottomChrome.gravity = Gravity.CENTER_VERTICAL
                 binding.evoToolbarInner.updatePadding(
                     left = if (isDockStyle || !editing) 0 else innerLeftPad,
                     top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
@@ -2323,13 +2346,23 @@ class BrowserActivity : AppCompatActivity() {
                 val pillHeight = basePillHeightPx
                 val pillTopPad = 0
                 val hideSidePills = editing || isMorphMinimized
+                val maxTopBarH = topMaximizedBarHeightPx()
+                // Lock the top bar container height to the maximized envelope and bottom-anchor
+                // blurFlushBarSurface + evoBottomChrome inside it so minimal/morphing/maximized
+                // states share an identical stationary bottom baseline (expanding strictly upward).
                 toolbarLp?.let {
                     it.width = compactToolbarWidthPx
+                    it.height = maxTopBarH
                     it.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                     it.topMargin = topInset + edgeMargin
                     it.bottomMargin = 0
                     binding.evoToolbarContainer.layoutParams = it
                 }
+                flushBarLp?.let {
+                    it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    binding.blurFlushBarSurface.layoutParams = it
+                }
+                binding.evoBottomChrome.gravity = Gravity.BOTTOM
                 binding.evoToolbarInner.updatePadding(
                     left = if (isDockStyle || !editing) 0 else innerLeftPad,
                     top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
@@ -6934,6 +6967,11 @@ class BrowserActivity : AppCompatActivity() {
         overlay.alpha = 0f
         overlay.animate().alpha(1f).setDuration(150L).start()
 
+        val flush = binding.blurFlushBarSurface
+        if (flush.height > 0) {
+            bar.pivotX = bar.width * 0.5f
+            bar.pivotY = flush.top + flush.height * 0.5f
+        }
         bar.animate()
             .scaleX(1.05f)
             .scaleY(1.05f)
@@ -7042,6 +7080,8 @@ class BrowserActivity : AppCompatActivity() {
             bar.translationY = 0f
             bar.scaleX = 1f
             bar.scaleY = 1f
+            bar.pivotX = bar.width * 0.5f
+            bar.pivotY = bar.height * 0.5f
             applyToolbarLayout()
             updateWebContainerBounds()
             applyGlassBarSurfaceForActiveTab()
@@ -7055,6 +7095,10 @@ class BrowserActivity : AppCompatActivity() {
                 .scaleY(1f)
                 .setDuration(150L)
                 .setInterpolator(DecelerateInterpolator())
+                .withEndAction {
+                    bar.pivotX = bar.width * 0.5f
+                    bar.pivotY = bar.height * 0.5f
+                }
                 .start()
         }
         scheduleIdleAutoMinimize()
