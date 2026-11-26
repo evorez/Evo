@@ -14,6 +14,7 @@ import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Build
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
@@ -88,8 +89,13 @@ class FrostedBackdropView @JvmOverloads constructor(
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val shapePath = Path()
+    private val morphClipPath = Path()
     private val shapeRect = RectF()
     private val borderRect = RectF()
+    private val morphDrawRect = RectF()
+    private var morphDrawBoundsActive = false
+    private var morphCornerRadiusPx = 0f
+    private var morphTouchExpandTopPx = 0f
     private val radii = FloatArray(8)
     private val progressDrawable = PillProgressBorderDrawable(
         density = resources.displayMetrics.density,
@@ -191,11 +197,93 @@ class FrostedBackdropView @JvmOverloads constructor(
         topCornerDp = cornerDp
         bottomCornerDp = cornerDp
         progressDrawable.setCornerRadiiDp(cornerDp, cornerDp)
-        invalidateOutline()
+        if (!morphDrawBoundsActive) {
+            invalidateOutline()
+        }
         invalidate()
     }
 
+    fun setMorphDrawBounds(
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        cornerRadiusPx: Float,
+        touchExpandTopPx: Float = 0f
+    ) {
+        val clampedR = cornerRadiusPx.coerceAtLeast(0f)
+        val clampedExpand = touchExpandTopPx.coerceAtLeast(0f)
+        val changed = !morphDrawBoundsActive ||
+            morphDrawRect.left != left ||
+            morphDrawRect.top != top ||
+            morphDrawRect.right != right ||
+            morphDrawRect.bottom != bottom ||
+            morphCornerRadiusPx != clampedR ||
+            morphTouchExpandTopPx != clampedExpand
+        morphDrawBoundsActive = true
+        morphDrawRect.set(left, top, right, bottom)
+        morphCornerRadiusPx = clampedR
+        morphTouchExpandTopPx = clampedExpand
+        if (clipToOutline) {
+            clipToOutline = false
+        }
+        background?.let { bg ->
+            val bL = left.toInt()
+            val bT = top.toInt()
+            val bR = right.toInt()
+            val bB = bottom.toInt()
+            if (bg.bounds.left != bL || bg.bounds.top != bT || bg.bounds.right != bR || bg.bounds.bottom != bB) {
+                bg.setBounds(bL, bT, bR, bB)
+            }
+            if (bg is android.graphics.drawable.GradientDrawable) {
+                bg.cornerRadius = clampedR
+            }
+        }
+        if (changed) {
+            invalidate()
+        }
+    }
+
+    fun clearMorphDrawBounds() {
+        if (!morphDrawBoundsActive) return
+        morphDrawBoundsActive = false
+        morphTouchExpandTopPx = 0f
+        background?.let { bg ->
+            if (width > 0 && height > 0) {
+                bg.setBounds(0, 0, width, height)
+            }
+        }
+        updateOutlineAndClipping()
+        invalidate()
+    }
+
+    fun copyMorphHitRect(outRect: android.graphics.Rect): Boolean {
+        if (!morphDrawBoundsActive || morphDrawRect.isEmpty) return false
+        outRect.set(
+            morphDrawRect.left.toInt(),
+            morphDrawRect.top.toInt(),
+            morphDrawRect.right.toInt(),
+            morphDrawRect.bottom.toInt()
+        )
+        return !outRect.isEmpty
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (morphDrawBoundsActive && ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            val inX = ev.x >= morphDrawRect.left && ev.x <= morphDrawRect.right
+            val inY = ev.y >= (morphDrawRect.top - morphTouchExpandTopPx) && ev.y <= morphDrawRect.bottom
+            if (!inX || !inY) {
+                return false
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     private fun updateOutlineAndClipping() {
+        if (morphDrawBoundsActive) {
+            clipToOutline = false
+            return
+        }
         val density = resources.displayMetrics.density
         val topR = topCornerDp
         val bottomR = bottomCornerDp
@@ -285,6 +373,12 @@ class FrostedBackdropView @JvmOverloads constructor(
     private fun buildShapePath(rect: RectF, insetPx: Float, outPath: Path) {
         val density = resources.displayMetrics.density
         val maxR = minOf(rect.width() * 0.5f, rect.height() * 0.5f)
+        if (morphDrawBoundsActive) {
+            val r = (morphCornerRadiusPx - insetPx).coerceIn(0f, maxR)
+            outPath.reset()
+            outPath.addRoundRect(rect, r, r, Path.Direction.CW)
+            return
+        }
         val tBase = if (topCornerDp >= 900f) maxR else topCornerDp * density
         val bBase = if (bottomCornerDp >= 900f) maxR else bottomCornerDp * density
         val tR = (tBase - insetPx).coerceIn(0f, maxR)
@@ -297,10 +391,36 @@ class FrostedBackdropView @JvmOverloads constructor(
         outPath.addRoundRect(rect, radii, Path.Direction.CW)
     }
 
+    override fun draw(canvas: Canvas) {
+        if (!morphDrawBoundsActive) {
+            super.draw(canvas)
+            return
+        }
+        val save = canvas.save()
+        if (morphDrawRect.width() <= 0f || morphDrawRect.height() <= 0f) {
+            canvas.clipRect(0f, 0f, 0f, 0f)
+        } else {
+            val maxR = minOf(morphDrawRect.width() * 0.5f, morphDrawRect.height() * 0.5f)
+            val r = morphCornerRadiusPx.coerceIn(0f, maxR)
+            morphClipPath.reset()
+            morphClipPath.addRoundRect(morphDrawRect, r, r, Path.Direction.CW)
+            canvas.clipPath(morphClipPath)
+        }
+        super.draw(canvas)
+        canvas.restoreToCount(save)
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
+        val activeRect = if (morphDrawBoundsActive) {
+            morphDrawRect
+        } else {
+            shapeRect.set(0f, 0f, w, h)
+            shapeRect
+        }
+        if (activeRect.width() <= 0f || activeRect.height() <= 0f) return
 
         val density = resources.displayMetrics.density
         val renderer = api31Renderer
@@ -344,13 +464,12 @@ class FrostedBackdropView @JvmOverloads constructor(
                 }
 
                 canvas.save()
-                shapeRect.set(0f, 0f, w, h)
-                buildShapePath(shapeRect, 0f, shapePath)
+                buildShapePath(activeRect, 0f, shapePath)
                 canvas.clipPath(shapePath)
                 canvas.drawRenderNode(bNode)
                 if (tintOverlayColor != Color.TRANSPARENT) {
                     fillPaint.color = tintOverlayColor
-                    canvas.drawRect(0f, 0f, w, h, fillPaint)
+                    canvas.drawRect(activeRect, fillPaint)
                 }
                 canvas.restore()
                 return
@@ -361,11 +480,10 @@ class FrostedBackdropView @JvmOverloads constructor(
 
         if (fallbackFillColor != Color.TRANSPARENT) {
             fillPaint.color = fallbackFillColor
-            if (topCornerDp == 0f && bottomCornerDp == 0f) {
-                canvas.drawRect(0f, 0f, w, h, fillPaint)
+            if (!morphDrawBoundsActive && topCornerDp == 0f && bottomCornerDp == 0f) {
+                canvas.drawRect(activeRect, fillPaint)
             } else {
-                shapeRect.set(0f, 0f, w, h)
-                buildShapePath(shapeRect, 0f, shapePath)
+                buildShapePath(activeRect, 0f, shapePath)
                 canvas.drawPath(shapePath, fillPaint)
             }
         }
@@ -392,6 +510,14 @@ class FrostedBackdropView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
+        val activeLeft = if (morphDrawBoundsActive) morphDrawRect.left else 0f
+        val activeTop = if (morphDrawBoundsActive) morphDrawRect.top else 0f
+        val activeRight = if (morphDrawBoundsActive) morphDrawRect.right else w
+        val activeBottom = if (morphDrawBoundsActive) morphDrawRect.bottom else h
+        val activeW = activeRight - activeLeft
+        val activeH = activeBottom - activeTop
+        if (activeW <= 0f || activeH <= 0f) return
+
         if (borderMode != BorderMode.NONE && borderColor != Color.TRANSPARENT) {
             val density = resources.displayMetrics.density
             val strokePx = (borderWidthDp * density).coerceAtLeast(1f)
@@ -400,36 +526,46 @@ class FrostedBackdropView @JvmOverloads constructor(
             when (borderMode) {
                 BorderMode.TOP_EDGE_ONLY -> {
                     fillPaint.color = borderColor
-                    canvas.drawRect(0f, 0f, w, strokePx, fillPaint)
+                    canvas.drawRect(activeLeft, activeTop, activeRight, activeTop + strokePx, fillPaint)
                 }
                 BorderMode.BOTTOM_EDGE_ONLY -> {
                     fillPaint.color = borderColor
-                    canvas.drawRect(0f, h - strokePx, w, h, fillPaint)
+                    canvas.drawRect(activeLeft, activeBottom - strokePx, activeRight, activeBottom, fillPaint)
                 }
                 BorderMode.TOP_AND_SIDES -> {
                     borderPaint.color = borderColor
                     borderPaint.strokeWidth = strokePx
-                    borderRect.set(half, half, w - half, h + strokePx)
+                    borderRect.set(activeLeft + half, activeTop + half, activeRight - half, activeBottom + strokePx)
                     buildShapePath(borderRect, half, shapePath)
                     canvas.drawPath(shapePath, borderPaint)
                 }
                 BorderMode.BOTTOM_AND_SIDES -> {
                     borderPaint.color = borderColor
                     borderPaint.strokeWidth = strokePx
-                    borderRect.set(half, -strokePx, w - half, h - half)
+                    borderRect.set(activeLeft + half, activeTop - strokePx, activeRight - half, activeBottom - half)
                     buildShapePath(borderRect, half, shapePath)
                     canvas.drawPath(shapePath, borderPaint)
                 }
                 BorderMode.ALL -> {
                     borderPaint.color = borderColor
                     borderPaint.strokeWidth = strokePx
-                    borderRect.set(half, half, w - half, h - half)
+                    borderRect.set(activeLeft + half, activeTop + half, activeRight - half, activeBottom - half)
                     buildShapePath(borderRect, half, shapePath)
                     canvas.drawPath(shapePath, borderPaint)
                 }
                 BorderMode.NONE -> Unit
             }
         }
-        progressDrawable.drawForSize(canvas, width, height)
+        if (morphDrawBoundsActive) {
+            val density = resources.displayMetrics.density
+            val cornerDp = (morphCornerRadiusPx / density).coerceAtLeast(0f)
+            progressDrawable.setCornerRadiiDp(cornerDp, cornerDp)
+            val save = canvas.save()
+            canvas.translate(activeLeft, activeTop)
+            progressDrawable.drawForSize(canvas, activeW.toInt(), activeH.toInt())
+            canvas.restoreToCount(save)
+        } else {
+            progressDrawable.drawForSize(canvas, width, height)
+        }
     }
 }

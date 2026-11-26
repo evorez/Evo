@@ -568,6 +568,7 @@ class BrowserActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@post
                 if (ownerTab != activeTab()) return@post
                 lastBridgeScrollEventMs = SystemClock.uptimeMillis()
+                if (binding.evoToolbarInner.isMorphing && kotlin.math.abs(dyCssPx) < 4) return@post
                 val density = resources.displayMetrics.density
                 val dyPx = (dyCssPx * density).toInt()
                 handleScrollDirectionInput(
@@ -1060,6 +1061,7 @@ class BrowserActivity : AppCompatActivity() {
                 if (isSettled) {
                     updateBarProgressForMorphState()
                     if (isExpanded) {
+                        renderGroupTabStrip()
                         scheduleIdleAutoMinimize()
                     } else {
                         cancelIdleAutoMinimize()
@@ -1641,28 +1643,24 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun topMaximizedBarHeightPx(): Int {
+    private fun maximizedBarEnvelopeHeightPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
         val density = resources.displayMetrics.density
         val maxPillH = AddressBarMorphController.maximizedHeightPx(density)
-        val dockPad = if (prefs.barStyle == PrefsManager.BarStyle.DOCK) (4f * density).roundToInt() else 0
-        return maxPillH + dockPad * 2
+        val isDock = prefs.barStyle == PrefsManager.BarStyle.DOCK
+        val dockPad = if (isDock) (4f * density).roundToInt() else 0
+        val navGap = if (isDock) (6f * density).roundToInt() else (8f * density).roundToInt()
+        return when (layoutMode) {
+            PrefsManager.BrowserBarLayout.TOP -> maxPillH + dockPad * 2
+            PrefsManager.BrowserBarLayout.COMPACT -> maxPillH + dockPad * 2
+            PrefsManager.BrowserBarLayout.BOTTOM -> (maxPillH * 2) + navGap + dockPad * 2
+        }
     }
 
-    private fun measuredBarHeightPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
-        if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
-            return topMaximizedBarHeightPx()
-        }
-        val measured = binding.evoToolbarContainer.height
-        if (measured > 0) return measured
-        val density = resources.displayMetrics.density
-        val maxPillH = AddressBarMorphController.maximizedHeightPx(density)
-        val dockPad = if (prefs.barStyle == PrefsManager.BarStyle.DOCK) (4f * density).roundToInt() else 0
-        return when (layoutMode) {
-            PrefsManager.BrowserBarLayout.COMPACT -> maxPillH + dockPad * 2
-            PrefsManager.BrowserBarLayout.BOTTOM -> (maxPillH * 2) + ((if (prefs.barStyle == PrefsManager.BarStyle.DOCK) 6f else 8f) * density).roundToInt() + dockPad * 2
-            PrefsManager.BrowserBarLayout.TOP -> maxPillH + dockPad * 2
-        }
-    }
+    private fun topMaximizedBarHeightPx(): Int =
+        maximizedBarEnvelopeHeightPx(PrefsManager.BrowserBarLayout.TOP)
+
+    private fun measuredBarHeightPx(layoutMode: PrefsManager.BrowserBarLayout): Int =
+        maximizedBarEnvelopeHeightPx(layoutMode)
 
     private fun canAutoHideActiveTab(): Boolean {
         if (!prefs.scrollMinimizeToolbar) return false
@@ -1913,10 +1911,28 @@ class BrowserActivity : AppCompatActivity() {
         lastScrollStrokeTimeMs = 0L
     }
 
+    private fun isGroupTabStripAttachedToToolbarEdge(
+        placement: PrefsManager.TabBarPlacement = prefs.tabBarPlacement
+    ): Boolean {
+        return (placement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL &&
+            prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP) ||
+            (placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL &&
+                prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP)
+    }
+
     private fun handleScrollDirectionInput(dyPx: Int, isAtTop: Boolean, allowHide: Boolean) {
         if (!canAutoHideActiveTab()) return
         if (!isBarHiddenByScroll) {
             scheduleIdleAutoMinimize()
+        }
+        val isMorphing = addressBarMorphController.isAnimating || binding.evoToolbarInner.isMorphing
+        if (isMorphing) {
+            // Ignore WebView scroll noise during active morphing while still permitting a clean
+            // opposite-direction reversal to retarget the persistent morph animator.
+            val collapsing = !addressBarMorphController.isTargetExpanded
+            if ((collapsing && dyPx >= 0) || (!collapsing && dyPx <= 0)) {
+                return
+            }
         }
         val now = SystemClock.uptimeMillis()
         if (now < suppressScrollEventsUntilMs) return
@@ -1965,8 +1981,9 @@ class BrowserActivity : AppCompatActivity() {
         if (scrollMode == PrefsManager.ScrollToolbarMode.MINIMIZE) {
             if (isBarHiddenByScroll == hidden &&
                 binding.evoToolbarContainer.visibility == View.VISIBLE &&
-                ((hidden && addressBarMorphController.isMinimized) ||
-                    (!hidden && addressBarMorphController.isExpanded))
+                addressBarMorphController.isTargetExpanded == !hidden &&
+                ((hidden && (addressBarMorphController.isMinimized || addressBarMorphController.isAnimating)) ||
+                    (!hidden && (addressBarMorphController.isExpanded || addressBarMorphController.isAnimating)))
             ) {
                 return
             }
@@ -1987,9 +2004,19 @@ class BrowserActivity : AppCompatActivity() {
             binding.evoToolbarContainer.scaleX = 1f
             binding.evoToolbarContainer.scaleY = 1f
             binding.evoToolbarContainer.alpha = 1f
-            suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
-            addressBarMorphController.setExpanded(expanded = !hidden, animated = animate)
-            renderGroupTabStrip()
+            suppressScrollEventsUntilMs = 0L
+            if (!animate) {
+                addressBarMorphController.setExpanded(expanded = !hidden, animated = false)
+                renderGroupTabStrip()
+            } else {
+                if (hidden && isGroupTabStripAttachedToToolbarEdge()) {
+                    if (binding.groupTabStripBar.visibility != View.GONE) {
+                        binding.groupTabStripBar.visibility = View.GONE
+                    }
+                    activeGroupChipView = null
+                }
+                addressBarMorphController.setExpanded(expanded = !hidden, animated = true)
+            }
             if (hidden) {
                 cancelIdleAutoMinimize()
             } else {
@@ -2189,7 +2216,6 @@ class BrowserActivity : AppCompatActivity() {
         }
         val sideChromePad = (8f * density).roundToInt()
         val dockSideChromePad = (6f * density).roundToInt()
-        val minPillHeightPx = AddressBarMorphController.minimalHeightPx(density)
         val basePillHeightPx = AddressBarMorphController.maximizedHeightPx(density)
 
         dedicatedPillBottomInsetPx = 0
@@ -2268,41 +2294,40 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val isMorphMinimized = !addressBarMorphController.isTargetExpanded && !addressBarMorphController.isAnimating
+        val omniboxPillLp = binding.blurOmniboxPill.layoutParams as? FrameLayout.LayoutParams
+        val omniboxFloatingMarginPx = (6f * density).roundToInt()
 
         when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> {
                 val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillBottomPad = 0
-                val hideSidePills = AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || isMorphMinimized
+                val hideSidePills = AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing
                 toolbarLp?.let {
                     it.width = compactToolbarWidthPx
-                    it.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    it.height = maximizedBarEnvelopeHeightPx(layoutMode)
                     it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     it.topMargin = 0
                     it.bottomMargin = bottomToolbarMargin
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 flushBarLp?.let {
-                    it.gravity = Gravity.CENTER_HORIZONTAL
+                    it.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     binding.blurFlushBarSurface.layoutParams = it
                 }
                 binding.evoBottomChrome.gravity = Gravity.CENTER_VERTICAL
                 binding.evoToolbarInner.updatePadding(
                     left = if (isDockStyle || !editing) 0 else innerLeftPad,
-                    top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
+                    top = dockInnerVerticalPad,
                     right = if (isDockStyle || !editing) 0 else innerRightPad,
-                    bottom = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad
+                    bottom = dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
                 binding.blurMenuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
-                binding.evoBottomChrome.setPadding(
-                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
-                    0,
-                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
-                    0
-                )
+                val chromePad = if (isDockStyle) dockSideChromePad else sideChromePad
+                binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 tabsPillLp?.let {
                     it.width = pillHeight
                     it.height = pillHeight
@@ -2310,11 +2335,25 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
                 omniboxSlotLp?.let {
-                    it.height = if (isMorphMinimized) minPillHeightPx else pillHeight
-                    val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || isMorphMinimized || !isDockStyle) 0 else (6 * density).toInt()
+                    it.height = pillHeight
+                    val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || !isDockStyle) 0 else (6 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
                     binding.omniboxSlot.layoutParams = it
+                }
+                omniboxPillLp?.let {
+                    val m = if (isDockStyle || editing) 0 else omniboxFloatingMarginPx
+                    if (it.width != ViewGroup.LayoutParams.MATCH_PARENT ||
+                        it.height != pillHeight ||
+                        it.marginStart != m ||
+                        it.marginEnd != m
+                    ) {
+                        it.width = ViewGroup.LayoutParams.MATCH_PARENT
+                        it.height = pillHeight
+                        it.marginStart = m
+                        it.marginEnd = m
+                        binding.blurOmniboxPill.layoutParams = it
+                    }
                 }
                 binding.blurOmniboxPill.updatePadding(top = 0, bottom = pillBottomPad)
                 menuPillLp?.let {
@@ -2345,26 +2384,35 @@ class BrowserActivity : AppCompatActivity() {
                 val editing = isEditingNow
                 toolbarLp?.let {
                     it.width = compactToolbarWidthPx
-                    it.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    it.height = if (editing) {
+                        maximizedBarEnvelopeHeightPx(PrefsManager.BrowserBarLayout.COMPACT)
+                    } else {
+                        maximizedBarEnvelopeHeightPx(layoutMode)
+                    }
                     it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     it.topMargin = 0
                     it.bottomMargin = bottomToolbarMargin
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 flushBarLp?.let {
-                    it.gravity = Gravity.CENTER_HORIZONTAL
+                    it.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     binding.blurFlushBarSurface.layoutParams = it
                 }
                 binding.evoBottomChrome.gravity = Gravity.CENTER_VERTICAL
                 binding.evoToolbarInner.updatePadding(
                     left = if (isDockStyle || !editing) 0 else innerLeftPad,
-                    top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
+                    top = dockInnerVerticalPad,
                     right = if (isDockStyle || !editing) 0 else innerRightPad,
-                    bottom = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad
+                    bottom = dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = View.GONE
                 binding.blurMenuPill.visibility = View.GONE
-                binding.blurExpandedNavRow.visibility = if (editing || isMorphMinimized) View.GONE else View.VISIBLE
+                binding.blurExpandedNavRow.visibility = when {
+                    editing -> View.GONE
+                    isMorphMinimized -> View.INVISIBLE
+                    else -> View.VISIBLE
+                }
                 tabsPillLp?.let {
                     it.width = basePillHeightPx
                     it.height = basePillHeightPx
@@ -2386,17 +2434,27 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
-                binding.evoBottomChrome.setPadding(
-                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
-                    0,
-                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
-                    0
-                )
+                val chromePad = if (isDockStyle) dockSideChromePad else sideChromePad
+                binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 omniboxSlotLp?.let {
-                    it.height = if (isMorphMinimized) minPillHeightPx else basePillHeightPx
+                    it.height = basePillHeightPx
                     it.marginStart = 0
                     it.marginEnd = 0
                     binding.omniboxSlot.layoutParams = it
+                }
+                omniboxPillLp?.let {
+                    val m = if (isDockStyle || editing) 0 else omniboxFloatingMarginPx
+                    if (it.width != ViewGroup.LayoutParams.MATCH_PARENT ||
+                        it.height != basePillHeightPx ||
+                        it.marginStart != m ||
+                        it.marginEnd != m
+                    ) {
+                        it.width = ViewGroup.LayoutParams.MATCH_PARENT
+                        it.height = basePillHeightPx
+                        it.marginStart = m
+                        it.marginEnd = m
+                        binding.blurOmniboxPill.layoutParams = it
+                    }
                 }
                 binding.blurOmniboxPill.updatePadding(top = 0, bottom = 0)
                 suggestionsLp?.let {
@@ -2419,7 +2477,7 @@ class BrowserActivity : AppCompatActivity() {
                 val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillTopPad = 0
-                val hideSidePills = AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || isMorphMinimized
+                val hideSidePills = AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing
                 val maxTopBarH = topMaximizedBarHeightPx()
                 // Lock the top bar container height to the maximized envelope and bottom-anchor
                 // blurFlushBarSurface + evoBottomChrome inside it so minimal/morphing/maximized
@@ -2433,25 +2491,22 @@ class BrowserActivity : AppCompatActivity() {
                     binding.evoToolbarContainer.layoutParams = it
                 }
                 flushBarLp?.let {
+                    it.width = ViewGroup.LayoutParams.MATCH_PARENT
                     it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     binding.blurFlushBarSurface.layoutParams = it
                 }
                 binding.evoBottomChrome.gravity = Gravity.BOTTOM
                 binding.evoToolbarInner.updatePadding(
                     left = if (isDockStyle || !editing) 0 else innerLeftPad,
-                    top = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad,
+                    top = dockInnerVerticalPad,
                     right = if (isDockStyle || !editing) 0 else innerRightPad,
-                    bottom = if (isDockStyle && isMorphMinimized) 0 else dockInnerVerticalPad
+                    bottom = dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
                 binding.blurMenuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
-                binding.evoBottomChrome.setPadding(
-                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
-                    0,
-                    if (isMorphMinimized) 0 else if (isDockStyle) dockSideChromePad else sideChromePad,
-                    0
-                )
+                val chromePad = if (isDockStyle) dockSideChromePad else sideChromePad
+                binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 tabsPillLp?.let {
                     it.width = pillHeight
                     it.height = pillHeight
@@ -2459,11 +2514,25 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
                 omniboxSlotLp?.let {
-                    it.height = if (isMorphMinimized) minPillHeightPx else pillHeight
-                    val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || isMorphMinimized || !isDockStyle) 0 else (6 * density).toInt()
+                    it.height = pillHeight
+                    val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || !isDockStyle) 0 else (6 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
                     binding.omniboxSlot.layoutParams = it
+                }
+                omniboxPillLp?.let {
+                    val m = if (isDockStyle || editing) 0 else omniboxFloatingMarginPx
+                    if (it.width != ViewGroup.LayoutParams.MATCH_PARENT ||
+                        it.height != pillHeight ||
+                        it.marginStart != m ||
+                        it.marginEnd != m
+                    ) {
+                        it.width = ViewGroup.LayoutParams.MATCH_PARENT
+                        it.height = pillHeight
+                        it.marginStart = m
+                        it.marginEnd = m
+                        binding.blurOmniboxPill.layoutParams = it
+                    }
                 }
                 binding.blurOmniboxPill.updatePadding(top = pillTopPad, bottom = 0)
                 menuPillLp?.let {
@@ -3019,13 +3088,24 @@ class BrowserActivity : AppCompatActivity() {
     private fun applyOmniboxDockPillVisualState(isSettled: Boolean) {
         if (!shouldUseUnifiedDockBarSurface()) return
         // In DOCK mode, blurFlushBarSurface itself morphs to the solitary capsule size when minimized,
-        // so keep blurOmniboxPill transparent when settled to avoid nested double-borders.
+        // so keep blurOmniboxPill transparent when settled minimized to avoid nested double-borders.
+        if (!isSettled) return
         val allowLiveBlur = shouldAllowLiveBarBlur() && prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR
-        if (allowLiveBlur) return
-        if (isSettled) {
+        if (!addressBarMorphController.isExpanded) {
             if (binding.blurOmniboxPill.background != null) {
                 clearFrostedBackdropToDrawable(binding.blurOmniboxPill, null, 0f)
             }
+        } else if (allowLiveBlur && binding.blurOmniboxPill.background == null) {
+            val legacyMode = prefs.glassBarMode.takeIf { it != PrefsManager.GlassBarMode.OFF }
+                ?: PrefsManager.GlassBarMode.BLUR
+            val innerDrawable = EvoGlassHelper.makeFlushInnerCapsuleDrawable(
+                context = this,
+                mode = legacyMode,
+                isDark = isDarkUi(),
+                cornerDp = AddressBarMorphController.MAXIMIZED_HEIGHT_DP * 0.5f,
+                isIncognito = activeTab()?.isIncognito == true
+            )
+            clearFrostedBackdropToDrawable(binding.blurOmniboxPill, innerDrawable, 0f)
         }
     }
 
@@ -3148,8 +3228,11 @@ class BrowserActivity : AppCompatActivity() {
             binding.omniboxPill.background = null
             binding.expandedNavRowContent.background = null
             val maxCornerDp = AddressBarMorphController.MAXIMIZED_HEIGHT_DP * 0.5f
-            val omniboxCornerDp = (binding.blurOmniboxPill.height.takeIf { it > 0 }?.toFloat()?.div(resources.displayMetrics.density)
-                ?: if (addressBarMorphController.isExpanded) AddressBarMorphController.MAXIMIZED_HEIGHT_DP else AddressBarMorphController.MINIMAL_HEIGHT_DP) * 0.5f
+            val omniboxCornerDp = (if (addressBarMorphController.isExpanded) {
+                AddressBarMorphController.MAXIMIZED_HEIGHT_DP
+            } else {
+                AddressBarMorphController.MINIMAL_HEIGHT_DP
+            }) * 0.5f
             listOf(
                 binding.blurTabsPill,
                 binding.blurOmniboxPill,
@@ -3187,8 +3270,11 @@ class BrowserActivity : AppCompatActivity() {
         updateBarProgressForMorphState()
 
         val maxCornerDp = AddressBarMorphController.MAXIMIZED_HEIGHT_DP * 0.5f
-        val omniboxCornerDp = (binding.blurOmniboxPill.height.takeIf { it > 0 }?.toFloat()?.div(resources.displayMetrics.density)
-            ?: if (addressBarMorphController.isExpanded) AddressBarMorphController.MAXIMIZED_HEIGHT_DP else AddressBarMorphController.MINIMAL_HEIGHT_DP) * 0.5f
+        val omniboxCornerDp = (if (addressBarMorphController.isExpanded) {
+            AddressBarMorphController.MAXIMIZED_HEIGHT_DP
+        } else {
+            AddressBarMorphController.MINIMAL_HEIGHT_DP
+        }) * 0.5f
         listOf(
             binding.blurTabsPill,
             binding.blurOmniboxPill,
@@ -4608,6 +4694,7 @@ class BrowserActivity : AppCompatActivity() {
             if (wv != activeWebView()) return@setOnScrollChangeListener
             lastNativeScrollEventMs = SystemClock.uptimeMillis()
             val dy = scrollY - oldScrollY
+            if (binding.evoToolbarInner.isMorphing && kotlin.math.abs(dy) < 4) return@setOnScrollChangeListener
             handleScrollDirectionInput(
                 dyPx = dy,
                 isAtTop = scrollY <= 0,
