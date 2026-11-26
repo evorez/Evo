@@ -200,4 +200,6 @@
     <string name="password_save_btn">Save</string>
     <string name="password_never_btn">Never for this site</string>
     <string name="start_page_show_dns_chip">Show DNS Chip</string>
+    <string name="start_page_show_search_bar">Show search bar</string>
+    <string name="start_page_show_search_bar_desc">Display the search input box on the start page</string>
 </resources>

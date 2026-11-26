@@ -429,6 +429,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
 
         binding.toggleFavColumns.check(if (prefs.homeFavoritesColumns == 5) R.id.btnFavCols5 else R.id.btnFavCols4)
         binding.switchFavLabels.isChecked = prefs.homeFavoritesLabels
+        binding.switchShowSearchBar.isChecked = prefs.showStartPageSearchBar
         binding.switchShowDnsChip.isChecked = prefs.showStartPageDnsChip
 
         when (prefs.homeFrequentCount) {
@@ -594,6 +595,12 @@ class StartPageSettingsActivity : AppCompatActivity() {
             if (isBindingState) return@setOnCheckedChangeListener
             prefs.homeFavoritesLabels = isChecked
             markCustomPresetUi()
+            renderStartPagePreview()
+        }
+
+        binding.switchShowSearchBar.setOnCheckedChangeListener { _, isChecked ->
+            if (isBindingState) return@setOnCheckedChangeListener
+            prefs.showStartPageSearchBar = isChecked
             renderStartPagePreview()
         }
 
@@ -997,7 +1004,8 @@ class StartPageSettingsActivity : AppCompatActivity() {
         }
 
         // 6. Ordering & Search position (TOP / CENTER / BOTTOM)
-        val searchEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.SEARCH)
+        val searchEnabled = prefs.showStartPageSearchBar &&
+            prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.SEARCH)
         binding.previewSearchPill.visibility = if (searchEnabled) View.VISIBLE else View.GONE
 
         val sectionMap = mapOf(
@@ -1014,7 +1022,20 @@ class StartPageSettingsActivity : AppCompatActivity() {
             .mapNotNull { sectionMap[it] }
 
         val desired = mutableListOf<View>(binding.previewHeaderRow)
-        when (prefs.homeSearchPosition) {
+        if (!searchEnabled) {
+            binding.previewTopSpacer.visibility = View.GONE
+            binding.previewMiddleSpacer.visibility = View.GONE
+            binding.previewBottomSpacer.visibility = View.GONE
+            var addedChips = false
+            order.forEach { id ->
+                if (id == PrefsManager.HomeSectionId.SEARCH) return@forEach
+                sectionMap[id]?.let { v ->
+                    desired.add(v)
+                    if (v === binding.previewChipsRow) addedChips = true
+                }
+            }
+            if (!addedChips) desired.add(1, binding.previewChipsRow)
+        } else when (prefs.homeSearchPosition) {
             PrefsManager.HomeSearchPosition.TOP -> {
                 binding.previewTopSpacer.visibility = View.GONE
                 binding.previewMiddleSpacer.visibility = View.GONE

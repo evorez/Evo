@@ -178,12 +178,95 @@
                                 android:textSize="12sp"
                                 android:visibility="gone" />
 
+                            <View
+                                android:id="@+id/homeTopSpacer"
+                                android:layout_width="match_parent"
+                                android:layout_height="0dp"
+                                android:layout_weight="1"
+                                android:visibility="gone" />
+
+                            <!-- Combined Search / URL Capsule -->
+                            <LinearLayout
+                                android:id="@+id/homeSearchPill"
+                                android:layout_width="match_parent"
+                                android:layout_height="46dp"
+                                android:layout_marginTop="16dp"
+                                android:background="@drawable/bg_floating_capsule"
+                                android:elevation="2dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="14dp"
+                                android:paddingEnd="6dp">
+
+                                <ImageView
+                                    android:id="@+id/ivHomeSearchIcon"
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_search"
+                                    android:tag="secondary"
+                                    app:tint="?android:attr/textColorSecondary" />
+
+                                <EditText
+                                    android:id="@+id/etHomeUrl"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_marginStart="10dp"
+                                    android:layout_marginEnd="4dp"
+                                    android:layout_weight="1"
+                                    android:background="@android:color/transparent"
+                                    android:hint="@string/browser_search_hint"
+                                    android:imeOptions="actionGo"
+                                    android:inputType="textUri"
+                                    android:maxLines="1"
+                                    android:saveEnabled="false"
+                                    android:selectAllOnFocus="true"
+                                    android:singleLine="true"
+                                    android:textColor="?android:attr/textColorPrimary"
+                                    android:textColorHint="?android:attr/textColorSecondary"
+                                    android:textSize="14sp" />
+
+                                <ImageButton
+                                    android:id="@+id/btnHomePaste"
+                                    android:layout_width="34dp"
+                                    android:layout_height="34dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="@string/browser_paste"
+                                    android:padding="7dp"
+                                    android:src="@drawable/ic_paste"
+                                    android:tag="secondary"
+                                    android:visibility="gone"
+                                    app:tint="?android:attr/textColorSecondary" />
+
+                                <ImageButton
+                                    android:id="@+id/btnHomeVoice"
+                                    android:layout_width="34dp"
+                                    android:layout_height="34dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="@string/browser_voice_search"
+                                    android:padding="7dp"
+                                    android:src="@drawable/ic_mic"
+                                    android:tag="secondary"
+                                    app:tint="?android:attr/textColorSecondary" />
+
+                                <ImageButton
+                                    android:id="@+id/btnHomeQr"
+                                    android:layout_width="34dp"
+                                    android:layout_height="34dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="@string/browser_qr_scan"
+                                    android:padding="7dp"
+                                    android:src="@drawable/ic_qr"
+                                    android:tag="secondary"
+                                    app:tint="?android:attr/textColorSecondary" />
+                            </LinearLayout>
+
                             <!-- Search Mode & Quick DNS Chips Row -->
                             <LinearLayout
                                 android:id="@+id/homeSearchChipsRow"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="14dp"
+                                android:layout_marginTop="12dp"
                                 android:gravity="center"
                                 android:orientation="horizontal">
 
@@ -449,6 +532,13 @@
                                     android:layout_height="wrap_content"
                                     android:orientation="vertical" />
                             </LinearLayout>
+
+                            <View
+                                android:id="@+id/homeBottomSpacer"
+                                android:layout_width="match_parent"
+                                android:layout_height="0dp"
+                                android:layout_weight="1"
+                                android:visibility="gone" />
 
                         </LinearLayout>
                     </ScrollView>
