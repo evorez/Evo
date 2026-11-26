@@ -78,6 +78,7 @@
     <string name="browser_home_title">Start Page</string>
     <string name="browser_favorites">Favorites</string>
     <string name="browser_privacy_report">Privacy Report</string>
+    <string name="browser_quick_access">Quick Access</string>
     <string name="browser_add_shortcut">Add</string>
     <string name="browser_add_shortcut_title">Add to Favorites</string>
     <string name="browser_edit_shortcut_title">Edit Favorite</string>

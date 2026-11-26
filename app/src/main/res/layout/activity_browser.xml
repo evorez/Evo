@@ -111,8 +111,8 @@
 
                                 <ImageView
                                     android:id="@+id/ivHomeLogo"
-                                    android:layout_width="96dp"
-                                    android:layout_height="31dp"
+                                    android:layout_width="78dp"
+                                    android:layout_height="26dp"
                                     android:contentDescription="@string/app_name"
                                     android:scaleType="fitCenter"
                                     android:src="@drawable/ic_brand_mark"
@@ -120,8 +120,8 @@
 
                                 <ImageView
                                     android:id="@+id/ivHomeProfileAvatar"
-                                    android:layout_width="110dp"
-                                    android:layout_height="110dp"
+                                    android:layout_width="84dp"
+                                    android:layout_height="84dp"
                                     android:contentDescription="@null"
                                     android:scaleType="centerCrop"
                                     android:tag="keep"
@@ -138,11 +138,13 @@
                                         android:id="@+id/tvHomeTechTitle"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginStart="10dp"
+                                        android:layout_marginStart="8dp"
                                         android:fontFamily="sans-serif-medium"
+                                        android:letterSpacing="-0.02"
+                                        android:tag="keep_font"
                                         android:text="@string/browser_home_title"
                                         android:textColor="?android:attr/textColorPrimary"
-                                        android:textSize="26sp"
+                                        android:textSize="20sp"
                                         android:textStyle="bold" />
 
                                     <TextView
@@ -151,8 +153,10 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
                                         android:fontFamily="sans-serif-medium"
+                                        android:tag="keep_font"
                                         android:textColor="?android:attr/textColorPrimary"
-                                        android:textSize="15sp"
+                                        android:textSize="18sp"
+                                        android:textStyle="bold"
                                         android:visibility="gone" />
 
                                     <TextView
@@ -160,7 +164,8 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="1dp"
-                                        android:tag="secondary"
+                                        android:fontFamily="sans-serif"
+                                        android:tag="keep_font"
                                         android:textColor="?android:attr/textColorSecondary"
                                         android:textSize="12.5sp"
                                         android:visibility="gone" />
@@ -172,7 +177,8 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:tag="keep"
+                                android:fontFamily="sans-serif"
+                                android:tag="keep_font"
                                 android:text="@string/browser_incognito_desc"
                                 android:textColor="#AF52DE"
                                 android:textSize="12sp"
@@ -182,21 +188,20 @@
                                 android:id="@+id/homeTopSpacer"
                                 android:layout_width="match_parent"
                                 android:layout_height="0dp"
-                                android:layout_weight="1"
+                                android:layout_weight="0.45"
                                 android:visibility="gone" />
 
                             <!-- Combined Search / URL Capsule -->
                             <LinearLayout
                                 android:id="@+id/homeSearchPill"
                                 android:layout_width="match_parent"
-                                android:layout_height="46dp"
-                                android:layout_marginTop="16dp"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="18dp"
                                 android:background="@drawable/bg_floating_capsule"
-                                android:elevation="2dp"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
-                                android:paddingStart="14dp"
-                                android:paddingEnd="6dp">
+                                android:paddingStart="16dp"
+                                android:paddingEnd="8dp">
 
                                 <ImageView
                                     android:id="@+id/ivHomeSearchIcon"
@@ -215,6 +220,7 @@
                                     android:layout_marginEnd="4dp"
                                     android:layout_weight="1"
                                     android:background="@android:color/transparent"
+                                    android:fontFamily="sans-serif"
                                     android:hint="@string/browser_search_hint"
                                     android:imeOptions="actionGo"
                                     android:inputType="textUri"
@@ -222,6 +228,7 @@
                                     android:saveEnabled="false"
                                     android:selectAllOnFocus="true"
                                     android:singleLine="true"
+                                    android:tag="keep_font"
                                     android:textColor="?android:attr/textColorPrimary"
                                     android:textColorHint="?android:attr/textColorSecondary"
                                     android:textSize="14sp" />
@@ -345,12 +352,16 @@
                                     android:id="@+id/tvFavoritesHeading"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="18dp"
+                                    android:layout_marginStart="2dp"
+                                    android:layout_marginTop="22dp"
                                     android:layout_marginBottom="10dp"
                                     android:fontFamily="sans-serif-medium"
+                                    android:letterSpacing="0.06"
+                                    android:tag="keep_font"
                                     android:text="@string/browser_favorites"
-                                    android:textColor="?android:attr/textColorPrimary"
-                                    android:textSize="17sp"
+                                    android:textAllCaps="true"
+                                    android:textColor="#8E8E93"
+                                    android:textSize="13sp"
                                     android:textStyle="bold" />
 
                                 <LinearLayout
@@ -371,139 +382,160 @@
                                     android:id="@+id/tvPrivacyHeading"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
+                                    android:layout_marginStart="2dp"
                                     android:layout_marginTop="20dp"
-                                    android:layout_marginBottom="8dp"
+                                    android:layout_marginBottom="10dp"
                                     android:fontFamily="sans-serif-medium"
+                                    android:letterSpacing="0.06"
+                                    android:tag="keep_font"
                                     android:text="@string/browser_privacy_report"
-                                    android:textColor="?android:attr/textColorPrimary"
-                                    android:textSize="17sp"
+                                    android:textAllCaps="true"
+                                    android:textColor="#8E8E93"
+                                    android:textSize="13sp"
                                     android:textStyle="bold" />
 
-                                <LinearLayout
-                                    android:id="@+id/homePrivacyReportCard"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:clickable="true"
-                                    android:focusable="true"
-                                    android:gravity="center_vertical"
-                                    android:orientation="horizontal"
-                                    android:padding="14dp">
-
-                                    <ImageView
-                                        android:id="@+id/ivPrivacyReportIcon"
-                                        android:layout_width="22dp"
-                                        android:layout_height="22dp"
-                                        android:contentDescription="@null"
-                                        android:src="@drawable/ic_shield"
-                                        android:tag="keep"
-                                        app:tint="#10B981" />
-
-                                    <TextView
-                                        android:id="@+id/tvPrivacyReportSummary"
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginStart="12dp"
-                                        android:layout_weight="1"
-                                        android:tag="secondary"
-                                        android:text="Evo prevented 0 trackers from profiling you."
-                                        android:textColor="?android:attr/textColorSecondary"
-                                        android:textSize="12.5sp" />
-                                </LinearLayout>
+                                <include
+                                    android:id="@+id/privacyDashboardCard"
+                                    layout="@layout/item_privacy_dashboard_card" />
                             </LinearLayout>
 
-                            <!-- Quick Access Strip: Bookmarks, History, Downloads -->
+                            <!-- Unified Quick Access Glass Dock: Bookmarks, History, Downloads -->
                             <LinearLayout
                                 android:id="@+id/homeQuickAccessRow"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="14dp"
-                                android:gravity="center"
-                                android:orientation="horizontal">
+                                android:layout_marginTop="20dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/tvQuickAccessHeading"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="2dp"
+                                    android:layout_marginBottom="10dp"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:letterSpacing="0.06"
+                                    android:tag="keep_font"
+                                    android:text="@string/browser_quick_access"
+                                    android:textAllCaps="true"
+                                    android:textColor="#8E8E93"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
 
                                 <LinearLayout
-                                    android:id="@+id/btnQuickBookmarks"
-                                    android:layout_width="0dp"
-                                    android:layout_height="36dp"
-                                    android:layout_marginEnd="6dp"
-                                    android:layout_weight="1"
-                                    android:clickable="true"
-                                    android:focusable="true"
-                                    android:gravity="center"
+                                    android:id="@+id/homeQuickAccessCard"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center_vertical"
                                     android:orientation="horizontal">
 
-                                    <ImageView
-                                        android:id="@+id/ivQuickBookmarks"
-                                        android:layout_width="14dp"
-                                        android:layout_height="14dp"
-                                        android:contentDescription="@null"
-                                        android:src="@drawable/ic_bookmark"
-                                        android:tag="keep"
-                                        app:tint="#0A84FF" />
+                                    <LinearLayout
+                                        android:id="@+id/btnQuickBookmarks"
+                                        android:layout_width="0dp"
+                                        android:layout_height="64dp"
+                                        android:layout_weight="1"
+                                        android:clickable="true"
+                                        android:focusable="true"
+                                        android:foreground="?attr/selectableItemBackground"
+                                        android:gravity="center"
+                                        android:orientation="vertical">
 
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginStart="5dp"
-                                        android:text="@string/browser_bookmarks"
-                                        android:textColor="?android:attr/textColorPrimary"
-                                        android:textSize="11.5sp" />
-                                </LinearLayout>
+                                        <ImageView
+                                            android:id="@+id/ivQuickBookmarks"
+                                            android:layout_width="19dp"
+                                            android:layout_height="19dp"
+                                            android:contentDescription="@null"
+                                            android:src="@drawable/ic_bookmark"
+                                            android:tag="keep"
+                                            app:tint="#0A84FF" />
 
-                                <LinearLayout
-                                    android:id="@+id/btnQuickHistory"
-                                    android:layout_width="0dp"
-                                    android:layout_height="36dp"
-                                    android:layout_marginEnd="6dp"
-                                    android:layout_weight="1"
-                                    android:clickable="true"
-                                    android:focusable="true"
-                                    android:gravity="center"
-                                    android:orientation="horizontal">
+                                        <TextView
+                                            android:id="@+id/tvQuickBookmarksLabel"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="5dp"
+                                            android:fontFamily="sans-serif-medium"
+                                            android:tag="keep_font"
+                                            android:text="@string/browser_bookmarks"
+                                            android:textColor="?android:attr/textColorPrimary"
+                                            android:textSize="11.5sp" />
+                                    </LinearLayout>
 
-                                    <ImageView
-                                        android:id="@+id/ivQuickHistory"
-                                        android:layout_width="14dp"
-                                        android:layout_height="14dp"
-                                        android:contentDescription="@null"
-                                        android:src="@drawable/ic_history"
-                                        android:tag="keep"
-                                        app:tint="#0A84FF" />
+                                    <View
+                                        android:id="@+id/quickAccessDiv1"
+                                        android:layout_width="0.5dp"
+                                        android:layout_height="30dp"
+                                        android:background="#208E8E93" />
 
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginStart="5dp"
-                                        android:text="@string/browser_history"
-                                        android:textColor="?android:attr/textColorPrimary"
-                                        android:textSize="11.5sp" />
-                                </LinearLayout>
+                                    <LinearLayout
+                                        android:id="@+id/btnQuickHistory"
+                                        android:layout_width="0dp"
+                                        android:layout_height="64dp"
+                                        android:layout_weight="1"
+                                        android:clickable="true"
+                                        android:focusable="true"
+                                        android:foreground="?attr/selectableItemBackground"
+                                        android:gravity="center"
+                                        android:orientation="vertical">
 
-                                <LinearLayout
-                                    android:id="@+id/btnQuickDownloads"
-                                    android:layout_width="0dp"
-                                    android:layout_height="36dp"
-                                    android:layout_weight="1"
-                                    android:clickable="true"
-                                    android:focusable="true"
-                                    android:gravity="center"
-                                    android:orientation="horizontal">
+                                        <ImageView
+                                            android:id="@+id/ivQuickHistory"
+                                            android:layout_width="19dp"
+                                            android:layout_height="19dp"
+                                            android:contentDescription="@null"
+                                            android:src="@drawable/ic_history"
+                                            android:tag="keep"
+                                            app:tint="#0A84FF" />
 
-                                    <ImageView
-                                        android:id="@+id/ivQuickDownloads"
-                                        android:layout_width="14dp"
-                                        android:layout_height="14dp"
-                                        android:contentDescription="@null"
-                                        android:src="@drawable/ic_download"
-                                        android:tag="keep"
-                                        app:tint="#0A84FF" />
+                                        <TextView
+                                            android:id="@+id/tvQuickHistoryLabel"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="5dp"
+                                            android:fontFamily="sans-serif-medium"
+                                            android:tag="keep_font"
+                                            android:text="@string/browser_history"
+                                            android:textColor="?android:attr/textColorPrimary"
+                                            android:textSize="11.5sp" />
+                                    </LinearLayout>
 
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginStart="5dp"
-                                        android:text="@string/browser_downloads_mgr"
-                                        android:textColor="?android:attr/textColorPrimary"
-                                        android:textSize="11.5sp" />
+                                    <View
+                                        android:id="@+id/quickAccessDiv2"
+                                        android:layout_width="0.5dp"
+                                        android:layout_height="30dp"
+                                        android:background="#208E8E93" />
+
+                                    <LinearLayout
+                                        android:id="@+id/btnQuickDownloads"
+                                        android:layout_width="0dp"
+                                        android:layout_height="64dp"
+                                        android:layout_weight="1"
+                                        android:clickable="true"
+                                        android:focusable="true"
+                                        android:foreground="?attr/selectableItemBackground"
+                                        android:gravity="center"
+                                        android:orientation="vertical">
+
+                                        <ImageView
+                                            android:id="@+id/ivQuickDownloads"
+                                            android:layout_width="19dp"
+                                            android:layout_height="19dp"
+                                            android:contentDescription="@null"
+                                            android:src="@drawable/ic_download"
+                                            android:tag="keep"
+                                            app:tint="#0A84FF" />
+
+                                        <TextView
+                                            android:id="@+id/tvQuickDownloadsLabel"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="5dp"
+                                            android:fontFamily="sans-serif-medium"
+                                            android:tag="keep_font"
+                                            android:text="@string/browser_downloads_mgr"
+                                            android:textColor="?android:attr/textColorPrimary"
+                                            android:textSize="11.5sp" />
+                                    </LinearLayout>
                                 </LinearLayout>
                             </LinearLayout>
 
@@ -517,13 +549,18 @@
                                 android:visibility="gone">
 
                                 <TextView
-                                    android:layout_width="wrap_content"
+                                    android:id="@+id/tvFrequentHeading"
+                                    android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginBottom="8dp"
+                                    android:layout_marginStart="2dp"
+                                    android:layout_marginBottom="10dp"
                                     android:fontFamily="sans-serif-medium"
+                                    android:letterSpacing="0.06"
+                                    android:tag="keep_font"
                                     android:text="@string/browser_frequently_visited"
-                                    android:textColor="?android:attr/textColorPrimary"
-                                    android:textSize="17sp"
+                                    android:textAllCaps="true"
+                                    android:textColor="#8E8E93"
+                                    android:textSize="13sp"
                                     android:textStyle="bold" />
 
                                 <LinearLayout
@@ -537,7 +574,7 @@
                                 android:id="@+id/homeBottomSpacer"
                                 android:layout_width="match_parent"
                                 android:layout_height="0dp"
-                                android:layout_weight="1"
+                                android:layout_weight="0.55"
                                 android:visibility="gone" />
 
                         </LinearLayout>

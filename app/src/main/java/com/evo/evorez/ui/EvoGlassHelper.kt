@@ -154,6 +154,45 @@ object EvoGlassHelper {
     }
 
     /**
+     * Liquid Glass surface for Start Page containers and squircle tiles:
+     * 15% translucent tint (#26FFFFFF dark / #1A000000 light) with a crisp 1dp specular border.
+     */
+    fun makeStartPageGlassSurface(
+        context: Context,
+        isDark: Boolean,
+        cornerDp: Float = 18f,
+        accentColor: Int? = null,
+        isIncognito: Boolean = false,
+        fillOverride: Int? = null,
+        borderColorOverride: Int? = null
+    ): Drawable {
+        val density = context.resources.displayMetrics.density
+        val strokePx = (1f * density).toInt().coerceAtLeast(1)
+        val fill = fillOverride ?: when {
+            isIncognito && !isDark -> Color.argb(28, 88, 66, 130)
+            isIncognito -> Color.argb(40, 175, 82, 222)
+            isDark -> Color.parseColor("#26FFFFFF")
+            else -> Color.parseColor("#1A000000")
+        }
+        val stroke = borderColorOverride ?: when {
+            accentColor != null -> Color.argb(
+                110,
+                Color.red(accentColor),
+                Color.green(accentColor),
+                Color.blue(accentColor)
+            )
+            isDark -> Color.parseColor("#30FFFFFF")
+            else -> Color.parseColor("#15000000")
+        }
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerDp * density
+            setColor(fill)
+            setStroke(strokePx, stroke)
+        }
+    }
+
+    /**
      * Flat translucent rounded drawable with 0.5dp hairline border and zero gradients.
      */
     fun makeGlassSurface(

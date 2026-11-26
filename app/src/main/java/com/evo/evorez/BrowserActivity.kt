@@ -29,6 +29,8 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import com.evo.evorez.databinding.ItemFavoriteSquircleBinding
 import android.media.AudioManager
 import android.net.Uri
 import android.net.http.SslError
@@ -2832,10 +2834,18 @@ class BrowserActivity : AppCompatActivity() {
             prefs.homepageLayout == PrefsManager.HomepageLayout.MINIMAL -> 44
             else -> 24
         }
-        val safeTopPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
-            lastInsetTopPx + barVerticalGapPx(layoutMode) + measuredBarHeightPx(layoutMode)
+        val groupStripTopClearance = if (
+            binding.groupTabStripBar.visibility == View.VISIBLE &&
+            prefs.tabBarPlacement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL
+        ) {
+            (52 * density).toInt()
         } else {
-            lastInsetTopPx
+            0
+        }
+        val safeTopPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
+            lastInsetTopPx + barVerticalGapPx(layoutMode) + measuredBarHeightPx(layoutMode) + groupStripTopClearance
+        } else {
+            lastInsetTopPx + groupStripTopClearance
         }
         val bottomChromePadDp = when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> 84
@@ -2933,6 +2943,22 @@ class BrowserActivity : AppCompatActivity() {
         )
     }
 
+    private fun makeStartPageGlassDrawable(
+        dark: Boolean,
+        cornerDp: Float = 18f,
+        accentColor: Int? = null,
+        fillColor: Int? = null
+    ): Drawable {
+        return EvoGlassHelper.makeStartPageGlassSurface(
+            context = this,
+            isDark = dark,
+            cornerDp = cornerDp,
+            accentColor = accentColor,
+            isIncognito = activeTab()?.isIncognito == true,
+            fillOverride = fillColor
+        )
+    }
+
     private fun applyVisualTheme() {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
@@ -3014,9 +3040,10 @@ class BrowserActivity : AppCompatActivity() {
         val homePrimaryText = if (homeDark) Color.WHITE else primaryText
         val homeSecondaryText = if (homeDark) Color.parseColor("#E5E5EA") else secondaryText
         val homeDividerColor = if (homeDark) Color.argb(56, 255, 255, 255) else dividerColor
+        val homeSectionHeaderColor = if (homeDark) Color.parseColor("#98989D") else Color.parseColor("#8E8E93")
 
-        binding.homeSearchPill.background = makeGlassCardDrawable(homeDark, accentColor, 23f)
-        EvoGlassHelper.applySoftShadow(binding.homeSearchPill, 2f)
+        binding.homeSearchPill.background = makeStartPageGlassDrawable(homeDark, 24f)
+        EvoGlassHelper.applySoftShadow(binding.homeSearchPill, 0f)
 
         val skipDynamicTrees = setOf(
             R.id.homeShortcutsContainer,
@@ -3150,16 +3177,60 @@ class BrowserActivity : AppCompatActivity() {
         val reportColor = shieldStateColor(currentShieldState(null))
         binding.btnShieldsUpdateLists.setTextColor(EvoGlassHelper.EMERALD_SECURITY)
         binding.ivShieldsPanelIcon.imageTintList = ColorStateList.valueOf(shieldStateColor())
-        binding.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(reportColor)
+
+        val emeraldShield = Color.parseColor("#34C759")
+        val density = resources.displayMetrics.density
+        binding.privacyDashboardCard.privacyShieldGlowBg.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.argb(40, Color.red(emeraldShield), Color.green(emeraldShield), Color.blue(emeraldShield)))
+            setStroke((1f * density).toInt().coerceAtLeast(1), Color.argb(85, Color.red(emeraldShield), Color.green(emeraldShield), Color.blue(emeraldShield)))
+        }
+        binding.privacyDashboardCard.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(emeraldShield)
+        binding.privacyDashboardCard.ivPrivacyChevron.imageTintList = ColorStateList.valueOf(homeSecondaryText)
+        binding.privacyDashboardCard.tvPrivacyReportSummary.setTextColor(homePrimaryText)
+        binding.privacyDashboardCard.tvPrivacyReportSubtitle.setTextColor(homeSecondaryText)
+        binding.privacyDashboardCard.homePrivacyReportCard.background = makeStartPageGlassDrawable(homeDark, 18f)
+        binding.privacyDashboardCard.homePrivacyReportCard.clipToOutline = true
+        binding.privacyDashboardCard.homePrivacyReportCard.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, 18f * density)
+            }
+        }
+
+        binding.tvHomeTechTitle.setTextColor(homePrimaryText)
+        binding.tvHomeProfileGreeting.setTextColor(homePrimaryText)
+        binding.tvHomeProfileTagline.setTextColor(homeSecondaryText)
+        binding.etHomeUrl.setTextColor(homePrimaryText)
+        binding.etHomeUrl.setHintTextColor(homeSecondaryText)
+        listOf(
+            binding.tvFavoritesHeading,
+            binding.tvPrivacyHeading,
+            binding.tvQuickAccessHeading,
+            binding.tvFrequentHeading
+        ).forEach { heading ->
+            heading.setTextColor(homeSectionHeaderColor)
+        }
 
         binding.tabSwipeHud.background = makeGlassCardDrawable(dark, accentColor, 22f, 120)
         binding.tabSwipeHud.setTextColor(primaryText)
         EvoGlassHelper.applySoftShadow(binding.tabSwipeHud, 3f)
 
-        binding.homePrivacyReportCard.background = makeGlassCardDrawable(homeDark, reportColor, 22f)
-        binding.btnQuickBookmarks.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
-        binding.btnQuickHistory.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
-        binding.btnQuickDownloads.background = makeGlassCardDrawable(homeDark, accentColor, 20f)
+        binding.homeQuickAccessCard.background = makeStartPageGlassDrawable(homeDark, 18f)
+        binding.homeQuickAccessCard.clipToOutline = true
+        binding.homeQuickAccessCard.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, 18f * density)
+            }
+        }
+        val quickDividerColor = if (homeDark) Color.parseColor("#30FFFFFF") else Color.parseColor("#15000000")
+        binding.quickAccessDiv1.setBackgroundColor(quickDividerColor)
+        binding.quickAccessDiv2.setBackgroundColor(quickDividerColor)
+        binding.btnQuickBookmarks.background = null
+        binding.btnQuickHistory.background = null
+        binding.btnQuickDownloads.background = null
+        binding.tvQuickBookmarksLabel.setTextColor(homePrimaryText)
+        binding.tvQuickHistoryLabel.setTextColor(homePrimaryText)
+        binding.tvQuickDownloadsLabel.setTextColor(homePrimaryText)
 
         binding.sheetDragHandle.background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
@@ -3530,11 +3601,22 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updatePrivacyReportCard() {
         val count = prefs.totalBlockedLifetime + totalBlockedCount.get()
-        binding.tvPrivacyReportSummary.text = if (count == 1L) {
-            "Evo prevented 1 tracker from profiling you."
+        binding.privacyDashboardCard.tvPrivacyReportSummary.text = if (count == 1L) {
+            "1 Tracker & Ad Blocked"
         } else {
-            "Evo prevented $count trackers from profiling you."
+            "$count Trackers & Ads Blocked"
         }
+        val savedBytes = count * 4300L
+        val savedLabel = when {
+            savedBytes >= 1024L * 1024L -> {
+                String.format(Locale.US, "%.1f MB", savedBytes / (1024.0 * 1024.0))
+            }
+            savedBytes > 0L -> {
+                "${(savedBytes / 1024L).coerceAtLeast(1L)} KB"
+            }
+            else -> "0 KB"
+        }
+        binding.privacyDashboardCard.tvPrivacyReportSubtitle.text = "$savedLabel Data Saved • Clean Browsing"
     }
 
     private fun updateYoutubeToggleUi() {
@@ -3554,13 +3636,14 @@ class BrowserActivity : AppCompatActivity() {
         val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
 
         if (active) {
-            binding.btnYoutubeToggle.background = makeGlassCardDrawable(dark, ytRed, 14f, 160)
+            val ytGlassFill = Color.argb(46, Color.red(ytRed), Color.green(ytRed), Color.blue(ytRed))
+            binding.btnYoutubeToggle.background = makeStartPageGlassDrawable(dark, 15f, ytRed, ytGlassFill)
             binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(ytRed)
             binding.tvYoutubeToggleLabel.setTextColor(ytRed)
             binding.tvYoutubeToggleLabel.text = getString(R.string.browser_youtube_mode_on)
             binding.etHomeUrl.hint = getString(R.string.browser_youtube_search_hint)
         } else {
-            binding.btnYoutubeToggle.background = makeGlassCardDrawable(dark, secondary, 14f, 28)
+            binding.btnYoutubeToggle.background = makeStartPageGlassDrawable(dark, 15f)
             binding.ivYoutubeToggleIcon.imageTintList = ColorStateList.valueOf(secondary)
             binding.tvYoutubeToggleLabel.setTextColor(secondary)
             binding.tvYoutubeToggleLabel.text = "YouTube"
@@ -3593,11 +3676,12 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
         if (isActiveDoh) {
-            binding.btnStartPageDnsChip.background = makeGlassCardDrawable(dark, accent, 14f, 150)
+            val dohFill = Color.argb(46, Color.red(accent), Color.green(accent), Color.blue(accent))
+            binding.btnStartPageDnsChip.background = makeStartPageGlassDrawable(dark, 15f, accent, dohFill)
             binding.ivStartPageDnsIcon.imageTintList = ColorStateList.valueOf(accent)
             binding.tvStartPageDnsLabel.setTextColor(accent)
         } else {
-            binding.btnStartPageDnsChip.background = makeGlassCardDrawable(dark, secondary, 14f, 28)
+            binding.btnStartPageDnsChip.background = makeStartPageGlassDrawable(dark, 15f)
             binding.ivStartPageDnsIcon.imageTintList = ColorStateList.valueOf(secondary)
             binding.tvStartPageDnsLabel.setTextColor(secondary)
         }
@@ -8996,7 +9080,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.unifiedCapsuleContent.ivUnifiedShield.setColorFilter(stateColor)
         binding.ivMiniShield.setColorFilter(stateColor)
         binding.ivShieldsPanelIcon.setColorFilter(stateColor)
-        binding.ivPrivacyReportIcon.setColorFilter(shieldStateColor(currentShieldState(null)))
+        binding.privacyDashboardCard.ivPrivacyReportIcon.setColorFilter(Color.parseColor("#34C759"))
 
         if (siteEnabled && displayCount > 0) {
             val badgeText = if (displayCount > 99) "99+" else displayCount.toString()
@@ -9305,15 +9389,30 @@ class BrowserActivity : AppCompatActivity() {
         val container = binding.homeFrequentContainer
         container.removeAllViews()
 
-        val dark = isDarkUi()
+        val dark = isDarkUi() || (
+            prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+                prefs.homepageBgUri.isNotBlank() &&
+                activeTab()?.isIncognito != true &&
+                prefs.wallpaperDimPercent >= 20
+            )
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
         val primary = if (dark) Color.WHITE else Color.BLACK
-        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val secondary = if (dark) Color.parseColor("#98989D") else Color.parseColor("#8E8E93")
+        val dividerCol = if (dark) Color.parseColor("#30FFFFFF") else Color.parseColor("#15000000")
 
-        filteredFrequent.take(countLimit).forEach { entry ->
+        container.background = makeStartPageGlassDrawable(dark, 18f)
+        container.clipToOutline = true
+        container.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, 18f * density)
+            }
+        }
+
+        val items = filteredFrequent.take(countLimit)
+        items.forEachIndexed { idx, entry ->
             val host = try {
-                Uri.parse(entry.url).host ?: entry.url
+                Uri.parse(entry.url).host?.removePrefix("www.") ?: entry.url
             } catch (_: Exception) {
                 entry.url
             }
@@ -9321,16 +9420,13 @@ class BrowserActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = makeGlassCardDrawable(dark, accent, 14f, 22)
                 isClickable = true
                 isFocusable = true
-                setPadding((14 * density).toInt(), (9 * density).toInt(), (6 * density).toInt(), (9 * density).toInt())
+                setPadding((12 * density).toInt(), (10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = (8 * density).toInt()
-                }
+                )
                 setOnClickListener { loadInputOrUrl(entry.url) }
                 setOnLongClickListener {
                     prefs.dismissFrequentHost(hostKey)
@@ -9340,21 +9436,72 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
 
-            val tvTitle = TextView(this).apply {
+            val iconBoxSize = (36 * density).toInt()
+            val iconSquircle = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize).apply {
+                    marginEnd = (12 * density).toInt()
+                }
+                background = makeStartPageGlassDrawable(dark, 11f)
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, 11f * density)
+                    }
+                }
+            }
+            val cachedFavicon = loadCachedFavicon(entry.url)
+            if (cachedFavicon != null) {
+                val iv = ImageView(this).apply {
+                    val pad = (7 * density).toInt()
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setPadding(pad, pad, pad, pad)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageBitmap(cachedFavicon)
+                }
+                iconSquircle.addView(iv)
+            } else {
+                fetchFaviconIfMissing(entry.url)
+                val letter = entry.title.ifBlank { host }.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
+                val badge = TextView(this).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    gravity = Gravity.CENTER
+                    text = letter
+                    textSize = 14f
+                    setTextColor(accent)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                }
+                iconSquircle.addView(badge)
+            }
+
+            val textCol = LinearLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                orientation = LinearLayout.VERTICAL
+            }
+            val tvTitle = TextView(this).apply {
                 text = entry.title.ifBlank { host }
-                textSize = 13f
+                textSize = 13.5f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(primary)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             }
             val tvHost = TextView(this).apply {
                 text = host
                 textSize = 11.5f
                 maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 setTextColor(secondary)
-                setPadding((10 * density).toInt(), 0, (4 * density).toInt(), 0)
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             }
+            textCol.addView(tvTitle)
+            textCol.addView(tvHost)
+
             val btnRemove = android.widget.ImageButton(this).apply {
                 val sz = (30 * density).toInt()
                 layoutParams = LinearLayout.LayoutParams(sz, sz)
@@ -9368,10 +9515,24 @@ class BrowserActivity : AppCompatActivity() {
                     renderFrequentlyVisited()
                 }
             }
-            row.addView(tvTitle)
-            row.addView(tvHost)
+            row.addView(iconSquircle)
+            row.addView(textCol)
             row.addView(btnRemove)
             container.addView(row)
+
+            if (idx < items.lastIndex) {
+                val divider = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (0.5f * density).toInt().coerceAtLeast(1)
+                    ).apply {
+                        marginStart = (60 * density).toInt()
+                        marginEnd = (12 * density).toInt()
+                    }
+                    setBackgroundColor(dividerCol)
+                }
+                container.addView(divider)
+            }
         }
     }
 
@@ -9381,95 +9542,60 @@ class BrowserActivity : AppCompatActivity() {
         accentColor: Int,
         density: Float
     ): View {
-        val tileWrapper = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            isClickable = true
-            isFocusable = true
-            setPadding((2 * density).toInt(), (4 * density).toInt(), (2 * density).toInt(), (4 * density).toInt())
+        val homeDark = dark || (
+            prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+                prefs.homepageBgUri.isNotBlank() &&
+                activeTab()?.isIncognito != true &&
+                prefs.wallpaperDimPercent >= 20
+            )
+        val tileBinding = ItemFavoriteSquircleBinding.inflate(layoutInflater)
+        val iconBoxSize = (48 * density).toInt()
+        val squircleRadiusPx = 14f * density
+        val iconLp = tileBinding.favoriteSquircleIconFrame.layoutParams
+        iconLp.width = iconBoxSize
+        iconLp.height = iconBoxSize
+        tileBinding.favoriteSquircleIconFrame.layoutParams = iconLp
+        tileBinding.favoriteSquircleIconFrame.background = makeStartPageGlassDrawable(homeDark, 14f)
+        tileBinding.favoriteSquircleIconFrame.elevation = if (item.isAddButton) 0f else 2.5f * density
+        tileBinding.favoriteSquircleIconFrame.clipToOutline = true
+        tileBinding.favoriteSquircleIconFrame.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, squircleRadiusPx)
+            }
         }
 
-        val iconBoxSize = ((if (prefs.homeFavoritesColumns == 5) 48 else 56) * density).toInt()
-        val tileBg = makeGlassCardDrawable(
-            dark = dark,
-            accentColor = accentColor,
-            cornerDp = 14f,
-            borderAlpha = if (item.isAddButton) 26 else 36
-        )
-
-        val iconFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize)
-            background = tileBg
-            elevation = if (item.isAddButton) 0f else 3f * density
-            clipToOutline = true
-        }
-
-        val secondaryText = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val labelColor = if (homeDark) Color.parseColor("#E5E5EA") else Color.parseColor("#3A3A3C")
+        val mutedIconColor = if (homeDark) Color.parseColor("#98989D") else Color.parseColor("#6E6E73")
 
         if (item.isAddButton) {
-            val plus = ImageView(this).apply {
-                val pad = (18 * density).toInt()
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                setPadding(pad, pad, pad, pad)
-                setImageResource(R.drawable.ic_plus)
-                imageTintList = ColorStateList.valueOf(secondaryText)
-            }
-            iconFrame.addView(plus)
+            tileBinding.ivFavoriteAddPlus.visibility = View.VISIBLE
+            tileBinding.ivFavoriteAddPlus.imageTintList = ColorStateList.valueOf(mutedIconColor)
+            tileBinding.ivFavoriteFavicon.visibility = View.GONE
+            tileBinding.tvFavoriteMonogram.visibility = View.GONE
         } else {
+            tileBinding.ivFavoriteAddPlus.visibility = View.GONE
             val cachedFavicon = loadCachedFavicon(item.url)
             if (cachedFavicon != null) {
-                val iv = ImageView(this).apply {
-                    val pad = (12 * density).toInt()
-                    layoutParams = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    setPadding(pad, pad, pad, pad)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    setImageBitmap(cachedFavicon)
-                }
-                iconFrame.addView(iv)
+                tileBinding.ivFavoriteFavicon.visibility = View.VISIBLE
+                tileBinding.ivFavoriteFavicon.setImageBitmap(cachedFavicon)
+                tileBinding.tvFavoriteMonogram.visibility = View.GONE
             } else {
                 fetchFaviconIfMissing(item.url)
-                val letter = item.title.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
-                val badge = TextView(this).apply {
-                    layoutParams = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    gravity = Gravity.CENTER
-                    text = letter
-                    textSize = 20f
-                    setTextColor(accentColor)
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
-                }
-                iconFrame.addView(badge)
+                tileBinding.ivFavoriteFavicon.visibility = View.GONE
+                tileBinding.tvFavoriteMonogram.visibility = View.VISIBLE
+                tileBinding.tvFavoriteMonogram.text =
+                    item.title.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
+                tileBinding.tvFavoriteMonogram.setTextColor(accentColor)
+                tileBinding.tvFavoriteMonogram.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             }
         }
 
-        val label = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (6 * density).toInt()
-            }
-            gravity = Gravity.CENTER
-            text = item.title
-            textSize = 11.5f
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setTextColor(secondaryText)
-            visibility = if (prefs.homeFavoritesLabels) View.VISIBLE else View.GONE
-        }
+        tileBinding.tvFavoriteLabel.text = item.title
+        tileBinding.tvFavoriteLabel.setTextColor(labelColor)
+        tileBinding.tvFavoriteLabel.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        tileBinding.tvFavoriteLabel.visibility = if (prefs.homeFavoritesLabels) View.VISIBLE else View.GONE
 
-        tileWrapper.addView(iconFrame)
-        tileWrapper.addView(label)
-
-        tileWrapper.setOnClickListener {
+        tileBinding.root.setOnClickListener {
             if (item.isAddButton) {
                 showShortcutEditorModal(existing = null)
             } else {
@@ -9478,13 +9604,13 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         if (!item.isAddButton) {
-            tileWrapper.setOnLongClickListener {
+            tileBinding.root.setOnLongClickListener {
                 showShortcutEditorModal(existing = item)
                 true
             }
         }
 
-        return tileWrapper
+        return tileBinding.root
     }
 
     private fun setupCustomModalOverlay() {
@@ -13940,7 +14066,7 @@ class BrowserActivity : AppCompatActivity() {
             true
         }
 
-        binding.homePrivacyReportCard.setOnClickListener { openShieldsPanel() }
+        binding.privacyDashboardCard.homePrivacyReportCard.setOnClickListener { openShieldsPanel() }
 
         binding.btnHomePaste.setOnClickListener {
             val pasted = readClipboardTextOnUserTap()
