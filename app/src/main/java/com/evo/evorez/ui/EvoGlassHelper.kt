@@ -1341,7 +1341,7 @@ object EvoGlassHelper {
             style == PrefsManager.SurfaceStyle.OPAQUE -> {
                 if (isDark) Color.argb(24, 255, 255, 255) else Color.argb(28, 0, 0, 0)
             }
-            isDark -> Color.argb(54, 255, 255, 255)
+            isDark -> Color.parseColor("#20FFFFFF")
             else -> Color.argb(36, 0, 0, 0)
         }
 

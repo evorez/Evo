@@ -285,8 +285,12 @@ class BrowserActivity : AppCompatActivity() {
     private var isAppModeBarTemporarilyRevealed = false
     private var activePermissionPromptCount = 0
     private var isBarHiddenByScroll = false
+    private var isSiteFullscreen = false
     private var isImmersiveFullscreenLocked = false
     private var isImmersiveBarExplicitlyExpanded = false
+    private var siteFullscreenOutsideDownX = 0f
+    private var siteFullscreenOutsideDownY = 0f
+    private var siteFullscreenOutsideTouchCandidate = false
     private var barAnimGeneration = 0
     private var scrollAccumulatedDy = 0
     private var activeTouchGestureId = 0L
@@ -385,7 +389,10 @@ class BrowserActivity : AppCompatActivity() {
     private var isOmniboxEditing: Boolean = false
     private var isToolbarOrSheetTouchActive: Boolean = false
     private val idleAutoMinimizeRunnable = Runnable {
-        if (!isFinishing && !isDestroyed && !isBarHiddenByScroll && canAutoHideIdleToolbar()) {
+        if (isFinishing || isDestroyed) return@Runnable
+        if (isSiteFullscreen && isImmersiveBarExplicitlyExpanded && !isOmniboxEditing && !binding.etBrowserUrl.hasFocus()) {
+            collapseSiteFullscreenBar(animated = true)
+        } else if (!isBarHiddenByScroll && canAutoHideIdleToolbar()) {
             setBarHiddenByScroll(hidden = true, animate = true)
         }
     }
@@ -449,6 +456,14 @@ class BrowserActivity : AppCompatActivity() {
     private val surfacePrefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
         when (key) {
+            PrefsManager.KEY_IMMERSIVE_MODE -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed && isSiteFullscreen) {
+                        setImmersiveSystemBars(prefs.immersiveMode)
+                        updateWebContainerBounds()
+                    }
+                }
+            }
             PrefsManager.KEY_AUTO_MINIMIZE_TOOLBAR_IDLE -> {
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
@@ -1395,10 +1410,8 @@ class BrowserActivity : AppCompatActivity() {
         activeTab()?.let { tab ->
             evaluateAppModeForTab(tab, tab.webView?.url ?: tab.savedUrl, isFirstStartOfLoad = false)
         }
-        if (prefs.immersiveMode) {
-            setImmersiveSystemBars(true)
-        }
-        syncImmersiveScrollLockState(prefs.immersiveMode, animated = false)
+        setImmersiveSystemBars(isSiteFullscreen && prefs.immersiveMode)
+        syncImmersiveScrollLockState(isSiteFullscreen, animated = false)
         updateBarVisibilityForActiveTab()
         applyBrowserPreferencesToTabs()
         applyHomepageCustomization()
@@ -1422,8 +1435,10 @@ class BrowserActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             updateHomePasteButtonVisibility()
-            if (prefs.immersiveMode || isAppModeFullscreenActive) {
+            if ((isSiteFullscreen && prefs.immersiveMode) || isAppModeFullscreenActive) {
                 hideSystemBars()
+            } else if (!isFullscreenVideoActive()) {
+                setImmersiveSystemBars(false)
             }
         } else {
             clearWindowBrightnessOverride()
@@ -1730,7 +1745,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        if (prefs.immersiveMode) {
+        if (isSiteFullscreen && prefs.immersiveMode) {
             hideSystemBars()
         }
     }
@@ -1739,12 +1754,21 @@ class BrowserActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val maxPillH = AddressBarMorphController.maximizedHeightPx(density)
         val isDock = prefs.barStyle == PrefsManager.BarStyle.DOCK
-        val dockPad = if (isDock) (4f * density).roundToInt() else 0
+        val dockPad = if (isDock) (3f * density).roundToInt() else 0
         val navGap = if (isDock) (6f * density).roundToInt() else (8f * density).roundToInt()
+        val dockInset = if (!isDock) {
+            0
+        } else if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+            lastInsetTopPx
+        } else if (lastImeBottomPx > 0) {
+            0
+        } else {
+            lastInsetBottomPx
+        }
         return when (layoutMode) {
-            PrefsManager.BrowserBarLayout.TOP -> maxPillH + dockPad * 2
-            PrefsManager.BrowserBarLayout.COMPACT -> maxPillH + dockPad * 2
-            PrefsManager.BrowserBarLayout.BOTTOM -> (maxPillH * 2) + navGap + dockPad * 2
+            PrefsManager.BrowserBarLayout.TOP -> maxPillH + dockPad * 2 + dockInset
+            PrefsManager.BrowserBarLayout.COMPACT -> maxPillH + dockPad * 2 + dockInset
+            PrefsManager.BrowserBarLayout.BOTTOM -> (maxPillH * 2) + navGap + dockPad * 2 + dockInset
         }
     }
 
@@ -1782,6 +1806,10 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.dnsSheetOverlay.visibility == View.VISIBLE) return false
         if (binding.externalRedirectSheetOverlay.visibility == View.VISIBLE) return false
         if (binding.blurSuggestionsCard.visibility == View.VISIBLE) return false
+        if (isSiteFullscreen && isImmersiveBarExplicitlyExpanded) {
+            val tab = activeTab() ?: return false
+            return !tab.isHome && !isFullscreenVideoActive() && lastImeBottomPx == 0 && !binding.etBrowserUrl.hasFocus()
+        }
         return canAutoHideActiveTab()
     }
 
@@ -1792,7 +1820,8 @@ class BrowserActivity : AppCompatActivity() {
     private fun scheduleIdleAutoMinimize() {
         cancelIdleAutoMinimize()
         if (isFinishing || isDestroyed) return
-        if (isBarHiddenByScroll || !canAutoHideIdleToolbar()) return
+        val shouldScheduleForFullscreen = isSiteFullscreen && isImmersiveBarExplicitlyExpanded
+        if ((!shouldScheduleForFullscreen && isBarHiddenByScroll) || !canAutoHideIdleToolbar()) return
         mainHandler.postDelayed(idleAutoMinimizeRunnable, 4000L)
     }
 
@@ -1859,6 +1888,7 @@ class BrowserActivity : AppCompatActivity() {
         val rawX = ev.rawX
         val rawY = ev.rawY
         if (isTouchOnToolbarOrSheet(rawX, rawY)) {
+            siteFullscreenOutsideTouchCandidate = false
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                     isToolbarOrSheetTouchActive = true
@@ -1873,12 +1903,46 @@ class BrowserActivity : AppCompatActivity() {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     isToolbarOrSheetTouchActive = false
+                    siteFullscreenOutsideDownX = rawX
+                    siteFullscreenOutsideDownY = rawY
+                    siteFullscreenOutsideTouchCandidate = isSiteFullscreen &&
+                        isImmersiveBarExplicitlyExpanded &&
+                        !isOmniboxEditing &&
+                        !binding.etBrowserUrl.hasFocus()
                     if (!isBarHiddenByScroll) {
                         scheduleIdleAutoMinimize()
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_MOVE -> {
+                    if (siteFullscreenOutsideTouchCandidate) {
+                        val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+                        if (kotlin.math.hypot(
+                                (rawX - siteFullscreenOutsideDownX).toDouble(),
+                                (rawY - siteFullscreenOutsideDownY).toDouble()
+                            ) > touchSlop
+                        ) {
+                            siteFullscreenOutsideTouchCandidate = false
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
                     isToolbarOrSheetTouchActive = false
+                    val wasTapOutsideInFullscreen = siteFullscreenOutsideTouchCandidate
+                    siteFullscreenOutsideTouchCandidate = false
+                    if (wasTapOutsideInFullscreen &&
+                        isSiteFullscreen &&
+                        isImmersiveBarExplicitlyExpanded &&
+                        !isOmniboxEditing &&
+                        !binding.etBrowserUrl.hasFocus()
+                    ) {
+                        collapseSiteFullscreenBar(animated = true)
+                    } else if (!isBarHiddenByScroll) {
+                        scheduleIdleAutoMinimize()
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    isToolbarOrSheetTouchActive = false
+                    siteFullscreenOutsideTouchCandidate = false
                     if (!isBarHiddenByScroll) {
                         scheduleIdleAutoMinimize()
                     }
@@ -1915,7 +1979,7 @@ class BrowserActivity : AppCompatActivity() {
             mainHandler.removeCallbacks(appModeHideRunnable)
             isAppModeFullscreenActive = false
             isAppModeBarTemporarilyRevealed = false
-            if (wasActive && !prefs.immersiveMode && customVideoView == null) {
+            if (wasActive && !(isSiteFullscreen && prefs.immersiveMode) && customVideoView == null) {
                 setImmersiveSystemBars(false)
             }
             updateBarVisibilityForActiveTab()
@@ -1943,7 +2007,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun updateEdgeHandleVisibility() {
         val tab = activeTab()
         val scrollMode = prefs.scrollToolbarMode
-        val immersiveLockedMini = (isImmersiveFullscreenLocked || prefs.immersiveMode) &&
+        val immersiveLockedMini = (isImmersiveFullscreenLocked || isSiteFullscreen) &&
             !isImmersiveBarExplicitlyExpanded &&
             tab != null &&
             !tab.isHome &&
@@ -1991,8 +2055,13 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun restoreToolbar(animated: Boolean = true) {
-        if (isImmersiveFullscreenLocked || prefs.immersiveMode) {
+        if (isImmersiveFullscreenLocked || isSiteFullscreen) {
             isImmersiveBarExplicitlyExpanded = true
+            isBarHiddenByScroll = false
+            addressBarMorphController.setExpanded(expanded = true, animated = animated)
+            updateWebContainerBounds()
+            scheduleIdleAutoMinimize()
+            return
         }
         if (isAppModeFullscreenActive) {
             revealAppModeBarTemporarily(3500L)
@@ -2005,7 +2074,20 @@ class BrowserActivity : AppCompatActivity() {
         scheduleIdleAutoMinimize()
     }
 
+    private fun collapseSiteFullscreenBar(animated: Boolean = true) {
+        if (!isSiteFullscreen) return
+        cancelIdleAutoMinimize()
+        isImmersiveBarExplicitlyExpanded = false
+        val tab = activeTab()
+        if (tab != null && !tab.isHome && !isOmniboxEditing && !binding.etBrowserUrl.hasFocus()) {
+            isBarHiddenByScroll = true
+            addressBarMorphController.setExpanded(expanded = false, animated = animated)
+        }
+        updateBarVisibilityForActiveTab()
+    }
+
     private fun syncImmersiveScrollLockState(enabled: Boolean, animated: Boolean = true) {
+        isSiteFullscreen = enabled
         isImmersiveFullscreenLocked = enabled
         resetScrollMorphSequence()
         if (enabled) {
@@ -2020,6 +2102,7 @@ class BrowserActivity : AppCompatActivity() {
             isImmersiveBarExplicitlyExpanded = false
             isBarHiddenByScroll = false
             addressBarMorphController.setExpanded(expanded = true, animated = animated)
+            scheduleIdleAutoMinimize()
         }
         updateBarVisibilityForActiveTab()
     }
@@ -2041,14 +2124,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun handleScrollDirectionInput(dyPx: Int, isAtTop: Boolean, allowHide: Boolean) {
-        // Item 5: Freeze toolbar scroll handlers in Immersive Fullscreen Mode.
-        if (isImmersiveFullscreenLocked || prefs.immersiveMode) {
+        // Strict scroll freeze while Tools Menu Fullscreen is active: scrolling must NEVER expand or animate the bar.
+        if (isImmersiveFullscreenLocked || isSiteFullscreen) {
             resetScrollMorphSequence()
-            if (isImmersiveBarExplicitlyExpanded && dyPx != 0 && !isOmniboxEditing && !binding.etBrowserUrl.hasFocus()) {
-                isImmersiveBarExplicitlyExpanded = false
-                isBarHiddenByScroll = true
-                addressBarMorphController.setExpanded(expanded = false, animated = true)
-            }
             return
         }
         if (!canAutoHideActiveTab()) return
@@ -2106,7 +2184,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun setBarHiddenByScroll(hidden: Boolean, animate: Boolean = true) {
-        if ((isImmersiveFullscreenLocked || prefs.immersiveMode) &&
+        if ((isImmersiveFullscreenLocked || isSiteFullscreen) &&
             !hidden &&
             !isImmersiveBarExplicitlyExpanded &&
             activeTab()?.isHome == false &&
@@ -2115,7 +2193,7 @@ class BrowserActivity : AppCompatActivity() {
         ) {
             return
         }
-        if (hidden && !(isImmersiveFullscreenLocked || prefs.immersiveMode) && !canAutoHideActiveTab()) return
+        if (hidden && !(isImmersiveFullscreenLocked || isSiteFullscreen) && !canAutoHideActiveTab()) return
         val scrollMode = prefs.scrollToolbarMode
         if (scrollMode == PrefsManager.ScrollToolbarMode.MINIMIZE) {
             if (isBarHiddenByScroll == hidden &&
@@ -2275,39 +2353,27 @@ class BrowserActivity : AppCompatActivity() {
     private fun barVerticalGapPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
         val density = resources.displayMetrics.density
         return when (prefs.barStyle) {
-            PrefsManager.BarStyle.DOCK -> (8f * density).roundToInt()
+            PrefsManager.BarStyle.DOCK -> 0
             PrefsManager.BarStyle.FLOATING -> if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
-                (6f * density).roundToInt()
-            } else {
                 (8f * density).roundToInt()
+            } else {
+                (12f * density).roundToInt()
             }
         }
     }
 
     private fun bottomToolbarGapPx(): Int {
         val density = resources.displayMetrics.density
-        val maxDockSafeMargin = (8f * density).roundToInt()
-        val elevatedOffsetPx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            10f,
-            resources.displayMetrics
-        ).roundToInt()
-        if (lastImeBottomPx > 0) {
-            return lastImeBottomPx + maxDockSafeMargin + elevatedOffsetPx
-        }
+        val floatingBottomGapPx = (12f * density).roundToInt()
         return when (prefs.barStyle) {
-            // In DOCK mode: clear 3-button nav if present (tappable > 0), otherwise seat flush
-            // against the bottom gesture line with at most 8dp safe margin, shifted +10dp upward.
-            PrefsManager.BarStyle.DOCK -> when {
-                lastTappableBottomPx > 0 -> lastTappableBottomPx + elevatedOffsetPx
-                lastSystemBottomPx > 0 -> minOf(lastSystemBottomPx, maxDockSafeMargin) + elevatedOffsetPx
-                else -> (6f * density).roundToInt() + elevatedOffsetPx
-            }
-            // In FLOATING mode: clear 3-button nav or gesture line cleanly + 10dp upward shift.
+            // In DOCK mode: attach flush to bottom screen edge (0dp margin; system nav inset is padded inside).
+            PrefsManager.BarStyle.DOCK -> if (lastImeBottomPx > 0) lastImeBottomPx else 0
+            // In FLOATING mode: elevated 12dp baseline above system navigation bar / IME insets.
             PrefsManager.BarStyle.FLOATING -> when {
-                lastTappableBottomPx > 0 -> lastTappableBottomPx + (6f * density).roundToInt() + elevatedOffsetPx
-                lastSystemBottomPx > 0 -> (12f * density).roundToInt() + elevatedOffsetPx
-                else -> maxDockSafeMargin + elevatedOffsetPx
+                lastImeBottomPx > 0 -> lastImeBottomPx + floatingBottomGapPx
+                lastTappableBottomPx > 0 -> lastTappableBottomPx + floatingBottomGapPx
+                lastSystemBottomPx > 0 -> lastSystemBottomPx + floatingBottomGapPx
+                else -> floatingBottomGapPx
             }
         }
     }
@@ -2322,9 +2388,14 @@ class BrowserActivity : AppCompatActivity() {
 
         val topPad = when {
             isHome -> 0
+            isSiteFullscreen && prefs.immersiveMode -> 0
             layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible -> {
                 val barHeight = measuredBarHeightPx(layoutMode)
-                topInset + barHeight + edgeMargin
+                if (prefs.barStyle == PrefsManager.BarStyle.DOCK) {
+                    barHeight
+                } else {
+                    topInset + barHeight + edgeMargin
+                }
             }
             else -> topInset
         }
@@ -2349,31 +2420,40 @@ class BrowserActivity : AppCompatActivity() {
         val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
         val screenWidthPx = binding.browserFrameWrapper.width.takeIf { it > 0 }
             ?: resources.displayMetrics.widthPixels
-        val safeHorizontalReserve = maxOf(lastInsetLeftPx, lastInsetRightPx) * 2 + (12f * density).roundToInt()
+        val floatingHorizontalMarginPx = (14f * density).roundToInt()
+        val safeHorizontalReserve = maxOf(lastInsetLeftPx, lastInsetRightPx) * 2 + floatingHorizontalMarginPx * 2
         val maxSafeToolbarWidth = (screenWidthPx - safeHorizontalReserve)
             .coerceAtLeast((220f * density).roundToInt())
-        val compactToolbarWidthPx = if (isEditingNow) {
-            ViewGroup.LayoutParams.MATCH_PARENT
-        } else {
-            (screenWidthPx * 0.80f).roundToInt()
-                .coerceIn((220f * density).roundToInt(), maxSafeToolbarWidth)
+        val compactToolbarWidthPx = when {
+            isDockStyle || isEditingNow -> ViewGroup.LayoutParams.MATCH_PARENT
+            else -> maxSafeToolbarWidth
         }
         val sideChromePad = (8f * density).roundToInt()
-        val dockSideChromePad = (6f * density).roundToInt()
+        val dockSideChromePad = (8f * density).roundToInt()
         val basePillHeightPx = AddressBarMorphController.maximizedHeightPx(density)
 
         dedicatedPillBottomInsetPx = 0
         dedicatedPillTopInsetPx = 0
 
-        val dockInnerVerticalPad = if (isDockStyle) (4f * density).roundToInt() else 0
+        val dockInnerVerticalPad = if (isDockStyle) (3f * density).roundToInt() else 0
+        val dockBottomInsetPx = if (isDockStyle && layoutMode != PrefsManager.BrowserBarLayout.TOP && lastImeBottomPx == 0) {
+            lastInsetBottomPx
+        } else {
+            0
+        }
+        val dockTopInsetPx = if (isDockStyle && layoutMode == PrefsManager.BrowserBarLayout.TOP) {
+            topInset
+        } else {
+            0
+        }
 
         val cornerLeft = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
-            horizontalCornerInsetPx(lastCornerTopLeftPx, topInset + edgeMargin)
+            horizontalCornerInsetPx(lastCornerTopLeftPx, if (isDockStyle) 0 else topInset + edgeMargin)
         } else {
             horizontalCornerInsetPx(lastCornerBottomLeftPx, bottomToolbarMargin)
         }
         val cornerRight = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
-            horizontalCornerInsetPx(lastCornerTopRightPx, topInset + edgeMargin)
+            horizontalCornerInsetPx(lastCornerTopRightPx, if (isDockStyle) 0 else topInset + edgeMargin)
         } else {
             horizontalCornerInsetPx(lastCornerBottomRightPx, bottomToolbarMargin)
         }
@@ -2381,9 +2461,9 @@ class BrowserActivity : AppCompatActivity() {
         val innerLeftPad = maxOf(lastInsetLeftPx, cornerLeft)
         val innerRightPad = maxOf(lastInsetRightPx, cornerRight)
         binding.evoToolbarContainer.updatePadding(
-            left = if (isDockStyle && isEditingNow) innerLeftPad + edgeMargin else 0,
+            left = if (!isDockStyle && isEditingNow) innerLeftPad + (8f * density).roundToInt() else 0,
             top = 0,
-            right = if (isDockStyle && isEditingNow) innerRightPad + edgeMargin else 0,
+            right = if (!isDockStyle && isEditingNow) innerRightPad + (8f * density).roundToInt() else 0,
             bottom = 0
         )
 
@@ -2439,7 +2519,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val isMorphMinimized = !addressBarMorphController.isTargetExpanded && !addressBarMorphController.isAnimating
         val omniboxPillLp = binding.blurOmniboxPill.layoutParams as? FrameLayout.LayoutParams
-        val omniboxFloatingMarginPx = (6f * density).roundToInt()
+        val omniboxFloatingMarginPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR) 0 else (6f * density).roundToInt()
 
         when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> {
@@ -2462,15 +2542,19 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.evoBottomChrome.gravity = Gravity.CENTER_VERTICAL
                 binding.evoToolbarInner.updatePadding(
-                    left = if (isDockStyle || !editing) 0 else innerLeftPad,
+                    left = if (isDockStyle || editing) innerLeftPad else 0,
                     top = dockInnerVerticalPad,
-                    right = if (isDockStyle || !editing) 0 else innerRightPad,
-                    bottom = dockInnerVerticalPad
+                    right = if (isDockStyle || editing) innerRightPad else 0,
+                    bottom = dockBottomInsetPx + dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
                 binding.blurMenuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
                 binding.blurExpandedNavRow.visibility = View.GONE
-                val chromePad = if (isDockStyle) dockSideChromePad else sideChromePad
+                val chromePad = when {
+                    isDockStyle -> dockSideChromePad
+                    AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing -> 0
+                    else -> sideChromePad
+                }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 tabsPillLp?.let {
                     it.width = pillHeight
@@ -2545,10 +2629,10 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.evoBottomChrome.gravity = Gravity.CENTER_VERTICAL
                 binding.evoToolbarInner.updatePadding(
-                    left = if (isDockStyle || !editing) 0 else innerLeftPad,
+                    left = if (isDockStyle || editing) innerLeftPad else 0,
                     top = dockInnerVerticalPad,
-                    right = if (isDockStyle || !editing) 0 else innerRightPad,
-                    bottom = dockInnerVerticalPad
+                    right = if (isDockStyle || editing) innerRightPad else 0,
+                    bottom = dockBottomInsetPx + dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = View.GONE
                 binding.blurMenuPill.visibility = View.GONE
@@ -2571,14 +2655,23 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurMenuPill.updatePadding(top = 0, bottom = 0)
                 expandedNavLp?.let {
                     it.height = basePillHeightPx
-                    it.marginStart = if (isDockStyle) dockSideChromePad else sideChromePad
-                    it.marginEnd = if (isDockStyle) dockSideChromePad else sideChromePad
+                    val navMargin = when {
+                        isDockStyle -> dockSideChromePad
+                        AddressBarMorphController.UNIFIED_CAPSULE_BAR -> 0
+                        else -> sideChromePad
+                    }
+                    it.marginStart = navMargin
+                    it.marginEnd = navMargin
                     it.bottomMargin = if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
                     binding.blurExpandedNavRow.layoutParams = it
                 }
                 binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
-                val chromePad = if (isDockStyle) dockSideChromePad else sideChromePad
+                val chromePad = when {
+                    isDockStyle -> dockSideChromePad
+                    AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing -> 0
+                    else -> sideChromePad
+                }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 omniboxSlotLp?.let {
                     it.height = basePillHeightPx
@@ -2630,7 +2723,7 @@ class BrowserActivity : AppCompatActivity() {
                     it.width = compactToolbarWidthPx
                     it.height = maxTopBarH
                     it.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                    it.topMargin = topInset + edgeMargin
+                    it.topMargin = if (isDockStyle) 0 else topInset + edgeMargin
                     it.bottomMargin = 0
                     binding.evoToolbarContainer.layoutParams = it
                 }
@@ -2641,9 +2734,9 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.evoBottomChrome.gravity = Gravity.BOTTOM
                 binding.evoToolbarInner.updatePadding(
-                    left = if (isDockStyle || !editing) 0 else innerLeftPad,
-                    top = dockInnerVerticalPad,
-                    right = if (isDockStyle || !editing) 0 else innerRightPad,
+                    left = if (isDockStyle || editing) innerLeftPad else 0,
+                    top = dockTopInsetPx + dockInnerVerticalPad,
+                    right = if (isDockStyle || editing) innerRightPad else 0,
                     bottom = dockInnerVerticalPad
                 )
                 binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
@@ -2687,15 +2780,20 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurMenuPill.updatePadding(top = pillTopPad, bottom = 0)
                 binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
+                val topAnchorOffset = if (isDockStyle) {
+                    measuredBarHeightPx(layoutMode) + (6 * density).toInt()
+                } else {
+                    topInset + edgeMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
+                }
                 suggestionsLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = topInset + edgeMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
+                    it.topMargin = topAnchorOffset
                     it.bottomMargin = 0
                     binding.blurSuggestionsCard.layoutParams = it
                 }
                 findLp?.let {
                     it.gravity = Gravity.TOP
-                    it.topMargin = topInset + edgeMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
+                    it.topMargin = topAnchorOffset
                     binding.blurFindInPageBar.layoutParams = it
                 }
             }
@@ -2708,7 +2806,9 @@ class BrowserActivity : AppCompatActivity() {
             editing = isEditingNow,
             navRowGapPx = navGapPx,
             chromeSidePadPx = if (isDockStyle) dockSideChromePad else sideChromePad,
-            dockInnerVerticalPadPx = dockInnerVerticalPad
+            dockInnerVerticalPadPx = dockInnerVerticalPad,
+            dockBottomInsetPx = dockBottomInsetPx,
+            dockTopInsetPx = dockTopInsetPx
         )
         applyHomeContentPadding()
         updateWebContainerBounds()
@@ -2750,9 +2850,9 @@ class BrowserActivity : AppCompatActivity() {
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (enabled) {
-            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.hide(WindowInsetsCompat.Type.statusBars())
         } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
+            controller.show(WindowInsetsCompat.Type.statusBars())
         }
     }
 
@@ -2761,11 +2861,11 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun toggleImmersiveFullscreenMode() {
-        val enable = !prefs.immersiveMode
-        prefs.immersiveMode = enable
-        setImmersiveSystemBars(enable)
+        val enable = !isSiteFullscreen
+        isSiteFullscreen = enable
+        setImmersiveSystemBars(enable && prefs.immersiveMode)
         syncImmersiveScrollLockState(enable, animated = true)
-        if (!enable) {
+        if (!(enable && prefs.immersiveMode)) {
             val dark = isDarkUi()
             val hasWallpaperForeground = prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
                 prefs.homepageBgUri.isNotBlank() &&
@@ -2852,7 +2952,7 @@ class BrowserActivity : AppCompatActivity() {
         val homeDark = dark || hasWallpaperForeground
         val activeIsHome = activeTab()?.isHome == true
 
-        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
+        if (!(isSiteFullscreen && prefs.immersiveMode) && !isAppModeFullscreenActive) {
             WindowInsetsControllerCompat(window, window.decorView).apply {
                 isAppearanceLightStatusBars = if (activeIsHome) !homeDark else !dark
                 isAppearanceLightNavigationBars = !dark
@@ -3242,25 +3342,18 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun applyOmniboxDockPillVisualState(isSettled: Boolean) {
         if (!shouldUseUnifiedDockBarSurface()) return
-        // In DOCK mode, blurFlushBarSurface itself morphs to the solitary capsule size when minimized,
-        // so keep blurOmniboxPill transparent when settled minimized to avoid nested double-borders.
+        // In DOCK mode, blurFlushBarSurface is the single unified bar surface; keep inner pills
+        // strictly transparent at all times to prevent overlapping double-bars or 2nd-line artifacts.
         if (!isSettled) return
-        val allowLiveBlur = shouldAllowLiveBarBlur() && prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR
-        if (!addressBarMorphController.isExpanded) {
-            if (binding.blurOmniboxPill.background != null) {
-                clearFrostedBackdropToDrawable(binding.blurOmniboxPill, null, 0f)
+        listOf(
+            binding.blurTabsPill,
+            binding.blurOmniboxPill,
+            binding.blurMenuPill,
+            binding.blurExpandedNavRow
+        ).forEach { pill ->
+            if (pill.background != null) {
+                clearFrostedBackdropToDrawable(pill, null, 0f)
             }
-        } else if (allowLiveBlur && binding.blurOmniboxPill.background == null) {
-            val legacyMode = prefs.glassBarMode.takeIf { it != PrefsManager.GlassBarMode.OFF }
-                ?: PrefsManager.GlassBarMode.BLUR
-            val innerDrawable = EvoGlassHelper.makeFlushInnerCapsuleDrawable(
-                context = this,
-                mode = legacyMode,
-                isDark = isDarkUi(),
-                cornerDp = AddressBarMorphController.MAXIMIZED_HEIGHT_DP * 0.5f,
-                isIncognito = activeTab()?.isIncognito == true
-            )
-            clearFrostedBackdropToDrawable(binding.blurOmniboxPill, innerDrawable, 0f)
         }
     }
 
@@ -3352,7 +3445,14 @@ class BrowserActivity : AppCompatActivity() {
             accentTint = accentTint
         )
 
-        val dockCornerDp = if (layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) 28f else 999f
+        val isTopDock = layoutMode == PrefsManager.BrowserBarLayout.TOP
+        val dockTopCornerDp = if (isTopDock) 0f else 18f
+        val dockBottomCornerDp = if (isTopDock) 18f else 0f
+        val dockBorderMode = if (isTopDock) {
+            FrostedBackdropView.BorderMode.BOTTOM_AND_SIDES
+        } else {
+            FrostedBackdropView.BorderMode.TOP_AND_SIDES
+        }
         binding.evoToolbarContainer.background = null
         binding.evoBottomChrome.background = null
         EvoGlassHelper.applySoftShadow(binding.evoToolbarContainer, 0f)
@@ -3367,52 +3467,26 @@ class BrowserActivity : AppCompatActivity() {
                 isIncognito = isIncognito,
                 opaqueSurfaceColor = opaqueColor,
                 blurRadiusDp = 28f,
-                topCornerRadiusDp = dockCornerDp,
-                bottomCornerRadiusDp = dockCornerDp,
-                borderMode = FrostedBackdropView.BorderMode.ALL,
+                topCornerRadiusDp = dockTopCornerDp,
+                bottomCornerRadiusDp = dockBottomCornerDp,
+                borderMode = dockBorderMode,
                 accentTintColor = accentTint
             )
             EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, 0f)
 
-            val innerCapsuleMode = if (effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE) {
-                PrefsManager.GlassBarMode.OFF
-            } else {
-                legacyMode.takeIf { it != PrefsManager.GlassBarMode.OFF } ?: PrefsManager.GlassBarMode.BLUR
-            }
+            // Strictly ONE seamless dock surface: strip all backgrounds/strokes from inner wrappers & pills.
             binding.evoToolbarInner.background = null
             binding.omniboxPill.background = null
             binding.expandedNavRowContent.background = null
-            val maxCornerDp = AddressBarMorphController.MAXIMIZED_HEIGHT_DP * 0.5f
-            val omniboxCornerDp = (if (addressBarMorphController.isExpanded) {
-                AddressBarMorphController.MAXIMIZED_HEIGHT_DP
-            } else {
-                AddressBarMorphController.MINIMAL_HEIGHT_DP
-            }) * 0.5f
             listOf(
                 binding.blurTabsPill,
                 binding.blurOmniboxPill,
                 binding.blurMenuPill,
                 binding.blurExpandedNavRow
             ).forEach { pill ->
-                val isMinimizedDockPill = pill === binding.blurOmniboxPill && !addressBarMorphController.isExpanded
-                val pillCornerDp = if (pill === binding.blurOmniboxPill) {
-                    omniboxCornerDp
-                } else {
-                    (pill.height.takeIf { it > 0 }?.toFloat()?.div(resources.displayMetrics.density)
-                        ?.times(0.5f)) ?: maxCornerDp
-                }
                 clearFrostedBackdropToDrawable(
                     view = pill,
-                    drawable = when {
-                        isMinimizedDockPill || effectiveStyle == PrefsManager.SurfaceStyle.OPAQUE -> null
-                        else -> EvoGlassHelper.makeFlushInnerCapsuleDrawable(
-                            context = this,
-                            mode = innerCapsuleMode,
-                            isDark = dark,
-                            cornerDp = pillCornerDp,
-                            isIncognito = isIncognito
-                        )
-                    },
+                    drawable = null,
                     elevationDp = 0f
                 )
             }
@@ -3424,12 +3498,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.blurFlushBarSurface.clearLoadingProgress()
         updateBarProgressForMorphState()
 
-        val maxCornerDp = AddressBarMorphController.MAXIMIZED_HEIGHT_DP * 0.5f
-        val omniboxCornerDp = (if (addressBarMorphController.isExpanded) {
-            AddressBarMorphController.MAXIMIZED_HEIGHT_DP
-        } else {
-            AddressBarMorphController.MINIMAL_HEIGHT_DP
-        }) * 0.5f
+        // FLOATING style: strictly pill-shaped (999f => min(width, height) / 2f via ViewOutlineProvider + clipToOutline).
         listOf(
             binding.blurTabsPill,
             binding.blurOmniboxPill,
@@ -3437,12 +3506,6 @@ class BrowserActivity : AppCompatActivity() {
             binding.blurExpandedNavRow
         ).forEach { pill ->
             pill.background = null
-            val pillCornerDp = if (pill === binding.blurOmniboxPill) {
-                omniboxCornerDp
-            } else {
-                (pill.height.takeIf { it > 0 }?.toFloat()?.div(resources.displayMetrics.density)
-                    ?.times(0.5f)) ?: maxCornerDp
-            }
             EvoGlassHelper.applyFrostedBackdropSurface(
                 view = pill,
                 backdropSource = backdropSource,
@@ -3451,8 +3514,8 @@ class BrowserActivity : AppCompatActivity() {
                 isIncognito = isIncognito,
                 opaqueSurfaceColor = opaqueColor,
                 blurRadiusDp = 28f,
-                topCornerRadiusDp = pillCornerDp,
-                bottomCornerRadiusDp = pillCornerDp,
+                topCornerRadiusDp = 999f,
+                bottomCornerRadiusDp = 999f,
                 borderMode = FrostedBackdropView.BorderMode.ALL,
                 accentTintColor = accentTint
             )
@@ -3562,7 +3625,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.evoToolbarContainer.visibility = View.GONE
             binding.btnBarEdgeHandle.visibility = View.GONE
             binding.btnMiniToolbarPill.visibility = View.GONE
-        } else if ((isImmersiveFullscreenLocked || prefs.immersiveMode) &&
+        } else if ((isImmersiveFullscreenLocked || isSiteFullscreen) &&
             !isHome &&
             !isImmersiveBarExplicitlyExpanded &&
             !isOmniboxEditing &&
@@ -4587,7 +4650,7 @@ class BrowserActivity : AppCompatActivity() {
         if (clearFocus && binding.etBrowserUrl.hasFocus()) {
             binding.etBrowserUrl.clearFocus()
         }
-        if ((isImmersiveFullscreenLocked || prefs.immersiveMode) && activeTab()?.isHome == false) {
+        if ((isImmersiveFullscreenLocked || isSiteFullscreen) && activeTab()?.isHome == false) {
             isImmersiveBarExplicitlyExpanded = false
             isBarHiddenByScroll = true
         }
@@ -5168,7 +5231,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     if (isAutofillBarShownForTab) hideAutofillBar()
-                    if (isImmersiveFullscreenLocked || prefs.immersiveMode) {
+                    if (isImmersiveFullscreenLocked || isSiteFullscreen) {
                         isImmersiveBarExplicitlyExpanded = false
                         isBarHiddenByScroll = true
                         addressBarMorphController.setExpanded(expanded = false, animated = false)
@@ -6090,9 +6153,9 @@ class BrowserActivity : AppCompatActivity() {
 
         clearWindowBrightnessOverride()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
+        if (!(isSiteFullscreen && prefs.immersiveMode) && !isAppModeFullscreenActive) {
             WindowCompat.getInsetsController(window, window.decorView)
-                .show(WindowInsetsCompat.Type.systemBars())
+                .show(WindowInsetsCompat.Type.statusBars())
         }
         binding.webContainer.visibility = View.VISIBLE
         binding.browserFrameWrapper.visibility = View.VISIBLE
@@ -6345,9 +6408,9 @@ class BrowserActivity : AppCompatActivity() {
         if (!prefs.keepScreenOn) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        if (!prefs.immersiveMode && !isAppModeFullscreenActive) {
+        if (!(isSiteFullscreen && prefs.immersiveMode) && !isAppModeFullscreenActive) {
             WindowCompat.getInsetsController(window, window.decorView)
-                .show(WindowInsetsCompat.Type.systemBars())
+                .show(WindowInsetsCompat.Type.statusBars())
         }
 
         // 3. Notify WebView callback & restore orientation
@@ -6531,7 +6594,7 @@ class BrowserActivity : AppCompatActivity() {
         hideSavePasswordBanner()
         hideAutofillBar()
         val switchedTab = activeTab()
-        if ((isImmersiveFullscreenLocked || prefs.immersiveMode) && switchedTab?.isHome == false) {
+        if ((isImmersiveFullscreenLocked || isSiteFullscreen) && switchedTab?.isHome == false) {
             isImmersiveBarExplicitlyExpanded = false
             isBarHiddenByScroll = true
             addressBarMorphController.setExpanded(expanded = false, animated = false)
@@ -10162,7 +10225,7 @@ class BrowserActivity : AppCompatActivity() {
                 title = getString(R.string.browser_menu_fullscreen),
                 iconRes = R.drawable.ic_fullscreen,
                 isToggle = true,
-                isChecked = prefs.immersiveMode
+                isChecked = isSiteFullscreen
             )
             PrefsManager.SheetTileId.BLOCK_IMAGES -> SheetTileSpec(id, "Block Images", R.drawable.ic_data_saver, isToggle = true, isChecked = prefs.dataSaverEnabled)
             PrefsManager.SheetTileId.CLEAR_DATA -> SheetTileSpec(id, getString(R.string.browser_clear_cache), R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30"))

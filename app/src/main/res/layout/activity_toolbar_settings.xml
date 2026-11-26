@@ -76,12 +76,17 @@
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="13sp" />
 
+                <!-- Live Preview Card -->
+                <include
+                    android:id="@+id/toolbarPreviewCard"
+                    layout="@layout/layout_toolbar_preview_card" />
+
                 <!-- Bar Layout & Style Card -->
                 <LinearLayout
                     android:id="@+id/cardToolbarLayoutStyle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
+                    android:layout_marginTop="16dp"
                     android:background="@drawable/bg_glass_card_blue"
                     android:orientation="vertical"
                     android:padding="16dp">
@@ -216,51 +221,168 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="8dp"
+                        android:layout_marginBottom="10dp"
                         android:fontFamily="sans-serif-medium"
                         android:text="@string/pref_bar_style_title"
                         android:textColor="?android:attr/textColorPrimary"
                         android:textSize="14sp" />
 
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleBarStyle"
+                    <LinearLayout
+                        android:id="@+id/barStyleCardsRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
+                        android:orientation="horizontal">
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnBarStyleFloating"
-                            style="?attr/materialButtonOutlinedStyle"
+                        <!-- Floating Capsule Radio Card -->
+                        <LinearLayout
+                            android:id="@+id/cardStyleFloating"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
                             android:layout_weight="1"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="@string/bar_style_floating"
-                            android:textAllCaps="false"
-                            android:textSize="12sp" />
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:orientation="vertical"
+                            android:padding="12dp">
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnBarStyleDock"
-                            style="?attr/materialButtonOutlinedStyle"
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <FrameLayout
+                                    android:id="@+id/iconFloatingBox"
+                                    android:layout_width="42dp"
+                                    android:layout_height="26dp"
+                                    android:padding="4dp">
+
+                                    <View
+                                        android:id="@+id/iconFloatingPill"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="10dp"
+                                        android:layout_gravity="bottom|center_horizontal"
+                                        android:layout_marginStart="2dp"
+                                        android:layout_marginEnd="2dp"
+                                        android:layout_marginBottom="2dp" />
+                                </FrameLayout>
+
+                                <Space
+                                    android:layout_width="0dp"
+                                    android:layout_height="1dp"
+                                    android:layout_weight="1" />
+
+                                <FrameLayout
+                                    android:id="@+id/radioFloatingRing"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp">
+
+                                    <ImageView
+                                        android:id="@+id/radioFloatingCheck"
+                                        android:layout_width="12dp"
+                                        android:layout_height="12dp"
+                                        android:layout_gravity="center"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_check"
+                                        android:visibility="gone" />
+                                </FrameLayout>
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvFloatingTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/bar_style_floating"
+                                android:textColor="?android:attr/textColorPrimary"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/tvFloatingDesc"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:fontFamily="sans-serif"
+                                android:tag="secondary"
+                                android:text="@string/bar_style_floating_desc"
+                                android:textColor="?android:attr/textColorSecondary"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <!-- Bottom Dock Radio Card -->
+                        <LinearLayout
+                            android:id="@+id/cardStyleDock"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
                             android:layout_weight="1"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="@string/bar_style_dock"
-                            android:textAllCaps="false"
-                            android:textSize="12sp" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:orientation="vertical"
+                            android:padding="12dp">
 
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:fontFamily="sans-serif"
-                        android:tag="secondary"
-                        android:text="@string/pref_bar_style_desc"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12sp" />
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <FrameLayout
+                                    android:id="@+id/iconDockBox"
+                                    android:layout_width="42dp"
+                                    android:layout_height="26dp">
+
+                                    <View
+                                        android:id="@+id/iconDockBar"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="11dp"
+                                        android:layout_gravity="bottom" />
+                                </FrameLayout>
+
+                                <Space
+                                    android:layout_width="0dp"
+                                    android:layout_height="1dp"
+                                    android:layout_weight="1" />
+
+                                <FrameLayout
+                                    android:id="@+id/radioDockRing"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp">
+
+                                    <ImageView
+                                        android:id="@+id/radioDockCheck"
+                                        android:layout_width="12dp"
+                                        android:layout_height="12dp"
+                                        android:layout_gravity="center"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_check"
+                                        android:visibility="gone" />
+                                </FrameLayout>
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvDockTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/bar_style_dock"
+                                android:textColor="?android:attr/textColorPrimary"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/tvDockDesc"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:fontFamily="sans-serif"
+                                android:tag="secondary"
+                                android:text="@string/bar_style_dock_desc"
+                                android:textColor="?android:attr/textColorSecondary"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- Scroll & Fullscreen Behavior Card -->

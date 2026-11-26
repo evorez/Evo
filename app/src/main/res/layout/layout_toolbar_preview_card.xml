@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/cardToolbarLivePreview"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="18dp"
+    android:background="@drawable/bg_glass_card_blue"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.08"
+            android:tag="secondary"
+            android:text="@string/toolbar_live_preview_label"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/tvPreviewStyleBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:paddingStart="10dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp"
+            android:text="@string/bar_style_floating"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/previewViewportFrame"
+        android:layout_width="match_parent"
+        android:layout_height="176dp"
+        android:clipChildren="true"
+        android:clipToPadding="true">
+
+        <!-- Mock Webpage Content -->
+        <LinearLayout
+            android:id="@+id/previewMockWebpage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingStart="14dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="14dp">
+
+            <!-- Mock Status Bar -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/previewStatusTime"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="9:41"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="10sp" />
+
+                <View
+                    android:id="@+id/previewStatusDot1"
+                    android:layout_width="10dp"
+                    android:layout_height="5dp"
+                    android:layout_marginEnd="4dp" />
+
+                <View
+                    android:id="@+id/previewStatusDot2"
+                    android:layout_width="14dp"
+                    android:layout_height="6dp" />
+            </LinearLayout>
+
+            <!-- Mock Hero Card -->
+            <LinearLayout
+                android:id="@+id/previewHeroCard"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp">
+
+                <View
+                    android:id="@+id/previewAccentBadge"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <View
+                        android:id="@+id/previewHeroLine1"
+                        android:layout_width="112dp"
+                        android:layout_height="8dp" />
+
+                    <View
+                        android:id="@+id/previewHeroLine2"
+                        android:layout_width="76dp"
+                        android:layout_height="6dp"
+                        android:layout_marginTop="6dp" />
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/previewAccentChip"
+                    android:layout_width="42dp"
+                    android:layout_height="18dp" />
+            </LinearLayout>
+
+            <!-- Mock Article Lines -->
+            <View
+                android:id="@+id/previewTextLine1"
+                android:layout_width="match_parent"
+                android:layout_height="7dp"
+                android:layout_marginTop="12dp" />
+
+            <View
+                android:id="@+id/previewTextLine2"
+                android:layout_width="210dp"
+                android:layout_height="7dp"
+                android:layout_marginTop="7dp" />
+
+            <View
+                android:id="@+id/previewTextLine3"
+                android:layout_width="156dp"
+                android:layout_height="7dp"
+                android:layout_marginTop="7dp" />
+        </LinearLayout>
+
+        <!-- Animated Mock Browser Bar -->
+        <LinearLayout
+            android:id="@+id/previewMockBarContainer"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="10dp"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/previewMockBarRow"
+                android:layout_width="match_parent"
+                android:layout_height="34dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp">
+
+                <ImageView
+                    android:id="@+id/previewBarLock"
+                    android:layout_width="11dp"
+                    android:layout_height="11dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_lock" />
+
+                <TextView
+                    android:id="@+id/previewBarUrl"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="evo.browser"
+                    android:textSize="11sp" />
+
+                <View
+                    android:id="@+id/previewBarAccentDot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp" />
+            </LinearLayout>
+
+            <View
+                android:id="@+id/previewGestureBar"
+                android:layout_width="64dp"
+                android:layout_height="3dp"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="4dp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

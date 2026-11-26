@@ -94,6 +94,8 @@ class AddressBarMorphController(
     private var navRowGapPx: Int = 0
     private var chromeSidePadPx: Int = 0
     private var dockInnerVerticalPadPx: Int = 0
+    private var dockBottomInsetPx: Int = 0
+    private var dockTopInsetPx: Int = 0
 
     private val density: Float
         get() = pillContainer.resources.displayMetrics.density
@@ -173,7 +175,9 @@ class AddressBarMorphController(
         editing: Boolean,
         navRowGapPx: Int,
         chromeSidePadPx: Int = this.chromeSidePadPx,
-        dockInnerVerticalPadPx: Int = this.dockInnerVerticalPadPx
+        dockInnerVerticalPadPx: Int = this.dockInnerVerticalPadPx,
+        dockBottomInsetPx: Int = this.dockBottomInsetPx,
+        dockTopInsetPx: Int = this.dockTopInsetPx
     ) {
         this.isDockStyle = dockStyle
         this.isTopPlacement = topPlacement
@@ -182,6 +186,8 @@ class AddressBarMorphController(
         this.navRowGapPx = navRowGapPx
         this.chromeSidePadPx = chromeSidePadPx
         this.dockInnerVerticalPadPx = dockInnerVerticalPadPx
+        this.dockBottomInsetPx = dockBottomInsetPx
+        this.dockTopInsetPx = dockTopInsetPx
         if (!isAnimating) {
             applyFraction(morphFraction, allowTextMaxWidthUpdate = true)
             updateTouchDelegate(isSettledMinimized = !targetExpanded)
@@ -393,16 +399,21 @@ class AddressBarMorphController(
 
         // Keep bottom edge pixel-locked at the stationary baseline without mutating LayoutParams.
         val rowDropPx = when {
+            isTopPlacement && isDockStyle -> -dockInnerVerticalPadPx.toFloat()
             isTwoRowBottom -> (maxHeightPx + navRowGapPx + dockInnerVerticalPadPx).toFloat()
             isDockStyle -> dockInnerVerticalPadPx.toFloat()
             else -> 0f
         }
         chromeRow.translationY = rowDropPx * (1f - morphFraction)
-        innerClipContainer.translationY = (pillH - curH) * 0.5f
-        pillContainer.pivotY = pillH
+        innerClipContainer.translationY = if (isTopPlacement && isDockStyle) {
+            -(pillH - curH) * 0.5f
+        } else {
+            (pillH - curH) * 0.5f
+        }
+        pillContainer.pivotY = if (isTopPlacement && isDockStyle) 0f else pillH
 
         val touchExpandTop = if (settledMinimized) verticalTouchExpandPx.toFloat() else 0f
-        if (settledExpanded) {
+        if (settledExpanded || isDockStyle) {
             pillContainer.clearMorphDrawBounds()
         } else if (pillContainer.width > 0 && pillContainer.height > 0) {
             pillContainer.setMorphDrawBounds(
@@ -419,19 +430,22 @@ class AddressBarMorphController(
             val flushW = flushSurface.width.toFloat()
             val flushH = flushSurface.height.toFloat()
             if (flushW > 0f && flushH > 0f) {
-                flushSurface.pivotY = flushH
+                flushSurface.pivotY = if (isTopPlacement) 0f else flushH
                 val minFlushW = minW.coerceAtMost(flushW)
                 val flushCurW = lerpFloat(minFlushW, flushW, morphFraction)
                 val flushCurH = lerpFloat(minHeightPx.toFloat().coerceAtMost(flushH), flushH, morphFraction)
                 val flushLeft = (flushW - flushCurW) * 0.5f
                 val flushRight = flushLeft + flushCurW
-                val flushTop = flushH - flushCurH
-                val flushBottom = flushH
-                val flushCorner = if (isTwoRowBottom) {
-                    lerpFloat(minHeightPx * 0.5f, 28f * density, morphFraction)
+                val flushTop: Float
+                val flushBottom: Float
+                if (isTopPlacement) {
+                    flushTop = lerpFloat(dockTopInsetPx.toFloat(), 0f, morphFraction)
+                    flushBottom = (flushTop + flushCurH).coerceAtMost(flushH)
                 } else {
-                    minOf(flushCurW, flushCurH) * 0.5f
+                    flushBottom = lerpFloat((flushH - dockBottomInsetPx).coerceAtLeast(flushCurH), flushH, morphFraction)
+                    flushTop = (flushBottom - flushCurH).coerceAtLeast(0f)
                 }
+                val flushCorner = lerpFloat(minOf(flushCurW, flushCurH) * 0.5f, 18f * density, morphFraction)
                 flushSurface.setMorphDrawBounds(
                     left = flushLeft,
                     top = flushTop,

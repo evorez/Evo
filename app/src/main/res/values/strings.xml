@@ -19,7 +19,7 @@
 
     <string name="section_behavior">Display &amp; Behavior</string>
     <string name="pref_immersive_title">Immersive fullscreen</string>
-    <string name="pref_immersive_desc">Hide status &amp; navigation bars and extend behind camera cutout.</string>
+    <string name="pref_immersive_desc">Hide the status bar when Fullscreen mode is active; swipe from the top edge to reveal it.</string>
     <string name="pref_keep_screen_on_title">Keep screen awake</string>
     <string name="pref_keep_screen_on_desc">Prevent screen timeout while reading long pages.</string>
     <string name="pref_auto_fullscreen_title">Auto fullscreen for app sites</string>
@@ -53,9 +53,12 @@
     <string name="placement_auto">Auto</string>
     <string name="pref_bar_placement_desc">Auto docks on normal pages so controls sit above the bar, and uses floating overlay on video and Shorts pages.</string>
     <string name="pref_bar_style_title">Bar Style</string>
-    <string name="bar_style_floating">Floating</string>
-    <string name="bar_style_dock">Dock</string>
-    <string name="pref_bar_style_desc">Floating keeps separated glass capsules. Dock anchors a unified bar at the edge with an 8dp margin.</string>
+    <string name="bar_style_floating">Floating Capsule</string>
+    <string name="bar_style_dock">Bottom Dock</string>
+    <string name="bar_style_floating_desc">Pill-shaped floating bar with rounded glass aesthetics.</string>
+    <string name="bar_style_dock_desc">Flush edge-to-edge dock anchored cleanly to the screen bottom.</string>
+    <string name="pref_bar_style_desc">Switch between a pill-shaped floating capsule and a single edge-to-edge bottom dock.</string>
+    <string name="toolbar_live_preview_label">Live Preview</string>
     <string name="theme_system">System</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>

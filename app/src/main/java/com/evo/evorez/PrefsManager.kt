@@ -1417,7 +1417,7 @@ class PrefsManager(context: Context) {
     }
 
     companion object {
-        private const val KEY_IMMERSIVE_MODE = "immersive_mode"
+        const val KEY_IMMERSIVE_MODE = "immersive_mode"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_KEEP_SCREEN_ON_MIGRATION_DONE = "keep_screen_on_migration_done"
         private const val KEY_APK_INSTALL_WARNING_ACKED = "apk_install_warning_acked"
