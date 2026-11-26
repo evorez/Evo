@@ -2150,10 +2150,14 @@ class BrowserActivity : AppCompatActivity() {
         val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
         val screenWidthPx = binding.browserFrameWrapper.width.takeIf { it > 0 }
             ?: resources.displayMetrics.widthPixels
+        val safeHorizontalReserve = maxOf(lastInsetLeftPx, lastInsetRightPx) * 2 + (12f * density).roundToInt()
+        val maxSafeToolbarWidth = (screenWidthPx - safeHorizontalReserve)
+            .coerceAtLeast((220f * density).roundToInt())
         val compactToolbarWidthPx = if (isEditingNow) {
             ViewGroup.LayoutParams.MATCH_PARENT
         } else {
-            (screenWidthPx * 0.80f).toInt().coerceAtLeast((220 * density).toInt())
+            (screenWidthPx * 0.88f).roundToInt()
+                .coerceIn((220f * density).roundToInt(), maxSafeToolbarWidth)
         }
         val sideChromePad = (8f * density).roundToInt()
         val dockSideChromePad = (6f * density).roundToInt()

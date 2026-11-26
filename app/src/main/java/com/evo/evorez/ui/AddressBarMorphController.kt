@@ -45,7 +45,7 @@ class AddressBarMorphController(
 
     companion object {
         const val MINIMAL_HEIGHT_DP = 34f
-        const val MAXIMIZED_HEIGHT_SCALE = 1.15f
+        const val MAXIMIZED_HEIGHT_SCALE = 1.265f
         const val MAXIMIZED_HEIGHT_DP = MINIMAL_HEIGHT_DP * MAXIMIZED_HEIGHT_SCALE
 
         fun minimalHeightPx(density: Float): Int = (MINIMAL_HEIGHT_DP * density).roundToInt()
