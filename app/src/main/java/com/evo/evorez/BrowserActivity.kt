@@ -6937,55 +6937,48 @@ class BrowserActivity : AppCompatActivity() {
             isFocusable = false
         }
 
+        val hostLoc = IntArray(2)
+        host.getLocationOnScreen(hostLoc)
+
         val layoutMode = prefs.browserBarLayout
-        val barH = measuredBarHeightPx(layoutMode)
         val placement = prefs.tabBarPlacement
-        val trashW = (146 * density).toInt()
-        val trashH = (44 * density).toInt()
+        val trashW = (146f * density).roundToInt()
+        val trashH = (44f * density).roundToInt()
+        val gapPx = (10f * density).roundToInt()
         val trashLp = FrameLayout.LayoutParams(trashW, trashH)
-        when (placement) {
-            PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL -> {
-                trashLp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                trashLp.topMargin = if (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
-                    binding.evoToolbarContainer.visibility == View.VISIBLE
-                ) {
-                    lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + (14 * density).toInt()
-                } else {
-                    lastInsetTopPx + (18 * density).toInt()
-                }
+
+        val toolbarVisible = binding.evoToolbarContainer.visibility == View.VISIBLE
+        if (layoutMode != PrefsManager.BrowserBarLayout.TOP && toolbarVisible) {
+            val barView = if (binding.blurFlushBarSurface.height > 0) {
+                binding.blurFlushBarSurface
+            } else {
+                binding.evoToolbarContainer
             }
-            PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> {
-                trashLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                trashLp.bottomMargin = if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
-                    binding.evoToolbarContainer.visibility == View.VISIBLE
-                ) {
-                    bottomToolbarGapPx() + barH + (14 * density).toInt()
-                } else {
-                    lastSystemBottomPx + (22 * density).toInt()
-                }
+            val barLoc = IntArray(2)
+            barView.getLocationOnScreen(barLoc)
+            var anchorTopInHost = barLoc[1] - hostLoc[1]
+            if (placement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL &&
+                binding.groupTabStripBar.visibility == View.VISIBLE
+            ) {
+                val stripLoc = IntArray(2)
+                binding.groupTabStripBar.getLocationOnScreen(stripLoc)
+                anchorTopInHost = minOf(anchorTopInHost, stripLoc[1] - hostLoc[1])
             }
-            PrefsManager.TabBarPlacement.LEFT_VERTICAL -> {
-                trashLp.gravity = Gravity.BOTTOM or Gravity.END
-                trashLp.marginEnd = maxOf(lastInsetRightPx, (16 * density).toInt())
-                trashLp.bottomMargin = if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
-                    binding.evoToolbarContainer.visibility == View.VISIBLE
-                ) {
-                    bottomToolbarGapPx() + barH + (14 * density).toInt()
-                } else {
-                    lastSystemBottomPx + (22 * density).toInt()
-                }
-            }
-            PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> {
-                trashLp.gravity = Gravity.BOTTOM or Gravity.START
-                trashLp.marginStart = maxOf(lastInsetLeftPx, (16 * density).toInt())
-                trashLp.bottomMargin = if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
-                    binding.evoToolbarContainer.visibility == View.VISIBLE
-                ) {
-                    bottomToolbarGapPx() + barH + (14 * density).toInt()
-                } else {
-                    lastSystemBottomPx + (22 * density).toInt()
-                }
-            }
+            trashLp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            trashLp.topMargin = (anchorTopInHost - trashH - gapPx)
+                .coerceAtLeast(lastInsetTopPx + (12f * density).roundToInt())
+        } else if (placement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL &&
+            binding.groupTabStripBar.visibility == View.VISIBLE
+        ) {
+            val stripLoc = IntArray(2)
+            binding.groupTabStripBar.getLocationOnScreen(stripLoc)
+            val stripTopInHost = stripLoc[1] - hostLoc[1]
+            trashLp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            trashLp.topMargin = (stripTopInHost - trashH - gapPx)
+                .coerceAtLeast(lastInsetTopPx + (12f * density).roundToInt())
+        } else {
+            trashLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            trashLp.bottomMargin = lastSystemBottomPx + (22f * density).roundToInt()
         }
 
         val trashPill = FrameLayout(this).apply {
@@ -7090,8 +7083,6 @@ class BrowserActivity : AppCompatActivity() {
         ghost.addView(ghostChip)
         overlay.addView(ghost)
 
-        val hostLoc = IntArray(2)
-        host.getLocationOnScreen(hostLoc)
         ghost.translationX = (anchorLoc[0] - hostLoc[0]).toFloat()
         ghost.translationY = (anchorLoc[1] - hostLoc[1]).toFloat()
 

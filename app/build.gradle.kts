@@ -12,7 +12,7 @@ android {
         applicationId = "com.evo.evorez"
         minSdk = 26
         targetSdk = 34
-        val baseVersionCode = 72
+        val baseVersionCode = 73
         val ciVersionCode = (project.findProperty("evoVersionCode")?.toString()?.toIntOrNull()
             ?: System.getenv("EVO_VERSION_CODE")?.toIntOrNull())
             ?.coerceAtLeast(baseVersionCode)
