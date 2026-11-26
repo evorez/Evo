@@ -189,6 +189,10 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
             cb.setTextColor(primaryText)
             cb.buttonTintList = tintList
         }
+        listOf(binding.rbAppRedirectManual, binding.rbAppRedirectAuto).forEach { rb ->
+            rb.setTextColor(primaryText)
+            rb.buttonTintList = tintList
+        }
     }
 
     private fun bindState() {
@@ -211,6 +215,13 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         binding.cbExitDownloads.isChecked = prefs.clearOnExitDownloadList
         binding.switchHttpsUpgrade.isChecked = prefs.httpsUpgradeEnabled
         binding.switchHttpsOnly.isChecked = prefs.httpsOnlyMode
+        binding.rgAppRedirectMode.check(
+            if (prefs.appRedirectMode == PrefsManager.AppRedirectMode.AUTO) {
+                R.id.rbAppRedirectAuto
+            } else {
+                R.id.rbAppRedirectManual
+            }
+        )
         bindSecureDnsUi()
         isBindingState = false
     }
@@ -345,6 +356,15 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
 
         binding.switchHttpsOnly.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.httpsOnlyMode = isChecked
+        }
+
+        binding.rgAppRedirectMode.setOnCheckedChangeListener { _, checkedId ->
+            if (isBindingState) return@setOnCheckedChangeListener
+            prefs.appRedirectMode = if (checkedId == R.id.rbAppRedirectAuto) {
+                PrefsManager.AppRedirectMode.AUTO
+            } else {
+                PrefsManager.AppRedirectMode.MANUAL
+            }
         }
 
         binding.rowSavedPasswords.setOnClickListener {

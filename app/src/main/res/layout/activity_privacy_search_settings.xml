@@ -439,6 +439,58 @@
                     android:layout_width="match_parent"
                     android:layout_height="0.5dp"
                     android:layout_marginTop="14dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#268E8E93"
+                    android:tag="divider" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/privacy_external_apps_title"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="sans-serif"
+                    android:tag="secondary"
+                    android:text="@string/privacy_external_apps_subtitle"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp" />
+
+                <RadioGroup
+                    android:id="@+id/rgAppRedirectMode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/rbAppRedirectManual"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="40dp"
+                        android:text="@string/privacy_external_apps_manual"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="13.5sp" />
+
+                    <RadioButton
+                        android:id="@+id/rbAppRedirectAuto"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="40dp"
+                        android:text="@string/privacy_external_apps_auto"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="13.5sp" />
+                </RadioGroup>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginTop="12dp"
                     android:layout_marginBottom="10dp"
                     android:background="#268E8E93"
                     android:tag="divider" />

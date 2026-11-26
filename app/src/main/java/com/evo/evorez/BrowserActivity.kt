@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -257,6 +258,19 @@ class BrowserActivity : AppCompatActivity() {
     private var barAnimGeneration = 0
     private var scrollAccumulatedDy = 0
     private var activeTouchGestureId = 0L
+
+    private data class PendingExternalRedirect(
+        val tabId: String,
+        val rawUrl: String,
+        val intent: Intent,
+        val fallbackUrl: String?,
+        val appLabel: String,
+        val appIcon: Drawable?,
+        val hostHint: String
+    )
+    private var pendingExternalRedirect: PendingExternalRedirect? = null
+    private val dismissedExternalRedirects = mutableMapOf<String, Long>()
+    private var cachedBrowserPackages: Set<String>? = null
     private var lastStrokeGestureId = -1L
     private var lastScrollStrokeTimeMs = 0L
     private var consecutiveScrollDir = 0
@@ -1531,6 +1545,12 @@ class BrowserActivity : AppCompatActivity() {
                 right = bars.right + (18 * density).toInt(),
                 bottom = maxOf(sheetBottomInsetPx, ime.bottom) + (16 * density).toInt()
             )
+            binding.externalRedirectSheetOverlay.updatePadding(
+                left = bars.left,
+                top = bars.top,
+                right = bars.right,
+                bottom = maxOf(sheetBottomInsetPx, ime.bottom)
+            )
             updateBottomSheetMetrics()
             updatePasswordOverlayPositions()
             insets
@@ -1581,6 +1601,7 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.shieldsOverlay.visibility == View.VISIBLE) return false
         if (binding.managerOverlay.visibility == View.VISIBLE) return false
         if (binding.pageSourceOverlay.visibility == View.VISIBLE) return false
+        if (binding.externalRedirectSheetOverlay.visibility == View.VISIBLE) return false
         return true
     }
 
@@ -1589,6 +1610,7 @@ class BrowserActivity : AppCompatActivity() {
         if (isOmniboxEditing || isToolbarOrSheetTouchActive) return false
         if (binding.toolsFolderOverlay.visibility == View.VISIBLE) return false
         if (binding.dnsSheetOverlay.visibility == View.VISIBLE) return false
+        if (binding.externalRedirectSheetOverlay.visibility == View.VISIBLE) return false
         if (binding.blurSuggestionsCard.visibility == View.VISIBLE) return false
         return canAutoHideActiveTab()
     }
@@ -1621,6 +1643,7 @@ class BrowserActivity : AppCompatActivity() {
             isTouchInsideView(binding.bottomSheetMenuOverlay, rawX, rawY) ||
             isTouchInsideView(binding.toolsFolderOverlay, rawX, rawY) ||
             isTouchInsideView(binding.dnsSheetOverlay, rawX, rawY) ||
+            isTouchInsideView(binding.externalRedirectSheetOverlay, rawX, rawY) ||
             isTouchInsideView(binding.shieldsOverlay, rawX, rawY) ||
             isTouchInsideView(binding.managerOverlay, rawX, rawY) ||
             isTouchInsideView(binding.customModalOverlay, rawX, rawY) ||
@@ -2583,7 +2606,8 @@ class BrowserActivity : AppCompatActivity() {
             binding.customModalOverlay,
             binding.bottomSheetContent,
             binding.toolsFolderCard,
-            binding.dnsSheetContent
+            binding.dnsSheetContent,
+            binding.externalRedirectSheetContent
         ).forEach { rootView ->
             EvoGlassHelper.applyTextAndIconTheme(
                 root = rootView,
@@ -4870,7 +4894,16 @@ class BrowserActivity : AppCompatActivity() {
                         view?.loadUrl(cleaned)
                         return true
                     }
+                    if (request?.isForMainFrame == true && request.hasGesture()) {
+                        if (handleWebUrlExternalAppRedirect(view, tabRef, uri, rawUrl, hasGesture = true)) {
+                            return true
+                        }
+                    }
                     return false
+                }
+
+                if (scheme == "about" || scheme == "javascript" || scheme == "data" || scheme == "blob") {
+                    return scheme != "about"
                 }
 
                 if (prefs.adBlockEnabled && prefs.adBlockPopupEnabled && request?.hasGesture() == false) {
@@ -4878,12 +4911,14 @@ class BrowserActivity : AppCompatActivity() {
                     return true
                 }
 
-                return try {
-                    startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    true
-                } catch (_: Exception) {
-                    true
-                }
+                return handleNonWebExternalRedirect(
+                    view = view,
+                    tab = tabRef,
+                    uri = uri,
+                    rawUrl = rawUrl,
+                    scheme = scheme,
+                    hasGesture = request?.hasGesture() == true
+                )
             }
         }
 
@@ -11987,6 +12022,16 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnDnsSheetClose.setOnClickListener {
             closeDnsQuickSwitcherSheet()
         }
+        binding.externalRedirectSheetOverlay.setOnClickListener {
+            dismissExternalRedirectSheet(recordDismiss = true)
+        }
+        binding.blurExternalRedirectCard.setOnClickListener { }
+        binding.btnExternalRedirectCancel.setOnClickListener {
+            dismissExternalRedirectSheet(recordDismiss = true)
+        }
+        binding.btnExternalRedirectOpen.setOnClickListener {
+            confirmOpenExternalRedirect()
+        }
         binding.btnDnsSheetApplyCustom.setOnClickListener {
             val raw = binding.etDnsSheetCustomUrl.text?.toString()?.trim().orEmpty()
             if (!prefs.isValidCustomDohUrl(raw)) {
@@ -12387,6 +12432,317 @@ class BrowserActivity : AppCompatActivity() {
             .start()
     }
 
+    private fun getGenericBrowserPackages(): Set<String> {
+        cachedBrowserPackages?.let { return it }
+        val probeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        val pkgs = try {
+            packageManager.queryIntentActivities(probeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                .mapNotNull { it.activityInfo?.packageName }
+                .toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+        cachedBrowserPackages = pkgs
+        return pkgs
+    }
+
+    private fun resolveExternalAppTarget(intent: Intent, excludeGenericBrowsers: Boolean): ResolveInfo? {
+        val candidates = try {
+            packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val browserPkgs = if (excludeGenericBrowsers) getGenericBrowserPackages() else emptySet()
+        val filtered = candidates.filter { info ->
+            val pkg = info.activityInfo?.packageName ?: return@filter false
+            pkg != packageName && (!excludeGenericBrowsers || pkg !in browserPkgs)
+        }
+        if (filtered.isEmpty()) return null
+        val explicitPkg = intent.`package`
+        if (!explicitPkg.isNullOrBlank()) {
+            filtered.firstOrNull { it.activityInfo?.packageName == explicitPkg }?.let { return it }
+        }
+        return filtered.firstOrNull { it.isDefault } ?: filtered.first()
+    }
+
+    private fun handleWebUrlExternalAppRedirect(
+        view: WebView?,
+        tab: BrowserTab,
+        uri: Uri,
+        rawUrl: String,
+        hasGesture: Boolean
+    ): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val target = resolveExternalAppTarget(intent, excludeGenericBrowsers = true) ?: return false
+        intent.`package` = target.activityInfo?.packageName
+        return dispatchExternalAppRedirect(
+            view = view,
+            tab = tab,
+            intent = intent,
+            rawUrl = rawUrl,
+            fallbackUrl = null,
+            resolveInfo = target,
+            hostHint = uri.host?.takeIf { it.isNotBlank() } ?: rawUrl,
+            hasGesture = hasGesture
+        )
+    }
+
+    private fun handleNonWebExternalRedirect(
+        view: WebView?,
+        tab: BrowserTab,
+        uri: Uri,
+        rawUrl: String,
+        scheme: String,
+        hasGesture: Boolean
+    ): Boolean {
+        val intent: Intent
+        var fallbackUrl: String? = null
+        if (scheme == "intent") {
+            intent = try {
+                Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    component = null
+                    selector = null
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            } catch (_: Exception) {
+                return true
+            }
+            fallbackUrl = intent.getStringExtra("browser_fallback_url")
+                ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+        } else {
+            intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+
+        val target = resolveExternalAppTarget(intent, excludeGenericBrowsers = false)
+        if (target == null) {
+            if (!fallbackUrl.isNullOrBlank()) {
+                view?.loadUrl(fallbackUrl)
+                return true
+            }
+            if (prefs.appRedirectMode == PrefsManager.AppRedirectMode.AUTO) {
+                launchExternalAppIntentSafely(view, intent, fallbackUrl, showErrorToast = hasGesture)
+            } else if (hasGesture) {
+                Toast.makeText(this, "No app installed to open this link", Toast.LENGTH_SHORT).show()
+            }
+            return true
+        }
+
+        val hostHint = uri.host?.takeIf { it.isNotBlank() }
+            ?: intent.data?.host?.takeIf { it.isNotBlank() }
+            ?: rawUrl
+        return dispatchExternalAppRedirect(
+            view = view,
+            tab = tab,
+            intent = intent,
+            rawUrl = rawUrl,
+            fallbackUrl = fallbackUrl,
+            resolveInfo = target,
+            hostHint = hostHint,
+            hasGesture = hasGesture
+        )
+    }
+
+    private fun dispatchExternalAppRedirect(
+        view: WebView?,
+        tab: BrowserTab,
+        intent: Intent,
+        rawUrl: String,
+        fallbackUrl: String?,
+        resolveInfo: ResolveInfo,
+        hostHint: String,
+        hasGesture: Boolean
+    ): Boolean {
+        if (prefs.appRedirectMode == PrefsManager.AppRedirectMode.AUTO) {
+            launchExternalAppIntentSafely(view, intent, fallbackUrl, showErrorToast = hasGesture)
+            return true
+        }
+
+        val key = "${tab.id}|$rawUrl"
+        val dismissedAt = dismissedExternalRedirects[key]
+        if (dismissedAt != null) {
+            val elapsed = SystemClock.elapsedRealtime() - dismissedAt
+            if (!hasGesture || elapsed < 3500L) {
+                return true
+            }
+        }
+
+        if (binding.externalRedirectSheetOverlay.visibility == View.VISIBLE &&
+            pendingExternalRedirect?.rawUrl == rawUrl
+        ) {
+            return true
+        }
+
+        val pm = packageManager
+        val appLabel = try {
+            resolveInfo.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { "External App" }
+        } catch (_: Exception) {
+            "External App"
+        }
+        val appIcon = try {
+            resolveInfo.loadIcon(pm)
+        } catch (_: Exception) {
+            null
+        }
+
+        pendingExternalRedirect = PendingExternalRedirect(
+            tabId = tab.id,
+            rawUrl = rawUrl,
+            intent = intent,
+            fallbackUrl = fallbackUrl,
+            appLabel = appLabel,
+            appIcon = appIcon,
+            hostHint = hostHint
+        )
+        showExternalRedirectSheet()
+        return true
+    }
+
+    private fun launchExternalAppIntentSafely(
+        view: WebView?,
+        intent: Intent,
+        fallbackUrl: String?,
+        showErrorToast: Boolean
+    ) {
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            if (!fallbackUrl.isNullOrBlank()) {
+                view?.loadUrl(fallbackUrl)
+            } else if (showErrorToast) {
+                Toast.makeText(this, "No app installed to open this link", Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Exception) {
+            if (!fallbackUrl.isNullOrBlank()) {
+                view?.loadUrl(fallbackUrl)
+            } else if (showErrorToast) {
+                Toast.makeText(this, "Unable to open external app", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showExternalRedirectSheet() {
+        val pending = pendingExternalRedirect ?: return
+        hideKeyboard()
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi()
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val accentColor = activeAccentColor()
+        val sheetStyle = prefs.menuSheetStyle
+        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle == PrefsManager.SurfaceStyle.BLUR
+        val effectiveStyle = if (allowLiveBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
+        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+        val density = resources.displayMetrics.density
+
+        EvoGlassHelper.applyFrostedBackdropSurface(
+            view = binding.blurExternalRedirectCard,
+            backdropSource = binding.browserBackdropSource,
+            style = effectiveStyle,
+            isDark = dark,
+            isIncognito = isIncognito,
+            opaqueSurfaceColor = opaqueColor,
+            blurRadiusDp = 30f,
+            topCornerRadiusDp = 26f,
+            bottomCornerRadiusDp = 26f,
+            borderMode = FrostedBackdropView.BorderMode.ALL,
+            accentTintColor = accentTint
+        )
+        EvoGlassHelper.applySoftShadow(binding.blurExternalRedirectCard, 10f)
+
+        binding.ivExternalRedirectAppIcon.imageTintList = null
+        binding.ivExternalRedirectAppIcon.clipToOutline = true
+        binding.ivExternalRedirectAppIcon.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, 12f * density)
+            }
+        }
+        if (pending.appIcon != null) {
+            binding.ivExternalRedirectAppIcon.setImageDrawable(pending.appIcon)
+        } else {
+            binding.ivExternalRedirectAppIcon.setImageResource(R.drawable.ic_launch)
+            binding.ivExternalRedirectAppIcon.imageTintList = ColorStateList.valueOf(accentColor)
+        }
+
+        binding.tvExternalRedirectAppName.text = pending.appLabel
+        binding.tvExternalRedirectAppName.setTextColor(primary)
+        binding.tvExternalRedirectHostHint.text = pending.hostHint
+        binding.tvExternalRedirectHostHint.setTextColor(secondary)
+        binding.tvExternalRedirectPrompt.text = "Open this link in ${pending.appLabel}?"
+        binding.tvExternalRedirectPrompt.setTextColor(primary)
+
+        val cancelBgColor = if (dark) Color.argb(36, 255, 255, 255) else Color.argb(20, 0, 0, 0)
+        val cancelBorderColor = if (dark) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+        binding.btnExternalRedirectCancel.setTextColor(primary)
+        binding.btnExternalRedirectCancel.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 21f * density
+            setColor(cancelBgColor)
+            setStroke((0.5f * density).toInt().coerceAtLeast(1), cancelBorderColor)
+        }
+
+        val openTextColor = if (accentColor == Color.WHITE && dark) Color.BLACK else Color.WHITE
+        binding.btnExternalRedirectOpen.setTextColor(openTextColor)
+        binding.btnExternalRedirectOpen.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 21f * density
+            setColor(accentColor)
+        }
+
+        binding.externalRedirectSheetOverlay.alpha = 0f
+        binding.externalRedirectSheetOverlay.visibility = View.VISIBLE
+        binding.externalRedirectSheetOverlay.bringToFront()
+        binding.blurExternalRedirectCard.translationY = 80f * density
+        binding.externalRedirectSheetOverlay.animate().alpha(1f).setDuration(160L).start()
+        binding.blurExternalRedirectCard.animate()
+            .translationY(0f)
+            .setDuration(200L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+        FontManager.applyToViewTree(binding.externalRedirectSheetOverlay, this)
+    }
+
+    private fun confirmOpenExternalRedirect() {
+        val pending = pendingExternalRedirect ?: return
+        val tabWebView = tabs.firstOrNull { it.id == pending.tabId }?.webView ?: activeWebView()
+        dismissExternalRedirectSheet(recordDismiss = false)
+        launchExternalAppIntentSafely(
+            view = tabWebView,
+            intent = pending.intent,
+            fallbackUrl = pending.fallbackUrl,
+            showErrorToast = true
+        )
+    }
+
+    private fun dismissExternalRedirectSheet(recordDismiss: Boolean) {
+        val pending = pendingExternalRedirect
+        if (recordDismiss && pending != null) {
+            dismissedExternalRedirects["${pending.tabId}|${pending.rawUrl}"] = SystemClock.elapsedRealtime()
+        }
+        pendingExternalRedirect = null
+        if (binding.externalRedirectSheetOverlay.visibility != View.VISIBLE) return
+        binding.externalRedirectSheetOverlay.animate().cancel()
+        binding.blurExternalRedirectCard.animate().cancel()
+        binding.externalRedirectSheetOverlay.animate()
+            .alpha(0f)
+            .setDuration(140L)
+            .withEndAction {
+                binding.externalRedirectSheetOverlay.visibility = View.GONE
+                binding.externalRedirectSheetOverlay.alpha = 1f
+                binding.blurExternalRedirectCard.translationY = 0f
+            }
+            .start()
+    }
+
     private fun renderDnsQuickSwitcherRows() {
         val container = binding.dnsSheetProvidersContainer
         container.removeAllViews()
@@ -12505,6 +12861,10 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun handleBackStep(): Boolean {
+        if (binding.externalRedirectSheetOverlay.visibility == View.VISIBLE) {
+            dismissExternalRedirectSheet(recordDismiss = true)
+            return true
+        }
         if (binding.dnsSheetOverlay.visibility == View.VISIBLE) {
             closeDnsQuickSwitcherSheet()
             return true

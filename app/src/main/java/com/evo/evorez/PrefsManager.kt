@@ -113,6 +113,11 @@ class PrefsManager(context: Context) {
         CLEAR_ON_EXIT
     }
 
+    enum class AppRedirectMode {
+        MANUAL,
+        AUTO
+    }
+
     enum class GlassBarMode {
         OFF,
         FROSTED,
@@ -774,6 +779,13 @@ class PrefsManager(context: Context) {
     var httpsOnlyMode: Boolean
         get() = prefs.getBoolean(KEY_HTTPS_ONLY, false)
         set(value) = prefs.edit().putBoolean(KEY_HTTPS_ONLY, value).apply()
+
+    var appRedirectMode: AppRedirectMode
+        get() {
+            val raw = prefs.getString(KEY_APP_REDIRECT_MODE, AppRedirectMode.MANUAL.name)
+            return AppRedirectMode.entries.firstOrNull { it.name == raw } ?: AppRedirectMode.MANUAL
+        }
+        set(value) = prefs.edit().putString(KEY_APP_REDIRECT_MODE, value.name).apply()
 
     var secureDnsProvider: SecureDnsProvider
         get() {
@@ -1487,6 +1499,7 @@ class PrefsManager(context: Context) {
         private const val KEY_COOKIE_POLICY = "cookie_policy"
         private const val KEY_HTTPS_UPGRADE = "https_upgrade"
         private const val KEY_HTTPS_ONLY = "https_only_mode"
+        private const val KEY_APP_REDIRECT_MODE = "app_redirect_mode"
         const val KEY_SECURE_DNS_PROVIDER = "secure_dns_provider"
         const val KEY_SECURE_DNS_CUSTOM_URL = "secure_dns_custom_url"
         private const val KEY_DATA_SAVER = "data_saver"
