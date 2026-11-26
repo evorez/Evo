@@ -258,6 +258,8 @@ class BrowserActivity : AppCompatActivity() {
     private var barAnimGeneration = 0
     private var scrollAccumulatedDy = 0
     private var activeTouchGestureId = 0L
+    private var lastNativeScrollEventMs = 0L
+    private var lastBridgeScrollEventMs = 0L
 
     private data class PendingExternalRedirect(
         val tabId: String,
@@ -534,12 +536,13 @@ class BrowserActivity : AppCompatActivity() {
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 if (ownerTab != activeTab()) return@post
+                lastBridgeScrollEventMs = SystemClock.uptimeMillis()
                 val density = resources.displayMetrics.density
                 val dyPx = (dyCssPx * density).toInt()
                 handleScrollDirectionInput(
                     dyPx = dyPx,
-                    isAtTop = isAtTop,
-                    allowHide = scrollTopCssPx > 36
+                    isAtTop = isAtTop || scrollTopCssPx <= 0,
+                    allowHide = !isAtTop && scrollTopCssPx > 0
                 )
             }
         }
@@ -1587,14 +1590,15 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun canAutoHideActiveTab(): Boolean {
-        if (prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.OFF) return false
+        if (!prefs.scrollMinimizeToolbar) return false
         val tab = activeTab() ?: return false
         if (tab.isHome || isAppModeFullscreenActive || isFullscreenVideoActive()) return false
-        if (tab.isLoading || binding.browserProgress.visibility == View.VISIBLE) return false
         if (activePermissionPromptCount > 0) return false
         if (lastImeBottomPx > 0) return false
         if (binding.etBrowserUrl.hasFocus()) return false
         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) return false
+        if (binding.toolsFolderOverlay.visibility == View.VISIBLE) return false
+        if (binding.dnsSheetOverlay.visibility == View.VISIBLE) return false
         if (binding.blurFindInPageBar.visibility == View.VISIBLE) return false
         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) return false
         if (binding.customModalOverlay.visibility == View.VISIBLE) return false
@@ -1808,10 +1812,17 @@ class BrowserActivity : AppCompatActivity() {
         }
         val now = SystemClock.uptimeMillis()
         if (now < suppressScrollEventsUntilMs) return
+
+        if (isAtTop && isBarHiddenByScroll && dyPx <= 0) {
+            resetScrollMorphSequence()
+            setBarHiddenByScroll(hidden = false, animate = true)
+            return
+        }
         if (dyPx == 0) return
 
         val density = resources.displayMetrics.density
-        val triggerPx = (16 * density).toInt()
+        val collapseTriggerPx = (30 * density).toInt()
+        val expandTriggerPx = (20 * density).toInt()
 
         if ((dyPx > 0 && scrollAccumulatedDy < 0) || (dyPx < 0 && scrollAccumulatedDy > 0)) {
             scrollAccumulatedDy = 0
@@ -1819,44 +1830,24 @@ class BrowserActivity : AppCompatActivity() {
         scrollAccumulatedDy += dyPx
 
         val dir = when {
-            scrollAccumulatedDy >= triggerPx -> 1
-            scrollAccumulatedDy <= -triggerPx -> -1
+            scrollAccumulatedDy >= collapseTriggerPx -> 1
+            scrollAccumulatedDy <= -expandTriggerPx -> -1
             else -> return
         }
         scrollAccumulatedDy = 0
 
-        if (dir > 0 && (isBarHiddenByScroll || !allowHide || isAtTop)) {
-            if (!isBarHiddenByScroll && isAtTop) {
-                resetScrollMorphSequence()
+        if (dir > 0) {
+            if (isAtTop || !allowHide || isBarHiddenByScroll) {
+                if (isAtTop) resetScrollMorphSequence()
+                return
             }
-            return
-        }
-        if (dir < 0 && !isBarHiddenByScroll) {
-            resetScrollMorphSequence()
-            return
-        }
-
-        // A single finger drag + momentum fling shares one activeTouchGestureId;
-        // ignore repeated callbacks within that same gesture cycle.
-        val isNewTouchGesture = activeTouchGestureId != lastStrokeGestureId
-        val isDiscreteNonTouchScroll =
-            (now - lastTouchEventTimeMs) > 450L && (now - lastScrollStrokeTimeMs) >= 160L
-        if (!isNewTouchGesture && !isDiscreteNonTouchScroll) {
-            return
-        }
-        lastStrokeGestureId = activeTouchGestureId
-
-        if (dir == consecutiveScrollDir && (now - lastScrollStrokeTimeMs) <= 800L) {
-            consecutiveScrollCount++
+            setBarHiddenByScroll(hidden = true, animate = true)
         } else {
-            consecutiveScrollDir = dir
-            consecutiveScrollCount = 1
-        }
-        lastScrollStrokeTimeMs = now
-
-        if (consecutiveScrollCount >= 2) {
-            resetScrollMorphSequence()
-            setBarHiddenByScroll(hidden = dir > 0, animate = true)
+            if (!isBarHiddenByScroll) {
+                resetScrollMorphSequence()
+                return
+            }
+            setBarHiddenByScroll(hidden = false, animate = true)
         }
     }
 
@@ -4370,7 +4361,152 @@ class BrowserActivity : AppCompatActivity() {
         return wv
     }
 
-    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachWebViewScrollAndTouchHandlers(wv: WebView, tabRef: BrowserTab) {
+        var edgeStartX = 0f
+        var edgeStartY = 0f
+        var trackingEdge = 0
+        var touchStartRawX = 0f
+        var touchStartRawY = 0f
+        var touchLastRawY = 0f
+        var touchVelocityTracker: VelocityTracker? = null
+
+        wv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            if (wv != activeWebView()) return@setOnScrollChangeListener
+            lastNativeScrollEventMs = SystemClock.uptimeMillis()
+            val dy = scrollY - oldScrollY
+            handleScrollDirectionInput(
+                dyPx = dy,
+                isAtTop = scrollY <= 0,
+                allowHide = scrollY > 0
+            )
+        }
+
+        wv.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                if (binding.etBrowserUrl.hasFocus()) binding.etBrowserUrl.clearFocus()
+                if (binding.etHomeUrl.hasFocus()) binding.etHomeUrl.clearFocus()
+                binding.blurSuggestionsCard.visibility = View.GONE
+                if (!wv.hasFocus()) {
+                    wv.requestFocus()
+                }
+            }
+            val density = resources.displayMetrics.density
+            val edgePx = 26f * density
+            val swipePx = 84f * density
+            val appModeEdgeRevealPx = 28f * density
+            val appModeSwipeThresholdPx = 32f * density
+            val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    activeTouchGestureId++
+                    lastTouchEventTimeMs = SystemClock.uptimeMillis()
+                    scrollAccumulatedDy = 0
+                    edgeStartX = event.x
+                    edgeStartY = event.y
+                    touchStartRawX = event.rawX
+                    touchStartRawY = event.rawY
+                    touchLastRawY = event.rawY
+                    touchVelocityTracker?.recycle()
+                    touchVelocityTracker = VelocityTracker.obtain()?.apply { addMovement(event) }
+                    trackingEdge = when {
+                        isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed &&
+                            prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP &&
+                            edgeStartY <= appModeEdgeRevealPx -> 3
+                        isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed &&
+                            prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP &&
+                            edgeStartY >= wv.height - appModeEdgeRevealPx -> 4
+                        !prefs.swipeNavigationEnabled -> 0
+                        edgeStartX <= edgePx -> 1
+                        edgeStartX >= wv.width - edgePx -> 2
+                        else -> 0
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val now = SystemClock.uptimeMillis()
+                    lastTouchEventTimeMs = now
+                    touchVelocityTracker?.addMovement(event)
+                    if (trackingEdge == 3 && (event.y - edgeStartY) >= appModeSwipeThresholdPx) {
+                        trackingEdge = 0
+                        revealAppModeBarTemporarily(3500L)
+                    } else if (trackingEdge == 4 && (edgeStartY - event.y) >= appModeSwipeThresholdPx) {
+                        trackingEdge = 0
+                        revealAppModeBarTemporarily(3500L)
+                    } else if (trackingEdge == 0 && event.pointerCount == 1 && wv == activeWebView()) {
+                        val totalDx = kotlin.math.abs(event.rawX - touchStartRawX)
+                        val totalDy = touchStartRawY - event.rawY
+                        val stepDy = (touchLastRawY - event.rawY).toInt()
+                        val nativeOrBridgeActive = (now - lastNativeScrollEventMs) <= 80L ||
+                            (now - lastBridgeScrollEventMs) <= 80L
+                        if (!nativeOrBridgeActive &&
+                            stepDy != 0 &&
+                            kotlin.math.abs(totalDy) > touchSlop &&
+                            kotlin.math.abs(totalDy) > totalDx * 1.2f
+                        ) {
+                            val webAtTop = wv.scrollY <= 0 && !wv.canScrollVertically(-1) && !tabRef.hasInnerScrollContainer
+                            val isExpandPull = stepDy < 0 && isBarHiddenByScroll
+                            val canCollapseOnTouch = !webAtTop
+                            if (isExpandPull || canCollapseOnTouch) {
+                                handleScrollDirectionInput(
+                                    dyPx = stepDy,
+                                    isAtTop = if (isExpandPull) false else webAtTop,
+                                    allowHide = canCollapseOnTouch
+                                )
+                            }
+                        }
+                    }
+                    touchLastRawY = event.rawY
+                }
+                MotionEvent.ACTION_UP -> {
+                    val now = SystemClock.uptimeMillis()
+                    lastTouchEventTimeMs = now
+                    if (trackingEdge == 1 || trackingEdge == 2) {
+                        val dx = event.x - edgeStartX
+                        val dy = kotlin.math.abs(event.y - edgeStartY)
+                        if (dy < 80f * density) {
+                            if (trackingEdge == 1 && dx > swipePx && wv.canGoBack()) {
+                                wv.goBack()
+                            } else if (trackingEdge == 2 && dx < -swipePx && wv.canGoForward()) {
+                                wv.goForward()
+                            }
+                        }
+                    } else if (trackingEdge == 0 && wv == activeWebView()) {
+                        val nativeOrBridgeActive = (now - lastNativeScrollEventMs) <= 80L ||
+                            (now - lastBridgeScrollEventMs) <= 80L
+                        val webAtTop = wv.scrollY <= 0 && !wv.canScrollVertically(-1) && !tabRef.hasInnerScrollContainer
+                        if (!nativeOrBridgeActive && (!webAtTop || isBarHiddenByScroll)) {
+                            touchVelocityTracker?.let { vt ->
+                                vt.addMovement(event)
+                                vt.computeCurrentVelocity(1000)
+                                val vy = -vt.yVelocity
+                                val minFlingPxPerSec = 260f * density
+                                if (kotlin.math.abs(vy) >= minFlingPxPerSec) {
+                                    val flingDy = if (vy > 0) (32 * density).toInt() else -(24 * density).toInt()
+                                    handleScrollDirectionInput(
+                                        dyPx = flingDy,
+                                        isAtTop = if (vy < 0) false else webAtTop,
+                                        allowHide = !webAtTop
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    touchVelocityTracker?.recycle()
+                    touchVelocityTracker = null
+                    trackingEdge = 0
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    touchVelocityTracker?.recycle()
+                    touchVelocityTracker = null
+                    trackingEdge = 0
+                }
+            }
+            false
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
     private fun createTabWebView(
         isIncognito: Boolean,
         isHome: Boolean = true,
@@ -4468,143 +4604,8 @@ class BrowserActivity : AppCompatActivity() {
         wv.setBackgroundColor(tabBg)
         applyWebViewColorScheme(wv, dark)
 
-        // Preserve WebView IME / contenteditable touch focus + hybrid scroll detection (a) WebView, (b) touch, (c) JS bridge
-        var edgeStartX = 0f
-        var edgeStartY = 0f
-        var trackingEdge = 0
-        var touchStartRawX = 0f
-        var touchStartRawY = 0f
-        var touchLastRawY = 0f
-        var touchDirectionDecided = false
-        var touchVelocityTracker: VelocityTracker? = null
-        wv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-            if (wv != activeWebView()) return@setOnScrollChangeListener
-            val density = resources.displayMetrics.density
-            val topSnapPx = (8 * density).toInt()
-            val minHideScrollY = (48 * density).toInt()
-            val dy = scrollY - oldScrollY
-            handleScrollDirectionInput(
-                dyPx = dy,
-                isAtTop = scrollY <= topSnapPx,
-                allowHide = scrollY > minHideScrollY
-            )
-        }
-        wv.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                if (binding.etBrowserUrl.hasFocus()) binding.etBrowserUrl.clearFocus()
-                if (binding.etHomeUrl.hasFocus()) binding.etHomeUrl.clearFocus()
-                binding.blurSuggestionsCard.visibility = View.GONE
-                if (!wv.hasFocus()) {
-                    wv.requestFocus()
-                }
-            }
-            val density = resources.displayMetrics.density
-            val edgePx = 26f * density
-            val swipePx = 84f * density
-            val appModeEdgeRevealPx = 28f * density
-            val appModeSwipeThresholdPx = 32f * density
-            val touchScrollTriggerPx = 14f * density
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    activeTouchGestureId++
-                    lastTouchEventTimeMs = SystemClock.uptimeMillis()
-                    edgeStartX = event.x
-                    edgeStartY = event.y
-                    touchStartRawX = event.rawX
-                    touchStartRawY = event.rawY
-                    touchLastRawY = event.rawY
-                    touchDirectionDecided = false
-                    touchVelocityTracker?.recycle()
-                    touchVelocityTracker = VelocityTracker.obtain()?.apply { addMovement(event) }
-                    trackingEdge = when {
-                        isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed &&
-                            prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP &&
-                            edgeStartY <= appModeEdgeRevealPx -> 3
-                        isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed &&
-                            prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP &&
-                            edgeStartY >= wv.height - appModeEdgeRevealPx -> 4
-                        !prefs.swipeNavigationEnabled -> 0
-                        edgeStartX <= edgePx -> 1
-                        edgeStartX >= wv.width - edgePx -> 2
-                        else -> 0
-                    }
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    lastTouchEventTimeMs = SystemClock.uptimeMillis()
-                    touchVelocityTracker?.addMovement(event)
-                    if (trackingEdge == 3 && (event.y - edgeStartY) >= appModeSwipeThresholdPx) {
-                        trackingEdge = 0
-                        revealAppModeBarTemporarily(3500L)
-                    } else if (trackingEdge == 4 && (edgeStartY - event.y) >= appModeSwipeThresholdPx) {
-                        trackingEdge = 0
-                        revealAppModeBarTemporarily(3500L)
-                    } else if (trackingEdge == 0 && !touchDirectionDecided && event.pointerCount == 1 &&
-                        wv == activeWebView()
-                    ) {
-                        val totalDx = kotlin.math.abs(event.rawX - touchStartRawX)
-                        val totalDy = touchStartRawY - event.rawY // >0 means scrolling down
-                        val unscrollablePage = !wv.canScrollVertically(1) && !wv.canScrollVertically(-1)
-                        val atTopTryingExpand = isBarHiddenByScroll && !wv.canScrollVertically(-1) && totalDy < 0
-                        if ((unscrollablePage || atTopTryingExpand) &&
-                            kotlin.math.abs(totalDy) >= touchScrollTriggerPx &&
-                            kotlin.math.abs(totalDy) > totalDx * 1.4f
-                        ) {
-                            touchDirectionDecided = true
-                            val stepDy = (touchLastRawY - event.rawY).toInt()
-                            handleScrollDirectionInput(
-                                dyPx = if (stepDy != 0) stepDy else totalDy.toInt(),
-                                isAtTop = false,
-                                allowHide = true
-                            )
-                        }
-                    }
-                    touchLastRawY = event.rawY
-                }
-                MotionEvent.ACTION_UP -> {
-                    lastTouchEventTimeMs = SystemClock.uptimeMillis()
-                    if (trackingEdge == 1 || trackingEdge == 2) {
-                        val dx = event.x - edgeStartX
-                        val dy = kotlin.math.abs(event.y - edgeStartY)
-                        if (dy < 80f * density) {
-                            if (trackingEdge == 1 && dx > swipePx && wv.canGoBack()) {
-                                wv.goBack()
-                            } else if (trackingEdge == 2 && dx < -swipePx && wv.canGoForward()) {
-                                wv.goForward()
-                            }
-                        }
-                    } else if (trackingEdge == 0 && !touchDirectionDecided && wv == activeWebView()) {
-                        val unscrollablePage = !wv.canScrollVertically(1) && !wv.canScrollVertically(-1)
-                        val atTopTryingExpand = isBarHiddenByScroll && !wv.canScrollVertically(-1)
-                        if (unscrollablePage || atTopTryingExpand) {
-                            touchVelocityTracker?.let { vt ->
-                                vt.addMovement(event)
-                                vt.computeCurrentVelocity(1000)
-                                val vy = -vt.yVelocity // >0 means fling scroll down
-                                val minFlingPxPerSec = 260f * density
-                                if (kotlin.math.abs(vy) >= minFlingPxPerSec &&
-                                    (unscrollablePage || vy < 0f)
-                                ) {
-                                    handleScrollDirectionInput(
-                                        dyPx = if (vy > 0) (18 * density).toInt() else -(18 * density).toInt(),
-                                        isAtTop = false,
-                                        allowHide = true
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    touchVelocityTracker?.recycle()
-                    touchVelocityTracker = null
-                    trackingEdge = 0
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    touchVelocityTracker?.recycle()
-                    touchVelocityTracker = null
-                    trackingEdge = 0
-                }
-            }
-            false
-        }
+        // Preserve WebView IME / contenteditable touch focus + hybrid scroll detection (a) WebView, (b) touch delta, (c) JS bridge
+        attachWebViewScrollAndTouchHandlers(wv, tabRef)
 
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             if (tabRef == activeTab() && isAppModeFullscreenActive) {
@@ -4725,6 +4726,7 @@ class BrowserActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 tabRef.isLoading = false
                 tabRef.loadProgress = 100
+                view?.let { attachWebViewScrollAndTouchHandlers(it, tabRef) }
                 if (prefs.browserDesktopMode) {
                     applyDesktopViewportJs(view, desktopEnabled = true)
                 }
@@ -5982,6 +5984,7 @@ class BrowserActivity : AppCompatActivity() {
         setBarHiddenByScroll(hidden = false, animate = false)
         val active = activeTab() ?: return
         val activeWv = ensureTabWebView(active)
+        attachWebViewScrollAndTouchHandlers(activeWv, active)
 
         tabs.forEachIndexed { i, tab ->
             val wv = tab.webView ?: return@forEachIndexed

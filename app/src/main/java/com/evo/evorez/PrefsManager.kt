@@ -450,6 +450,9 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_SCROLL_TOOLBAR_MODE, value.name).apply()
 
+    val scrollMinimizeToolbar: Boolean
+        get() = scrollToolbarMode != ScrollToolbarMode.OFF
+
     var autoMinimizeToolbarIdle: Boolean
         get() = prefs.getBoolean(KEY_AUTO_MINIMIZE_TOOLBAR_IDLE, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_MINIMIZE_TOOLBAR_IDLE, value).apply()
