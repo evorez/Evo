@@ -7233,7 +7233,7 @@ class BrowserActivity : AppCompatActivity() {
             isLongClickable = true
             contentDescription = "New tab in group"
             setOnClickListener {
-                if (!isTabBarDragging) {
+                if (!isTabBarDragging && !isTabChipDragging) {
                     openNewTab(
                         url = null,
                         switchTo = true,
@@ -12554,8 +12554,16 @@ class BrowserActivity : AppCompatActivity() {
         }
         showGroupPickerDialog(targetIncognito = isIncognito, includeUngroupOption = false) { chosenGroupId ->
             if (chosenGroupId != null) {
-                current?.let { assignTabToGroup(it, chosenGroupId) }
-                openNewTab(url = null, switchTo = true, isIncognito = isIncognito, groupId = chosenGroupId)
+                if (current != null) {
+                    // Move ONLY the active tab into the chosen group without spawning an extra Start Page tab.
+                    assignTabToGroup(current, chosenGroupId)
+                    val currentIdx = tabs.indexOfFirst { it.id == current.id }
+                    if (currentIdx >= 0 && currentIdx != activeTabIndex) {
+                        switchToTab(currentIdx)
+                    }
+                } else {
+                    openNewTab(url = null, switchTo = true, isIncognito = isIncognito, groupId = chosenGroupId)
+                }
             }
         }
     }
