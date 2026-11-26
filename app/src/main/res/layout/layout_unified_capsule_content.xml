@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <!-- Unified Capsule Clusters (active when UNIFIED_CAPSULE_BAR == true) -->
+    <LinearLayout
+        android:id="@+id/unifiedLeftCluster"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:layout_gravity="start|center_vertical"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/btnCapsuleTabs"
+            android:layout_width="43dp"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:contentDescription="@string/browser_tabs"
+            android:focusable="true">
+
+            <FrameLayout
+                android:id="@+id/capsuleTabsCircleBg"
+                android:layout_width="35dp"
+                android:layout_height="35dp"
+                android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="4dp">
+
+                <ImageView
+                    android:id="@+id/ivCapsuleTabsIcon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_tabs"
+                    app:tint="?android:attr/textColorPrimary" />
+
+                <TextView
+                    android:id="@+id/tvCapsuleTabCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:layout_marginTop="0.5dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:text="1"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="9sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/btnCapsuleShare"
+            android:layout_width="40dp"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:contentDescription="@string/browser_share"
+            android:focusable="true">
+
+            <FrameLayout
+                android:id="@+id/capsuleShareCircleBg"
+                android:layout_width="35dp"
+                android:layout_height="35dp"
+                android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="2dp">
+
+                <ImageView
+                    android:id="@+id/ivCapsuleShareIcon"
+                    android:layout_width="16.5dp"
+                    android:layout_height="16.5dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_share"
+                    android:tag="secondary"
+                    app:tint="?android:attr/textColorPrimary" />
+            </FrameLayout>
+        </FrameLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/unifiedDomainGroup"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:clickable="true"
+        android:focusable="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="8dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/btnUnifiedShield"
+            android:layout_width="28dp"
+            android:layout_height="match_parent"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/browser_adblock_shields"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/ivUnifiedShield"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_shield"
+                android:tag="keep"
+                app:tint="#10B981" />
+
+            <TextView
+                android:id="@+id/tvUnifiedBlockedBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="4dp"
+                android:layout_marginEnd="1dp"
+                android:tag="keep"
+                android:textColor="#10B981"
+                android:textSize="7.5sp"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <ImageView
+            android:id="@+id/ivUnifiedOmniboxIcon"
+            android:layout_width="13.5dp"
+            android:layout_height="13.5dp"
+            android:layout_marginStart="1dp"
+            android:layout_marginEnd="5dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_lock"
+            android:tag="keep"
+            app:tint="?android:attr/textColorSecondary" />
+
+        <TextView
+            android:id="@+id/tvUnifiedDomainDisplay"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:clickable="false"
+            android:ellipsize="middle"
+            android:focusable="false"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="14.5sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/unifiedRightCluster"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:layout_gravity="end|center_vertical"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/btnCapsuleReload"
+            android:layout_width="40dp"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:contentDescription="@string/menu_refresh"
+            android:focusable="true">
+
+            <FrameLayout
+                android:id="@+id/capsuleReloadCircleBg"
+                android:layout_width="35dp"
+                android:layout_height="35dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="2dp">
+
+                <ImageView
+                    android:id="@+id/ivCapsuleReloadIcon"
+                    android:layout_width="16.5dp"
+                    android:layout_height="16.5dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_refresh"
+                    android:tag="secondary"
+                    app:tint="?android:attr/textColorPrimary" />
+            </FrameLayout>
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/btnCapsuleMenu"
+            android:layout_width="43dp"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:contentDescription="@string/browser_menu_open"
+            android:focusable="true">
+
+            <FrameLayout
+                android:id="@+id/capsuleMenuCircleBg"
+                android:layout_width="35dp"
+                android:layout_height="35dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="4dp">
+
+                <ImageView
+                    android:id="@+id/ivCapsuleMenuIcon"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_more_horiz"
+                    app:tint="?android:attr/textColorPrimary" />
+            </FrameLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

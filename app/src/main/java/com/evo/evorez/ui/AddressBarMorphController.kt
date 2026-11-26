@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
@@ -39,11 +40,20 @@ class AddressBarMorphController(
     private val reloadAction: View,
     private val domainDisplay: TextView,
     private val expandedNavRow: FrostedBackdropView? = null,
+    private val unifiedLeftCluster: View? = null,
+    private val unifiedDomainGroup: View? = null,
+    private val unifiedRightCluster: View? = null,
+    private val unifiedDomainDisplay: TextView? = null,
+    private val unifiedShieldIcon: View? = null,
+    private val unifiedLockIcon: View? = null,
+    private val unifiedTouchButtons: List<View> = emptyList(),
+    private val unifiedInteractiveViews: List<View> = emptyList(),
     private val onPrepareExpandActions: (() -> Unit)? = null,
     private val onStateChanged: ((isExpanded: Boolean, isSettled: Boolean) -> Unit)? = null
 ) {
 
     companion object {
+        const val UNIFIED_CAPSULE_BAR = true
         const val MINIMAL_HEIGHT_DP = 34f
         const val MAXIMIZED_HEIGHT_SCALE = 1.265f
         const val MAXIMIZED_HEIGHT_DP = MINIMAL_HEIGHT_DP * MAXIMIZED_HEIGHT_SCALE
@@ -218,7 +228,14 @@ class AddressBarMorphController(
 
     private fun prepareVisibleForExpand() {
         if (!isEditing) {
-            if (isTwoRowBottom) {
+            if (UNIFIED_CAPSULE_BAR) {
+                tabsPill.visibility = View.GONE
+                menuPill.visibility = View.GONE
+                expandedNavRow?.visibility = if (isTwoRowBottom) View.VISIBLE else View.GONE
+                if (unifiedLeftCluster?.visibility != View.VISIBLE) unifiedLeftCluster?.visibility = View.VISIBLE
+                if (unifiedDomainGroup?.visibility != View.VISIBLE) unifiedDomainGroup?.visibility = View.VISIBLE
+                if (unifiedRightCluster?.visibility != View.VISIBLE) unifiedRightCluster?.visibility = View.VISIBLE
+            } else if (isTwoRowBottom) {
                 tabsPill.visibility = View.GONE
                 menuPill.visibility = View.GONE
                 expandedNavRow?.visibility = View.VISIBLE
@@ -252,8 +269,10 @@ class AddressBarMorphController(
     private fun computeMaxPillWidth(): Int {
         val chromeW = chromeRow.width
         val baseSlotWidth = when {
-            chromeW > 0 && !isTwoRowBottom && !isEditing -> (chromeW - chromeSidePadPx * 2 - maxHeightPx * 2)
-            chromeW > 0 && isTwoRowBottom && !isEditing -> (chromeW - chromeSidePadPx * 2)
+            chromeW > 0 && (UNIFIED_CAPSULE_BAR || isTwoRowBottom) && !isEditing ->
+                (chromeW - chromeSidePadPx * 2)
+            chromeW > 0 && !isTwoRowBottom && !isEditing ->
+                (chromeW - chromeSidePadPx * 2 - maxHeightPx * 2)
             else -> omniboxSlot.width
         }
         if (baseSlotWidth <= 0) return ViewGroup.LayoutParams.MATCH_PARENT
@@ -262,10 +281,19 @@ class AddressBarMorphController(
     }
 
     private fun computeMinPillWidth(maxWidth: Int, leftVisible: Boolean, leftWidthPx: Int): Int {
-        val text = domainDisplay.text?.toString().orEmpty()
-        val textW = if (text.isBlank()) 0f else domainDisplay.paint.measureText(text)
-        val leftReserve = if (leftVisible) leftWidthPx.toFloat() else (14f * density)
-        val endPadPx = (16f * density)
+        val activeDisplay = if (UNIFIED_CAPSULE_BAR) (unifiedDomainDisplay ?: domainDisplay) else domainDisplay
+        val text = activeDisplay.text?.toString().orEmpty()
+        val textW = if (text.isBlank()) 0f else activeDisplay.paint.measureText(text)
+        val leftReserve = if (UNIFIED_CAPSULE_BAR) {
+            val shieldW = if (unifiedShieldIcon?.visibility == View.VISIBLE) (28f * density) else 0f
+            val lockW = if (unifiedLockIcon?.visibility == View.VISIBLE) (19.5f * density) else 0f
+            (shieldW + lockW + 14f * density).coerceAtLeast(14f * density)
+        } else if (leftVisible) {
+            leftWidthPx.toFloat()
+        } else {
+            (14f * density)
+        }
+        val endPadPx = if (UNIFIED_CAPSULE_BAR) (14f * density) else (16f * density)
         val floorPx = (108f * density).roundToInt()
         val chromeW = chromeRow.width
         val maxScreenAllowance = if (chromeW > 0) {
@@ -438,8 +466,11 @@ class AddressBarMorphController(
             bg.cornerRadius = capsuleRadiusPx
         }
 
-        // Outer side buttons (Tabs, Menu): slide inwards behind the pill & hide as View.GONE on settle.
-        if (!isTwoRowBottom && !isEditing) {
+        // Outer side buttons (Tabs, Menu): hidden under UNIFIED_CAPSULE_BAR, otherwise slide inwards.
+        if (UNIFIED_CAPSULE_BAR) {
+            if (tabsPill.visibility != View.GONE) tabsPill.visibility = View.GONE
+            if (menuPill.visibility != View.GONE) menuPill.visibility = View.GONE
+        } else if (!isTwoRowBottom && !isEditing) {
             if (settledMinimized) {
                 tabsPill.translationX = 0f
                 tabsPill.scaleX = 1f
@@ -478,52 +509,85 @@ class AddressBarMorphController(
             }
         }
 
-        // Left icons [Shield + Lock]: remain inside the solitary minimal pill (never slide off-screen).
-        val iconScale = 0.94f + 0.06f * morphFraction
-        leftIconsGroup.translationX = 0f
-        leftIconsGroup.scaleX = iconScale
-        leftIconsGroup.scaleY = iconScale
+        if (UNIFIED_CAPSULE_BAR && !isEditing) {
+            val leftClusterW = unifiedLeftCluster?.width?.takeIf { it > 0 } ?: (83f * density).roundToInt()
+            val rightClusterW = unifiedRightCluster?.width?.takeIf { it > 0 } ?: (83f * density).roundToInt()
+            val extraClipMargin = 12f * density
+            unifiedLeftCluster?.translationX = -(leftClusterW + extraClipMargin) * (1f - morphFraction)
+            unifiedRightCluster?.translationX = +(rightClusterW + extraClipMargin) * (1f - morphFraction)
 
-        // Inner actions (Share, Reload): slide + scale out and go View.GONE when settled minimized.
-        if (!isEditing) {
-            if (settledMinimized) {
+            val domainScale = 0.94f + 0.06f * morphFraction
+            unifiedDomainGroup?.translationX = 0f
+            unifiedDomainGroup?.scaleX = domainScale
+            unifiedDomainGroup?.scaleY = domainScale
+
+            val buttonsInteractive = settledExpanded
+            for (v in unifiedInteractiveViews) {
+                if (v.isEnabled != buttonsInteractive) v.isEnabled = buttonsInteractive
+                if (v.isClickable != buttonsInteractive) v.isClickable = buttonsInteractive
+            }
+
+            val shieldReserve = if (unifiedShieldIcon?.visibility == View.VISIBLE) (28f * density).roundToInt() else 0
+            val lockReserve = if (unifiedLockIcon?.visibility == View.VISIBLE) (19.5f * density).roundToInt() else 0
+            val innerIconsReserve = shieldReserve + lockReserve + (14f * density).roundToInt()
+            val expandedMaxTextW = (currentPillWidth - leftClusterW - rightClusterW - innerIconsReserve - (8f * density).roundToInt())
+                .coerceAtLeast((56f * density).roundToInt())
+            val minimalMaxTextW = (currentPillWidth - innerIconsReserve - (8f * density).roundToInt())
+                .coerceAtLeast((52f * density).roundToInt())
+            val desiredUnifiedMaxW = lerpInt(minimalMaxTextW, expandedMaxTextW, morphFraction)
+            unifiedDomainDisplay?.let { display ->
+                if (display.maxWidth != desiredUnifiedMaxW) {
+                    display.maxWidth = desiredUnifiedMaxW
+                }
+            }
+        } else {
+            // Left icons [Shield + Lock]: remain inside the solitary minimal pill (never slide off-screen).
+            val iconScale = 0.94f + 0.06f * morphFraction
+            leftIconsGroup.translationX = 0f
+            leftIconsGroup.scaleX = iconScale
+            leftIconsGroup.scaleY = iconScale
+
+            // Inner actions (Share, Reload): slide + scale out and go View.GONE when settled minimized.
+            if (!isEditing) {
+                if (settledMinimized) {
+                    rightIconsGroup.translationX = 0f
+                    rightIconsGroup.scaleX = 1f
+                    rightIconsGroup.scaleY = 1f
+                    if (shareAction.visibility != View.GONE) shareAction.visibility = View.GONE
+                    if (reloadAction.visibility != View.GONE) reloadAction.visibility = View.GONE
+                    if (rightIconsGroup.visibility != View.GONE) rightIconsGroup.visibility = View.GONE
+                } else {
+                    val extraSlide = 8f * density
+                    val rightScale = 0.70f + 0.30f * morphFraction
+                    rightIconsGroup.translationX = +(rightW + extraSlide) * (1f - morphFraction)
+                    rightIconsGroup.scaleX = rightScale
+                    rightIconsGroup.scaleY = rightScale
+                }
+            } else {
                 rightIconsGroup.translationX = 0f
                 rightIconsGroup.scaleX = 1f
                 rightIconsGroup.scaleY = 1f
-                if (shareAction.visibility != View.GONE) shareAction.visibility = View.GONE
-                if (reloadAction.visibility != View.GONE) reloadAction.visibility = View.GONE
-                if (rightIconsGroup.visibility != View.GONE) rightIconsGroup.visibility = View.GONE
-            } else {
-                val extraSlide = 8f * density
-                val rightScale = 0.70f + 0.30f * morphFraction
-                rightIconsGroup.translationX = +(rightW + extraSlide) * (1f - morphFraction)
-                rightIconsGroup.scaleX = rightScale
-                rightIconsGroup.scaleY = rightScale
             }
-        } else {
-            rightIconsGroup.translationX = 0f
-            rightIconsGroup.scaleX = 1f
-            rightIconsGroup.scaleY = 1f
-        }
 
-        // Domain text: centered in expanded pill, smoothly offsets past [Shield + Lock] in minimal pill.
-        val scale = 0.94f + 0.06f * morphFraction
-        domainDisplay.scaleX = scale
-        domainDisplay.scaleY = scale
-        val minimalDomainShiftX = if (leftVisible) {
-            ((leftW - 14f * density) * 0.5f) * (1f - morphFraction)
-        } else {
-            0f
-        }
-        domainDisplay.translationX = minimalDomainShiftX
+            // Domain text: centered in expanded pill, smoothly offsets past [Shield + Lock] in minimal pill.
+            val scale = 0.94f + 0.06f * morphFraction
+            domainDisplay.scaleX = scale
+            domainDisplay.scaleY = scale
+            val minimalDomainShiftX = if (leftVisible) {
+                ((leftW - 14f * density) * 0.5f) * (1f - morphFraction)
+            } else {
+                0f
+            }
+            domainDisplay.translationX = minimalDomainShiftX
 
-        val expandedMaxTextW = (currentPillWidth - maxOf(leftW, rightW) * 2 - (20f * density).roundToInt())
-            .coerceAtLeast((64f * density).roundToInt())
-        val minimalMaxTextW = (currentPillWidth - (if (leftVisible) leftW else 0) - (16f * density).roundToInt())
-            .coerceAtLeast((56f * density).roundToInt())
-        val desiredMaxTextW = lerpInt(minimalMaxTextW, expandedMaxTextW, morphFraction)
-        if (domainDisplay.maxWidth != desiredMaxTextW) {
-            domainDisplay.maxWidth = desiredMaxTextW
+            val expandedMaxTextW = (currentPillWidth - maxOf(leftW, rightW) * 2 - (20f * density).roundToInt())
+                .coerceAtLeast((64f * density).roundToInt())
+            val minimalMaxTextW = (currentPillWidth - (if (leftVisible) leftW else 0) - (16f * density).roundToInt())
+                .coerceAtLeast((56f * density).roundToInt())
+            val desiredMaxTextW = lerpInt(minimalMaxTextW, expandedMaxTextW, morphFraction)
+            if (domainDisplay.maxWidth != desiredMaxTextW) {
+                domainDisplay.maxWidth = desiredMaxTextW
+            }
         }
 
         // Two-row BOTTOM layout: collapse/expand nav row height/margin cleanly and GONE when minimized.
@@ -559,8 +623,47 @@ class AddressBarMorphController(
     private fun updateTouchDelegate(isSettledMinimized: Boolean) {
         if (!isSettledMinimized) {
             omniboxSlot.touchDelegate = null
+            if (!UNIFIED_CAPSULE_BAR || isAnimating || isEditing || unifiedTouchButtons.isEmpty()) {
+                swipeBar.touchDelegate = null
+                return
+            }
+            swipeBar.post {
+                if (isMinimized || isAnimating || isEditing || !swipeBar.isAttachedToWindow) {
+                    swipeBar.touchDelegate = null
+                    return@post
+                }
+                val minTouchPx = (44f * density).roundToInt()
+                val delegates = ArrayList<TouchDelegate>(unifiedTouchButtons.size)
+                val parentLoc = IntArray(2)
+                val childLoc = IntArray(2)
+                swipeBar.getLocationInWindow(parentLoc)
+                for (btn in unifiedTouchButtons) {
+                    if (btn.visibility != View.VISIBLE || btn.width <= 0 || btn.height <= 0) continue
+                    btn.getLocationInWindow(childLoc)
+                    val left = childLoc[0] - parentLoc[0]
+                    val top = childLoc[1] - parentLoc[1]
+                    val r = Rect(left, top, left + btn.width, top + btn.height)
+                    if (r.width() < minTouchPx) {
+                        val extraX = (minTouchPx - r.width() + 1) / 2
+                        r.left -= extraX
+                        r.right += extraX
+                    }
+                    if (r.height() < minTouchPx) {
+                        val extraY = (minTouchPx - r.height() + 1) / 2
+                        r.top -= extraY
+                        r.bottom += extraY
+                    }
+                    delegates.add(TouchDelegate(r, btn))
+                }
+                swipeBar.touchDelegate = if (delegates.isNotEmpty()) {
+                    MultiTouchDelegate(swipeBar, delegates)
+                } else {
+                    null
+                }
+            }
             return
         }
+        swipeBar.touchDelegate = null
         omniboxSlot.post {
             if (!isMinimized || isAnimating || !omniboxSlot.isAttachedToWindow) {
                 omniboxSlot.touchDelegate = null
@@ -593,5 +696,25 @@ class AddressBarMorphController(
 
     private fun lerpInt(start: Int, end: Int, fraction: Float): Int {
         return (start + (end - start) * fraction).roundToInt()
+    }
+
+    private class MultiTouchDelegate(
+        owner: View,
+        private val delegates: List<TouchDelegate>
+    ) : TouchDelegate(Rect(), owner) {
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val x = event.x
+            val y = event.y
+            var handled = false
+            for (d in delegates) {
+                event.setLocation(x, y)
+                if (d.onTouchEvent(event)) {
+                    handled = true
+                    break
+                }
+            }
+            event.setLocation(x, y)
+            return handled
+        }
     }
 }

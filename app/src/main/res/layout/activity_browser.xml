@@ -906,6 +906,12 @@
                                 android:tag="secondary"
                                 app:tint="?android:attr/textColorSecondary" />
                         </LinearLayout>
+
+                        <include
+                            android:id="@+id/unifiedCapsuleContent"
+                            layout="@layout/layout_unified_capsule_content"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
                     </FrameLayout>
                 </com.evo.evorez.ui.FrostedBackdropView>
             </FrameLayout>

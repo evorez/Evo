@@ -1017,14 +1017,42 @@ class BrowserActivity : AppCompatActivity() {
             reloadAction = binding.btnBrowserReload,
             domainDisplay = binding.tvBrowserUrlDisplay,
             expandedNavRow = binding.blurExpandedNavRow,
+            unifiedLeftCluster = binding.unifiedCapsuleContent.unifiedLeftCluster,
+            unifiedDomainGroup = binding.unifiedCapsuleContent.unifiedDomainGroup,
+            unifiedRightCluster = binding.unifiedCapsuleContent.unifiedRightCluster,
+            unifiedDomainDisplay = binding.unifiedCapsuleContent.tvUnifiedDomainDisplay,
+            unifiedShieldIcon = binding.unifiedCapsuleContent.btnUnifiedShield,
+            unifiedLockIcon = binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon,
+            unifiedTouchButtons = listOf(
+                binding.unifiedCapsuleContent.btnCapsuleTabs,
+                binding.unifiedCapsuleContent.btnCapsuleShare,
+                binding.unifiedCapsuleContent.btnCapsuleReload,
+                binding.unifiedCapsuleContent.btnCapsuleMenu
+            ),
+            unifiedInteractiveViews = listOf(
+                binding.unifiedCapsuleContent.btnCapsuleTabs,
+                binding.unifiedCapsuleContent.btnCapsuleShare,
+                binding.unifiedCapsuleContent.btnCapsuleReload,
+                binding.unifiedCapsuleContent.btnCapsuleMenu,
+                binding.unifiedCapsuleContent.btnUnifiedShield
+            ),
             onPrepareExpandActions = {
                 val tab = activeTab()
                 val isPage = tab?.isHome == false
                 val editing = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
                 if (!editing) {
-                    binding.btnOmniboxShare.visibility = if (isPage) View.VISIBLE else View.GONE
-                    binding.btnBrowserReload.visibility = if (isPage) View.VISIBLE else View.GONE
-                    binding.omniboxRightGroup.visibility = if (isPage) View.VISIBLE else View.GONE
+                    if (AddressBarMorphController.UNIFIED_CAPSULE_BAR) {
+                        binding.omniboxLeftGroup.visibility = View.GONE
+                        binding.omniboxRightGroup.visibility = View.GONE
+                        binding.tvBrowserUrlDisplay.visibility = View.GONE
+                        binding.unifiedCapsuleContent.unifiedLeftCluster.visibility = View.VISIBLE
+                        binding.unifiedCapsuleContent.unifiedDomainGroup.visibility = View.VISIBLE
+                        binding.unifiedCapsuleContent.unifiedRightCluster.visibility = View.VISIBLE
+                    } else {
+                        binding.btnOmniboxShare.visibility = if (isPage) View.VISIBLE else View.GONE
+                        binding.btnBrowserReload.visibility = if (isPage) View.VISIBLE else View.GONE
+                        binding.omniboxRightGroup.visibility = if (isPage) View.VISIBLE else View.GONE
+                    }
                 }
             },
             onStateChanged = { isExpanded, isSettled ->
@@ -2246,7 +2274,7 @@ class BrowserActivity : AppCompatActivity() {
                 val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillBottomPad = 0
-                val hideSidePills = editing || isMorphMinimized
+                val hideSidePills = AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || isMorphMinimized
                 toolbarLp?.let {
                     it.width = compactToolbarWidthPx
                     it.height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2283,7 +2311,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
                 omniboxSlotLp?.let {
                     it.height = if (isMorphMinimized) minPillHeightPx else pillHeight
-                    val gapPx = if (editing || isMorphMinimized || !isDockStyle) 0 else (6 * density).toInt()
+                    val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || isMorphMinimized || !isDockStyle) 0 else (6 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
                     binding.omniboxSlot.layoutParams = it
@@ -2391,7 +2419,7 @@ class BrowserActivity : AppCompatActivity() {
                 val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillTopPad = 0
-                val hideSidePills = editing || isMorphMinimized
+                val hideSidePills = AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || isMorphMinimized
                 val maxTopBarH = topMaximizedBarHeightPx()
                 // Lock the top bar container height to the maximized envelope and bottom-anchor
                 // blurFlushBarSurface + evoBottomChrome inside it so minimal/morphing/maximized
@@ -2432,7 +2460,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
                 omniboxSlotLp?.let {
                     it.height = if (isMorphMinimized) minPillHeightPx else pillHeight
-                    val gapPx = if (editing || isMorphMinimized || !isDockStyle) 0 else (6 * density).toInt()
+                    val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || isMorphMinimized || !isDockStyle) 0 else (6 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
                     binding.omniboxSlot.layoutParams = it
@@ -2734,17 +2762,42 @@ class BrowserActivity : AppCompatActivity() {
         binding.ivTabsIcon.imageTintList = toolbarTint
         binding.tvTabCount.setTextColor(primaryText)
         binding.btnBrowserMenu.imageTintList = toolbarTint
+        binding.unifiedCapsuleContent.ivCapsuleTabsIcon.imageTintList = toolbarTint
+        binding.unifiedCapsuleContent.tvCapsuleTabCount.setTextColor(primaryText)
+        binding.unifiedCapsuleContent.ivCapsuleShareIcon.imageTintList = toolbarTint
+        binding.unifiedCapsuleContent.ivCapsuleReloadIcon.imageTintList = toolbarTint
+        binding.unifiedCapsuleContent.ivCapsuleMenuIcon.imageTintList = toolbarTint
+        val circleFillColor = if (dark) Color.argb(26, 255, 255, 255) else Color.argb(16, 0, 0, 0)
+        val circleStrokeColor = if (dark) Color.argb(36, 255, 255, 255) else Color.argb(22, 0, 0, 0)
+        val circleStrokeW = (0.75f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
+        listOf(
+            binding.unifiedCapsuleContent.capsuleTabsCircleBg,
+            binding.unifiedCapsuleContent.capsuleShareCircleBg,
+            binding.unifiedCapsuleContent.capsuleReloadCircleBg,
+            binding.unifiedCapsuleContent.capsuleMenuCircleBg
+        ).forEach { circleBg ->
+            circleBg.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(circleFillColor)
+                setStroke(circleStrokeW, circleStrokeColor)
+            }
+        }
         val omniboxTextColor = if (dark) Color.WHITE else Color.parseColor("#111114")
         binding.etBrowserUrl.setTextColor(omniboxTextColor)
         binding.etBrowserUrl.setHintTextColor(glassBarSecondary)
         binding.tvBrowserUrlDisplay.setTextColor(omniboxTextColor)
+        binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextColor(
+            if (activeTab()?.isHome != false) glassBarSecondary else omniboxTextColor
+        )
         val density = resources.displayMetrics.density
         if (dark && prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR) {
             binding.etBrowserUrl.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
             binding.tvBrowserUrlDisplay.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
+            binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
         } else {
             binding.etBrowserUrl.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             binding.tvBrowserUrlDisplay.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+            binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
         binding.btnUrlClear.imageTintList = glassBarSecondaryTint
         binding.btnOmniboxPaste.imageTintList = glassBarSecondaryTint
@@ -4144,6 +4197,43 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun syncOmniboxDisplay(shown: String, focused: Boolean, isPage: Boolean) {
         val editing = focused || isOmniboxEditing
+        if (AddressBarMorphController.UNIFIED_CAPSULE_BAR) {
+            if (editing) {
+                binding.unifiedCapsuleContent.unifiedLeftCluster.visibility = View.GONE
+                binding.unifiedCapsuleContent.unifiedDomainGroup.visibility = View.GONE
+                binding.unifiedCapsuleContent.unifiedRightCluster.visibility = View.GONE
+                binding.omniboxLeftGroup.visibility = View.VISIBLE
+                binding.tvBrowserUrlDisplay.visibility = View.GONE
+                binding.etBrowserUrl.visibility = View.VISIBLE
+                binding.etBrowserUrl.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                if (binding.etBrowserUrl.text?.toString() != shown) {
+                    binding.etBrowserUrl.setText(if (isPage) shown else "")
+                }
+                binding.etBrowserUrl.selectAll()
+            } else {
+                binding.etBrowserUrl.gravity = Gravity.CENTER
+                binding.etBrowserUrl.setText(if (isPage) shown else "")
+                binding.etBrowserUrl.visibility = View.GONE
+                binding.tvBrowserUrlDisplay.visibility = View.GONE
+                binding.omniboxLeftGroup.visibility = View.GONE
+                binding.omniboxRightGroup.visibility = View.GONE
+                binding.unifiedCapsuleContent.unifiedLeftCluster.visibility = View.VISIBLE
+                binding.unifiedCapsuleContent.unifiedDomainGroup.visibility = View.VISIBLE
+                binding.unifiedCapsuleContent.unifiedRightCluster.visibility = View.VISIBLE
+                val dark = isDarkUi()
+                val primaryColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+                val hintColor = EvoGlassHelper.liquidGlassSecondaryColor(dark)
+                if (isPage && shown.isNotBlank()) {
+                    binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.text = shown
+                    binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextColor(primaryColor)
+                } else {
+                    binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.text = getString(R.string.browser_search_hint)
+                    binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextColor(hintColor)
+                }
+            }
+            addressBarMorphController.refreshLayoutIfSettled()
+            return
+        }
         if (editing || !isPage || shown.isBlank()) {
             binding.tvBrowserUrlDisplay.visibility = View.GONE
             binding.etBrowserUrl.visibility = View.VISIBLE
@@ -4206,6 +4296,12 @@ class BrowserActivity : AppCompatActivity() {
         setBarHiddenByScroll(hidden = false, animate = false)
 
         val fullUrl = if (tab.isHome) "" else (tab.webView?.url ?: tab.savedUrl)
+        if (AddressBarMorphController.UNIFIED_CAPSULE_BAR) {
+            binding.unifiedCapsuleContent.unifiedLeftCluster.visibility = View.GONE
+            binding.unifiedCapsuleContent.unifiedDomainGroup.visibility = View.GONE
+            binding.unifiedCapsuleContent.unifiedRightCluster.visibility = View.GONE
+            binding.omniboxLeftGroup.visibility = View.VISIBLE
+        }
         binding.tvBrowserUrlDisplay.visibility = View.GONE
         binding.etBrowserUrl.visibility = View.VISIBLE
         binding.etBrowserUrl.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -4261,6 +4357,36 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         updateOmniboxEditActions()
+        if (AddressBarMorphController.UNIFIED_CAPSULE_BAR) {
+            binding.omniboxLeftGroup.visibility = View.GONE
+            binding.omniboxRightGroup.visibility = View.GONE
+            binding.unifiedCapsuleContent.btnUnifiedShield.visibility = if (isPage) View.VISIBLE else View.GONE
+            binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.visibility = View.VISIBLE
+            if (!isPage) {
+                val dark = isDarkUi()
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_search)
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(EvoGlassHelper.liquidGlassSecondaryColor(dark))
+                return
+            }
+            if (tab?.isIncognito == true) {
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_incognito)
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(privateAccentColor())
+                return
+            }
+            val url = tab?.webView?.url ?: tab?.savedUrl.orEmpty()
+            if (url.startsWith("https://", ignoreCase = true)) {
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_lock)
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(EvoGlassHelper.EMERALD_SECURITY)
+            } else if (url.startsWith("http://", ignoreCase = true)) {
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_lock)
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(Color.parseColor("#FF9500"))
+            } else {
+                val dark = isDarkUi()
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_search)
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(EvoGlassHelper.liquidGlassSecondaryColor(dark))
+            }
+            return
+        }
         val isMorphMinimized = !addressBarMorphController.isTargetExpanded && !addressBarMorphController.isAnimating
         val showPageActions = isPage && !isMorphMinimized
         binding.omniboxRightGroup.visibility = if (showPageActions) View.VISIBLE else View.GONE
@@ -8180,6 +8306,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvTabCount.text = countText
         binding.tvCompactTabCount.text = countText
         binding.tvNavBarTabCount.text = countText
+        binding.unifiedCapsuleContent.tvCapsuleTabCount.text = countText
     }
 
     private fun updateNavButtons() {
@@ -8219,16 +8346,22 @@ class BrowserActivity : AppCompatActivity() {
         val displayCount = if (tab?.isHome == false) pageCount else count
 
         binding.ivShield.setColorFilter(stateColor)
+        binding.unifiedCapsuleContent.ivUnifiedShield.setColorFilter(stateColor)
         binding.ivMiniShield.setColorFilter(stateColor)
         binding.ivShieldsPanelIcon.setColorFilter(stateColor)
         binding.ivPrivacyReportIcon.setColorFilter(shieldStateColor(currentShieldState(null)))
 
         if (siteEnabled && displayCount > 0) {
+            val badgeText = if (displayCount > 99) "99+" else displayCount.toString()
             binding.tvBlockedBadge.visibility = View.VISIBLE
             binding.tvBlockedBadge.setTextColor(stateColor)
-            binding.tvBlockedBadge.text = if (displayCount > 99) "99+" else displayCount.toString()
+            binding.tvBlockedBadge.text = badgeText
+            binding.unifiedCapsuleContent.tvUnifiedBlockedBadge.visibility = View.VISIBLE
+            binding.unifiedCapsuleContent.tvUnifiedBlockedBadge.setTextColor(stateColor)
+            binding.unifiedCapsuleContent.tvUnifiedBlockedBadge.text = badgeText
         } else {
             binding.tvBlockedBadge.visibility = View.GONE
+            binding.unifiedCapsuleContent.tvUnifiedBlockedBadge.visibility = View.GONE
         }
     }
 
@@ -12954,6 +13087,7 @@ class BrowserActivity : AppCompatActivity() {
         val openOmniboxEditor: (View) -> Unit = {
             val isToolbarExpanded = !isBarHiddenByScroll &&
                 addressBarMorphController.isExpanded &&
+                !addressBarMorphController.isAnimating &&
                 binding.evoToolbarContainer.visibility == View.VISIBLE
             if (isToolbarExpanded) {
                 enterOmniboxEditState()
@@ -12965,9 +13099,13 @@ class BrowserActivity : AppCompatActivity() {
         binding.blurOmniboxPill.setOnClickListener(openOmniboxEditor)
         binding.omniboxPill.setOnClickListener(openOmniboxEditor)
         binding.ivOmniboxIcon.setOnClickListener(openOmniboxEditor)
+        binding.unifiedCapsuleContent.unifiedDomainGroup.setOnClickListener(openOmniboxEditor)
+        binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setOnClickListener(openOmniboxEditor)
+        binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setOnClickListener(openOmniboxEditor)
         binding.etBrowserUrl.setOnClickListener {
             val isToolbarExpanded = !isBarHiddenByScroll &&
                 addressBarMorphController.isExpanded &&
+                !addressBarMorphController.isAnimating &&
                 binding.evoToolbarContainer.visibility == View.VISIBLE
             if (!isToolbarExpanded) {
                 restoreToolbar(animated = true)
@@ -13004,6 +13142,8 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
         binding.tvBrowserUrlDisplay.setOnLongClickListener(startBarDragAction)
+        binding.unifiedCapsuleContent.unifiedDomainGroup.setOnLongClickListener(startBarDragAction)
+        binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setOnLongClickListener(startBarDragAction)
         binding.blurOmniboxPill.setOnLongClickListener(startBarDragAction)
         binding.omniboxPill.setOnLongClickListener(startBarDragAction)
         binding.etBrowserUrl.setOnLongClickListener { v ->
@@ -13142,7 +13282,14 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnVoiceSearch.setOnClickListener { startVoiceSearch() }
         binding.btnHomeQr.setOnClickListener { startQrScan() }
         binding.btnOmniboxShare.setOnClickListener {
-            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll) {
+            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
+                restoreToolbar(animated = true)
+            } else {
+                shareCurrentUrl()
+            }
+        }
+        binding.unifiedCapsuleContent.btnCapsuleShare.setOnClickListener {
+            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
                 restoreToolbar(animated = true)
             } else {
                 shareCurrentUrl()
@@ -13156,19 +13303,23 @@ class BrowserActivity : AppCompatActivity() {
         setupSuggestionListeners(binding.etHomeUrl, isAddressBar = false)
         setupSuggestionListeners(binding.etBrowserUrl, isAddressBar = true)
 
-        binding.btnBrowserReload.setOnClickListener {
-            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll) {
+        val reloadActionHandler: (View) -> Unit = {
+            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
                 restoreToolbar(animated = true)
-                return@setOnClickListener
-            }
-            val tab = activeTab() ?: return@setOnClickListener
-            if (tab.isHome) {
-                renderHomeShortcuts()
-                renderFrequentlyVisited()
             } else {
-                tab.webView?.reload()
+                val tab = activeTab()
+                if (tab != null) {
+                    if (tab.isHome) {
+                        renderHomeShortcuts()
+                        renderFrequentlyVisited()
+                    } else {
+                        tab.webView?.reload()
+                    }
+                }
             }
         }
+        binding.btnBrowserReload.setOnClickListener(reloadActionHandler)
+        binding.unifiedCapsuleContent.btnCapsuleReload.setOnClickListener(reloadActionHandler)
 
         val openPrivateTabOnLongPress: (View) -> Boolean = { v ->
             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -13186,6 +13337,20 @@ class BrowserActivity : AppCompatActivity() {
             openTabSwitcher()
         }
         binding.blurTabsPill.setOnLongClickListener(openPrivateTabOnLongPress)
+        binding.unifiedCapsuleContent.btnCapsuleTabs.setOnClickListener {
+            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
+                restoreToolbar(animated = true)
+            } else {
+                openTabSwitcher()
+            }
+        }
+        binding.unifiedCapsuleContent.btnCapsuleTabs.setOnLongClickListener { v ->
+            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
+                false
+            } else {
+                openPrivateTabOnLongPress(v)
+            }
+        }
 
         binding.btnBrowserForward.setOnClickListener {
             closeBottomSheetMenu()
@@ -13212,26 +13377,30 @@ class BrowserActivity : AppCompatActivity() {
             openTabSwitcher()
         }
         binding.btnNavBarTabs.setOnLongClickListener(openPrivateTabOnLongPress)
-        binding.btnShield.setOnClickListener {
-            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll) {
+        val shieldClickHandler: (View) -> Unit = {
+            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
                 restoreToolbar(animated = true)
             } else {
                 openShieldsPanel()
             }
         }
+        binding.btnShield.setOnClickListener(shieldClickHandler)
+        binding.unifiedCapsuleContent.btnUnifiedShield.setOnClickListener(shieldClickHandler)
 
-        binding.btnBrowserMenu.setOnClickListener {
+        val menuToggleHandler: (View) -> Unit = {
             if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
                 closeBottomSheetMenu()
             } else {
                 openBottomSheetMenu()
             }
         }
-        binding.btnNavBarMenu.setOnClickListener {
-            if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
-                closeBottomSheetMenu()
+        binding.btnBrowserMenu.setOnClickListener(menuToggleHandler)
+        binding.btnNavBarMenu.setOnClickListener(menuToggleHandler)
+        binding.unifiedCapsuleContent.btnCapsuleMenu.setOnClickListener {
+            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
+                restoreToolbar(animated = true)
             } else {
-                openBottomSheetMenu()
+                menuToggleHandler(it)
             }
         }
         val showMenuLongPressPopup: (View) -> Boolean = { anchor ->
@@ -13242,6 +13411,13 @@ class BrowserActivity : AppCompatActivity() {
         }
         binding.btnBrowserMenu.setOnLongClickListener(showMenuLongPressPopup)
         binding.btnNavBarMenu.setOnLongClickListener(showMenuLongPressPopup)
+        binding.unifiedCapsuleContent.btnCapsuleMenu.setOnLongClickListener { anchor ->
+            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
+                false
+            } else {
+                showMenuLongPressPopup(anchor)
+            }
+        }
 
         binding.evoToolbarInner.apply {
             canHandleSwipe = {
