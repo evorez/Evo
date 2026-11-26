@@ -76,6 +76,7 @@ import com.evo.evorez.ui.AddressBarMorphController
 import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.GroupTabChipView
 import com.evo.evorez.ui.PillProgressBorderDrawable
+import com.evo.evorez.ui.TabBarDockController
 import com.evo.evorez.ui.ToolbarContrastController
 import com.evo.evorez.video.VideoJsBridge
 import kotlin.math.roundToInt
@@ -414,11 +415,18 @@ class BrowserActivity : AppCompatActivity() {
     private var groupTabsRenderGeneration: Long = 0L
     private var lastAppliedGroupStripGeneration: Long = -1L
     private var isTabBarDragging: Boolean = false
+    private lateinit var tabBarDockController: TabBarDockController
     private var tabBarDragOverlay: FrameLayout? = null
     private var tabBarDragGhost: FrameLayout? = null
     private var tabBarDragZones: Map<PrefsManager.TabBarPlacement, View> = emptyMap()
+    private var tabBarEdgeDockZones: Map<PrefsManager.TabBarPlacement, View> = emptyMap()
     private var hoveredTabBarPlacement: PrefsManager.TabBarPlacement? = null
+    private var hoveredEdgeDockPlacement: PrefsManager.TabBarPlacement? = null
     private var tabBarDragAccentColor: Int = Color.parseColor("#0A84FF")
+    private var tabBarLastTouchRawX: Float = 0f
+    private var tabBarLastTouchRawY: Float = 0f
+    private var isTabBarCollapsingToDock: Boolean = false
+    private var isTabBarRestoringFromDock: Boolean = false
     private var isTabChipDragging: Boolean = false
     private var tabChipDragTabId: String? = null
     private var tabChipDragGroupId: String? = null
@@ -478,9 +486,20 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             }
-            PrefsManager.KEY_TAB_BAR_PLACEMENT,
+            PrefsManager.KEY_TAB_BAR_PLACEMENT -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        if (prefs.isTabBarDocked && prefs.tabBarDockEdge != prefs.tabBarPlacement) {
+                            prefs.tabBarDockEdge = prefs.tabBarPlacement
+                        }
+                        renderGroupTabStrip()
+                    }
+                }
+            }
             PrefsManager.KEY_TAB_BAR_STYLE,
-            PrefsManager.KEY_TAB_BAR_PROGRESS_STYLE -> {
+            PrefsManager.KEY_TAB_BAR_PROGRESS_STYLE,
+            PrefsManager.KEY_TAB_BAR_DOCKED,
+            PrefsManager.KEY_TAB_BAR_DOCK_EDGE -> {
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
                         renderGroupTabStrip()
@@ -1045,11 +1064,13 @@ class BrowserActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         FontManager.installFactory(this)
         prefs = PrefsManager(this)
+        tabBarDockController = TabBarDockController(initialDocked = prefs.isTabBarDocked)
         prefs.applyTheme()
         prefs.registerListener(surfacePrefListener)
         super.onCreate(savedInstanceState)
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setupTabBarDockControls()
 
         homeSearchProgressDrawable = PillProgressBorderDrawable(
             density = resources.displayMetrics.density,
@@ -1555,6 +1576,9 @@ class BrowserActivity : AppCompatActivity() {
         applyToolbarLayout()
         binding.browserFrameWrapper.post {
             updateBottomSheetMetrics()
+            if (binding.tabBarDockHandle.visibility == View.VISIBLE) {
+                updateTabBarDockHandlePosition(prefs.tabBarDockEdge)
+            }
             if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
                 renderBottomSheetMenu()
             }
@@ -1743,6 +1767,9 @@ class BrowserActivity : AppCompatActivity() {
                 if (binding.groupTabStripBar.visibility == View.VISIBLE) {
                     updateGroupTabStripPosition()
                 }
+                if (binding.tabBarDockHandle.visibility == View.VISIBLE) {
+                    updateTabBarDockHandlePosition(prefs.tabBarDockEdge)
+                }
             }
             if ((right - left) != (oldRight - oldLeft) || top != oldTop || bottom != oldBottom) {
                 addressBarMorphController.refreshLayoutIfSettled()
@@ -1869,6 +1896,22 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     finishTabChipDrag(commit = false, rawX = ev.rawX, rawY = ev.rawY)
+                    return true
+                }
+            }
+        }
+        if (isTabBarDragging) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    updateTabBarDragPosition(ev.rawX, ev.rawY)
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    finishTabBarDragReposition(binding.groupTabStripBar, commit = true, rawX = ev.rawX, rawY = ev.rawY)
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    finishTabBarDragReposition(binding.groupTabStripBar, commit = false, rawX = ev.rawX, rawY = ev.rawY)
                     return true
                 }
             }
@@ -7245,6 +7288,10 @@ class BrowserActivity : AppCompatActivity() {
             if (binding.groupTabStripBar.visibility != View.GONE) {
                 binding.groupTabStripBar.visibility = View.GONE
             }
+            if (binding.tabBarDockHandle.visibility != View.GONE) {
+                binding.tabBarDockHandle.animate().cancel()
+                binding.tabBarDockHandle.visibility = View.GONE
+            }
             if (wasVisible) {
                 applyHomeContentPadding()
             }
@@ -7263,6 +7310,10 @@ class BrowserActivity : AppCompatActivity() {
 
         if (orderedGroupTabs.isEmpty()) {
             binding.groupTabStripBar.visibility = View.GONE
+            if (binding.tabBarDockHandle.visibility != View.GONE) {
+                binding.tabBarDockHandle.animate().cancel()
+                binding.tabBarDockHandle.visibility = View.GONE
+            }
             groupTabChipViewsById.clear()
             activeGroupChipView = null
             lastGroupStripActiveTabId = null
@@ -7272,6 +7323,32 @@ class BrowserActivity : AppCompatActivity() {
             }
             updateUndoCloseBannerPosition()
             return
+        }
+
+        if (prefs.isTabBarDocked && !isTabBarRestoringFromDock) {
+            tabBarDockController.syncPersistedDocked(true)
+            val wasVisible = binding.groupTabStripBar.visibility == View.VISIBLE
+            if (!isTabBarCollapsingToDock && binding.groupTabStripBar.visibility != View.GONE) {
+                binding.groupTabStripBar.visibility = View.GONE
+            }
+            if (wasVisible) {
+                applyHomeContentPadding()
+            }
+            updateTabBarDockHandlePosition(prefs.tabBarDockEdge)
+            if (binding.tabBarDockHandle.visibility != View.VISIBLE) {
+                binding.tabBarDockHandle.visibility = View.VISIBLE
+            }
+            activeGroupChipView = null
+            lastGroupStripActiveTabId = active.id
+            lastGroupStripTabIds = orderedGroupTabs.map { it.id }
+            if (!fromStateCollector) {
+                publishGroupTabStripSnapshot(group.id, active.id, orderedGroupTabs)
+            }
+            updateUndoCloseBannerPosition()
+            return
+        }
+        if (binding.tabBarDockHandle.visibility != View.GONE && !isTabBarRestoringFromDock) {
+            binding.tabBarDockHandle.visibility = View.GONE
         }
 
         val dark = isDarkUi()
@@ -7450,6 +7527,8 @@ class BrowserActivity : AppCompatActivity() {
                 true
             }
             setOnTouchListener { view, event ->
+                tabBarLastTouchRawX = event.rawX
+                tabBarLastTouchRawY = event.rawY
                 if (!isTabBarDragging) return@setOnTouchListener false
                 when (event.actionMasked) {
                     MotionEvent.ACTION_MOVE -> {
@@ -7530,6 +7609,170 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupTabBarDockControls() {
+        binding.tabBarDockHandle.setOnClickListener {
+            restoreTabBarFromDockHandle()
+        }
+        val stripGestureDetector = tabBarDockController.createLongPressDetector(this) { ev ->
+            if (isTabBarDragging || isTabChipDragging || prefs.isTabBarDocked) return@createLongPressDetector
+            val active = activeTab() ?: return@createLongPressDetector
+            val groupId = active.groupId ?: return@createLongPressDetector
+            val group = tabGroups.firstOrNull { it.id == groupId } ?: return@createLongPressDetector
+            tabBarLastTouchRawX = ev.rawX
+            tabBarLastTouchRawY = ev.rawY
+            binding.groupTabStripBar.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            startTabBarDragReposition(binding.groupTabStripBar, active.isIncognito, group.color)
+        }
+        val stripTouchListener = View.OnTouchListener { view, event ->
+            tabBarLastTouchRawX = event.rawX
+            tabBarLastTouchRawY = event.rawY
+            if (isTabBarDragging) {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> updateTabBarDragPosition(event.rawX, event.rawY)
+                    MotionEvent.ACTION_UP -> finishTabBarDragReposition(view, commit = true, rawX = event.rawX, rawY = event.rawY)
+                    MotionEvent.ACTION_CANCEL -> finishTabBarDragReposition(view, commit = false, rawX = event.rawX, rawY = event.rawY)
+                }
+                return@OnTouchListener true
+            }
+            stripGestureDetector.onTouchEvent(event)
+            false
+        }
+        binding.groupTabStripBar.setOnTouchListener(stripTouchListener)
+        binding.groupTabStripScroll.setOnTouchListener(stripTouchListener)
+        binding.groupTabStripVerticalScroll.setOnTouchListener(stripTouchListener)
+    }
+
+    private fun updateTabBarDockHandlePosition(edge: PrefsManager.TabBarPlacement) {
+        val density = resources.displayMetrics.density
+        val layoutMode = prefs.browserBarLayout
+        val barH = measuredBarHeightPx(layoutMode)
+        val barVisible = binding.evoToolbarContainer.visibility == View.VISIBLE && !isBarHiddenByScroll
+        val topMarginPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
+            lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + (2 * density).roundToInt()
+        } else {
+            lastInsetTopPx + (4 * density).roundToInt()
+        }
+        val bottomMarginPx = if (layoutMode != PrefsManager.BrowserBarLayout.TOP && barVisible) {
+            bottomToolbarGapPx() + barH + (2 * density).roundToInt()
+        } else {
+            lastSystemBottomPx + (4 * density).roundToInt()
+        }
+        val leftMarginPx = lastInsetLeftPx + (2 * density).roundToInt()
+        val rightMarginPx = lastInsetRightPx + (2 * density).roundToInt()
+        binding.tabBarDockHandle.updateEdgePosition(
+            edge = edge,
+            isDark = isDarkUi(),
+            topMarginPx = topMarginPx,
+            bottomMarginPx = bottomMarginPx,
+            leftMarginPx = leftMarginPx,
+            rightMarginPx = rightMarginPx
+        )
+    }
+
+    private fun collapseTabBarToDockEdge(edge: PrefsManager.TabBarPlacement) {
+        val strip = binding.groupTabStripBar
+        val density = resources.displayMetrics.density
+        val slidePx = 28f * density
+        val targetTx = when (edge) {
+            PrefsManager.TabBarPlacement.LEFT_VERTICAL -> -slidePx
+            PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> slidePx
+            else -> 0f
+        }
+        val targetTy = when (edge) {
+            PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> -slidePx
+            PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL -> slidePx
+            else -> 0f
+        }
+
+        prefs.tabBarPlacement = edge
+        prefs.tabBarDockEdge = edge
+        prefs.isTabBarDocked = true
+        isTabBarCollapsingToDock = true
+
+        updateTabBarDockHandlePosition(edge)
+        binding.tabBarDockHandle.showAnimated(edge)
+
+        strip.animate().cancel()
+        strip.animate()
+            .alpha(0f)
+            .scaleX(0.76f)
+            .scaleY(0.76f)
+            .translationX(targetTx)
+            .translationY(targetTy)
+            .setDuration(TabBarDockController.DOCK_ANIMATION_DURATION_MS)
+            .setInterpolator(TabBarDockController.DOCK_EASING)
+            .withEndAction {
+                isTabBarCollapsingToDock = false
+                strip.visibility = View.GONE
+                strip.alpha = 1f
+                strip.scaleX = 1f
+                strip.scaleY = 1f
+                strip.translationX = 0f
+                strip.translationY = 0f
+                applyHomeContentPadding()
+                updateUndoCloseBannerPosition()
+            }
+            .start()
+    }
+
+    private fun restoreTabBarFromDockHandle() {
+        if (tabBarDockController.state != TabBarDockController.DockState.DOCKED && !prefs.isTabBarDocked) return
+        if (!tabBarDockController.transitionTo(TabBarDockController.DockState.RESTORING)) {
+            tabBarDockController.syncPersistedDocked(false)
+        }
+        val restoredEdge = prefs.tabBarDockEdge
+        isTabBarRestoringFromDock = true
+        prefs.isTabBarDocked = false
+        prefs.tabBarPlacement = restoredEdge
+
+        val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.KEYBOARD_TAP
+        }
+        binding.tabBarDockHandle.performHapticFeedback(haptic)
+        binding.tabBarDockHandle.hideAnimated()
+
+        renderGroupTabStrip()
+        val strip = binding.groupTabStripBar
+        if (strip.visibility == View.VISIBLE) {
+            val density = resources.displayMetrics.density
+            val slidePx = 24f * density
+            strip.animate().cancel()
+            strip.alpha = 0f
+            strip.scaleX = 0.84f
+            strip.scaleY = 0.84f
+            strip.translationX = when (restoredEdge) {
+                PrefsManager.TabBarPlacement.LEFT_VERTICAL -> -slidePx
+                PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> slidePx
+                else -> 0f
+            }
+            strip.translationY = when (restoredEdge) {
+                PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> -slidePx
+                PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL -> slidePx
+                else -> 0f
+            }
+            strip.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationX(0f)
+                .translationY(0f)
+                .setDuration(TabBarDockController.DOCK_ANIMATION_DURATION_MS)
+                .setInterpolator(TabBarDockController.DOCK_EASING)
+                .withEndAction {
+                    isTabBarRestoringFromDock = false
+                    tabBarDockController.transitionTo(TabBarDockController.DockState.IDLE)
+                }
+                .start()
+        } else {
+            isTabBarRestoringFromDock = false
+            tabBarDockController.transitionTo(TabBarDockController.DockState.IDLE)
+        }
+        applyHomeContentPadding()
+        updateUndoCloseBannerPosition()
+    }
+
     private fun startTabBarDragReposition(
         anchorView: View,
         isIncognito: Boolean,
@@ -7549,6 +7792,13 @@ class BrowserActivity : AppCompatActivity() {
 
         isTabBarDragging = true
         tabBarDragAccentColor = groupColor
+        tabBarDockController.beginLongPress(tabBarLastTouchRawX, tabBarLastTouchRawY)
+        binding.groupTabStripBar.animate()
+            .scaleX(1.05f)
+            .scaleY(1.05f)
+            .setDuration(140L)
+            .setInterpolator(TabBarDockController.DOCK_EASING)
+            .start()
 
         val overlay = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -7620,6 +7870,57 @@ class BrowserActivity : AppCompatActivity() {
         )
         zones.values.forEach { overlay.addView(it) }
 
+        val edgeDockThicknessPx = (TabBarDockController.DOCK_ZONE_EDGE_DP * density).roundToInt()
+        fun makeEdgeDockZone(
+            widthPx: Int,
+            heightPx: Int,
+            gravity: Int
+        ): FrameLayout {
+            return FrameLayout(this).apply {
+                layoutParams = FrameLayout.LayoutParams(widthPx, heightPx, gravity)
+                val isVert = gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.START ||
+                    gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.END
+                val pill = View(this@BrowserActivity).apply {
+                    val longPx = (44 * density).roundToInt()
+                    val shortPx = (5 * density).roundToInt()
+                    layoutParams = FrameLayout.LayoutParams(
+                        if (isVert) shortPx else longPx,
+                        if (isVert) longPx else shortPx,
+                        Gravity.CENTER
+                    )
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                        cornerRadius = 999f
+                        setColor(Color.argb(115, 255, 255, 255))
+                    }
+                }
+                addView(pill)
+            }
+        }
+        val edgeZones = mapOf(
+            PrefsManager.TabBarPlacement.TOP_HORIZONTAL to makeEdgeDockZone(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                edgeDockThicknessPx,
+                Gravity.TOP
+            ),
+            PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL to makeEdgeDockZone(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                edgeDockThicknessPx,
+                Gravity.BOTTOM
+            ),
+            PrefsManager.TabBarPlacement.LEFT_VERTICAL to makeEdgeDockZone(
+                edgeDockThicknessPx,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.START
+            ),
+            PrefsManager.TabBarPlacement.RIGHT_VERTICAL to makeEdgeDockZone(
+                edgeDockThicknessPx,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.END
+            )
+        )
+        edgeZones.values.forEach { overlay.addView(it) }
+
         val ghostSize = (46 * density).toInt()
         val ghost = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(ghostSize, ghostSize, Gravity.TOP or Gravity.START)
@@ -7660,8 +7961,11 @@ class BrowserActivity : AppCompatActivity() {
         tabBarDragOverlay = overlay
         tabBarDragGhost = ghost
         tabBarDragZones = zones
+        tabBarEdgeDockZones = edgeZones
         hoveredTabBarPlacement = prefs.tabBarPlacement
+        hoveredEdgeDockPlacement = null
         applyTabBarSnapZoneHighlight(prefs.tabBarPlacement)
+        applyTabBarEdgeDockHighlight(null)
 
         showDragBackdropBlur(
             focusedView = binding.groupTabStripBar,
@@ -7694,7 +7998,7 @@ class BrowserActivity : AppCompatActivity() {
         return candidates.minByOrNull { it.second }?.first ?: prefs.tabBarPlacement
     }
 
-    private fun applyTabBarSnapZoneHighlight(activePlacement: PrefsManager.TabBarPlacement) {
+    private fun applyTabBarSnapZoneHighlight(activePlacement: PrefsManager.TabBarPlacement?) {
         val density = resources.displayMetrics.density
         val dark = isDarkUi()
         val accent = tabBarDragAccentColor
@@ -7722,6 +8026,17 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyTabBarEdgeDockHighlight(activeEdge: PrefsManager.TabBarPlacement?) {
+        val accent = tabBarDragAccentColor
+        tabBarEdgeDockZones.forEach { (placement, view) ->
+            val isActive = placement == activeEdge
+            view.setBackgroundColor(
+                if (isActive) ColorUtils.setAlphaComponent(accent, 52) else Color.TRANSPARENT
+            )
+            view.alpha = if (isActive) 1f else 0.48f
+        }
+    }
+
     private fun updateTabBarDragPosition(rawX: Float, rawY: Float) {
         val overlay = tabBarDragOverlay ?: return
         val ghost = tabBarDragGhost ?: return
@@ -7732,6 +8047,26 @@ class BrowserActivity : AppCompatActivity() {
         ghost.translationX = lx - ghost.width / 2f
         ghost.translationY = ly - ghost.height / 2f
 
+        tabBarDockController.maybeAdvanceToDragging(rawX, rawY, this)
+        val edgeDock = if (tabBarDockController.state == TabBarDockController.DockState.DRAGGING) {
+            tabBarDockController.resolveEdgeDockTarget(rawX, rawY, overlay)
+        } else {
+            null
+        }
+        if (edgeDock != null) {
+            if (hoveredEdgeDockPlacement != edgeDock) {
+                hoveredEdgeDockPlacement = edgeDock
+                hoveredTabBarPlacement = null
+                applyTabBarSnapZoneHighlight(null)
+                applyTabBarEdgeDockHighlight(edgeDock)
+                overlay.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+            return
+        }
+        if (hoveredEdgeDockPlacement != null) {
+            hoveredEdgeDockPlacement = null
+            applyTabBarEdgeDockHighlight(null)
+        }
         val next = resolveTabBarSnapPlacement(rawX, rawY)
         if (next != hoveredTabBarPlacement) {
             hoveredTabBarPlacement = next
@@ -7747,14 +8082,39 @@ class BrowserActivity : AppCompatActivity() {
         rawY: Float
     ) {
         if (!isTabBarDragging) return
-        val targetPlacement = if (commit) {
+        val overlay = tabBarDragOverlay
+        val wasDragging = tabBarDockController.state == TabBarDockController.DockState.DRAGGING
+        val dockEdge = if (commit && wasDragging && overlay != null) {
+            tabBarDockController.resolveEdgeDockTarget(rawX, rawY, overlay)
+        } else {
+            null
+        }
+        val targetPlacement = if (commit && wasDragging && dockEdge == null) {
             resolveTabBarSnapPlacement(rawX, rawY)
         } else {
             prefs.tabBarPlacement
         }
         isTabBarDragging = false
         cleanupTabBarDragOverlay()
-        if (commit) {
+        binding.groupTabStripBar.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(140L)
+            .start()
+
+        if (commit && dockEdge != null && tabBarDockController.transitionTo(TabBarDockController.DockState.DOCKED)) {
+            val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.KEYBOARD_TAP
+            }
+            sourceView.performHapticFeedback(haptic)
+            collapseTabBarToDockEdge(dockEdge)
+            return
+        }
+
+        tabBarDockController.transitionTo(TabBarDockController.DockState.IDLE)
+        if (commit && wasDragging) {
             val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 HapticFeedbackConstants.CONFIRM
             } else {
@@ -8346,7 +8706,9 @@ class BrowserActivity : AppCompatActivity() {
         tabBarDragOverlay = null
         tabBarDragGhost = null
         tabBarDragZones = emptyMap()
+        tabBarEdgeDockZones = emptyMap()
         hoveredTabBarPlacement = null
+        hoveredEdgeDockPlacement = null
     }
 
     private fun showDragBackdropBlur(

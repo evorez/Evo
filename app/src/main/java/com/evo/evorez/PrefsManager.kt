@@ -487,6 +487,17 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_TAB_BAR_PROGRESS_STYLE, value.name).apply()
 
+    var isTabBarDocked: Boolean
+        get() = prefs.getBoolean(KEY_TAB_BAR_DOCKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_TAB_BAR_DOCKED, value).apply()
+
+    var tabBarDockEdge: TabBarPlacement
+        get() {
+            val raw = prefs.getString(KEY_TAB_BAR_DOCK_EDGE, tabBarPlacement.name)
+            return TabBarPlacement.entries.firstOrNull { it.name == raw } ?: tabBarPlacement
+        }
+        set(value) = prefs.edit().putString(KEY_TAB_BAR_DOCK_EDGE, value.name).apply()
+
     var popupVideoMode: PopupVideoMode
         get() {
             val raw = prefs.getString(KEY_POPUP_VIDEO_MODE, PopupVideoMode.IN_APP_MINIPLAYER.name)
@@ -1434,6 +1445,8 @@ class PrefsManager(context: Context) {
         const val KEY_TAB_BAR_PLACEMENT = "tab_bar_placement"
         const val KEY_TAB_BAR_STYLE = "tab_bar_style"
         const val KEY_TAB_BAR_PROGRESS_STYLE = "tab_bar_progress_style"
+        const val KEY_TAB_BAR_DOCKED = "tab_bar_docked"
+        const val KEY_TAB_BAR_DOCK_EDGE = "tab_bar_dock_edge"
 
         val DEFAULT_SHEET_MAIN_ORDER: List<SheetTileId> = listOf(
             SheetTileId.TOOLS,

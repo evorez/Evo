@@ -2923,6 +2923,14 @@
             </ScrollView>
         </com.evo.evorez.ui.FrostedBackdropView>
 
+        <!-- Minimized Edge Dock Handle for Group Tab Bar (restores TabBar on tap) -->
+        <com.evo.evorez.ui.TabBarDockHandleView
+            android:id="@+id/tabBarDockHandle"
+            android:layout_width="48dp"
+            android:layout_height="24dp"
+            android:elevation="15dp"
+            android:visibility="gone" />
+
         <!-- Full-Screen Backdrop Blur Overlay for Long-Press Drag Repositioning -->
         <eightbitlab.com.blurview.BlurView
             android:id="@+id/dragBackdropBlurOverlay"
