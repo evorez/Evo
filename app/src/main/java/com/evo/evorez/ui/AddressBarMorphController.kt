@@ -206,7 +206,7 @@ class AddressBarMorphController(
                     flushSurface.invalidate()
                     expandedNavRow?.invalidate()
                     if (!cancelled) {
-                        applyFraction(target, forceUpdateLayout = true)
+                        applyFraction(target, forceUpdateLayout = false)
                         updateTouchDelegate(isSettledMinimized = !expanded)
                         onStateChanged?.invoke(expanded, true)
                     }
@@ -454,7 +454,19 @@ class AddressBarMorphController(
                 if (menuPill.visibility != View.VISIBLE) menuPill.visibility = View.VISIBLE
                 val chromeW = chromeRow.width.takeIf { it > 0 }
                     ?: omniboxSlot.resources.displayMetrics.widthPixels
-                val sideW = tabsPill.width.takeIf { it > 0 } ?: maxHeightPx
+                val sideW = targetHeight
+                val tabsLp = tabsPill.layoutParams
+                if (tabsLp != null && (tabsLp.width != targetHeight || tabsLp.height != targetHeight)) {
+                    tabsLp.width = targetHeight
+                    tabsLp.height = targetHeight
+                    tabsPill.layoutParams = tabsLp
+                }
+                val menuLp = menuPill.layoutParams
+                if (menuLp != null && (menuLp.width != targetHeight || menuLp.height != targetHeight)) {
+                    menuLp.width = targetHeight
+                    menuLp.height = targetHeight
+                    menuPill.layoutParams = menuLp
+                }
                 val maxSlideX = ((chromeW * 0.5f) - sideW * 0.65f).coerceAtLeast(sideW * 1.1f)
                 val sideScale = 0.60f + 0.40f * morphFraction
                 tabsPill.translationX = maxSlideX * (1f - morphFraction)

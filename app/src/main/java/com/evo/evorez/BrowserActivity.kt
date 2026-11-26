@@ -71,6 +71,7 @@ import com.evo.evorez.ui.AddressBarMorphController
 import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.GroupTabChipView
 import com.evo.evorez.ui.PillProgressBorderDrawable
+import kotlin.math.roundToInt
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
@@ -1615,7 +1616,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun topMaximizedBarHeightPx(): Int {
         val density = resources.displayMetrics.density
         val maxPillH = AddressBarMorphController.maximizedHeightPx(density)
-        val dockPad = if (prefs.barStyle == PrefsManager.BarStyle.DOCK) (4 * density).toInt() else 0
+        val dockPad = if (prefs.barStyle == PrefsManager.BarStyle.DOCK) (4f * density).roundToInt() else 0
         return maxPillH + dockPad * 2
     }
 
@@ -1627,10 +1628,10 @@ class BrowserActivity : AppCompatActivity() {
         if (measured > 0) return measured
         val density = resources.displayMetrics.density
         val maxPillH = AddressBarMorphController.maximizedHeightPx(density)
-        val dockPad = if (prefs.barStyle == PrefsManager.BarStyle.DOCK) (4 * density).toInt() else 0
+        val dockPad = if (prefs.barStyle == PrefsManager.BarStyle.DOCK) (4f * density).roundToInt() else 0
         return when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> maxPillH + dockPad * 2
-            PrefsManager.BrowserBarLayout.BOTTOM -> (maxPillH * 2) + ((if (prefs.barStyle == PrefsManager.BarStyle.DOCK) 6 else 8) * density).toInt() + dockPad * 2
+            PrefsManager.BrowserBarLayout.BOTTOM -> (maxPillH * 2) + ((if (prefs.barStyle == PrefsManager.BarStyle.DOCK) 6f else 8f) * density).roundToInt() + dockPad * 2
             PrefsManager.BrowserBarLayout.TOP -> maxPillH + dockPad * 2
         }
     }
@@ -2080,18 +2081,18 @@ class BrowserActivity : AppCompatActivity() {
     private fun barVerticalGapPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
         val density = resources.displayMetrics.density
         return when (prefs.barStyle) {
-            PrefsManager.BarStyle.DOCK -> (8 * density).toInt()
+            PrefsManager.BarStyle.DOCK -> (8f * density).roundToInt()
             PrefsManager.BarStyle.FLOATING -> if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
-                (6 * density).toInt()
+                (6f * density).roundToInt()
             } else {
-                (8 * density).toInt()
+                (8f * density).roundToInt()
             }
         }
     }
 
     private fun bottomToolbarGapPx(): Int {
         val density = resources.displayMetrics.density
-        val maxDockSafeMargin = (8 * density).toInt()
+        val maxDockSafeMargin = (8f * density).roundToInt()
         if (lastImeBottomPx > 0) {
             return lastImeBottomPx + maxDockSafeMargin
         }
@@ -2101,12 +2102,12 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.BarStyle.DOCK -> when {
                 lastTappableBottomPx > 0 -> lastTappableBottomPx
                 lastSystemBottomPx > 0 -> minOf(lastSystemBottomPx, maxDockSafeMargin)
-                else -> (6 * density).toInt()
+                else -> (6f * density).roundToInt()
             }
             // In FLOATING mode: clear 3-button nav or gesture line cleanly while WebView renders edge-to-edge.
             PrefsManager.BarStyle.FLOATING -> when {
-                lastTappableBottomPx > 0 -> lastTappableBottomPx + (6 * density).toInt()
-                lastSystemBottomPx > 0 -> (12 * density).toInt()
+                lastTappableBottomPx > 0 -> lastTappableBottomPx + (6f * density).roundToInt()
+                lastSystemBottomPx > 0 -> (12f * density).roundToInt()
                 else -> maxDockSafeMargin
             }
         }
@@ -2154,15 +2155,15 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             (screenWidthPx * 0.80f).toInt().coerceAtLeast((220 * density).toInt())
         }
-        val sideChromePad = (8 * density).toInt()
-        val dockSideChromePad = (6 * density).toInt()
+        val sideChromePad = (8f * density).roundToInt()
+        val dockSideChromePad = (6f * density).roundToInt()
         val minPillHeightPx = AddressBarMorphController.minimalHeightPx(density)
         val basePillHeightPx = AddressBarMorphController.maximizedHeightPx(density)
 
         dedicatedPillBottomInsetPx = 0
         dedicatedPillTopInsetPx = 0
 
-        val dockInnerVerticalPad = if (isDockStyle) (4 * density).toInt() else 0
+        val dockInnerVerticalPad = if (isDockStyle) (4f * density).roundToInt() else 0
 
         val cornerLeft = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
             horizontalCornerInsetPx(lastCornerTopLeftPx, topInset + edgeMargin)
@@ -2454,7 +2455,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
         }
-        val navGapPx = if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
+        val navGapPx = if (isDockStyle) (6f * density).roundToInt() else (8f * density).roundToInt()
         addressBarMorphController.configurePlacement(
             dockStyle = isDockStyle,
             topPlacement = layoutMode == PrefsManager.BrowserBarLayout.TOP,
