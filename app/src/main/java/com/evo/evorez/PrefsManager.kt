@@ -1467,7 +1467,7 @@ class PrefsManager(context: Context) {
         const val KEY_TAB_SWITCHER_BG = "tab_switcher_bg"
         private const val KEY_BAR_PLACEMENT_MODE = "bar_placement_mode"
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
-        private const val KEY_BAR_STYLE = "bar_style"
+        const val KEY_BAR_STYLE = "bar_style"
         private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
         private const val KEY_POPUP_VIDEO_MODE = "popup_video_mode"
         private const val KEY_THEME_MODE = "theme_mode"
