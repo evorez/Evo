@@ -3095,9 +3095,9 @@ class BrowserActivity : AppCompatActivity() {
         binding.ivHomeProfileAvatar.imageTintList = null
         binding.ivHomeLogo.imageTintList = null
         binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
-        binding.ivQuickBookmarks.imageTintList = accentTint
-        binding.ivQuickHistory.imageTintList = accentTint
-        binding.ivQuickDownloads.imageTintList = accentTint
+        binding.homeQuickAccessDock.ivQuickBookmarks.imageTintList = accentTint
+        binding.homeQuickAccessDock.ivQuickHistory.imageTintList = accentTint
+        binding.homeQuickAccessDock.ivQuickDownloads.imageTintList = accentTint
 
         val glassBarSecondary = EvoGlassHelper.liquidGlassSecondaryColor(dark)
         val glassBarSecondaryTint = ColorStateList.valueOf(glassBarSecondary)
@@ -3203,20 +3203,20 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvHomeTechTitle.setTextColor(homePrimaryText)
         binding.tvHomeProfileGreeting.setTextColor(homePrimaryText)
         binding.tvHomeProfileTagline.setTextColor(homeSecondaryText)
-        binding.tvHomeDateLabel.setTextColor(homeSectionHeaderColor)
-        binding.tvHomeEditorialGreeting.setTextColor(homePrimaryText)
-        binding.tvHomeEditorialSubtitle.setTextColor(homeSecondaryText)
-        binding.tvHomeFooterNote.setTextColor(homeSecondaryText)
-        binding.btnHomeCustomize.background = makeStartPageGlassDrawable(homeDark, 999f)
-        binding.ivHomeCustomizeIcon.imageTintList = ColorStateList.valueOf(homePrimaryText)
-        binding.tvHomeCustomizeLabel.setTextColor(homePrimaryText)
+        binding.homeEditorialHeader.tvHomeDateLabel.setTextColor(homeSectionHeaderColor)
+        binding.homeEditorialHeader.tvHomeEditorialGreeting.setTextColor(homePrimaryText)
+        binding.homeEditorialHeader.tvHomeEditorialSubtitle.setTextColor(homeSecondaryText)
+        binding.homeFooter.tvHomeFooterNote.setTextColor(homeSecondaryText)
+        binding.homeFooter.btnHomeCustomize.background = makeStartPageGlassDrawable(homeDark, 999f)
+        binding.homeFooter.ivHomeCustomizeIcon.imageTintList = ColorStateList.valueOf(homePrimaryText)
+        binding.homeFooter.tvHomeCustomizeLabel.setTextColor(homePrimaryText)
         updateFavoritesEditButtonStyle(homeDark, accentColor, homeSectionHeaderColor)
         binding.etHomeUrl.setTextColor(homePrimaryText)
         binding.etHomeUrl.setHintTextColor(homeSecondaryText)
         listOf(
             binding.tvFavoritesHeading,
             binding.tvPrivacyHeading,
-            binding.tvQuickAccessHeading,
+            binding.homeQuickAccessDock.tvQuickAccessHeading,
             binding.tvFrequentHeading
         ).forEach { heading ->
             heading.setTextColor(homeSectionHeaderColor)
@@ -3226,22 +3226,22 @@ class BrowserActivity : AppCompatActivity() {
         binding.tabSwipeHud.setTextColor(primaryText)
         EvoGlassHelper.applySoftShadow(binding.tabSwipeHud, 3f)
 
-        binding.homeQuickAccessCard.background = makeStartPageGlassDrawable(homeDark, 18f)
-        binding.homeQuickAccessCard.clipToOutline = true
-        binding.homeQuickAccessCard.outlineProvider = object : android.view.ViewOutlineProvider() {
+        binding.homeQuickAccessDock.homeQuickAccessCard.background = makeStartPageGlassDrawable(homeDark, 18f)
+        binding.homeQuickAccessDock.homeQuickAccessCard.clipToOutline = true
+        binding.homeQuickAccessDock.homeQuickAccessCard.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
                 outline.setRoundRect(0, 0, view.width, view.height, 18f * density)
             }
         }
         val quickDividerColor = if (homeDark) Color.parseColor("#30FFFFFF") else Color.parseColor("#15000000")
-        binding.quickAccessDiv1.setBackgroundColor(quickDividerColor)
-        binding.quickAccessDiv2.setBackgroundColor(quickDividerColor)
-        binding.btnQuickBookmarks.background = null
-        binding.btnQuickHistory.background = null
-        binding.btnQuickDownloads.background = null
-        binding.tvQuickBookmarksLabel.setTextColor(homePrimaryText)
-        binding.tvQuickHistoryLabel.setTextColor(homePrimaryText)
-        binding.tvQuickDownloadsLabel.setTextColor(homePrimaryText)
+        binding.homeQuickAccessDock.quickAccessDiv1.setBackgroundColor(quickDividerColor)
+        binding.homeQuickAccessDock.quickAccessDiv2.setBackgroundColor(quickDividerColor)
+        binding.homeQuickAccessDock.btnQuickBookmarks.background = null
+        binding.homeQuickAccessDock.btnQuickHistory.background = null
+        binding.homeQuickAccessDock.btnQuickDownloads.background = null
+        binding.homeQuickAccessDock.tvQuickBookmarksLabel.setTextColor(homePrimaryText)
+        binding.homeQuickAccessDock.tvQuickHistoryLabel.setTextColor(homePrimaryText)
+        binding.homeQuickAccessDock.tvQuickDownloadsLabel.setTextColor(homePrimaryText)
 
         binding.sheetDragHandle.background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
@@ -4260,9 +4260,9 @@ class BrowserActivity : AppCompatActivity() {
         // Editorial Date & Time Greeting (hidden if Profile Greeting is already displayed)
         val showEditorialGreeting = binding.tvHomeProfileGreeting.visibility != View.VISIBLE &&
             prefs.homepageLayout != PrefsManager.HomepageLayout.MINIMAL
-        binding.homeGreetingBlock.visibility = if (showEditorialGreeting) View.VISIBLE else View.GONE
+        binding.homeEditorialHeader.root.visibility = if (showEditorialGreeting) View.VISIBLE else View.GONE
         if (showEditorialGreeting) {
-            binding.tvHomeDateLabel.text = java.text.SimpleDateFormat("EEEE, MMMM d", Locale.getDefault())
+            binding.homeEditorialHeader.tvHomeDateLabel.text = java.text.SimpleDateFormat("EEEE, MMMM d", Locale.getDefault())
                 .format(java.util.Date())
                 .uppercase(Locale.getDefault())
             val greetingText = "${buildTimeGreeting(prefs.homeProfileName)}."
@@ -4273,8 +4273,8 @@ class BrowserActivity : AppCompatActivity() {
                 greetingText.length,
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
-            binding.tvHomeEditorialGreeting.text = spannable
-            binding.tvHomeEditorialSubtitle.text = prefs.homeProfileTagline.ifBlank {
+            binding.homeEditorialHeader.tvHomeEditorialGreeting.text = spannable
+            binding.homeEditorialHeader.tvHomeEditorialSubtitle.text = prefs.homeProfileTagline.ifBlank {
                 "A little less noise. A little more possibility."
             }
         }
@@ -4298,14 +4298,14 @@ class BrowserActivity : AppCompatActivity() {
         updateSearchChipsRowVisibility()
         binding.homeFavoritesSection.visibility = if (favEnabled) View.VISIBLE else View.GONE
         binding.homePrivacySection.visibility = if (privacyEnabled) View.VISIBLE else View.GONE
-        binding.homeQuickAccessRow.visibility = if (quickEnabled) View.VISIBLE else View.GONE
+        binding.homeQuickAccessDock.root.visibility = if (quickEnabled) View.VISIBLE else View.GONE
 
         val sectionMap = mapOf(
             PrefsManager.HomeSectionId.SEARCH to binding.homeSearchPill,
             PrefsManager.HomeSectionId.YOUTUBE_CHIP to binding.homeSearchChipsRow,
             PrefsManager.HomeSectionId.FAVORITES to binding.homeFavoritesSection,
             PrefsManager.HomeSectionId.PRIVACY_REPORT to binding.homePrivacySection,
-            PrefsManager.HomeSectionId.QUICK_BUTTONS to binding.homeQuickAccessRow,
+            PrefsManager.HomeSectionId.QUICK_BUTTONS to binding.homeQuickAccessDock.root,
             PrefsManager.HomeSectionId.FREQUENTLY_VISITED to binding.homeFrequentSection
         )
 
@@ -4318,7 +4318,7 @@ class BrowserActivity : AppCompatActivity() {
         val desiredChildren = mutableListOf<View>(
             binding.homeHeaderRow,
             binding.tvHomeIncognitoNote,
-            binding.homeGreetingBlock
+            binding.homeEditorialHeader.root
         )
         if (!searchEnabled) {
             binding.homeTopSpacer.visibility = View.GONE
@@ -4375,7 +4375,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             desiredChildren.add(binding.homeBottomSpacer)
         }
-        desiredChildren.add(binding.homeFooterRow)
+        desiredChildren.add(binding.homeFooter.root)
         val uniqueDesired = desiredChildren.distinct()
         val currentChildren = (0 until binding.homeContentColumn.childCount).map {
             binding.homeContentColumn.getChildAt(it)
@@ -14156,7 +14156,7 @@ class BrowserActivity : AppCompatActivity() {
             renderHomeShortcuts()
         }
 
-        binding.btnHomeCustomize.setOnClickListener {
+        binding.homeFooter.btnHomeCustomize.setOnClickListener {
             startActivity(Intent(this, StartPageSettingsActivity::class.java))
         }
 
@@ -14190,9 +14190,9 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnQuickBookmarks.setOnClickListener { openManager(ManagerMode.BOOKMARKS) }
-        binding.btnQuickHistory.setOnClickListener { openManager(ManagerMode.HISTORY) }
-        binding.btnQuickDownloads.setOnClickListener { openManager(ManagerMode.DOWNLOADS) }
+        binding.homeQuickAccessDock.btnQuickBookmarks.setOnClickListener { openManager(ManagerMode.BOOKMARKS) }
+        binding.homeQuickAccessDock.btnQuickHistory.setOnClickListener { openManager(ManagerMode.HISTORY) }
+        binding.homeQuickAccessDock.btnQuickDownloads.setOnClickListener { openManager(ManagerMode.DOWNLOADS) }
 
         setupSuggestionListeners(binding.etHomeUrl, isAddressBar = false)
         setupSuggestionListeners(binding.etBrowserUrl, isAddressBar = true)
