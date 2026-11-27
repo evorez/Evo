@@ -1107,12 +1107,15 @@ class BrowserActivity : AppCompatActivity() {
             unifiedTouchButtons = listOf(
                 binding.unifiedCapsuleContent.btnCapsuleTabs,
                 binding.unifiedCapsuleContent.btnCapsuleShare,
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon,
+                binding.unifiedCapsuleContent.btnUnifiedShield,
                 binding.unifiedCapsuleContent.btnCapsuleReload,
                 binding.unifiedCapsuleContent.btnCapsuleMenu
             ),
             unifiedInteractiveViews = listOf(
                 binding.unifiedCapsuleContent.btnCapsuleTabs,
                 binding.unifiedCapsuleContent.btnCapsuleShare,
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon,
                 binding.unifiedCapsuleContent.btnCapsuleReload,
                 binding.unifiedCapsuleContent.btnCapsuleMenu,
                 binding.unifiedCapsuleContent.btnUnifiedShield
@@ -5031,18 +5034,20 @@ class BrowserActivity : AppCompatActivity() {
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_search)
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(EvoGlassHelper.liquidGlassSecondaryColor(dark))
                 toolbarContrastController.reapplyNeutralIconTintIfNeeded()
+                updateShieldUi()
                 return
             }
             if (tab?.isIncognito == true) {
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_incognito)
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(privateAccentColor())
+                updateShieldUi()
                 return
             }
             val url = tab?.webView?.url ?: tab?.savedUrl.orEmpty()
-            if (url.startsWith("https://", ignoreCase = true)) {
+            if (url.startsWith("https://", ignoreCase = true) && tab?.hasSecurityError != true) {
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_lock)
-                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(EvoGlassHelper.EMERALD_SECURITY)
-            } else if (url.startsWith("http://", ignoreCase = true)) {
+                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(Color.parseColor("#34C759"))
+            } else if (url.startsWith("http://", ignoreCase = true) || tab?.hasSecurityError == true) {
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_lock)
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(Color.parseColor("#FF9500"))
             } else {
@@ -5051,6 +5056,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(EvoGlassHelper.liquidGlassSecondaryColor(dark))
                 toolbarContrastController.reapplyNeutralIconTintIfNeeded()
             }
+            updateShieldUi()
             return
         }
         addressBarMorphController.setSecurityIconTargets(shieldVisible = isPage, lockVisible = isPage)
@@ -9665,9 +9671,43 @@ class BrowserActivity : AppCompatActivity() {
         val displayCount = if (tab?.isHome == false) pageCount else count
 
         binding.ivShield.setColorFilter(stateColor)
-        binding.unifiedCapsuleContent.ivUnifiedShield.setColorFilter(stateColor)
         binding.ivMiniShield.setColorFilter(stateColor)
         binding.ivShieldsPanelIcon.setColorFilter(stateColor)
+
+        val currentUrl = tab?.webView?.url ?: tab?.savedUrl.orEmpty()
+        val isSiteInsecure = tab?.isHome == false && (
+            tab.hasSecurityError || currentUrl.startsWith("http://", ignoreCase = true)
+            )
+        val evoBadgeFgColor: Int
+        val evoBadgeBgColor: Int
+        val evoBadgeBorderColor: Int
+        when {
+            state == ShieldState.OFF || !siteEnabled -> {
+                evoBadgeFgColor = Color.parseColor("#8E8E93")
+                evoBadgeBgColor = Color.parseColor("#1A8E8E93")
+                evoBadgeBorderColor = Color.parseColor("#408E8E93")
+            }
+            isSiteInsecure || state == ShieldState.PARTIAL -> {
+                evoBadgeFgColor = Color.parseColor("#FF9500")
+                evoBadgeBgColor = Color.parseColor("#1AFF9500")
+                evoBadgeBorderColor = Color.parseColor("#40FF9500")
+            }
+            else -> {
+                evoBadgeFgColor = Color.parseColor("#34C759")
+                evoBadgeBgColor = Color.parseColor("#1A34C759")
+                evoBadgeBorderColor = Color.parseColor("#4034C759")
+            }
+        }
+        val density = resources.displayMetrics.density
+        binding.unifiedCapsuleContent.btnUnifiedShield.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 12f * density
+            setColor(evoBadgeBgColor)
+            setStroke((0.5f * density).roundToInt().coerceAtLeast(1), evoBadgeBorderColor)
+        }
+        binding.unifiedCapsuleContent.ivUnifiedShield.setColorFilter(evoBadgeFgColor)
+        binding.unifiedCapsuleContent.tvUnifiedEvoLabel.setTextColor(evoBadgeFgColor)
+
         binding.privacyDashboardCard.privacyAnalogArc.setTelemetry(
             blockedCount = prefs.totalBlockedLifetime + count,
             shieldsActive = prefs.adBlockEnabled
@@ -9678,9 +9718,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.tvBlockedBadge.visibility = View.VISIBLE
             binding.tvBlockedBadge.setTextColor(stateColor)
             binding.tvBlockedBadge.text = badgeText
-            binding.unifiedCapsuleContent.tvUnifiedBlockedBadge.visibility = View.VISIBLE
-            binding.unifiedCapsuleContent.tvUnifiedBlockedBadge.setTextColor(stateColor)
-            binding.unifiedCapsuleContent.tvUnifiedBlockedBadge.text = badgeText
+            binding.unifiedCapsuleContent.tvUnifiedBlockedBadge.visibility = View.GONE
         } else {
             binding.tvBlockedBadge.visibility = View.GONE
             binding.unifiedCapsuleContent.tvUnifiedBlockedBadge.visibility = View.GONE
@@ -14543,7 +14581,13 @@ class BrowserActivity : AppCompatActivity() {
         binding.ivOmniboxIcon.setOnClickListener(openOmniboxEditor)
         binding.unifiedCapsuleContent.unifiedDomainGroup.setOnClickListener(openOmniboxEditor)
         binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setOnClickListener(openOmniboxEditor)
-        binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setOnClickListener(openOmniboxEditor)
+        binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setOnClickListener {
+            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
+                restoreToolbar(animated = true)
+            } else {
+                showPageInfoSiteSettingsModal()
+            }
+        }
         binding.etBrowserUrl.setOnClickListener {
             val isToolbarExpanded = !isBarHiddenByScroll &&
                 addressBarMorphController.isExpanded &&

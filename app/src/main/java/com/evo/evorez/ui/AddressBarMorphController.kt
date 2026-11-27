@@ -92,6 +92,8 @@ class AddressBarMorphController(
     var preserveSidePillsForHiddenOmnibox: Boolean = false
     private var wantsShieldVisible: Boolean = true
     private var wantsLockVisible: Boolean = true
+    private var lastExpandedLeftClusterW: Float = 0f
+    private var lastExpandedRightClusterW: Float = 0f
     private var navRowGapPx: Int = 0
     private var chromeSidePadPx: Int = 0
     private var dockInnerVerticalPadPx: Int = 0
@@ -468,8 +470,25 @@ class AddressBarMorphController(
             if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
             if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis
 
-            val leftClusterW = unifiedLeftCluster?.width?.takeIf { it > 0 }?.toFloat() ?: (80f * density)
-            val rightClusterW = unifiedRightCluster?.width?.takeIf { it > 0 }?.toFloat() ?: (80f * density)
+            // Minimal State Rule (minimalProgress >= 0.85f): remove Lock & EVO badge
+            // so the solitary pill displays only the centered domain across its full width.
+            val minimalProgress = 1f - morphFraction
+            val hideSecurityIcons = minimalProgress >= 0.85f
+            val desiredShieldVis = if (!hideSecurityIcons && wantsShieldVisible) View.VISIBLE else View.GONE
+            val desiredLockVis = if (!hideSecurityIcons && wantsLockVisible) View.VISIBLE else View.GONE
+
+            val rawLeftW = unifiedLeftCluster?.width?.takeIf { it > 0 }?.toFloat() ?: 0f
+            val rawRightW = unifiedRightCluster?.width?.takeIf { it > 0 }?.toFloat() ?: 0f
+            if (!hideSecurityIcons) {
+                if (rawLeftW > 0f) lastExpandedLeftClusterW = rawLeftW
+                if (rawRightW > 0f) lastExpandedRightClusterW = rawRightW
+            }
+            val leftClusterW = lastExpandedLeftClusterW.takeIf { it > 0f }
+                ?: rawLeftW.takeIf { it > 0f }
+                ?: (100f * density)
+            val rightClusterW = lastExpandedRightClusterW.takeIf { it > 0f }
+                ?: rawRightW.takeIf { it > 0f }
+                ?: (128f * density)
             val shrinkRight = pillW - drawRight
             unifiedLeftCluster?.translationX = drawLeft - leftClusterW * (1f - morphFraction)
             unifiedRightCluster?.translationX = -shrinkRight + rightClusterW * (1f - morphFraction)
@@ -482,12 +501,6 @@ class AddressBarMorphController(
                 unifiedRightCluster.visibility = clusterVis
             }
 
-            // Item 2: In minimal state (minimalProgress >= 0.85f), remove Lock & Shield icons
-            // so the solitary pill displays only the centered domain across its full width.
-            val minimalProgress = 1f - morphFraction
-            val hideSecurityIcons = minimalProgress >= 0.85f
-            val desiredShieldVis = if (!hideSecurityIcons && wantsShieldVisible) View.VISIBLE else View.GONE
-            val desiredLockVis = if (!hideSecurityIcons && wantsLockVisible) View.VISIBLE else View.GONE
             if (unifiedShieldIcon != null && unifiedShieldIcon.visibility != desiredShieldVis) {
                 unifiedShieldIcon.visibility = desiredShieldVis
             }
@@ -496,7 +509,7 @@ class AddressBarMorphController(
             }
 
             val domainScale = 0.94f + 0.06f * morphFraction
-            unifiedDomainGroup?.translationX = 0f
+            unifiedDomainGroup?.translationX = (leftClusterW - rightClusterW) * 0.5f * morphFraction
             unifiedDomainGroup?.scaleX = domainScale
             unifiedDomainGroup?.scaleY = domainScale
             unifiedDomainDisplay?.let { display ->
@@ -512,11 +525,8 @@ class AddressBarMorphController(
             }
 
             if (allowTextMaxWidthUpdate && !isAnimating) {
-                val shieldReserve = if (!hideSecurityIcons && wantsShieldVisible) (28f * density).roundToInt() else 0
-                val lockReserve = if (!hideSecurityIcons && wantsLockVisible) (19.5f * density).roundToInt() else 0
-                val innerIconsReserve = shieldReserve + lockReserve + (14f * density).roundToInt()
-                val expandedMaxTextW = (pillWInt - leftClusterW.roundToInt() - rightClusterW.roundToInt() - innerIconsReserve - (8f * density).roundToInt())
-                    .coerceAtLeast((56f * density).roundToInt())
+                val expandedMaxTextW = (pillWInt - leftClusterW.roundToInt() - rightClusterW.roundToInt() - (12f * density).roundToInt())
+                    .coerceAtLeast((52f * density).roundToInt())
                 val minimalMaxTextW = (pillWInt - (16f * density).roundToInt())
                     .coerceAtLeast((52f * density).roundToInt())
                 val desiredUnifiedMaxW = if (morphFraction >= 0.5f) expandedMaxTextW else minimalMaxTextW
