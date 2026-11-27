@@ -330,6 +330,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var addressBarMorphController: AddressBarMorphController
     private lateinit var toolbarContrastController: ToolbarContrastController
     private var isOmniboxPillHiddenForStartPage: Boolean? = null
+    private var lastEffectiveToolbarLayoutMode: PrefsManager.BrowserBarLayout? = null
     private var isTabSessionReady = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var isHomeFavoritesEditing: Boolean = false
@@ -1256,6 +1257,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        clearSiteFullscreenMode(animated = false)
         setIntent(intent)
         handleIncomingIntent(intent)
     }
@@ -1496,6 +1498,9 @@ class BrowserActivity : AppCompatActivity() {
         super.onStop()
         cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
+        if (!isChangingConfigurations && !isInPictureInPictureMode && !isFullscreenVideoActive()) {
+            clearSiteFullscreenMode(animated = false)
+        }
         persistTabsNow()
         if (isFinishing) {
             activeFileUploadDialog?.dismiss()
@@ -1641,6 +1646,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun configureWindow() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        setImmersiveSystemBars(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode =
@@ -1819,13 +1825,22 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun effectiveToolbarLayoutMode(): PrefsManager.BrowserBarLayout {
+        val pref = prefs.browserBarLayout
+        return if (pref == PrefsManager.BrowserBarLayout.TOP && shouldHideOmniboxPillOnStartPage()) {
+            PrefsManager.BrowserBarLayout.COMPACT
+        } else {
+            pref
+        }
+    }
+
     private fun isHomepageTabBarInline(
         placement: PrefsManager.TabBarPlacement = prefs.tabBarPlacement
     ): Boolean {
         if (!shouldHideOmniboxPillOnStartPage()) return false
         if (prefs.barStyle != PrefsManager.BarStyle.FLOATING) return false
         if (binding.evoToolbarContainer.visibility != View.VISIBLE) return false
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
         return (layoutMode == PrefsManager.BrowserBarLayout.COMPACT &&
             placement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL) ||
             (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
@@ -2187,10 +2202,11 @@ class BrowserActivity : AppCompatActivity() {
     private fun isGroupTabStripAttachedToToolbarEdge(
         placement: PrefsManager.TabBarPlacement = prefs.tabBarPlacement
     ): Boolean {
+        val layoutMode = effectiveToolbarLayoutMode()
         return (placement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL &&
-            prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP) ||
+            layoutMode != PrefsManager.BrowserBarLayout.TOP) ||
             (placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL &&
-                prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP)
+                layoutMode == PrefsManager.BrowserBarLayout.TOP)
     }
 
     private fun handleScrollDirectionInput(dyPx: Int, isAtTop: Boolean, allowHide: Boolean) {
@@ -2328,7 +2344,7 @@ class BrowserActivity : AppCompatActivity() {
         resetScrollMorphSequence()
         val gen = ++barAnimGeneration
         val density = resources.displayMetrics.density
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
         val offscreenY = if (layoutMode == PrefsManager.BrowserBarLayout.TOP) {
             -(measuredBarHeightPx(layoutMode) + lastInsetTopPx + (24 * density))
         } else {
@@ -2404,7 +2420,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun shouldHideBarForIme(): Boolean {
         if (lastImeBottomPx <= 0) return false
         if (binding.etBrowserUrl.hasFocus()) return false
-        return prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP || binding.etHomeUrl.hasFocus()
+        return effectiveToolbarLayoutMode() != PrefsManager.BrowserBarLayout.TOP || binding.etHomeUrl.hasFocus()
     }
 
     private fun horizontalCornerInsetPx(radiusPx: Int, verticalOffsetPx: Int): Int {
@@ -2451,7 +2467,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun updateWebContainerBounds() {
         val topInset = lastInsetTopPx
         val imeBottom = lastImeBottomPx
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
         val barVisible = binding.evoToolbarContainer.visibility != View.GONE
         val edgeMargin = barVerticalGapPx(layoutMode)
         val isHome = activeTab()?.isHome == true
@@ -2479,7 +2495,8 @@ class BrowserActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val topInset = lastInsetTopPx
         val bottomPad = lastInsetBottomPx
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
+        lastEffectiveToolbarLayoutMode = layoutMode
         val barStyle = prefs.barStyle
         lastBarStyleApplied = barStyle
         val isDockStyle = barStyle == PrefsManager.BarStyle.DOCK
@@ -2894,7 +2911,7 @@ class BrowserActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val sidePad = (20 * density).toInt()
         val bottomPad = lastInsetBottomPx
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
         val barVisible = binding.evoToolbarContainer.visibility != View.GONE
 
         val baseTopDp = when {
@@ -2934,6 +2951,26 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun hideSystemBars() {
         setImmersiveSystemBars(true)
+    }
+
+    private fun clearSiteFullscreenMode(animated: Boolean = false) {
+        if (!isSiteFullscreen && !isImmersiveFullscreenLocked) return
+        isSiteFullscreen = false
+        isImmersiveFullscreenLocked = false
+        isImmersiveBarExplicitlyExpanded = false
+        setImmersiveSystemBars(false)
+        syncImmersiveScrollLockState(false, animated = animated)
+        val dark = isDarkUi()
+        val hasWallpaperForeground = prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+            prefs.homepageBgUri.isNotBlank() &&
+            activeTab()?.isIncognito != true &&
+            prefs.wallpaperDimPercent >= 20
+        val homeDark = dark || hasWallpaperForeground
+        val activeIsHome = activeTab()?.isHome == true
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = if (activeIsHome) !homeDark else !dark
+            isAppearanceLightNavigationBars = !dark
+        }
     }
 
     private fun toggleImmersiveFullscreenMode() {
@@ -3553,7 +3590,7 @@ class BrowserActivity : AppCompatActivity() {
         if (lastUnifiedDockSurfaceApplied != useUnifiedSurface || lastBarStyleApplied != barStyle) {
             applyToolbarLayout()
         }
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
         val backdropSource = binding.browserBackdropSource
 
         EvoGlassHelper.applyFrostedBackdropSurface(
@@ -3791,7 +3828,7 @@ class BrowserActivity : AppCompatActivity() {
         isOmniboxPillHiddenForStartPage = hideOmnibox
         addressBarMorphController.preserveSidePillsForHiddenOmnibox = hideOmnibox
 
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
         val isTwoRowBottom = layoutMode == PrefsManager.BrowserBarLayout.BOTTOM
         val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
         val isDockStyle = prefs.barStyle == PrefsManager.BarStyle.DOCK
@@ -3834,7 +3871,7 @@ class BrowserActivity : AppCompatActivity() {
                     .setInterpolator(DecelerateInterpolator())
                     .withEndAction {
                         if (shouldHideOmniboxPillOnStartPage()) {
-                            slot.visibility = if (prefs.browserBarLayout == PrefsManager.BrowserBarLayout.BOTTOM) {
+                            slot.visibility = if (effectiveToolbarLayoutMode() == PrefsManager.BrowserBarLayout.BOTTOM) {
                                 View.GONE
                             } else {
                                 View.INVISIBLE
@@ -3880,6 +3917,11 @@ class BrowserActivity : AppCompatActivity() {
         val isHome = activeTab()?.isHome != false
         val isSheetShowing = binding.bottomSheetMenuOverlay.visibility == View.VISIBLE
         val scrollMode = prefs.scrollToolbarMode
+        val desiredLayoutMode = effectiveToolbarLayoutMode()
+        if (lastEffectiveToolbarLayoutMode != desiredLayoutMode) {
+            applyToolbarLayout()
+            updateGroupTabStripPosition()
+        }
         syncOmniboxPillStartPageVisibility(
             animated = !isSheetShowing &&
                 !isFullscreenVideoActive() &&
@@ -4022,8 +4064,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updatePasswordOverlayPositions() {
         val density = resources.displayMetrics.density
+        val layoutMode = effectiveToolbarLayoutMode()
         (binding.blurPasswordSaveBanner.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            val topExtra = if (prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP &&
+            val topExtra = if (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
                 binding.evoToolbarContainer.visibility == View.VISIBLE
             ) {
                 measuredBarHeightPx(PrefsManager.BrowserBarLayout.TOP) + (8 * density).toInt()
@@ -4043,10 +4086,10 @@ class BrowserActivity : AppCompatActivity() {
         (binding.blurPasswordAutofillBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             val desiredBottom = if (lastImeBottomPx > 0) {
                 lastImeBottomPx + (8 * density).toInt()
-            } else if (prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP &&
+            } else if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
                 binding.evoToolbarContainer.visibility == View.VISIBLE
             ) {
-                bottomToolbarGapPx() + measuredBarHeightPx(prefs.browserBarLayout) + (8 * density).toInt()
+                bottomToolbarGapPx() + measuredBarHeightPx(layoutMode) + (8 * density).toInt()
             } else {
                 lastSystemBottomPx + (12 * density).toInt()
             }
@@ -6759,6 +6802,9 @@ class BrowserActivity : AppCompatActivity() {
         parentTab: BrowserTab? = null,
         groupId: String? = null
     ): WebView {
+        if (switchTo) {
+            clearSiteFullscreenMode(animated = false)
+        }
         val wv = createTabWebView(
             isIncognito = isIncognito,
             isHome = !openAsWebPage,
@@ -6885,18 +6931,13 @@ class BrowserActivity : AppCompatActivity() {
             if (!prev.isHome) captureTabThumbnail(prev)
         }
         activeTabIndex = index
+        clearSiteFullscreenMode(animated = false)
         exitOmniboxEditState(clearFocus = true)
         hideSavePasswordBanner()
         hideAutofillBar()
         val switchedTab = activeTab()
-        if ((isImmersiveFullscreenLocked || isSiteFullscreen) && switchedTab?.isHome == false) {
-            isImmersiveBarExplicitlyExpanded = false
-            isBarHiddenByScroll = true
-            addressBarMorphController.setExpanded(expanded = false, animated = false)
-        } else {
-            isImmersiveBarExplicitlyExpanded = false
-            setBarHiddenByScroll(hidden = false, animate = false)
-        }
+        isImmersiveBarExplicitlyExpanded = false
+        setBarHiddenByScroll(hidden = false, animate = false)
         val active = switchedTab ?: return
         val activeWv = ensureTabWebView(active)
         attachWebViewScrollAndTouchHandlers(activeWv, active)
@@ -6943,6 +6984,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showHomeOnActiveTab() {
         val tab = activeTab() ?: return
+        clearSiteFullscreenMode(animated = false)
         resetScrollMorphSequence()
         hideSavePasswordBanner()
         hideAutofillBar()
@@ -7037,7 +7079,7 @@ class BrowserActivity : AppCompatActivity() {
         val lp = binding.groupTabStripBar.layoutParams as? FrameLayout.LayoutParams ?: return
         val density = resources.displayMetrics.density
         val placement = prefs.tabBarPlacement
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
         val barH = visibleToolbarHeightPx(layoutMode)
         val gap = (8 * density).toInt()
 
@@ -7394,11 +7436,12 @@ class BrowserActivity : AppCompatActivity() {
         val placement = prefs.tabBarPlacement
         val isVertical = placement == PrefsManager.TabBarPlacement.LEFT_VERTICAL ||
             placement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+        val layoutMode = effectiveToolbarLayoutMode()
         val attachedToToolbarEdge =
             (placement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL &&
-                prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP) ||
+                layoutMode != PrefsManager.BrowserBarLayout.TOP) ||
                 (placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL &&
-                    prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP)
+                    layoutMode == PrefsManager.BrowserBarLayout.TOP)
         val shouldHide = active == null ||
             group == null ||
             isFullscreenVideoActive() ||
@@ -7771,7 +7814,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateTabBarDockHandlePosition(edge: PrefsManager.TabBarPlacement) {
         val density = resources.displayMetrics.density
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
         val barH = visibleToolbarHeightPx(layoutMode)
         val barVisible = binding.evoToolbarContainer.visibility == View.VISIBLE && !isBarHiddenByScroll
         val inlineOnHomepage = isHomepageTabBarInline(edge)
@@ -7914,7 +7957,7 @@ class BrowserActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val dark = isDarkUi()
         val primaryText = if (dark) Color.WHITE else Color.parseColor("#111114")
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
         val barH = measuredBarHeightPx(layoutMode)
         val gap = (8 * density).toInt()
 
@@ -8343,7 +8386,7 @@ class BrowserActivity : AppCompatActivity() {
         val hostLoc = IntArray(2)
         host.getLocationOnScreen(hostLoc)
 
-        val layoutMode = prefs.browserBarLayout
+        val layoutMode = effectiveToolbarLayoutMode()
         val placement = prefs.tabBarPlacement
         val trashW = (146f * density).roundToInt()
         val trashH = (44f * density).roundToInt()
@@ -9259,11 +9302,12 @@ class BrowserActivity : AppCompatActivity() {
         val bottomOffset = if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
             lastSystemBottomPx + (74 * density).toInt()
         } else {
+            val layoutMode = effectiveToolbarLayoutMode()
             val isBottomBarVisible = binding.evoToolbarContainer.visibility == View.VISIBLE &&
-                prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
+                layoutMode != PrefsManager.BrowserBarLayout.TOP
             val groupStripExtra = if (binding.groupTabStripBar.visibility == View.VISIBLE &&
                 prefs.tabBarPlacement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL &&
-                prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP &&
+                layoutMode != PrefsManager.BrowserBarLayout.TOP &&
                 !isHomepageTabBarInline(PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL)
             ) {
                 (50 * density).toInt()
@@ -9271,7 +9315,7 @@ class BrowserActivity : AppCompatActivity() {
                 0
             }
             if (isBottomBarVisible) {
-                bottomToolbarGapPx() + visibleToolbarHeightPx(prefs.browserBarLayout) + groupStripExtra + (12 * density).toInt()
+                bottomToolbarGapPx() + visibleToolbarHeightPx(layoutMode) + groupStripExtra + (12 * density).toInt()
             } else {
                 lastSystemBottomPx + (20 * density).toInt()
             }
@@ -9983,12 +10027,13 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
 
+            val cachedFavicon = loadCachedFavicon(entry.url)
             val iconBoxSize = (36 * density).toInt()
             val iconSquircle = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize).apply {
                     marginEnd = (12 * density).toInt()
                 }
-                background = makeStartPageGlassDrawable(dark, 11f)
+                background = if (cachedFavicon != null) null else makeStartPageGlassDrawable(dark, 11f)
                 clipToOutline = true
                 outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: Outline) {
@@ -9996,16 +10041,14 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             }
-            val cachedFavicon = loadCachedFavicon(entry.url)
             if (cachedFavicon != null) {
                 val iv = ImageView(this).apply {
-                    val pad = (7 * density).toInt()
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
-                    setPadding(pad, pad, pad, pad)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setPadding(0, 0, 0, 0)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
                     setImageBitmap(cachedFavicon)
                 }
                 iconSquircle.addView(iv)
@@ -10096,14 +10139,17 @@ class BrowserActivity : AppCompatActivity() {
                 prefs.wallpaperDimPercent >= 20
             )
         val tileBinding = ItemFavoriteSquircleBinding.inflate(layoutInflater)
+        val cachedFavicon = if (item.isAddButton) null else loadCachedFavicon(item.url)
         val iconBoxSize = (48 * density).toInt()
         val squircleRadiusPx = 14f * density
         val iconLp = tileBinding.favoriteSquircleIconFrame.layoutParams
         iconLp.width = iconBoxSize
         iconLp.height = iconBoxSize
         tileBinding.favoriteSquircleIconFrame.layoutParams = iconLp
-        tileBinding.favoriteSquircleIconFrame.background = makeStartPageGlassDrawable(homeDark, 14f)
-        tileBinding.favoriteSquircleIconFrame.elevation = if (item.isAddButton) 0f else 2.5f * density
+        val useGlassBackdrop = item.isAddButton || cachedFavicon == null
+        tileBinding.favoriteSquircleIconFrame.background =
+            if (useGlassBackdrop) makeStartPageGlassDrawable(homeDark, 14f) else null
+        tileBinding.favoriteSquircleIconFrame.elevation = if (item.isAddButton || !useGlassBackdrop) 0f else 2.5f * density
         tileBinding.favoriteSquircleIconFrame.clipToOutline = true
         tileBinding.favoriteSquircleIconFrame.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -10121,9 +10167,10 @@ class BrowserActivity : AppCompatActivity() {
             tileBinding.tvFavoriteMonogram.visibility = View.GONE
         } else {
             tileBinding.ivFavoriteAddPlus.visibility = View.GONE
-            val cachedFavicon = loadCachedFavicon(item.url)
             if (cachedFavicon != null) {
                 tileBinding.ivFavoriteFavicon.visibility = View.VISIBLE
+                tileBinding.ivFavoriteFavicon.setPadding(0, 0, 0, 0)
+                tileBinding.ivFavoriteFavicon.scaleType = ImageView.ScaleType.CENTER_CROP
                 tileBinding.ivFavoriteFavicon.setImageBitmap(cachedFavicon)
                 tileBinding.tvFavoriteMonogram.visibility = View.GONE
             } else {
@@ -14356,7 +14403,7 @@ class BrowserActivity : AppCompatActivity() {
             val accent = activeAccentColor()
             val privatePurple = privateAccentColor(dark)
             val textColor = if (dark) Color.WHITE else Color.parseColor("#111114")
-            val isTop = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
+            val isTop = effectiveToolbarLayoutMode() == PrefsManager.BrowserBarLayout.TOP
 
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -14430,9 +14477,6 @@ class BrowserActivity : AppCompatActivity() {
             addRow("New Private Tab", R.drawable.ic_incognito, privatePurple) {
                 openNewTab(url = null, switchTo = true, isIncognito = true)
             }
-            addRow("Customize Start Page", R.drawable.ic_appearance, accent) {
-                startActivity(Intent(this@BrowserActivity, StartPageSettingsActivity::class.java))
-            }
 
             card.measure(
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
@@ -14457,7 +14501,9 @@ class BrowserActivity : AppCompatActivity() {
             anchor.getLocationInWindow(loc)
             val screenW = resources.displayMetrics.widthPixels
             val margin = (12 * density).toInt()
-            val x = (loc[0] + anchor.width - popupW).coerceIn(
+            val anchorLeftSide = (loc[0] + anchor.width / 2) < (screenW / 2)
+            val desiredX = if (anchorLeftSide) loc[0] else (loc[0] + anchor.width - popupW)
+            val x = desiredX.coerceIn(
                 margin,
                 (screenW - popupW - margin).coerceAtLeast(margin)
             )

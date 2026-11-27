@@ -593,7 +593,7 @@
                     android:clipToPadding="false"
                     android:orientation="vertical">
 
-        <!-- Compact / Top / URL Row: [ Tabs ]  [ URL capsule ]  [ ... ] -->
+        <!-- Compact / Top / URL Row: [ ... ]  [ URL capsule ]  [ Tabs ] -->
         <LinearLayout
             android:id="@+id/evoBottomChrome"
             android:layout_width="match_parent"
@@ -607,46 +607,24 @@
             android:paddingEnd="14dp"
             android:paddingBottom="0dp">
 
-            <!-- Separate Round Glass Tabs Button -->
+            <!-- Separate Round Glass Menu (...) Button -->
             <com.evo.evorez.ui.FrostedBackdropView
-                android:id="@+id/blurTabsPill"
+                android:id="@+id/blurMenuPill"
                 android:layout_width="42dp"
                 android:layout_height="42dp">
 
-                <FrameLayout
-                    android:id="@+id/btnCompactTabs"
+                <ImageButton
+                    android:id="@+id/btnBrowserMenu"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:contentDescription="@string/browser_tabs"
-                    android:focusable="true">
-
-                    <ImageView
-                        android:id="@+id/ivCompactTabsIcon"
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_tabs"
-                        app:tint="?android:attr/textColorPrimary" />
-
-                    <TextView
-                        android:id="@+id/tvCompactTabCount"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:layout_marginTop="0.5dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:includeFontPadding="false"
-                        android:text="1"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="9sp"
-                        android:textStyle="bold" />
-                </FrameLayout>
+                    android:contentDescription="@string/browser_menu_open"
+                    android:padding="11dp"
+                    android:src="@drawable/ic_more_horiz"
+                    app:tint="?android:attr/textColorPrimary" />
             </com.evo.evorez.ui.FrostedBackdropView>
 
-            <!-- Centered Wrapper Slot so [3] and [...] stay static during pill morph -->
+            <!-- Centered Wrapper Slot so [...] and [3] stay static during pill morph -->
             <FrameLayout
                 android:id="@+id/omniboxSlot"
                 android:layout_width="0dp"
@@ -851,21 +829,43 @@
                 </com.evo.evorez.ui.FrostedBackdropView>
             </FrameLayout>
 
-            <!-- Separate Round Glass Menu (...) Button -->
+            <!-- Separate Round Glass Tabs Button -->
             <com.evo.evorez.ui.FrostedBackdropView
-                android:id="@+id/blurMenuPill"
+                android:id="@+id/blurTabsPill"
                 android:layout_width="42dp"
                 android:layout_height="42dp">
 
-                <ImageButton
-                    android:id="@+id/btnBrowserMenu"
+                <FrameLayout
+                    android:id="@+id/btnCompactTabs"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/browser_menu_open"
-                    android:padding="11dp"
-                    android:src="@drawable/ic_more_horiz"
-                    app:tint="?android:attr/textColorPrimary" />
+                    android:clickable="true"
+                    android:contentDescription="@string/browser_tabs"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:id="@+id/ivCompactTabsIcon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_tabs"
+                        app:tint="?android:attr/textColorPrimary" />
+
+                    <TextView
+                        android:id="@+id/tvCompactTabCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:layout_marginTop="0.5dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="false"
+                        android:text="1"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="9sp"
+                        android:textStyle="bold" />
+                </FrameLayout>
             </com.evo.evorez.ui.FrostedBackdropView>
         </LinearLayout>
 
@@ -887,6 +887,39 @@
                 android:orientation="horizontal"
                 android:paddingTop="4dp"
                 android:paddingBottom="4dp">
+
+                <ImageButton
+                    android:id="@+id/btnNavBarMenu"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/browser_menu_open"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_more_horiz"
+                    app:tint="?android:attr/textColorPrimary" />
+
+                <ImageButton
+                    android:id="@+id/btnNavBarForward"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/browser_forward"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_forward"
+                    app:tint="?android:attr/textColorPrimary" />
+
+                <ImageButton
+                    android:id="@+id/btnNavBarHome"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/browser_home"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_home"
+                    app:tint="?android:attr/textColorPrimary" />
 
                 <FrameLayout
                     android:id="@+id/btnNavBarTabs"
@@ -920,39 +953,6 @@
                         android:textSize="9sp"
                         android:textStyle="bold" />
                 </FrameLayout>
-
-                <ImageButton
-                    android:id="@+id/btnNavBarForward"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/browser_forward"
-                    android:padding="7dp"
-                    android:src="@drawable/ic_forward"
-                    app:tint="?android:attr/textColorPrimary" />
-
-                <ImageButton
-                    android:id="@+id/btnNavBarHome"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/browser_home"
-                    android:padding="7dp"
-                    android:src="@drawable/ic_home"
-                    app:tint="?android:attr/textColorPrimary" />
-
-                <ImageButton
-                    android:id="@+id/btnNavBarMenu"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/browser_menu_open"
-                    android:padding="7dp"
-                    android:src="@drawable/ic_more_horiz"
-                    app:tint="?android:attr/textColorPrimary" />
             </LinearLayout>
         </com.evo.evorez.ui.FrostedBackdropView>
 
