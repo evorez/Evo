@@ -87,6 +87,8 @@
     <string name="browser_add">Save</string>
     <string name="browser_remove">Delete</string>
     <string name="browser_adblock_shields">Privacy &amp; Shields</string>
+    <string name="evo_shield_badge_text" translatable="false">𝙴𝚅𝙾</string>
+    <string name="privacy_card_shield_label" translatable="false">𝙴𝚅𝙾 𝚂𝙷𝙸𝙴𝙻𝙳</string>
     <string name="browser_search_hint">Search or enter URL</string>
     <string name="browser_youtube_search_hint">Search YouTube or enter URL</string>
     <string name="browser_youtube_mode_on">YouTube search active</string>

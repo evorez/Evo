@@ -140,27 +140,24 @@
         android:orientation="horizontal"
         android:visibility="gone">
 
-        <LinearLayout
+        <FrameLayout
             android:id="@+id/btnUnifiedShield"
-            android:layout_width="wrap_content"
-            android:layout_height="24dp"
-            android:layout_marginStart="6dp"
-            android:layout_marginEnd="4dp"
+            android:layout_width="34dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
             android:clickable="true"
             android:contentDescription="@string/browser_adblock_shields"
             android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
             android:tag="keep">
 
             <ImageView
                 android:id="@+id/ivUnifiedShield"
-                android:layout_width="12dp"
-                android:layout_height="12dp"
+                android:layout_width="27dp"
+                android:layout_height="27dp"
+                android:layout_gravity="center"
                 android:contentDescription="@null"
-                android:src="@drawable/ic_shield"
+                android:src="@drawable/ic_shield_evo"
                 android:tag="keep"
                 app:tint="#34C759" />
 
@@ -168,15 +165,17 @@
                 android:id="@+id/tvUnifiedEvoLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="2dp"
-                android:fontFamily="sans-serif-black"
+                android:layout_gravity="center"
+                android:fontFamily="monospace"
                 android:includeFontPadding="false"
-                android:letterSpacing="0.08"
+                android:maxLines="1"
+                android:singleLine="true"
                 android:tag="keep"
-                android:text="EVO"
+                android:text="@string/evo_shield_badge_text"
                 android:textColor="#34C759"
-                android:textSize="9sp"
-                android:textStyle="bold" />
+                android:textSize="6.5sp"
+                android:textStyle="bold"
+                android:translationY="-1.3dp" />
 
             <TextView
                 android:id="@+id/tvUnifiedBlockedBadge"
@@ -184,7 +183,7 @@
                 android:layout_height="wrap_content"
                 android:tag="keep"
                 android:visibility="gone" />
-        </LinearLayout>
+        </FrameLayout>
 
         <FrameLayout
             android:id="@+id/btnCapsuleReload"

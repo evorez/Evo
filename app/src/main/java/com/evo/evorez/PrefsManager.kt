@@ -1404,6 +1404,53 @@ class PrefsManager(context: Context) {
         return autoFullscreenAllowlist.any { hostMatchesRule(h, it) }
     }
 
+    var persistentFullscreenDomains: Set<String>
+        get() {
+            val raw = prefs.getStringSet(KEY_PERSISTENT_FULLSCREEN_DOMAINS, emptySet()) ?: emptySet()
+            return raw.mapNotNull { normalizeFullscreenDomain(it) }.toSet()
+        }
+        set(value) {
+            val cleaned = value.mapNotNull { normalizeFullscreenDomain(it) }.toSet()
+            prefs.edit().putStringSet(KEY_PERSISTENT_FULLSCREEN_DOMAINS, cleaned).apply()
+        }
+
+    fun addFullscreenDomain(hostOrUrl: String?): Boolean {
+        val normalized = normalizeFullscreenDomain(hostOrUrl) ?: return false
+        val updated = persistentFullscreenDomains.toMutableSet()
+        val added = updated.add(normalized)
+        persistentFullscreenDomains = updated
+        return added
+    }
+
+    fun removeFullscreenDomain(hostOrUrl: String?): Boolean {
+        val normalized = normalizeFullscreenDomain(hostOrUrl) ?: return false
+        val updated = persistentFullscreenDomains.toMutableSet()
+        val removed = updated.remove(normalized)
+        persistentFullscreenDomains = updated
+        return removed
+    }
+
+    fun isDomainFullscreen(hostOrUrl: String?): Boolean {
+        val normalized = normalizeFullscreenDomain(hostOrUrl) ?: return false
+        return persistentFullscreenDomains.contains(normalized)
+    }
+
+    fun isFullscreenEligibleUrl(url: String?): Boolean {
+        val raw = url?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val lower = raw.lowercase(Locale.US)
+        if (lower.startsWith("evo:") || lower.startsWith("about:")) return false
+        return try {
+            val uri = Uri.parse(raw)
+            val scheme = uri.scheme?.lowercase(Locale.US)
+            if (scheme != null && scheme != "http" && scheme != "https") {
+                return false
+            }
+            normalizeFullscreenDomain(raw) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun matchedAutoFullscreenRule(url: String?): String? {
         if (!autoFullscreenAppModeEnabled || url.isNullOrBlank()) return null
         return try {
@@ -1548,6 +1595,7 @@ class PrefsManager(context: Context) {
         private const val KEY_AUTO_FS_ALLOWLIST = "auto_fullscreen_allowlist"
         private const val KEY_AUTO_FS_ALLOWLIST_INIT = "auto_fullscreen_allowlist_init"
         private const val KEY_AUTO_FS_EXCLUDED_HOSTS = "auto_fullscreen_excluded_hosts"
+        private const val KEY_PERSISTENT_FULLSCREEN_DOMAINS = "persistent_fullscreen_domains"
         private const val KEY_KEEP_SIGNED_IN_ENABLED = "keep_signed_in_enabled"
         private const val KEY_KEEP_SIGNED_IN_HOSTS = "keep_signed_in_hosts"
         private const val KEY_KEEP_SIGNED_IN_HOSTS_INIT = "keep_signed_in_hosts_init"
@@ -1606,6 +1654,41 @@ class PrefsManager(context: Context) {
             val r = rule.lowercase(Locale.US).trimEnd('.')
             if (h.isEmpty() || r.isEmpty()) return false
             return h == r || h.endsWith(".$r")
+        }
+
+        fun normalizeFullscreenDomain(rawHostOrUrl: String?): String? {
+            val raw = rawHostOrUrl?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: return null
+            if (raw.startsWith("evo:") || raw.startsWith("about:")) return null
+            var candidate = if (raw.contains("://")) {
+                try {
+                    val uri = Uri.parse(raw)
+                    val scheme = uri.scheme?.lowercase(Locale.US)
+                    if (scheme != null && scheme != "http" && scheme != "https") {
+                        return null
+                    }
+                    uri.host?.lowercase(Locale.US).orEmpty()
+                } catch (_: Exception) {
+                    ""
+                }
+            } else {
+                raw.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
+            }
+            candidate = candidate.trim('.')
+            if (candidate.isEmpty() || candidate.contains(' ')) return null
+            while (true) {
+                val stripped = when {
+                    candidate.startsWith("www.") -> candidate.removePrefix("www.")
+                    candidate.startsWith("m.") -> candidate.removePrefix("m.")
+                    else -> null
+                }
+                if (stripped != null && stripped.contains('.')) {
+                    candidate = stripped
+                } else {
+                    break
+                }
+            }
+            candidate = candidate.trim('.')
+            return candidate.takeIf { it.isNotEmpty() }
         }
     }
 }

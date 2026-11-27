@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
+import com.evo.evorez.R
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.min
@@ -50,9 +51,10 @@ class PrivacyAnalogArcView @JvmOverloads constructor(
     private val pivotCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
+    private val shieldLabel: String = context.getString(R.string.privacy_card_shield_label)
     private val microLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     }
 
     private val arcRect = RectF()
@@ -162,7 +164,14 @@ class PrivacyAnalogArcView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, 1.8f * density, pivotCorePaint)
 
         // 6. Micro dial status label beneath hub
-        microLabelPaint.textSize = 8.5f * density
+        val label = if (shieldsEnabled) shieldLabel else "OFF"
+        val baseTextSize = 7.5f * density
+        microLabelPaint.textSize = baseTextSize
+        val maxLabelWidth = (w - 6f * density).coerceAtLeast(32f * density)
+        val measuredWidth = microLabelPaint.measureText(label)
+        if (measuredWidth > maxLabelWidth && measuredWidth > 0f) {
+            microLabelPaint.textSize = (baseTextSize * (maxLabelWidth / measuredWidth)).coerceAtLeast(5.2f * density)
+        }
         microLabelPaint.color = Color.argb(
             200,
             Color.red(inkColor),
@@ -170,7 +179,7 @@ class PrivacyAnalogArcView @JvmOverloads constructor(
             Color.blue(inkColor)
         )
         canvas.drawText(
-            if (shieldsEnabled) "SHIELD" else "OFF",
+            label,
             cx,
             cy + 14.5f * density,
             microLabelPaint
