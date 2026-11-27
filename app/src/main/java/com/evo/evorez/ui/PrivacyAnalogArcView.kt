@@ -51,10 +51,24 @@ class PrivacyAnalogArcView @JvmOverloads constructor(
     private val pivotCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    private val shieldLabel: String = context.getString(R.string.privacy_card_shield_label)
     private val microLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val shieldLabel: String = run {
+        val candidate = context.getString(R.string.privacy_card_shield_label)
+        var ok = candidate.isNotEmpty()
+        var idx = 0
+        while (idx < candidate.length) {
+            val cp = candidate.codePointAt(idx)
+            val charCount = Character.charCount(cp)
+            if (cp != ' '.code && !microLabelPaint.hasGlyph(candidate.substring(idx, idx + charCount))) {
+                ok = false
+                break
+            }
+            idx += charCount
+        }
+        if (ok) candidate else "EVO SHIELD"
     }
 
     private val arcRect = RectF()

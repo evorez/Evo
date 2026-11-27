@@ -24,6 +24,7 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -1086,6 +1087,13 @@ class BrowserActivity : AppCompatActivity() {
         setContentView(binding.root)
         setupTabBarDockControls()
 
+        val evoBadgeText = getString(R.string.evo_shield_badge_text)
+        val evoGlyphPaint = Paint().apply {
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        }
+        binding.unifiedCapsuleContent.tvUnifiedEvoLabel.text =
+            if (hasAllUnicodeGlyphs(evoGlyphPaint, evoBadgeText)) evoBadgeText else "EVO"
+
         homeSearchProgressDrawable = PillProgressBorderDrawable(
             density = resources.displayMetrics.density,
             topCornerDp = 23f,
@@ -1275,7 +1283,9 @@ class BrowserActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIncomingIntent(intent)
+        if (!handleIncomingIntent(intent)) {
+            reconcileFullscreenForActiveTab(animated = false)
+        }
     }
 
     private fun isDisallowedSchemeText(raw: String): Boolean {
@@ -1457,8 +1467,7 @@ class BrowserActivity : AppCompatActivity() {
             evaluateAppModeForTab(tab, tab.webView?.url ?: tab.savedUrl, isFirstStartOfLoad = false)
         }
         isImmersiveBarExplicitlyExpanded = false
-        val shouldFs = shouldPersistentlyFullscreenTab(resumeTab)
-        applyFullscreenState(shouldFs, animated = false)
+        val shouldFs = reconcileFullscreenForActiveTab(animated = false)
         updateBarVisibilityForActiveTab()
         applyBrowserPreferencesToTabs()
         applyHomepageCustomization()
@@ -1579,6 +1588,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             } else {
                 binding.webContainer.visibility = View.VISIBLE
+                reconcileFullscreenForActiveTab(animated = false)
                 updateBarVisibilityForActiveTab()
                 flushPendingPostVideoUiRefresh()
             }
@@ -3050,6 +3060,30 @@ class BrowserActivity : AppCompatActivity() {
         }
         val host = tab.currentHost?.takeIf { it.isNotBlank() } ?: return false
         return prefs.isDomainFullscreen(host)
+    }
+
+    private fun hasAllUnicodeGlyphs(paint: Paint, text: String): Boolean {
+        if (text.isEmpty()) return false
+        var idx = 0
+        while (idx < text.length) {
+            val cp = text.codePointAt(idx)
+            val charCount = Character.charCount(cp)
+            if (cp != ' '.code && !paint.hasGlyph(text.substring(idx, idx + charCount))) {
+                return false
+            }
+            idx += charCount
+        }
+        return true
+    }
+
+    private fun reconcileFullscreenForActiveTab(
+        urlOverride: String? = null,
+        animated: Boolean = false
+    ): Boolean {
+        if (isFullscreenVideoActive() || isInPictureInPictureMode) return isSiteFullscreen
+        val shouldFs = shouldPersistentlyFullscreenTab(activeTab(), urlOverride = urlOverride)
+        applyFullscreenState(shouldFs, animated = animated)
+        return shouldFs
     }
 
     private fun applyFullscreenState(enabled: Boolean, animated: Boolean = false) {
@@ -5705,8 +5739,7 @@ class BrowserActivity : AppCompatActivity() {
                 if (view == activeWebView() && activeTab()?.isHome == false) {
                     if (isAutofillBarShownForTab) hideAutofillBar()
                     isImmersiveBarExplicitlyExpanded = false
-                    val shouldFs = shouldPersistentlyFullscreenTab(tabRef, urlOverride = url)
-                    applyFullscreenState(shouldFs, animated = false)
+                    val shouldFs = reconcileFullscreenForActiveTab(urlOverride = url, animated = false)
                     if (!shouldFs) {
                         setBarHiddenByScroll(hidden = false, animate = false)
                     }
@@ -5747,10 +5780,7 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
                 if (view == activeWebView() && !tabRef.isHome) {
-                    val shouldFs = shouldPersistentlyFullscreenTab(tabRef, urlOverride = url)
-                    if (shouldFs != isSiteFullscreen) {
-                        applyFullscreenState(shouldFs, animated = false)
-                    }
+                    reconcileFullscreenForActiveTab(urlOverride = url, animated = false)
                     if (!url.isNullOrBlank() && !binding.etBrowserUrl.hasFocus()) {
                         syncOmniboxDisplay(formatAddressDisplay(url, false), focused = false, isPage = true)
                     }
@@ -5763,10 +5793,7 @@ class BrowserActivity : AppCompatActivity() {
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
                 if (view == activeWebView() && !tabRef.isHome) {
-                    val shouldFs = shouldPersistentlyFullscreenTab(tabRef, urlOverride = url)
-                    if (shouldFs != isSiteFullscreen) {
-                        applyFullscreenState(shouldFs, animated = false)
-                    }
+                    reconcileFullscreenForActiveTab(urlOverride = url, animated = false)
                 }
                 if (prefs.browserDesktopMode) {
                     applyDesktopViewportJs(view, desktopEnabled = true)
@@ -5800,10 +5827,7 @@ class BrowserActivity : AppCompatActivity() {
                     persistTabFaviconAsync(tabRef, url ?: tabRef.savedUrl, viewFav)
                 }
                 if (view == activeWebView() && activeTab()?.isHome == false) {
-                    val shouldFs = shouldPersistentlyFullscreenTab(tabRef, urlOverride = url)
-                    if (shouldFs != isSiteFullscreen) {
-                        applyFullscreenState(shouldFs, animated = false)
-                    }
+                    val shouldFs = reconcileFullscreenForActiveTab(urlOverride = url, animated = false)
                     binding.browserProgress.visibility = View.GONE
                     updatePillLoadingProgress(100)
                     updateMiniPillContent()
@@ -6870,6 +6894,7 @@ class BrowserActivity : AppCompatActivity() {
         applyGlassBarSurfaceForActiveTab()
         updateBottomSheetMetrics()
         pendingPostVideoUiRefresh = false
+        reconcileFullscreenForActiveTab(animated = false)
     }
 
     private fun exitFullscreenVideo() {
@@ -7089,8 +7114,7 @@ class BrowserActivity : AppCompatActivity() {
         val active = switchedTab ?: return
         val activeWv = ensureTabWebView(active)
         attachWebViewScrollAndTouchHandlers(activeWv, active)
-        val shouldFs = shouldPersistentlyFullscreenTab(active)
-        applyFullscreenState(shouldFs, animated = false)
+        val shouldFs = reconcileFullscreenForActiveTab(animated = false)
         if (!shouldFs) {
             setBarHiddenByScroll(hidden = false, animate = false)
         }
@@ -7137,12 +7161,12 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun showHomeOnActiveTab() {
         val tab = activeTab() ?: return
-        clearSiteFullscreenMode(animated = false)
         resetScrollMorphSequence()
         hideSavePasswordBanner()
         hideAutofillBar()
         if (!tab.isHome) captureTabThumbnail(tab)
         tab.isHome = true
+        reconcileFullscreenForActiveTab(animated = false)
         tab.isLoading = false
         tab.loadProgress = 0
         tab.favicon = null
@@ -7196,8 +7220,7 @@ class BrowserActivity : AppCompatActivity() {
             wv.isFocusable = true
             wv.isFocusableInTouchMode = true
             wv.bringToFront()
-            val shouldFs = shouldPersistentlyFullscreenTab(tab)
-            applyFullscreenState(shouldFs, animated = false)
+            reconcileFullscreenForActiveTab(animated = false)
             evaluateAppModeForTab(tab, wv.url ?: tab.savedUrl, isFirstStartOfLoad = false)
         }
         updateOmniboxSecurityIcon()
@@ -11166,7 +11189,7 @@ class BrowserActivity : AppCompatActivity() {
                 title = getString(R.string.browser_menu_fullscreen),
                 iconRes = R.drawable.ic_fullscreen,
                 isToggle = true,
-                isChecked = shouldPersistentlyFullscreenTab() || isSiteFullscreen
+                isChecked = shouldPersistentlyFullscreenTab()
             )
             PrefsManager.SheetTileId.BLOCK_IMAGES -> SheetTileSpec(id, "Block Images", R.drawable.ic_data_saver, isToggle = true, isChecked = prefs.dataSaverEnabled)
             PrefsManager.SheetTileId.CLEAR_DATA -> SheetTileSpec(id, getString(R.string.browser_clear_cache), R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30"))
