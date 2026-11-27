@@ -1807,6 +1807,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             if ((right - left) != (oldRight - oldLeft) || top != oldTop || bottom != oldBottom) {
+                addressBarMorphController.invalidateCache()
                 addressBarMorphController.refreshLayoutIfSettled()
             }
         }
@@ -2201,6 +2202,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun syncImmersiveScrollLockState(enabled: Boolean, animated: Boolean = true) {
         isSiteFullscreen = enabled
         isImmersiveFullscreenLocked = enabled
+        addressBarMorphController.setFullscreenMode(enabled, animated = animated)
         resetScrollMorphSequence()
         if (enabled) {
             isImmersiveBarExplicitlyExpanded = false
@@ -3095,6 +3097,7 @@ class BrowserActivity : AppCompatActivity() {
             if (!alreadyLocked) {
                 syncImmersiveScrollLockState(true, animated = animated)
             } else {
+                addressBarMorphController.setFullscreenMode(true, animated = animated)
                 if (!isImmersiveBarExplicitlyExpanded) {
                     val tab = activeTab()
                     if (tab != null && !tab.isHome && !isOmniboxEditing && !binding.etBrowserUrl.hasFocus()) {
@@ -5053,6 +5056,7 @@ class BrowserActivity : AppCompatActivity() {
                     binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextColor(hintColor)
                 }
             }
+            addressBarMorphController.invalidateCache()
             addressBarMorphController.refreshLayoutIfSettled()
             return
         }
@@ -5077,6 +5081,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.tvBrowserUrlDisplay.text = shown
             binding.tvBrowserUrlDisplay.visibility = View.VISIBLE
         }
+        addressBarMorphController.invalidateCache()
         addressBarMorphController.refreshLayoutIfSettled()
     }
 
@@ -5187,11 +5192,6 @@ class BrowserActivity : AppCompatActivity() {
             binding.omniboxLeftGroup.visibility = View.GONE
             binding.omniboxRightGroup.visibility = View.GONE
             addressBarMorphController.setSecurityIconTargets(shieldVisible = isPage, lockVisible = true)
-            val hideMinimalSecurity = (1f - addressBarMorphController.morphFraction) >= 0.85f
-            binding.unifiedCapsuleContent.btnUnifiedShield.visibility =
-                if (!hideMinimalSecurity && isPage) View.VISIBLE else View.GONE
-            binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.visibility =
-                if (!hideMinimalSecurity) View.VISIBLE else View.GONE
             if (!isPage) {
                 val dark = isDarkUi()
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_search)
@@ -5223,15 +5223,12 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         addressBarMorphController.setSecurityIconTargets(shieldVisible = isPage, lockVisible = isPage)
-        val hideMinimalSecurity = (1f - addressBarMorphController.morphFraction) >= 0.85f
         val isMorphMinimized = !addressBarMorphController.isTargetExpanded && !addressBarMorphController.isAnimating
         val showPageActions = isPage && !isMorphMinimized
         binding.omniboxRightGroup.visibility = if (showPageActions) View.VISIBLE else View.GONE
         binding.btnOmniboxShare.visibility = if (showPageActions) View.VISIBLE else View.GONE
         binding.btnBrowserReload.visibility = if (showPageActions) View.VISIBLE else View.GONE
         binding.btnVoiceSearch.visibility = View.GONE
-        binding.btnShield.visibility = if (!hideMinimalSecurity && isPage) View.VISIBLE else View.GONE
-        binding.ivOmniboxIcon.visibility = if (!hideMinimalSecurity && isPage) View.VISIBLE else View.GONE
 
         if (!isPage) {
             return

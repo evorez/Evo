@@ -3,15 +3,27 @@ package com.evo.evorez.ui
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ApplicationInfo
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.view.FrameMetrics
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -21,7 +33,7 @@ import kotlin.math.roundToInt
  *
  * The outer toolbar envelope stays fixed at the maximized height; per-frame animation mutates
  * only GPU-composited properties (translationX, translationY, scaleX, scaleY) and
- * FrostedBackdropView.setMorphDrawBounds() so the WebView, tab strip, and baseline never jump.
+ * FrostedBackdropView.setMorphDrawBounds() using pre-measured cached geometry.
  */
 class AddressBarMorphController(
     private val swipeBar: LinearLayout,
@@ -62,7 +74,24 @@ class AddressBarMorphController(
 
         private const val EXPAND_DURATION_MS = 260L
         private const val COLLAPSE_DURATION_MS = 220L
+        private const val FULLSCREEN_HEIGHT_DURATION_MS = 160L
         private val MORPH_INTERPOLATOR = PathInterpolator(0.32f, 0.72f, 0f, 1f)
+        private const val FRAME_JANK_THRESHOLD_NS = 16_666_667L
+        private const val PERF_LOG_TAG = "EvoMorphPerf"
+
+        private fun findActivityWindow(context: Context): Window? {
+            var current: Context? = context
+            while (current is ContextWrapper) {
+                if (current is Activity) return current.window
+                current = current.baseContext
+            }
+            return (current as? Activity)?.window
+        }
+    }
+
+    private enum class DriverMode {
+        MORPH,
+        FULLSCREEN_HEIGHT_ONLY
     }
 
     var morphFraction: Float = 1f
@@ -81,8 +110,14 @@ class AddressBarMorphController(
         get() = morphAnimator.isRunning
 
     private var targetExpanded: Boolean = true
+    private var driverMode: DriverMode = DriverMode.MORPH
+    private var animStartMorphFraction: Float = 1f
     private var animEndFraction: Float = 1f
     private var animTargetExpanded: Boolean = true
+    private var isFullscreenMode: Boolean = false
+    private var fullscreenFactor: Float = 0f
+    private var animStartFullscreenFactor: Float = 0f
+    private var animEndFullscreenFactor: Float = 0f
     private var isCancelledForRetarget: Boolean = false
     private var isCancelledExplicitly: Boolean = false
 
@@ -101,10 +136,28 @@ class AddressBarMorphController(
     private var dockBottomInsetPx: Int = 0
     private var dockTopInsetPx: Int = 0
 
+    // Pre-measured cached geometry read by applyFraction().
+    private var cacheValid: Boolean = false
+    private var cachedMaxH: Float = 0f
+    private var cachedFullscreenMinH: Float = 0f
+    private var cachedPillW: Float = 0f
+    private var cachedPillH: Float = 0f
+    private var cachedMinW: Float = 0f
+    private var cachedFlushW: Float = 0f
+    private var cachedFlushH: Float = 0f
+    private var cachedNavRowW: Float = 0f
+    private var cachedNavRowH: Float = 0f
+    private var cachedLeftClusterW: Float = 0f
+    private var cachedRightClusterW: Float = 0f
+    private var cachedLegacyLeftW: Float = 0f
+    private var cachedLegacyRightW: Float = 0f
+    private var cachedRowDropPx: Float = 0f
+    private var cachedDomainText: String = ""
+
     private val density: Float
         get() = pillContainer.resources.displayMetrics.density
 
-    private val minHeightPx: Int
+    private val fullscreenMinHeightPx: Int
         get() = minimalHeightPx(density)
 
     private val maxHeightPx: Int
@@ -122,16 +175,32 @@ class AddressBarMorphController(
     private val hitRect = Rect()
     private val slotScreenLoc = IntArray(2)
 
+    private val perfLogger: MorphPerfLogger? =
+        if ((pillContainer.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            MorphPerfLogger(pillContainer.context)
+        } else {
+            null
+        }
+
     private val morphAnimator: ValueAnimator = ValueAnimator().apply {
         interpolator = MORPH_INTERPOLATOR
         addUpdateListener { anim ->
-            val f = (anim.animatedValue as Float).coerceIn(0f, 1f)
-            applyFraction(f, allowTextMaxWidthUpdate = false)
+            val t = (anim.animatedValue as Float).coerceIn(0f, 1f)
+            if (driverMode == DriverMode.FULLSCREEN_HEIGHT_ONLY) {
+                fullscreenFactor = lerpFloat(animStartFullscreenFactor, animEndFullscreenFactor, t)
+                applyFraction(morphFraction)
+            } else {
+                fullscreenFactor = lerpFloat(animStartFullscreenFactor, animEndFullscreenFactor, t)
+                val f = lerpFloat(animStartMorphFraction, animEndFraction, t)
+                applyFraction(f)
+            }
         }
         addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationCancel(animation: Animator) {
                 if (!isCancelledForRetarget) {
                     isCancelledExplicitly = true
+                    perfLogger?.stopAndLog()
+                    disableMorphHardwareLayers()
                     setBlurAutoUpdateGuarded(true)
                 }
             }
@@ -141,14 +210,26 @@ class AddressBarMorphController(
                     isCancelledForRetarget = false
                     return
                 }
+                perfLogger?.stopAndLog()
+                disableMorphHardwareLayers()
                 setBlurAutoUpdateGuarded(true)
                 pillContainer.invalidate()
                 flushSurface.invalidate()
                 expandedNavRow?.invalidate()
                 if (!isCancelledExplicitly) {
-                    applyFraction(animEndFraction, allowTextMaxWidthUpdate = true)
-                    updateTouchDelegate(isSettledMinimized = !animTargetExpanded)
-                    onStateChanged?.invoke(animTargetExpanded, true)
+                    fullscreenFactor = animEndFullscreenFactor
+                    if (driverMode == DriverMode.FULLSCREEN_HEIGHT_ONLY) {
+                        applyFraction(morphFraction)
+                        updateTouchDelegate(isSettledMinimized = isMinimized)
+                    } else {
+                        // Settle visibility (including Lock/Shield GONE on collapse) and
+                        // immediately re-apply the end fraction using the SAME cached geometry.
+                        applySettledVisibilityAndInteractions(expanded = animTargetExpanded)
+                        updateSettledDomainMaxWidth(expanded = animTargetExpanded)
+                        applyFraction(animEndFraction)
+                        updateTouchDelegate(isSettledMinimized = !animTargetExpanded)
+                        onStateChanged?.invoke(animTargetExpanded, true)
+                    }
                 }
                 isCancelledExplicitly = false
             }
@@ -168,6 +249,15 @@ class AddressBarMorphController(
         pillContainer.translationZ = 4f * density
         expandedNavRow?.clipChildren = true
         expandedNavRow?.clipToPadding = true
+        unifiedDomainDisplay?.let { display ->
+            if (display.gravity != Gravity.CENTER) {
+                display.gravity = Gravity.CENTER
+            }
+        }
+    }
+
+    fun invalidateCache() {
+        cacheValid = false
     }
 
     fun configurePlacement(
@@ -190,37 +280,121 @@ class AddressBarMorphController(
         this.dockInnerVerticalPadPx = dockInnerVerticalPadPx
         this.dockBottomInsetPx = dockBottomInsetPx
         this.dockTopInsetPx = dockTopInsetPx
+        invalidateCache()
         if (!isAnimating) {
-            applyFraction(morphFraction, allowTextMaxWidthUpdate = true)
+            applySettledVisibilityAndInteractions(expanded = targetExpanded)
+            prepareMorph(forceMeasureClusters = targetExpanded)
+            updateSettledDomainMaxWidth(expanded = targetExpanded)
+            applyFraction(morphFraction)
             updateTouchDelegate(isSettledMinimized = !targetExpanded)
+        } else {
+            prepareMorph(forceMeasureClusters = false)
         }
+    }
+
+    fun setFullscreenMode(enabled: Boolean, animated: Boolean = true) {
+        val targetFs = if (enabled) 1f else 0f
+        if (isFullscreenMode == enabled && abs(fullscreenFactor - targetFs) < 0.005f) {
+            return
+        }
+        isFullscreenMode = enabled
+        invalidateCache()
+
+        // If a fullscreen height transition is already running, snap cleanly.
+        if (morphAnimator.isRunning && driverMode == DriverMode.FULLSCREEN_HEIGHT_ONLY) {
+            isCancelledForRetarget = true
+            morphAnimator.cancel()
+            isCancelledForRetarget = false
+            perfLogger?.stopAndLog()
+            fullscreenFactor = targetFs
+            animEndFullscreenFactor = targetFs
+            disableMorphHardwareLayers()
+            setBlurAutoUpdateGuarded(true)
+            prepareMorph(forceMeasureClusters = false)
+            applyFraction(morphFraction)
+            updateTouchDelegate(isSettledMinimized = isMinimized)
+            return
+        }
+
+        // If a scroll morph is currently active, update its end height factor in flight.
+        if (morphAnimator.isRunning && driverMode == DriverMode.MORPH) {
+            animEndFullscreenFactor = targetFs
+            prepareMorph(forceMeasureClusters = false)
+            return
+        }
+
+        // When expanded or not minimized or non-animated, apply directly without scroll morph.
+        if (!animated || !isMinimized || targetExpanded || isEditing || (omniboxSlot.width <= 0 && chromeRow.width <= 0)) {
+            fullscreenFactor = targetFs
+            animEndFullscreenFactor = targetFs
+            prepareMorph(forceMeasureClusters = false)
+            applyFraction(morphFraction)
+            updateTouchDelegate(isSettledMinimized = isMinimized)
+            return
+        }
+
+        // Fullscreen toggled while bar is minimized: animate height 36dp <-> 42dp over <= 180ms
+        // on the same single driver without entering the scroll morph path.
+        prepareMorph(forceMeasureClusters = false)
+        driverMode = DriverMode.FULLSCREEN_HEIGHT_ONLY
+        isCancelledExplicitly = false
+        animStartMorphFraction = morphFraction
+        animEndFraction = morphFraction
+        animStartFullscreenFactor = fullscreenFactor
+        animEndFullscreenFactor = targetFs
+        val dist = abs(targetFs - fullscreenFactor).coerceIn(0.20f, 1f)
+        val duration = (FULLSCREEN_HEIGHT_DURATION_MS * dist).roundToInt().toLong()
+
+        omniboxSlot.touchDelegate = null
+        swipeBar.touchDelegate = null
+        setBlurAutoUpdateGuarded(false)
+        perfLogger?.start(
+            direction = if (enabled) "fs_collapse_height" else "fs_expand_height"
+        )
+        morphAnimator.setFloatValues(0f, 1f)
+        morphAnimator.duration = duration
+        morphAnimator.start()
     }
 
     fun setExpanded(expanded: Boolean, animated: Boolean) {
         val target = if (expanded) 1f else 0f
+        val targetFs = if (isFullscreenMode) 1f else 0f
 
         if (!animated || (omniboxSlot.width <= 0 && chromeRow.width <= 0)) {
             targetExpanded = expanded
             cancelAnimator()
+            disableMorphHardwareLayers()
             setBlurAutoUpdateGuarded(true)
+            fullscreenFactor = targetFs
+            animEndFullscreenFactor = targetFs
             if (expanded) {
                 prepareVisibleForExpand()
+            } else {
+                prepareViewsForMorph(expanding = false)
             }
-            applyFraction(target, allowTextMaxWidthUpdate = true)
+            prepareMorph(forceMeasureClusters = expanded)
+            applySettledVisibilityAndInteractions(expanded = expanded)
+            updateSettledDomainMaxWidth(expanded = expanded)
+            applyFraction(target)
             updateTouchDelegate(isSettledMinimized = !expanded)
             onStateChanged?.invoke(expanded, true)
             return
         }
 
-        if (morphAnimator.isRunning && targetExpanded == expanded) {
+        if (morphAnimator.isRunning && driverMode == DriverMode.MORPH && targetExpanded == expanded) {
             return
         }
 
         if (!morphAnimator.isRunning && targetExpanded == expanded && abs(morphFraction - target) < 0.005f) {
+            fullscreenFactor = targetFs
+            animEndFullscreenFactor = targetFs
             if (expanded) {
                 prepareVisibleForExpand()
             }
-            applyFraction(target, allowTextMaxWidthUpdate = true)
+            prepareMorph(forceMeasureClusters = expanded)
+            applySettledVisibilityAndInteractions(expanded = expanded)
+            updateSettledDomainMaxWidth(expanded = expanded)
+            applyFraction(target)
             updateTouchDelegate(isSettledMinimized = !expanded)
             onStateChanged?.invoke(expanded, true)
             return
@@ -230,47 +404,85 @@ class AddressBarMorphController(
         omniboxSlot.touchDelegate = null
         swipeBar.touchDelegate = null
 
-        if (expanded) {
-            prepareVisibleForExpand()
-        }
-
         if (morphAnimator.isRunning) {
             isCancelledForRetarget = true
             morphAnimator.cancel()
             isCancelledForRetarget = false
+            perfLogger?.stopAndLog()
         }
         isCancelledExplicitly = false
 
+        // Before an EXPAND starts: set Lock/Shield VISIBLE, manually measure clusters via
+        // View.measure(UNSPECIFIED), cache all geometry, and immediately apply startFraction
+        // in the same frame so the first drawn frame equals the minimal look.
+        if (expanded) {
+            prepareVisibleForExpand()
+        } else {
+            prepareViewsForMorph(expanding = false)
+        }
+        prepareMorph(forceMeasureClusters = expanded)
+
         val startFraction = morphFraction
+        val startFsFactor = fullscreenFactor
+        applyFraction(startFraction)
+
         val baseDuration = if (expanded) EXPAND_DURATION_MS else COLLAPSE_DURATION_MS
         val remainingRatio = abs(target - startFraction).coerceIn(0.20f, 1f)
         val duration = (baseDuration * remainingRatio).roundToInt().toLong()
 
+        driverMode = DriverMode.MORPH
+        animStartMorphFraction = startFraction
         animEndFraction = target
         animTargetExpanded = expanded
+        animStartFullscreenFactor = startFsFactor
+        animEndFullscreenFactor = targetFs
+
+        setInteractiveViewsEnabled(false)
+        enableMorphHardwareLayers()
         setBlurAutoUpdateGuarded(false)
         onStateChanged?.invoke(expanded, false)
 
-        morphAnimator.setFloatValues(startFraction, target)
+        perfLogger?.start(direction = if (expanded) "expand" else "collapse")
+        morphAnimator.setFloatValues(0f, 1f)
         morphAnimator.duration = duration
         morphAnimator.start()
     }
 
     private fun prepareVisibleForExpand() {
-        if (!isEditing) {
-            if (UNIFIED_CAPSULE_BAR) {
-                val showSeparateSidePills = preserveSidePillsForHiddenOmnibox && !isTwoRowBottom
-                val sidePillVis = if (showSeparateSidePills) View.VISIBLE else View.GONE
-                if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
-                if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis
-                val desiredNavVis = if (isTwoRowBottom) View.VISIBLE else View.GONE
-                if (expandedNavRow != null && expandedNavRow.visibility != desiredNavVis) {
-                    expandedNavRow.visibility = desiredNavVis
-                }
-                if (unifiedLeftCluster?.visibility != View.VISIBLE) unifiedLeftCluster?.visibility = View.VISIBLE
-                if (unifiedDomainGroup?.visibility != View.VISIBLE) unifiedDomainGroup?.visibility = View.VISIBLE
-                if (unifiedRightCluster?.visibility != View.VISIBLE) unifiedRightCluster?.visibility = View.VISIBLE
-            } else if (isTwoRowBottom) {
+        prepareViewsForMorph(expanding = true)
+        onPrepareExpandActions?.invoke()
+    }
+
+    private fun prepareViewsForMorph(expanding: Boolean) {
+        if (isEditing) {
+            if (expandedNavRow != null && expandedNavRow.visibility != View.GONE) {
+                expandedNavRow.visibility = View.GONE
+            }
+            return
+        }
+        if (UNIFIED_CAPSULE_BAR) {
+            val showSeparateSidePills = preserveSidePillsForHiddenOmnibox && !isTwoRowBottom
+            val sidePillVis = if (showSeparateSidePills) View.VISIBLE else View.GONE
+            if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
+            if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis
+            val desiredNavVis = if (isTwoRowBottom) View.VISIBLE else View.GONE
+            if (expandedNavRow != null && expandedNavRow.visibility != desiredNavVis) {
+                expandedNavRow.visibility = desiredNavVis
+            }
+            if (unifiedLeftCluster?.visibility != View.VISIBLE) unifiedLeftCluster?.visibility = View.VISIBLE
+            if (unifiedDomainGroup?.visibility != View.VISIBLE) unifiedDomainGroup?.visibility = View.VISIBLE
+            if (unifiedRightCluster?.visibility != View.VISIBLE) unifiedRightCluster?.visibility = View.VISIBLE
+            // Keep Lock & Shield VISIBLE during both expand and collapse so zero mid-morph layout occurs.
+            val desiredShieldVis = if (wantsShieldVisible) View.VISIBLE else View.GONE
+            val desiredLockVis = if (wantsLockVisible) View.VISIBLE else View.GONE
+            if (unifiedShieldIcon != null && unifiedShieldIcon.visibility != desiredShieldVis) {
+                unifiedShieldIcon.visibility = desiredShieldVis
+            }
+            if (unifiedLockIcon != null && unifiedLockIcon.visibility != desiredLockVis) {
+                unifiedLockIcon.visibility = desiredLockVis
+            }
+        } else {
+            if (isTwoRowBottom) {
                 tabsPill.visibility = View.GONE
                 menuPill.visibility = View.GONE
                 expandedNavRow?.visibility = View.VISIBLE
@@ -279,18 +491,148 @@ class AddressBarMorphController(
                 menuPill.visibility = View.VISIBLE
                 expandedNavRow?.visibility = View.GONE
             }
+            val desiredLeftVis = if (wantsShieldVisible) View.VISIBLE else View.GONE
+            if (leftIconsGroup.visibility != desiredLeftVis) leftIconsGroup.visibility = desiredLeftVis
+            if (expanding && rightIconsGroup.visibility != View.VISIBLE) {
+                rightIconsGroup.visibility = View.VISIBLE
+            }
         }
-        onPrepareExpandActions?.invoke()
+    }
+
+    private fun applySettledVisibilityAndInteractions(expanded: Boolean) {
+        if (isEditing) {
+            if (expandedNavRow != null && expandedNavRow.visibility != View.GONE) {
+                expandedNavRow.visibility = View.GONE
+            }
+            return
+        }
+        if (UNIFIED_CAPSULE_BAR) {
+            val showSeparateSidePills = preserveSidePillsForHiddenOmnibox && !isTwoRowBottom
+            val sidePillVis = if (showSeparateSidePills) View.VISIBLE else View.GONE
+            if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
+            if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis
+
+            if (expanded) {
+                if (unifiedLeftCluster?.visibility != View.VISIBLE) unifiedLeftCluster?.visibility = View.VISIBLE
+                if (unifiedDomainGroup?.visibility != View.VISIBLE) unifiedDomainGroup?.visibility = View.VISIBLE
+                if (unifiedRightCluster?.visibility != View.VISIBLE) unifiedRightCluster?.visibility = View.VISIBLE
+                val desiredShield = if (wantsShieldVisible) View.VISIBLE else View.GONE
+                val desiredLock = if (wantsLockVisible) View.VISIBLE else View.GONE
+                if (unifiedShieldIcon != null && unifiedShieldIcon.visibility != desiredShield) {
+                    unifiedShieldIcon.visibility = desiredShield
+                }
+                if (unifiedLockIcon != null && unifiedLockIcon.visibility != desiredLock) {
+                    unifiedLockIcon.visibility = desiredLock
+                }
+                if (expandedNavRow != null) {
+                    val navVis = if (isTwoRowBottom) View.VISIBLE else View.GONE
+                    if (expandedNavRow.visibility != navVis) expandedNavRow.visibility = navVis
+                }
+            } else {
+                // Resting minimal state: clusters INVISIBLE and Lock/Shield GONE (no hidden touchable/a11y views).
+                if (unifiedLeftCluster != null && unifiedLeftCluster.visibility != View.INVISIBLE) {
+                    unifiedLeftCluster.visibility = View.INVISIBLE
+                }
+                if (unifiedRightCluster != null && unifiedRightCluster.visibility != View.INVISIBLE) {
+                    unifiedRightCluster.visibility = View.INVISIBLE
+                }
+                if (unifiedShieldIcon != null && unifiedShieldIcon.visibility != View.GONE) {
+                    unifiedShieldIcon.visibility = View.GONE
+                }
+                if (unifiedLockIcon != null && unifiedLockIcon.visibility != View.GONE) {
+                    unifiedLockIcon.visibility = View.GONE
+                }
+                if (expandedNavRow != null) {
+                    val navVis = if (isTwoRowBottom) View.INVISIBLE else View.GONE
+                    if (expandedNavRow.visibility != navVis) expandedNavRow.visibility = navVis
+                }
+            }
+
+            setInteractiveViewsEnabled(expanded)
+        } else {
+            val desiredLeftVis = if (expanded && wantsShieldVisible) View.VISIBLE else View.GONE
+            if (leftIconsGroup.visibility != desiredLeftVis) {
+                leftIconsGroup.visibility = desiredLeftVis
+            }
+            val desiredRightVis = if (expanded) View.VISIBLE else View.INVISIBLE
+            if (rightIconsGroup.visibility != desiredRightVis) {
+                rightIconsGroup.visibility = desiredRightVis
+            }
+            if (expandedNavRow != null) {
+                val navVis = when {
+                    !isTwoRowBottom -> View.GONE
+                    expanded -> View.VISIBLE
+                    else -> View.INVISIBLE
+                }
+                if (expandedNavRow.visibility != navVis) expandedNavRow.visibility = navVis
+            }
+        }
+    }
+
+    private fun updateSettledDomainMaxWidth(expanded: Boolean) {
+        val pillWInt = cachedPillW.roundToInt().takeIf { it > 0 } ?: computeMaxPillWidth()
+        if (UNIFIED_CAPSULE_BAR) {
+            val expandedMaxTextW = (pillWInt - cachedLeftClusterW.roundToInt() - cachedRightClusterW.roundToInt() - (12f * density).roundToInt())
+                .coerceAtLeast((52f * density).roundToInt())
+            val minimalMaxTextW = (pillWInt - (16f * density).roundToInt())
+                .coerceAtLeast((52f * density).roundToInt())
+            val desiredUnifiedMaxW = if (expanded) expandedMaxTextW else minimalMaxTextW
+            unifiedDomainDisplay?.let { display ->
+                if (display.maxWidth != desiredUnifiedMaxW) {
+                    display.maxWidth = desiredUnifiedMaxW
+                }
+            }
+        } else {
+            val leftW = cachedLegacyLeftW.roundToInt()
+            val rightW = cachedLegacyRightW.roundToInt()
+            val expandedMaxTextW = (pillWInt - maxOf(leftW, rightW) * 2 - (20f * density).roundToInt())
+                .coerceAtLeast((64f * density).roundToInt())
+            val minimalMaxTextW = (pillWInt - (16f * density).roundToInt())
+                .coerceAtLeast((56f * density).roundToInt())
+            val desiredMaxTextW = if (expanded) expandedMaxTextW else minimalMaxTextW
+            if (domainDisplay.maxWidth != desiredMaxTextW) {
+                domainDisplay.maxWidth = desiredMaxTextW
+            }
+        }
+    }
+
+    private fun setInteractiveViewsEnabled(enabled: Boolean) {
+        for (v in unifiedInteractiveViews) {
+            if (v.isEnabled != enabled) v.isEnabled = enabled
+            if (v.isClickable != enabled) v.isClickable = enabled
+        }
+    }
+
+    private fun enableMorphHardwareLayers() {
+        unifiedLeftCluster?.setLayerTypeIfNeeded(View.LAYER_TYPE_HARDWARE)
+        unifiedRightCluster?.setLayerTypeIfNeeded(View.LAYER_TYPE_HARDWARE)
+        unifiedDomainGroup?.setLayerTypeIfNeeded(View.LAYER_TYPE_HARDWARE)
+    }
+
+    private fun disableMorphHardwareLayers() {
+        unifiedLeftCluster?.setLayerTypeIfNeeded(View.LAYER_TYPE_NONE)
+        unifiedRightCluster?.setLayerTypeIfNeeded(View.LAYER_TYPE_NONE)
+        unifiedDomainGroup?.setLayerTypeIfNeeded(View.LAYER_TYPE_NONE)
+    }
+
+    private fun View.setLayerTypeIfNeeded(type: Int) {
+        if (layerType != type) {
+            setLayerType(type, null)
+        }
     }
 
     fun setSecurityIconTargets(shieldVisible: Boolean, lockVisible: Boolean) {
+        val changed = wantsShieldVisible != shieldVisible || wantsLockVisible != lockVisible
         wantsShieldVisible = shieldVisible
         wantsLockVisible = lockVisible
-        if (!isEditing) {
-            val hideSecurityIcons = (1f - morphFraction) >= 0.85f
+        if (!isEditing && !isAnimating) {
+            if (changed) {
+                invalidateCache()
+            }
+            val showExpandedSecurity = !isMinimized
             if (UNIFIED_CAPSULE_BAR) {
-                val desiredShield = if (!hideSecurityIcons && shieldVisible) View.VISIBLE else View.GONE
-                val desiredLock = if (!hideSecurityIcons && lockVisible) View.VISIBLE else View.GONE
+                val desiredShield = if (showExpandedSecurity && shieldVisible) View.VISIBLE else View.GONE
+                val desiredLock = if (showExpandedSecurity && lockVisible) View.VISIBLE else View.GONE
                 if (unifiedShieldIcon != null && unifiedShieldIcon.visibility != desiredShield) {
                     unifiedShieldIcon.visibility = desiredShield
                 }
@@ -298,17 +640,26 @@ class AddressBarMorphController(
                     unifiedLockIcon.visibility = desiredLock
                 }
             } else {
-                val desiredLeft = if (!hideSecurityIcons && shieldVisible) View.VISIBLE else View.GONE
+                val desiredLeft = if (showExpandedSecurity && shieldVisible) View.VISIBLE else View.GONE
                 if (leftIconsGroup.visibility != desiredLeft) {
                     leftIconsGroup.visibility = desiredLeft
                 }
+            }
+            if (changed) {
+                prepareMorph(forceMeasureClusters = showExpandedSecurity)
+                updateSettledDomainMaxWidth(expanded = showExpandedSecurity)
+                applyFraction(morphFraction)
             }
         }
     }
 
     fun refreshLayoutIfSettled() {
         if (!isAnimating) {
-            applyFraction(morphFraction, allowTextMaxWidthUpdate = true)
+            invalidateCache()
+            applySettledVisibilityAndInteractions(expanded = targetExpanded)
+            prepareMorph(forceMeasureClusters = targetExpanded)
+            updateSettledDomainMaxWidth(expanded = targetExpanded)
+            applyFraction(morphFraction)
             updateTouchDelegate(isSettledMinimized = isMinimized)
         }
     }
@@ -316,6 +667,7 @@ class AddressBarMorphController(
     fun notifyWingOrderChanged() {
         lastExpandedLeftClusterW = 0f
         lastExpandedRightClusterW = 0f
+        invalidateCache()
         refreshLayoutIfSettled()
     }
 
@@ -330,6 +682,83 @@ class AddressBarMorphController(
         pillContainer.setBlurAutoUpdate(enabled)
         flushSurface.setBlurAutoUpdate(enabled)
         expandedNavRow?.setBlurAutoUpdate(enabled)
+    }
+
+    private fun measureClusterWidth(cluster: View?, heightPx: Int): Float {
+        if (cluster == null) return 0f
+        val wSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val hSpec = View.MeasureSpec.makeMeasureSpec(heightPx.coerceAtLeast(1), View.MeasureSpec.EXACTLY)
+        cluster.measure(wSpec, hSpec)
+        return cluster.measuredWidth.toFloat()
+    }
+
+    private fun prepareMorph(forceMeasureClusters: Boolean) {
+        val currentText = (if (UNIFIED_CAPSULE_BAR) (unifiedDomainDisplay ?: domainDisplay) else domainDisplay)
+            .text?.toString().orEmpty()
+        if (cacheValid && currentText == cachedDomainText && !forceMeasureClusters) {
+            return
+        }
+
+        val d = density
+        cachedMaxH = maxHeightPx.toFloat()
+        cachedFullscreenMinH = fullscreenMinHeightPx.toFloat()
+
+        val pillWInt = computeMaxPillWidth()
+        cachedPillW = pillWInt.toFloat()
+        cachedPillH = pillContainer.height.takeIf { it > 0 }?.toFloat() ?: cachedMaxH
+        cachedDomainText = currentText
+        cachedMinW = computeMinPillWidth(pillWInt, currentText).toFloat().coerceAtMost(cachedPillW)
+
+        cachedFlushW = flushSurface.width.toFloat()
+        cachedFlushH = flushSurface.height.toFloat()
+        cachedNavRowW = expandedNavRow?.width?.toFloat() ?: 0f
+        cachedNavRowH = expandedNavRow?.height?.takeIf { it > 0 }?.toFloat() ?: cachedMaxH
+
+        cachedRowDropPx = when {
+            isTopPlacement && isDockStyle -> -dockInnerVerticalPadPx.toFloat()
+            isTwoRowBottom -> (cachedMaxH + navRowGapPx + dockInnerVerticalPadPx)
+            isDockStyle -> dockInnerVerticalPadPx.toFloat()
+            else -> 0f
+        }
+
+        if (UNIFIED_CAPSULE_BAR) {
+            val pillHInt = cachedPillH.roundToInt().coerceAtLeast(1)
+            if (forceMeasureClusters) {
+                val measuredL = measureClusterWidth(unifiedLeftCluster, pillHInt)
+                val measuredR = measureClusterWidth(unifiedRightCluster, pillHInt)
+                if (measuredL > 0f) lastExpandedLeftClusterW = measuredL
+                if (measuredR > 0f) lastExpandedRightClusterW = measuredR
+            } else if (lastExpandedLeftClusterW <= 0f || lastExpandedRightClusterW <= 0f) {
+                val existingL = unifiedLeftCluster?.width?.takeIf { it > 0 }?.toFloat()
+                    ?: measureClusterWidth(unifiedLeftCluster, pillHInt)
+                val existingR = unifiedRightCluster?.width?.takeIf { it > 0 }?.toFloat()
+                    ?: measureClusterWidth(unifiedRightCluster, pillHInt)
+                if (existingL > 0f) lastExpandedLeftClusterW = existingL
+                if (existingR > 0f) lastExpandedRightClusterW = existingR
+            }
+            cachedLeftClusterW = lastExpandedLeftClusterW.takeIf { it > 0f } ?: (100f * d)
+            cachedRightClusterW = lastExpandedRightClusterW.takeIf { it > 0f } ?: (128f * d)
+        } else {
+            val pillHInt = cachedPillH.roundToInt().coerceAtLeast(1)
+            val leftVis = leftIconsGroup.visibility == View.VISIBLE
+            cachedLegacyLeftW = if (leftVis) {
+                (if (forceMeasureClusters) measureClusterWidth(leftIconsGroup, pillHInt)
+                else leftIconsGroup.width.takeIf { it > 0 }?.toFloat() ?: measureClusterWidth(leftIconsGroup, pillHInt))
+                    .takeIf { it > 0f } ?: (54f * d)
+            } else {
+                12f * d
+            }
+            cachedLegacyRightW = (if (forceMeasureClusters) measureClusterWidth(rightIconsGroup, pillHInt)
+            else rightIconsGroup.width.takeIf { it > 0 }?.toFloat() ?: measureClusterWidth(rightIconsGroup, pillHInt))
+                .takeIf { it > 0f } ?: (66f * d)
+        }
+
+        unifiedDomainDisplay?.let { display ->
+            if (display.gravity != Gravity.CENTER) {
+                display.gravity = Gravity.CENTER
+            }
+        }
+        cacheValid = true
     }
 
     private fun computeMaxPillWidth(): Int {
@@ -348,9 +777,8 @@ class AddressBarMorphController(
         return (baseSlotWidth - expandedMargin * 2).coerceAtLeast((120f * density).roundToInt())
     }
 
-    private fun computeMinPillWidth(maxWidth: Int, leftVisible: Boolean, leftWidthPx: Int): Int {
+    private fun computeMinPillWidth(maxWidth: Int, text: String): Int {
         val activeDisplay = if (UNIFIED_CAPSULE_BAR) (unifiedDomainDisplay ?: domainDisplay) else domainDisplay
-        val text = activeDisplay.text?.toString().orEmpty()
         val textW = if (text.isBlank()) 0f else activeDisplay.paint.measureText(text)
         // Minimized capsule hides lock & shield icons and shows only the centered domain.
         val leftReserve = 14f * density
@@ -365,7 +793,12 @@ class AddressBarMorphController(
         return (leftReserve + textW + endPadPx).roundToInt().coerceIn(floorPx, maxScreenAllowance)
     }
 
-    private fun applyFraction(f: Float, allowTextMaxWidthUpdate: Boolean) {
+    /**
+     * Pure geometric frame application: reads ONLY pre-measured cached values and updates ONLY
+     * GPU-composited properties and morph clip bounds. Never mutates visibility, LayoutParams,
+     * measureText, requestLayout(), or wrap_content view widths.
+     */
+    private fun applyFraction(f: Float) {
         morphFraction = f.coerceIn(0f, 1f)
         val settledExpanded = morphFraction >= 0.999f && targetExpanded && !isAnimating
         val settledMinimized = morphFraction <= 0.001f && !targetExpanded && !isAnimating
@@ -378,25 +811,20 @@ class AddressBarMorphController(
             expandedNavRow?.let { navRow ->
                 navRow.translationY = 0f
                 navRow.clearMorphDrawBounds()
-                if (navRow.visibility != View.GONE) navRow.visibility = View.GONE
             }
             return
         }
 
-        val leftVisible = leftIconsGroup.visibility == View.VISIBLE
-        val leftW = if (leftVisible) {
-            leftIconsGroup.width.takeIf { it > 0 } ?: (54f * density).roundToInt()
-        } else {
-            (12f * density).roundToInt()
+        if (!cacheValid) {
+            prepareMorph(forceMeasureClusters = false)
         }
-        val rightW = rightIconsGroup.width.takeIf { it > 0 } ?: (66f * density).roundToInt()
 
-        val pillWInt = computeMaxPillWidth()
-        val pillW = pillWInt.toFloat()
-        val pillH = pillContainer.height.takeIf { it > 0 }?.toFloat() ?: maxHeightPx.toFloat()
-        val minW = computeMinPillWidth(pillWInt, leftVisible, leftW).toFloat().coerceAtMost(pillW)
+        val pillW = cachedPillW
+        val pillH = cachedPillH
+        val minW = cachedMinW
+        val effectiveMinH = lerpFloat(cachedMaxH, cachedFullscreenMinH, fullscreenFactor)
         val curW = lerpFloat(minW, pillW, morphFraction)
-        val curH = lerpFloat(minHeightPx.toFloat().coerceAtMost(pillH), pillH, morphFraction)
+        val curH = lerpFloat(effectiveMinH.coerceAtMost(pillH), pillH, morphFraction)
         val capsuleRadiusPx = minOf(curW, curH) * 0.5f
 
         val drawLeft = (pillW - curW) * 0.5f
@@ -405,24 +833,19 @@ class AddressBarMorphController(
         val drawBottom = pillH
 
         // Keep bottom edge pixel-locked at the stationary baseline without mutating LayoutParams.
-        val rowDropPx = when {
-            isTopPlacement && isDockStyle -> -dockInnerVerticalPadPx.toFloat()
-            isTwoRowBottom -> (maxHeightPx + navRowGapPx + dockInnerVerticalPadPx).toFloat()
-            isDockStyle -> dockInnerVerticalPadPx.toFloat()
-            else -> 0f
-        }
-        chromeRow.translationY = rowDropPx * (1f - morphFraction)
+        chromeRow.translationY = cachedRowDropPx * (1f - morphFraction)
+        val heightDelta = pillH - curH
         innerClipContainer.translationY = if (isTopPlacement && isDockStyle) {
-            -(pillH - curH) * 0.5f
+            -heightDelta * 0.5f
         } else {
-            (pillH - curH) * 0.5f
+            heightDelta * 0.5f
         }
         pillContainer.pivotY = if (isTopPlacement && isDockStyle) 0f else pillH
 
         val touchExpandTop = if (settledMinimized) verticalTouchExpandPx.toFloat() else 0f
         if (settledExpanded || isDockStyle) {
             pillContainer.clearMorphDrawBounds()
-        } else if (pillContainer.width > 0 && pillContainer.height > 0) {
+        } else if (pillW > 0f && pillH > 0f) {
             pillContainer.setMorphDrawBounds(
                 left = drawLeft,
                 top = drawTop,
@@ -434,13 +857,13 @@ class AddressBarMorphController(
         }
 
         if (isDockStyle && !settledExpanded) {
-            val flushW = flushSurface.width.toFloat()
-            val flushH = flushSurface.height.toFloat()
+            val flushW = cachedFlushW
+            val flushH = cachedFlushH
             if (flushW > 0f && flushH > 0f) {
                 flushSurface.pivotY = if (isTopPlacement) 0f else flushH
                 val minFlushW = minW.coerceAtMost(flushW)
                 val flushCurW = lerpFloat(minFlushW, flushW, morphFraction)
-                val flushCurH = lerpFloat(minHeightPx.toFloat().coerceAtMost(flushH), flushH, morphFraction)
+                val flushCurH = lerpFloat(effectiveMinH.coerceAtMost(flushH), flushH, morphFraction)
                 val flushLeft = (flushW - flushCurW) * 0.5f
                 val flushRight = flushLeft + flushCurW
                 val flushTop: Float
@@ -467,85 +890,17 @@ class AddressBarMorphController(
         }
 
         if (UNIFIED_CAPSULE_BAR) {
-            val showSeparateSidePills = preserveSidePillsForHiddenOmnibox && !isTwoRowBottom
-            val sidePillVis = if (showSeparateSidePills) View.VISIBLE else View.GONE
-            if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
-            if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis
-
-            // Minimal State Rule (minimalProgress >= 0.85f): remove Lock & EVO badge
-            // so the solitary pill displays only the centered domain across its full width.
-            val minimalProgress = 1f - morphFraction
-            val hideSecurityIcons = minimalProgress >= 0.85f
-            val desiredShieldVis = if (!hideSecurityIcons && wantsShieldVisible) View.VISIBLE else View.GONE
-            val desiredLockVis = if (!hideSecurityIcons && wantsLockVisible) View.VISIBLE else View.GONE
-
-            val rawLeftW = unifiedLeftCluster?.width?.takeIf { it > 0 }?.toFloat() ?: 0f
-            val rawRightW = unifiedRightCluster?.width?.takeIf { it > 0 }?.toFloat() ?: 0f
-            if (!hideSecurityIcons) {
-                if (rawLeftW > 0f) lastExpandedLeftClusterW = rawLeftW
-                if (rawRightW > 0f) lastExpandedRightClusterW = rawRightW
-            }
-            val leftClusterW = lastExpandedLeftClusterW.takeIf { it > 0f }
-                ?: rawLeftW.takeIf { it > 0f }
-                ?: (100f * density)
-            val rightClusterW = lastExpandedRightClusterW.takeIf { it > 0f }
-                ?: rawRightW.takeIf { it > 0f }
-                ?: (128f * density)
+            val leftClusterW = cachedLeftClusterW
+            val rightClusterW = cachedRightClusterW
             val shrinkRight = pillW - drawRight
             unifiedLeftCluster?.translationX = drawLeft - leftClusterW * (1f - morphFraction)
             unifiedRightCluster?.translationX = -shrinkRight + rightClusterW * (1f - morphFraction)
-
-            val clusterVis = if (settledMinimized) View.INVISIBLE else View.VISIBLE
-            if (unifiedLeftCluster != null && unifiedLeftCluster.visibility != clusterVis) {
-                unifiedLeftCluster.visibility = clusterVis
-            }
-            if (unifiedRightCluster != null && unifiedRightCluster.visibility != clusterVis) {
-                unifiedRightCluster.visibility = clusterVis
-            }
-
-            if (unifiedShieldIcon != null && unifiedShieldIcon.visibility != desiredShieldVis) {
-                unifiedShieldIcon.visibility = desiredShieldVis
-            }
-            if (unifiedLockIcon != null && unifiedLockIcon.visibility != desiredLockVis) {
-                unifiedLockIcon.visibility = desiredLockVis
-            }
 
             val domainScale = 0.94f + 0.06f * morphFraction
             unifiedDomainGroup?.translationX = (leftClusterW - rightClusterW) * 0.5f * morphFraction
             unifiedDomainGroup?.scaleX = domainScale
             unifiedDomainGroup?.scaleY = domainScale
-            unifiedDomainDisplay?.let { display ->
-                if (display.gravity != android.view.Gravity.CENTER) {
-                    display.gravity = android.view.Gravity.CENTER
-                }
-            }
-
-            val buttonsInteractive = settledExpanded
-            for (v in unifiedInteractiveViews) {
-                if (v.isEnabled != buttonsInteractive) v.isEnabled = buttonsInteractive
-                if (v.isClickable != buttonsInteractive) v.isClickable = buttonsInteractive
-            }
-
-            if (allowTextMaxWidthUpdate && !isAnimating) {
-                val expandedMaxTextW = (pillWInt - leftClusterW.roundToInt() - rightClusterW.roundToInt() - (12f * density).roundToInt())
-                    .coerceAtLeast((52f * density).roundToInt())
-                val minimalMaxTextW = (pillWInt - (16f * density).roundToInt())
-                    .coerceAtLeast((52f * density).roundToInt())
-                val desiredUnifiedMaxW = if (morphFraction >= 0.5f) expandedMaxTextW else minimalMaxTextW
-                unifiedDomainDisplay?.let { display ->
-                    if (display.maxWidth != desiredUnifiedMaxW) {
-                        display.maxWidth = desiredUnifiedMaxW
-                    }
-                }
-            }
         } else {
-            val minimalProgress = 1f - morphFraction
-            val hideSecurityIcons = minimalProgress >= 0.85f
-            val desiredLeftVis = if (!hideSecurityIcons && wantsShieldVisible) View.VISIBLE else View.GONE
-            if (leftIconsGroup.visibility != desiredLeftVis) {
-                leftIconsGroup.visibility = desiredLeftVis
-            }
-
             val iconScale = 0.94f + 0.06f * morphFraction
             leftIconsGroup.translationX = 0f
             leftIconsGroup.scaleX = iconScale
@@ -555,11 +910,10 @@ class AddressBarMorphController(
                 rightIconsGroup.translationX = 0f
                 rightIconsGroup.scaleX = 1f
                 rightIconsGroup.scaleY = 1f
-                if (rightIconsGroup.visibility != View.INVISIBLE) rightIconsGroup.visibility = View.INVISIBLE
             } else {
                 val extraSlide = 8f * density
                 val rightScale = 0.70f + 0.30f * morphFraction
-                rightIconsGroup.translationX = +(rightW + extraSlide) * (1f - morphFraction)
+                rightIconsGroup.translationX = +(cachedLegacyRightW + extraSlide) * (1f - morphFraction)
                 rightIconsGroup.scaleX = rightScale
                 rightIconsGroup.scaleY = rightScale
             }
@@ -568,30 +922,17 @@ class AddressBarMorphController(
             domainDisplay.scaleX = scale
             domainDisplay.scaleY = scale
             domainDisplay.translationX = 0f
-
-            if (allowTextMaxWidthUpdate && !isAnimating) {
-                val expandedMaxTextW = (pillWInt - maxOf(leftW, rightW) * 2 - (20f * density).roundToInt())
-                    .coerceAtLeast((64f * density).roundToInt())
-                val minimalMaxTextW = (pillWInt - (16f * density).roundToInt())
-                    .coerceAtLeast((56f * density).roundToInt())
-                val desiredMaxTextW = if (morphFraction >= 0.5f) expandedMaxTextW else minimalMaxTextW
-                if (domainDisplay.maxWidth != desiredMaxTextW) {
-                    domainDisplay.maxWidth = desiredMaxTextW
-                }
-            }
         }
 
         expandedNavRow?.let { navRow ->
             if (isTwoRowBottom) {
                 if (settledMinimized) {
-                    if (navRow.visibility != View.INVISIBLE) navRow.visibility = View.INVISIBLE
                     navRow.translationY = 0f
                     navRow.clearMorphDrawBounds()
                 } else {
-                    if (navRow.visibility != View.VISIBLE) navRow.visibility = View.VISIBLE
-                    navRow.translationY = (maxHeightPx + navRowGapPx + dockInnerVerticalPadPx) * (1f - morphFraction)
-                    val navW = navRow.width.toFloat()
-                    val navH = navRow.height.toFloat().takeIf { it > 0f } ?: maxHeightPx.toFloat()
+                    navRow.translationY = cachedRowDropPx * (1f - morphFraction)
+                    val navW = cachedNavRowW
+                    val navH = cachedNavRowH
                     if (settledExpanded || isDockStyle || navW <= 0f) {
                         navRow.clearMorphDrawBounds()
                     } else {
@@ -712,6 +1053,69 @@ class AddressBarMorphController(
             }
             event.setLocation(x, y)
             return handled
+        }
+    }
+
+    private class MorphPerfLogger(context: Context) {
+        private val window: Window? = findActivityWindow(context)
+        private val handler = Handler(Looper.getMainLooper())
+        private var listenerAttached = false
+        private var direction: String = ""
+        private var startMs: Long = 0L
+        private var frameCount: Int = 0
+        private var jankyFrames: Int = 0
+        private var worstFrameNs: Long = 0L
+        private var worstLayoutMeasureNs: Long = 0L
+
+        private val listener = Window.OnFrameMetricsAvailableListener { _, frameMetrics, _ ->
+            val totalNs = frameMetrics.getMetric(FrameMetrics.TOTAL_DURATION)
+            val layoutNs = frameMetrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION)
+            frameCount++
+            if (totalNs > FRAME_JANK_THRESHOLD_NS) {
+                jankyFrames++
+            }
+            if (totalNs > worstFrameNs) {
+                worstFrameNs = totalNs
+            }
+            if (layoutNs > worstLayoutMeasureNs) {
+                worstLayoutMeasureNs = layoutNs
+            }
+        }
+
+        fun start(direction: String) {
+            val w = window ?: return
+            stopInternal()
+            this.direction = direction
+            this.startMs = SystemClock.uptimeMillis()
+            this.frameCount = 0
+            this.jankyFrames = 0
+            this.worstFrameNs = 0L
+            this.worstLayoutMeasureNs = 0L
+            w.addOnFrameMetricsAvailableListener(listener, handler)
+            listenerAttached = true
+        }
+
+        fun stopAndLog() {
+            if (!listenerAttached) return
+            stopInternal()
+            val elapsedMs = (SystemClock.uptimeMillis() - startMs).coerceAtLeast(0L)
+            val worstFrameMs = worstFrameNs / 1_000_000.0
+            val worstLayoutMs = worstLayoutMeasureNs / 1_000_000.0
+            Log.d(
+                PERF_LOG_TAG,
+                "direction=$direction duration=${elapsedMs}ms frames=$frameCount " +
+                    "janky=$jankyFrames worstFrame=${String.format(Locale.US, "%.2f", worstFrameMs)}ms " +
+                    "worstLayoutMeasure=${String.format(Locale.US, "%.2f", worstLayoutMs)}ms"
+            )
+        }
+
+        private fun stopInternal() {
+            if (!listenerAttached) return
+            listenerAttached = false
+            try {
+                window?.removeOnFrameMetricsAvailableListener(listener)
+            } catch (_: IllegalArgumentException) {
+            }
         }
     }
 }
