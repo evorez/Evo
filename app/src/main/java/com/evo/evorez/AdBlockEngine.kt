@@ -9,11 +9,20 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 object AdBlockEngine {
 
+    private data class DomainScopedRule(
+        val pattern: String,
+        val isHostPattern: Boolean,
+        val includeDomains: List<String>,
+        val excludeDomains: List<String>
+    )
+
     private val viaHosts = ConcurrentHashMap.newKeySet<String>()
     private val viaPathRules = ConcurrentHashMap.newKeySet<String>()
+    private val viaDomainRules = CopyOnWriteArrayList<DomainScopedRule>()
     private val dynamicHosts = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var viaRulesLoaded = false
 
@@ -24,29 +33,13 @@ object AdBlockEngine {
             try {
                 context.assets.open("via_simple_filters.txt").bufferedReader().useLines { lines ->
                     lines.forEach { raw ->
-                        val line = raw.trim().lowercase(Locale.US)
-                        if (line.isEmpty() || line.startsWith("!") || line.startsWith("#") || line.contains("##")) {
-                            return@forEach
-                        }
-                        when {
-                            line.startsWith("||") && line.endsWith("^") -> {
-                                val host = line.removePrefix("||").removeSuffix("^")
-                                if (host.isNotEmpty() && !host.contains("/")) {
-                                    viaHosts.add(host)
-                                }
-                            }
-                            line.startsWith("||") -> {
-                                val pathRule = line.removePrefix("||").substringBefore("^")
-                                if (pathRule.contains("/")) {
-                                    viaPathRules.add(pathRule)
-                                } else if (pathRule.isNotEmpty()) {
-                                    viaHosts.add(pathRule)
-                                }
-                            }
-                            line.startsWith("/") -> {
-                                viaPathRules.add(line)
-                            }
-                        }
+                        parseRuleIntoTargets(
+                            rawLine = raw,
+                            allowBareHost = false,
+                            hostsOut = viaHosts,
+                            pathsOut = viaPathRules,
+                            domainRulesOut = viaDomainRules
+                        )
                     }
                 }
             } catch (_: Exception) {
@@ -81,7 +74,7 @@ object AdBlockEngine {
     }
 
     fun getTotalRuleCount(): Int {
-        return adAndTrackerHosts.size + adPathMarkers.size + viaHosts.size + viaPathRules.size + dynamicHosts.size
+        return adAndTrackerHosts.size + adPathMarkers.size + viaHosts.size + viaPathRules.size + viaDomainRules.size + dynamicHosts.size
     }
 
     fun getDynamicHostCount(): Int = dynamicHosts.size
@@ -396,6 +389,7 @@ object AdBlockEngine {
         "/pagead/",
         "/pagead2/",
         "/pagead.js",
+        "/widget/ads.",
         "/ads.js",
         "/ad.js",
         "/show_ads.js",
@@ -623,31 +617,167 @@ object AdBlockEngine {
     private data class ParsedCustomRules(
         val raw: String,
         val hosts: Set<String>,
-        val paths: List<String>
+        val paths: List<String>,
+        val domainRules: List<DomainScopedRule>
     )
 
     @Volatile
-    private var cachedCustomRules: ParsedCustomRules = ParsedCustomRules("", emptySet(), emptyList())
+    private var cachedCustomRules: ParsedCustomRules = ParsedCustomRules("", emptySet(), emptyList(), emptyList())
+
+    private fun parseRuleIntoTargets(
+        rawLine: String,
+        allowBareHost: Boolean,
+        hostsOut: MutableSet<String>,
+        pathsOut: MutableCollection<String>,
+        domainRulesOut: MutableList<DomainScopedRule>
+    ) {
+        val line = rawLine.trim().lowercase(Locale.US)
+        if (line.isEmpty() ||
+            line.startsWith("!") ||
+            line.startsWith("#") ||
+            line.startsWith("@@") ||
+            line.contains("##") ||
+            line.contains("#@#")
+        ) {
+            return
+        }
+
+        val dollarIdx = line.indexOf('$')
+        if (dollarIdx >= 0) {
+            val patternPart = line.substring(0, dollarIdx).trim()
+            val optionsPart = line.substring(dollarIdx + 1).trim()
+            if (patternPart.isEmpty()) return
+
+            val includeDomains = ArrayList<String>()
+            val excludeDomains = ArrayList<String>()
+            for (opt in optionsPart.split(',')) {
+                val trimmedOpt = opt.trim()
+                if (trimmedOpt.startsWith("domain=")) {
+                    val domainList = trimmedOpt.removePrefix("domain=")
+                    for (entry in domainList.split('|')) {
+                        val d = entry.trim()
+                        if (d.startsWith("~")) {
+                            val clean = d.removePrefix("~").trim('.').substringBefore('/')
+                            if (clean.isNotEmpty()) excludeDomains.add(clean)
+                        } else {
+                            val clean = d.trim('.').substringBefore('/')
+                            if (clean.isNotEmpty()) includeDomains.add(clean)
+                        }
+                    }
+                }
+            }
+
+            if (includeDomains.isNotEmpty() || excludeDomains.isNotEmpty()) {
+                val isHost = patternPart.startsWith("||") && !patternPart.removePrefix("||").substringBefore("^").contains("/")
+                val cleanPattern = if (patternPart.startsWith("||")) {
+                    patternPart.removePrefix("||").substringBefore("^").trim('.')
+                } else {
+                    patternPart.removeSuffix("^").trim('*')
+                }
+                if (cleanPattern.isNotEmpty()) {
+                    domainRulesOut.add(
+                        DomainScopedRule(
+                            pattern = cleanPattern,
+                            isHostPattern = isHost,
+                            includeDomains = includeDomains,
+                            excludeDomains = excludeDomains
+                        )
+                    )
+                }
+                return
+            }
+
+            // No $domain= option: strip $modifiers and fall through with patternPart
+            if (patternPart.startsWith("||") && patternPart.endsWith("^")) {
+                val host = patternPart.removePrefix("||").removeSuffix("^")
+                if (host.isNotEmpty() && !host.contains("/")) hostsOut.add(host)
+            } else if (patternPart.startsWith("||")) {
+                val pathRule = patternPart.removePrefix("||").substringBefore("^")
+                if (pathRule.contains("/")) pathsOut.add(pathRule) else if (pathRule.isNotEmpty()) hostsOut.add(pathRule)
+            } else if (patternPart.startsWith("/")) {
+                pathsOut.add(patternPart.removeSuffix("^"))
+            }
+            return
+        }
+
+        when {
+            line.startsWith("||") && line.endsWith("^") -> {
+                val host = line.removePrefix("||").removeSuffix("^")
+                if (host.isNotEmpty() && !host.contains("/")) {
+                    hostsOut.add(host)
+                }
+            }
+            line.startsWith("||") -> {
+                val pathRule = line.removePrefix("||").substringBefore("^")
+                if (pathRule.contains("/")) {
+                    pathsOut.add(pathRule)
+                } else if (pathRule.isNotEmpty()) {
+                    hostsOut.add(pathRule)
+                }
+            }
+            line.startsWith("/") -> {
+                pathsOut.add(line)
+            }
+            allowBareHost -> {
+                val clean = line.removePrefix("||").substringBefore("^").substringBefore("/")
+                if (clean.isNotEmpty()) {
+                    hostsOut.add(clean)
+                }
+            }
+        }
+    }
+
+    private fun hostMatchesDomainOption(host: String, domain: String): Boolean {
+        return host == domain || host.endsWith(".$domain")
+    }
+
+    private fun matchesDomainScopedRule(
+        rule: DomainScopedRule,
+        lowerHost: String,
+        lowerUrl: String,
+        docHostLower: String?
+    ): Boolean {
+        if (docHostLower.isNullOrEmpty()) {
+            if (rule.includeDomains.isNotEmpty()) return false
+        } else {
+            for (ex in rule.excludeDomains) {
+                if (hostMatchesDomainOption(docHostLower, ex)) return false
+            }
+            if (rule.includeDomains.isNotEmpty()) {
+                var matched = false
+                for (inc in rule.includeDomains) {
+                    if (hostMatchesDomainOption(docHostLower, inc)) {
+                        matched = true
+                        break
+                    }
+                }
+                if (!matched) return false
+            }
+        }
+        return if (rule.isHostPattern) {
+            hostMatchesDomainOption(lowerHost, rule.pattern)
+        } else {
+            lowerUrl.contains(rule.pattern)
+        }
+    }
 
     private fun getParsedCustomRules(raw: String): ParsedCustomRules {
-        if (raw.isBlank()) return ParsedCustomRules("", emptySet(), emptyList())
+        if (raw.isBlank()) return ParsedCustomRules("", emptySet(), emptyList(), emptyList())
         val cached = cachedCustomRules
         if (cached.raw == raw) return cached
         val hosts = HashSet<String>()
         val paths = ArrayList<String>()
+        val domainRules = ArrayList<DomainScopedRule>()
         for (line in raw.lines()) {
-            val rule = line.trim().lowercase(Locale.US)
-            if (rule.isEmpty() || rule.startsWith("#") || rule.startsWith("!")) continue
-            if (rule.startsWith("/")) {
-                paths.add(rule)
-            } else {
-                val clean = rule.removePrefix("||").substringBefore("^").substringBefore("/")
-                if (clean.isNotEmpty()) {
-                    hosts.add(clean)
-                }
-            }
+            parseRuleIntoTargets(
+                rawLine = line,
+                allowBareHost = true,
+                hostsOut = hosts,
+                pathsOut = paths,
+                domainRulesOut = domainRules
+            )
         }
-        val parsed = ParsedCustomRules(raw, hosts, paths)
+        val parsed = ParsedCustomRules(raw, hosts, paths, domainRules)
         cachedCustomRules = parsed
         return parsed
     }
@@ -770,6 +900,10 @@ object AdBlockEngine {
             }
 
             val lowerUrl = requestUrl.lowercase(Locale.US)
+            val docHostLower = documentHost?.lowercase(Locale.US)?.trimEnd('.')
+            for (dRule in viaDomainRules) {
+                if (matchesDomainScopedRule(dRule, lowerHost, lowerUrl, docHostLower)) return true
+            }
             for (marker in adPathMarkers) {
                 if (lowerUrl.contains(marker)) return true
             }
@@ -777,7 +911,11 @@ object AdBlockEngine {
                 if (lowerUrl.contains(vRule)) return true
             }
             if (customRaw.isNotBlank()) {
-                for (rule in getParsedCustomRules(customRaw).paths) {
+                val customParsed = getParsedCustomRules(customRaw)
+                for (dRule in customParsed.domainRules) {
+                    if (matchesDomainScopedRule(dRule, lowerHost, lowerUrl, docHostLower)) return true
+                }
+                for (rule in customParsed.paths) {
                     if (lowerUrl.contains(rule)) return true
                 }
             }
