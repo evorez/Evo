@@ -3109,7 +3109,7 @@ class BrowserActivity : AppCompatActivity() {
         val url = activeTabFullscreenUrl(tab)
         val candidateHostOrUrl = url?.takeIf { prefs.isFullscreenEligibleUrl(it) }
             ?: tab?.currentHost?.takeIf { it.isNotBlank() && (url == null || prefs.isFullscreenEligibleUrl(url)) }
-        if (tab == null || tab.isHome || candidateHostOrUrl == null || prefs.normalizeFullscreenDomain(candidateHostOrUrl) == null) {
+        if (tab == null || tab.isHome || candidateHostOrUrl == null || PrefsManager.normalizeFullscreenDomain(candidateHostOrUrl) == null) {
             Toast.makeText(this, "Open a webpage first to use Fullscreen", Toast.LENGTH_SHORT).show()
             applyFullscreenState(false, animated = true)
             renderBottomSheetMenu()
