@@ -244,6 +244,7 @@ class BrowserActivity : AppCompatActivity() {
     private val tabs = mutableListOf<BrowserTab>()
     private val tabGroups = mutableListOf<TabGroup>()
     private var activeTabIndex = 0
+    private var lastActiveNormalTabId: String? = null
 
     private data class PendingClosedTab(
         val tab: BrowserTab,
@@ -509,6 +510,16 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             }
+            PrefsManager.KEY_SWAP_TABS_AND_MENU -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        applySwapTabsAndMenuOrder(prefs.swapTabsAndMenu)
+                        addressBarMorphController.notifyWingOrderChanged()
+                        applyToolbarLayout()
+                        addressBarMorphController.refreshLayoutIfSettled()
+                    }
+                }
+            }
             "menu_sheet_surface_style",
             "bottom_search_bar_surface_style",
             "bar_style",
@@ -646,7 +657,7 @@ class BrowserActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@post
                 if (ownerTab != activeTab()) return@post
                 lastBridgeScrollEventMs = SystemClock.uptimeMillis()
-                if (binding.evoToolbarInner.isMorphing && kotlin.math.abs(dyCssPx) < 4) return@post
+                if ((addressBarMorphController.isAnimating || isAddressBarDragging) && kotlin.math.abs(dyCssPx) < 4) return@post
                 val density = resources.displayMetrics.density
                 val dyPx = (dyCssPx * density).toInt()
                 handleScrollDirectionInput(
@@ -1200,6 +1211,9 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
         )
+
+        applySwapTabsAndMenuOrder(prefs.swapTabsAndMenu)
+        addressBarMorphController.notifyWingOrderChanged()
 
         viewModel = ViewModelProvider(this)[BrowserViewModel::class.java]
         SecureDnsEngine.applyToWebView(this)
@@ -2222,7 +2236,7 @@ class BrowserActivity : AppCompatActivity() {
         if (!isBarHiddenByScroll) {
             scheduleIdleAutoMinimize()
         }
-        val isMorphing = addressBarMorphController.isAnimating || binding.evoToolbarInner.isMorphing
+        val isMorphing = addressBarMorphController.isAnimating || isAddressBarDragging
         if (isMorphing) {
             // Ignore WebView scroll noise during active morphing while still permitting a clean
             // opposite-direction reversal to retarget the persistent morph animator.
@@ -2492,6 +2506,67 @@ class BrowserActivity : AppCompatActivity() {
         // Extend WebView edge-to-edge to the bottom of the display in both DOCK and FLOATING modes
         // (only reserving IME height when the keyboard is open) so no dead black void leaks beneath the bar.
         binding.browserRoot.updatePadding(top = topPad, bottom = imeBottom)
+    }
+
+    private fun applySwapTabsAndMenuOrder(swapped: Boolean) {
+        val density = resources.displayMetrics.density
+        val outerMarginPx = (4f * density).roundToInt()
+
+        // 1. Unified capsule clusters
+        val leftCluster = binding.unifiedCapsuleContent.unifiedLeftCluster
+        val rightCluster = binding.unifiedCapsuleContent.unifiedRightCluster
+        val tabsBtn = binding.unifiedCapsuleContent.btnCapsuleTabs
+        val menuBtn = binding.unifiedCapsuleContent.btnCapsuleMenu
+        val tabsCircle = binding.unifiedCapsuleContent.capsuleTabsCircleBg
+        val menuCircle = binding.unifiedCapsuleContent.capsuleMenuCircleBg
+
+        val desiredLeftOuter = if (swapped) menuBtn else tabsBtn
+        val desiredRightOuter = if (swapped) tabsBtn else menuBtn
+        if (leftCluster.getChildAt(0) !== desiredLeftOuter ||
+            rightCluster.getChildAt(rightCluster.childCount - 1) !== desiredRightOuter
+        ) {
+            (tabsBtn.parent as? ViewGroup)?.removeView(tabsBtn)
+            (menuBtn.parent as? ViewGroup)?.removeView(menuBtn)
+            leftCluster.addView(desiredLeftOuter, 0)
+            rightCluster.addView(desiredRightOuter)
+        }
+
+        val leftCircle = if (swapped) menuCircle else tabsCircle
+        val rightCircle = if (swapped) tabsCircle else menuCircle
+        (leftCircle.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            lp.marginStart = outerMarginPx
+            lp.marginEnd = 0
+            leftCircle.layoutParams = lp
+        }
+        (rightCircle.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            lp.marginStart = 0
+            lp.marginEnd = outerMarginPx
+            rightCircle.layoutParams = lp
+        }
+
+        // 2. Separate side pills (Start Page / fallback)
+        val chrome = binding.evoBottomChrome
+        val desiredChromeStart = if (swapped) binding.blurMenuPill else binding.blurTabsPill
+        val desiredChromeEnd = if (swapped) binding.blurTabsPill else binding.blurMenuPill
+        if (chrome.getChildAt(0) !== desiredChromeStart) {
+            chrome.removeView(binding.blurTabsPill)
+            chrome.removeView(binding.blurMenuPill)
+            chrome.addView(desiredChromeStart, 0)
+            chrome.addView(desiredChromeEnd)
+        }
+
+        // 3. Expanded bottom nav row
+        val navRow = binding.expandedNavRowContent
+        val desiredNavStart: View = if (swapped) binding.btnNavBarMenu else binding.btnNavBarTabs
+        val desiredNavEnd: View = if (swapped) binding.btnNavBarTabs else binding.btnNavBarMenu
+        if (navRow.getChildAt(0) !== desiredNavStart) {
+            navRow.removeView(binding.btnNavBarTabs)
+            navRow.removeView(binding.btnNavBarMenu)
+            navRow.addView(desiredNavStart, 0)
+            navRow.addView(desiredNavEnd)
+        }
     }
 
     private fun applyToolbarLayout() {
@@ -5282,7 +5357,7 @@ class BrowserActivity : AppCompatActivity() {
             if (wv != activeWebView()) return@setOnScrollChangeListener
             lastNativeScrollEventMs = SystemClock.uptimeMillis()
             val dy = scrollY - oldScrollY
-            if (binding.evoToolbarInner.isMorphing && kotlin.math.abs(dy) < 4) return@setOnScrollChangeListener
+            if ((addressBarMorphController.isAnimating || isAddressBarDragging) && kotlin.math.abs(dy) < 4) return@setOnScrollChangeListener
             handleScrollDirectionInput(
                 dyPx = dy,
                 isAtTop = scrollY <= 0,
@@ -6942,6 +7017,9 @@ class BrowserActivity : AppCompatActivity() {
         hideSavePasswordBanner()
         hideAutofillBar()
         val switchedTab = activeTab()
+        if (switchedTab != null && !switchedTab.isIncognito) {
+            lastActiveNormalTabId = switchedTab.id
+        }
         isImmersiveBarExplicitlyExpanded = false
         setBarHiddenByScroll(hidden = false, animate = false)
         val active = switchedTab ?: return
@@ -8982,7 +9060,6 @@ class BrowserActivity : AppCompatActivity() {
         anchor.parent?.requestDisallowInterceptTouchEvent(true)
 
         isAddressBarDragging = true
-        binding.evoToolbarInner.isMorphing = true
         bar.isDragInterceptActive = true
 
         val host = binding.browserFrameWrapper
@@ -9127,7 +9204,6 @@ class BrowserActivity : AppCompatActivity() {
 
         isAddressBarDragging = false
         bar.isDragInterceptActive = false
-        binding.evoToolbarInner.isMorphing = false
 
         addressBarDragOverlay?.let { overlay ->
             overlay.animate().cancel()
@@ -9474,6 +9550,9 @@ class BrowserActivity : AppCompatActivity() {
         val prevGroupOrderIdx = prevGroup?.tabIds?.indexOf(tabs[index].id)?.coerceAtLeast(0) ?: 0
 
         val removed = tabs.removeAt(index)
+        if (removed.id == lastActiveNormalTabId) {
+            lastActiveNormalTabId = tabs.firstOrNull { !it.isIncognito }?.id
+        }
         toolbarContrastController.clearTabCache(removed.id)
         if (removed == customVideoOwnerTab && customVideoView != null) {
             exitFullscreenVideo()
@@ -9681,21 +9760,31 @@ class BrowserActivity : AppCompatActivity() {
         val evoBadgeFgColor: Int
         val evoBadgeBgColor: Int
         val evoBadgeBorderColor: Int
+        val evoShieldIconRes: Int
         when {
             state == ShieldState.OFF || !siteEnabled -> {
-                evoBadgeFgColor = Color.parseColor("#8E8E93")
-                evoBadgeBgColor = Color.parseColor("#1A8E8E93")
-                evoBadgeBorderColor = Color.parseColor("#408E8E93")
+                evoBadgeFgColor = Color.parseColor("#FF3B30")
+                evoBadgeBgColor = Color.parseColor("#1AFF3B30")
+                evoBadgeBorderColor = Color.parseColor("#40FF3B30")
+                evoShieldIconRes = if (isSiteInsecure) R.drawable.ic_shield_alert else R.drawable.ic_shield
             }
-            isSiteInsecure || state == ShieldState.PARTIAL -> {
+            isSiteInsecure -> {
                 evoBadgeFgColor = Color.parseColor("#FF9500")
                 evoBadgeBgColor = Color.parseColor("#1AFF9500")
                 evoBadgeBorderColor = Color.parseColor("#40FF9500")
+                evoShieldIconRes = R.drawable.ic_shield_alert
+            }
+            state == ShieldState.PARTIAL -> {
+                evoBadgeFgColor = Color.parseColor("#FF9500")
+                evoBadgeBgColor = Color.parseColor("#1AFF9500")
+                evoBadgeBorderColor = Color.parseColor("#40FF9500")
+                evoShieldIconRes = R.drawable.ic_shield
             }
             else -> {
                 evoBadgeFgColor = Color.parseColor("#34C759")
                 evoBadgeBgColor = Color.parseColor("#1A34C759")
                 evoBadgeBorderColor = Color.parseColor("#4034C759")
+                evoShieldIconRes = R.drawable.ic_shield
             }
         }
         val density = resources.displayMetrics.density
@@ -9705,6 +9794,7 @@ class BrowserActivity : AppCompatActivity() {
             setColor(evoBadgeBgColor)
             setStroke((0.5f * density).roundToInt().coerceAtLeast(1), evoBadgeBorderColor)
         }
+        binding.unifiedCapsuleContent.ivUnifiedShield.setImageResource(evoShieldIconRes)
         binding.unifiedCapsuleContent.ivUnifiedShield.setColorFilter(evoBadgeFgColor)
         binding.unifiedCapsuleContent.tvUnifiedEvoLabel.setTextColor(evoBadgeFgColor)
 
@@ -14826,10 +14916,38 @@ class BrowserActivity : AppCompatActivity() {
         binding.unifiedCapsuleContent.btnCapsuleReload.setOnClickListener(reloadActionHandler)
 
         val openPrivateTabOnLongPress: (View) -> Boolean = { v ->
-            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            val current = activeTab()
             closeBottomSheetMenu(immediate = true)
-            openNewTab(url = null, switchTo = true, isIncognito = true)
-            Toast.makeText(this, "Opened Private Tab", Toast.LENGTH_SHORT).show()
+            if (current?.isIncognito == true) {
+                val confirmHaptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    HapticFeedbackConstants.CONFIRM
+                } else {
+                    HapticFeedbackConstants.LONG_PRESS
+                }
+                v.performHapticFeedback(confirmHaptic)
+                val targetIndex = lastActiveNormalTabId?.let { prevId ->
+                    tabs.indexOfFirst { it.id == prevId && !it.isIncognito }
+                } ?: -1
+                when {
+                    targetIndex in tabs.indices -> switchToTab(targetIndex)
+                    else -> {
+                        val firstNormalIndex = tabs.indexOfFirst { !it.isIncognito }
+                        if (firstNormalIndex in tabs.indices) {
+                            switchToTab(firstNormalIndex)
+                        } else {
+                            openNewTab(url = null, switchTo = true, isIncognito = false)
+                        }
+                    }
+                }
+                Toast.makeText(this, "Returned to Normal Tab", Toast.LENGTH_SHORT).show()
+            } else {
+                if (current != null && !current.isIncognito) {
+                    lastActiveNormalTabId = current.id
+                }
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                openNewTab(url = null, switchTo = true, isIncognito = true)
+                Toast.makeText(this, "Opened Private Tab", Toast.LENGTH_SHORT).show()
+            }
             true
         }
 
@@ -14920,41 +15038,6 @@ class BrowserActivity : AppCompatActivity() {
                 false
             } else {
                 showMenuLongPressPopup(anchor)
-            }
-        }
-
-        binding.evoToolbarInner.apply {
-            canHandleSwipe = {
-                val tab = activeTab()
-                binding.evoToolbarContainer.visibility == View.VISIBLE &&
-                    addressBarMorphController.isExpanded &&
-                    !addressBarMorphController.isAnimating &&
-                    !isBarHiddenByScroll &&
-                    !(isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed && canAutoHideAppModeBar()) &&
-                    !isFullscreenVideoActive() &&
-                    !binding.etBrowserUrl.hasFocus() &&
-                    binding.bottomSheetMenuOverlay.visibility != View.VISIBLE &&
-                    binding.tabSwitcherOverlay.visibility != View.VISIBLE &&
-                    tab != null &&
-                    !tab.isHome
-            }
-            onSwipeBack = {
-                val tab = activeTab()
-                if (tab != null && !tab.isHome && tab.webView?.canGoBack() == true) {
-                    tab.webView?.goBack()
-                    true
-                } else {
-                    false
-                }
-            }
-            onSwipeForward = {
-                val tab = activeTab()
-                if (tab != null && !tab.isHome && tab.webView?.canGoForward() == true) {
-                    tab.webView?.goForward()
-                    true
-                } else {
-                    false
-                }
             }
         }
     }

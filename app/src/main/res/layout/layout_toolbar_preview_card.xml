@@ -113,7 +113,7 @@
                 android:paddingEnd="6dp"
                 android:paddingBottom="5dp">
 
-                <!-- Primary cropped capsule row: [3-Dots] [Share] [Search or enter URL] [Reload] [6] -->
+                <!-- Primary cropped capsule row: [6] [Share] [Search or enter URL] [Reload] [3-Dots] -->
                 <LinearLayout
                     android:id="@+id/previewAddressRow"
                     android:layout_width="match_parent"
@@ -121,20 +121,31 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <!-- [3-Dots] Menu button -->
+                    <!-- [6] Tabs button -->
                     <FrameLayout
-                        android:id="@+id/previewMenuChipBg"
+                        android:id="@+id/previewTabsChipBg"
                         android:layout_width="30dp"
                         android:layout_height="30dp"
                         android:layout_marginEnd="4dp">
 
                         <ImageView
-                            android:id="@+id/previewMenuIcon"
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
+                            android:id="@+id/previewTabsIcon"
+                            android:layout_width="17dp"
+                            android:layout_height="17dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_more_horiz" />
+                            android:src="@drawable/ic_tabs" />
+
+                        <TextView
+                            android:id="@+id/previewTabsCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:fontFamily="sans-serif-medium"
+                            android:includeFontPadding="false"
+                            android:text="6"
+                            android:textSize="8sp"
+                            android:textStyle="bold" />
                     </FrameLayout>
 
                     <!-- [Share] button -->
@@ -155,6 +166,7 @@
 
                     <!-- Centered Search icon + "Search or enter URL" -->
                     <LinearLayout
+                        android:id="@+id/previewUrlGroup"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -200,30 +212,19 @@
                             android:src="@drawable/ic_refresh" />
                     </FrameLayout>
 
-                    <!-- [6] Tabs button -->
+                    <!-- [3-Dots] Menu button -->
                     <FrameLayout
-                        android:id="@+id/previewTabsChipBg"
+                        android:id="@+id/previewMenuChipBg"
                         android:layout_width="30dp"
                         android:layout_height="30dp">
 
                         <ImageView
-                            android:id="@+id/previewTabsIcon"
-                            android:layout_width="17dp"
-                            android:layout_height="17dp"
+                            android:id="@+id/previewMenuIcon"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_tabs" />
-
-                        <TextView
-                            android:id="@+id/previewTabsCount"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="center"
-                            android:fontFamily="sans-serif-medium"
-                            android:includeFontPadding="false"
-                            android:text="6"
-                            android:textSize="8sp"
-                            android:textStyle="bold" />
+                            android:src="@drawable/ic_more_horiz" />
                     </FrameLayout>
                 </LinearLayout>
 
@@ -238,14 +239,16 @@
                     android:visibility="gone">
 
                     <ImageView
+                        android:id="@+id/previewNavTabsIcon"
                         android:layout_width="14dp"
                         android:layout_height="14dp"
                         android:layout_weight="1"
                         android:alpha="0.80"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_more_horiz" />
+                        android:src="@drawable/ic_tabs" />
 
                     <ImageView
+                        android:id="@+id/previewNavForwardIcon"
                         android:layout_width="14dp"
                         android:layout_height="14dp"
                         android:layout_weight="1"
@@ -254,6 +257,7 @@
                         android:src="@drawable/ic_forward" />
 
                     <ImageView
+                        android:id="@+id/previewNavHomeIcon"
                         android:layout_width="14dp"
                         android:layout_height="14dp"
                         android:layout_weight="1"
@@ -262,12 +266,13 @@
                         android:src="@drawable/ic_home" />
 
                     <ImageView
+                        android:id="@+id/previewNavMenuIcon"
                         android:layout_width="14dp"
                         android:layout_height="14dp"
                         android:layout_weight="1"
                         android:alpha="0.80"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_tabs" />
+                        android:src="@drawable/ic_more_horiz" />
                 </LinearLayout>
 
                 <!-- Subtle gesture indicator tucked inside Dock mode only -->

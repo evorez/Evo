@@ -40,6 +40,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
     private val barPositionListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
         if (key == PrefsManager.KEY_BROWSER_BAR_LAYOUT ||
+            key == PrefsManager.KEY_SWAP_TABS_AND_MENU ||
             key == "bar_style" ||
             key == "glass_bar_mode" ||
             key == "bottom_search_bar_surface_style" ||
@@ -336,6 +337,35 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
 
         // Preview toolbar placement & glass/dock surface
+        val swapped = prefs.swapTabsAndMenu
+        val leftChip = if (swapped) preview.previewMenuChipBg else preview.previewTabsChipBg
+        val rightChip = if (swapped) preview.previewTabsChipBg else preview.previewMenuChipBg
+        val firstAddrChild = preview.previewAddressRow.getChildAt(0)
+        if (firstAddrChild !== leftChip) {
+            preview.previewAddressRow.removeView(preview.previewTabsChipBg)
+            preview.previewAddressRow.removeView(preview.previewMenuChipBg)
+            (leftChip.layoutParams as? LinearLayout.LayoutParams)?.let { lpChip ->
+                lpChip.marginStart = 0
+                lpChip.marginEnd = (4f * density).roundToInt()
+                leftChip.layoutParams = lpChip
+            }
+            (rightChip.layoutParams as? LinearLayout.LayoutParams)?.let { lpChip ->
+                lpChip.marginStart = 0
+                lpChip.marginEnd = 0
+                rightChip.layoutParams = lpChip
+            }
+            preview.previewAddressRow.addView(leftChip, 0)
+            preview.previewAddressRow.addView(rightChip)
+        }
+        val navFirst = if (swapped) preview.previewNavMenuIcon else preview.previewNavTabsIcon
+        val navLast = if (swapped) preview.previewNavTabsIcon else preview.previewNavMenuIcon
+        if (preview.previewNavRow.getChildAt(0) !== navFirst) {
+            preview.previewNavRow.removeView(preview.previewNavTabsIcon)
+            preview.previewNavRow.removeView(preview.previewNavMenuIcon)
+            preview.previewNavRow.addView(navFirst, 0)
+            preview.previewNavRow.addView(navLast)
+        }
+
         preview.previewNavRow.visibility = if (isTwoRow) View.VISIBLE else View.GONE
         preview.previewDockGestureBar.visibility = if (isDock && !isTop) View.VISIBLE else View.GONE
         preview.previewFloatingGestureBar.visibility = if (!isDock && !isTop) View.VISIBLE else View.GONE
@@ -537,6 +567,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
 
         binding.switchAutoMinimizeIdle.isChecked = prefs.autoMinimizeToolbarIdle
+        binding.switchSwapTabsAndMenu.isChecked = prefs.swapTabsAndMenu
         when (prefs.tabBarPlacement) {
             PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarTop)
             PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarBottom)
@@ -624,6 +655,14 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.switchAutoMinimizeIdle.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.autoMinimizeToolbarIdle = isChecked
+            }
+        }
+
+        binding.switchSwapTabsAndMenu.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.swapTabsAndMenu = isChecked
+                val night = isNightTheme()
+                updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
             }
         }
 

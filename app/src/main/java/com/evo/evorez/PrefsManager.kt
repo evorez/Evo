@@ -855,6 +855,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_SWIPE_NAV, true)
         set(value) = prefs.edit().putBoolean(KEY_SWIPE_NAV, value).apply()
 
+    var swapTabsAndMenu: Boolean
+        get() = prefs.getBoolean(KEY_SWAP_TABS_AND_MENU, false)
+        set(value) = prefs.edit().putBoolean(KEY_SWAP_TABS_AND_MENU, value).apply()
+
     var fontSizePercent: Int
         get() = prefs.getInt(KEY_FONT_SIZE_PERCENT, 100).coerceIn(80, 150)
         set(value) = prefs.edit().putInt(KEY_FONT_SIZE_PERCENT, value.coerceIn(80, 150)).apply()
@@ -1520,6 +1524,7 @@ class PrefsManager(context: Context) {
         private const val KEY_HOME_DISMISSED_FREQUENT = "home_dismissed_frequent"
         private const val KEY_HOME_BG_MODE = "home_bg_mode"
         const val KEY_BROWSER_BAR_LAYOUT = "browser_bar_layout"
+        const val KEY_SWAP_TABS_AND_MENU = "swap_tabs_and_menu"
         private const val KEY_COOKIE_POLICY = "cookie_policy"
         private const val KEY_HTTPS_UPGRADE = "https_upgrade"
         private const val KEY_HTTPS_ONLY = "https_only_mode"

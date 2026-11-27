@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -23,7 +24,7 @@ import kotlin.math.roundToInt
  * FrostedBackdropView.setMorphDrawBounds() so the WebView, tab strip, and baseline never jump.
  */
 class AddressBarMorphController(
-    private val swipeBar: NavBarSwipeLinearLayout,
+    private val swipeBar: LinearLayout,
     private val flushSurface: FrostedBackdropView,
     private val chromeRow: ViewGroup,
     private val tabsPill: View,
@@ -131,7 +132,6 @@ class AddressBarMorphController(
             override fun onAnimationCancel(animation: Animator) {
                 if (!isCancelledForRetarget) {
                     isCancelledExplicitly = true
-                    swipeBar.isMorphing = false
                     setBlurAutoUpdateGuarded(true)
                 }
             }
@@ -141,7 +141,6 @@ class AddressBarMorphController(
                     isCancelledForRetarget = false
                     return
                 }
-                swipeBar.isMorphing = false
                 setBlurAutoUpdateGuarded(true)
                 pillContainer.invalidate()
                 flushSurface.invalidate()
@@ -203,7 +202,6 @@ class AddressBarMorphController(
         if (!animated || (omniboxSlot.width <= 0 && chromeRow.width <= 0)) {
             targetExpanded = expanded
             cancelAnimator()
-            swipeBar.isMorphing = false
             setBlurAutoUpdateGuarded(true)
             if (expanded) {
                 prepareVisibleForExpand()
@@ -250,7 +248,6 @@ class AddressBarMorphController(
 
         animEndFraction = target
         animTargetExpanded = expanded
-        swipeBar.isMorphing = true
         setBlurAutoUpdateGuarded(false)
         onStateChanged?.invoke(expanded, false)
 
@@ -316,12 +313,17 @@ class AddressBarMorphController(
         }
     }
 
+    fun notifyWingOrderChanged() {
+        lastExpandedLeftClusterW = 0f
+        lastExpandedRightClusterW = 0f
+        refreshLayoutIfSettled()
+    }
+
     fun cancelAnimator() {
         if (morphAnimator.isRunning) {
             isCancelledForRetarget = false
             morphAnimator.cancel()
         }
-        swipeBar.isMorphing = false
     }
 
     private fun setBlurAutoUpdateGuarded(enabled: Boolean) {

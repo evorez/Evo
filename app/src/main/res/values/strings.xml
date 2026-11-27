@@ -213,4 +213,6 @@
     <string name="privacy_external_apps_auto">Auto (Open automatically)</string>
     <string name="external_redirect_open">Open</string>
     <string name="external_redirect_cancel">Cancel / Stay in Evo</string>
+    <string name="pref_swap_tabs_menu_title">Swap Tabs &amp; Menu Positions</string>
+    <string name="pref_swap_tabs_menu_desc">Place the 3-dot menu on the left and Tabs switcher on the right for easier one-handed reach.</string>
 </resources>

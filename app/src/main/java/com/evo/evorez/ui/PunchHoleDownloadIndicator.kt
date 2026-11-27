@@ -114,16 +114,16 @@ class PunchHoleDownloadIndicator @JvmOverloads constructor(
             )
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumWidth = (206 * density).toInt()
+            minimumWidth = (196 * density).toInt()
             setPadding(
-                (14 * density).toInt(),
-                (9 * density).toInt(),
-                (16 * density).toInt(),
-                (9 * density).toInt()
+                (12 * density).toInt(),
+                (7.5f * density).toInt(),
+                (13 * density).toInt(),
+                (7.5f * density).toInt()
             )
         }
 
-        val iconSize = (30 * density).toInt()
+        val iconSize = (28 * density).toInt()
         iconHolder = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
             background = GradientDrawable().apply {
@@ -132,7 +132,7 @@ class PunchHoleDownloadIndicator @JvmOverloads constructor(
             }
         }
         iconView = ImageView(context).apply {
-            val pad = (6.5f * density).toInt()
+            val pad = (6 * density).toInt()
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
             setPadding(pad, pad, pad, pad)
             setImageResource(R.drawable.ic_download)
@@ -145,7 +145,7 @@ class PunchHoleDownloadIndicator @JvmOverloads constructor(
                 LayoutParams.WRAP_CONTENT,
                 LayoutParams.WRAP_CONTENT
             ).apply {
-                marginStart = (10 * density).toInt()
+                marginStart = (9 * density).toInt()
                 gravity = Gravity.CENTER_VERTICAL
             }
             orientation = LinearLayout.VERTICAL
@@ -157,10 +157,10 @@ class PunchHoleDownloadIndicator @JvmOverloads constructor(
                 LayoutParams.WRAP_CONTENT,
                 LayoutParams.WRAP_CONTENT
             )
-            maxWidth = (188 * density).toInt()
+            maxWidth = (178 * density).toInt()
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
-            textSize = 12.5f
+            textSize = 12f
             setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
@@ -172,19 +172,19 @@ class PunchHoleDownloadIndicator @JvmOverloads constructor(
             ).apply {
                 topMargin = (1 * density).toInt()
             }
-            maxWidth = (188 * density).toInt()
+            maxWidth = (178 * density).toInt()
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            textSize = 10.5f
+            textSize = 10f
             setTextColor(Color.parseColor("#AEAEB2"))
         }
 
         progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
             layoutParams = LinearLayout.LayoutParams(
-                (156 * density).toInt(),
-                (3 * density).toInt()
+                (148 * density).toInt(),
+                (2.5f * density).toInt().coerceAtLeast(2)
             ).apply {
-                topMargin = (5 * density).toInt()
+                topMargin = (4 * density).toInt()
             }
             max = 100
             progress = 0

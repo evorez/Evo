@@ -7,7 +7,7 @@
     android:clipChildren="false"
     android:clipToPadding="false">
 
-    <!-- Left Wing: [ ••• ] [ Share ] [ 🔒 ] -->
+    <!-- Left Wing (Default): [ Tabs ] [ Share ] [ 🔒 ] -->
     <LinearLayout
         android:id="@+id/unifiedLeftCluster"
         android:layout_width="wrap_content"
@@ -20,28 +20,41 @@
         android:visibility="gone">
 
         <FrameLayout
-            android:id="@+id/btnCapsuleMenu"
+            android:id="@+id/btnCapsuleTabs"
             android:layout_width="36dp"
             android:layout_height="match_parent"
             android:clickable="true"
-            android:contentDescription="@string/browser_menu_open"
+            android:contentDescription="@string/browser_tabs"
             android:focusable="true">
 
             <FrameLayout
-                android:id="@+id/capsuleMenuCircleBg"
+                android:id="@+id/capsuleTabsCircleBg"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
                 android:layout_gravity="start|center_vertical"
                 android:layout_marginStart="4dp">
 
                 <ImageView
-                    android:id="@+id/ivCapsuleMenuIcon"
+                    android:id="@+id/ivCapsuleTabsIcon"
                     android:layout_width="19dp"
                     android:layout_height="19dp"
                     android:layout_gravity="center"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_more_horiz"
+                    android:src="@drawable/ic_tabs"
                     app:tint="?android:attr/textColorPrimary" />
+
+                <TextView
+                    android:id="@+id/tvCapsuleTabCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:layout_marginTop="0.5dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:text="1"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="9sp"
+                    android:textStyle="bold" />
             </FrameLayout>
         </FrameLayout>
 
@@ -115,7 +128,7 @@
             android:textSize="13.5sp" />
     </LinearLayout>
 
-    <!-- Right Wing: [ 🛡️ EVO ] [ 🔄 ] [ Tabs ] -->
+    <!-- Right Wing (Default): [ 🛡️ EVO ] [ 🔄 ] [ ••• ] -->
     <LinearLayout
         android:id="@+id/unifiedRightCluster"
         android:layout_width="wrap_content"
@@ -201,41 +214,28 @@
         </FrameLayout>
 
         <FrameLayout
-            android:id="@+id/btnCapsuleTabs"
+            android:id="@+id/btnCapsuleMenu"
             android:layout_width="36dp"
             android:layout_height="match_parent"
             android:clickable="true"
-            android:contentDescription="@string/browser_tabs"
+            android:contentDescription="@string/browser_menu_open"
             android:focusable="true">
 
             <FrameLayout
-                android:id="@+id/capsuleTabsCircleBg"
+                android:id="@+id/capsuleMenuCircleBg"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
                 android:layout_gravity="end|center_vertical"
                 android:layout_marginEnd="4dp">
 
                 <ImageView
-                    android:id="@+id/ivCapsuleTabsIcon"
+                    android:id="@+id/ivCapsuleMenuIcon"
                     android:layout_width="19dp"
                     android:layout_height="19dp"
                     android:layout_gravity="center"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_tabs"
+                    android:src="@drawable/ic_more_horiz"
                     app:tint="?android:attr/textColorPrimary" />
-
-                <TextView
-                    android:id="@+id/tvCapsuleTabCount"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:layout_marginTop="0.5dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:includeFontPadding="false"
-                    android:text="1"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="9sp"
-                    android:textStyle="bold" />
             </FrameLayout>
         </FrameLayout>
     </LinearLayout>
