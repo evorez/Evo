@@ -78,6 +78,7 @@ import com.evo.evorez.ui.GroupTabChipView
 import com.evo.evorez.ui.PillProgressBorderDrawable
 import com.evo.evorez.ui.TabBarDockController
 import com.evo.evorez.ui.ToolbarContrastController
+import com.evo.evorez.ui.util.AnimationConstants
 import com.evo.evorez.video.VideoJsBridge
 import kotlin.math.roundToInt
 import android.webkit.JavascriptInterface
@@ -328,6 +329,7 @@ class BrowserActivity : AppCompatActivity() {
     private var suppressScrollEventsUntilMs = 0L
     private lateinit var addressBarMorphController: AddressBarMorphController
     private lateinit var toolbarContrastController: ToolbarContrastController
+    private var isOmniboxPillHiddenForStartPage: Boolean? = null
     private var isTabSessionReady = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var isHomeFavoritesEditing: Boolean = false
@@ -2565,6 +2567,8 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val isMorphMinimized = !addressBarMorphController.isTargetExpanded && !addressBarMorphController.isAnimating
+        val hideOmniboxForHome = shouldHideOmniboxPillOnStartPage()
+        addressBarMorphController.preserveSidePillsForHiddenOmnibox = hideOmniboxForHome
         val omniboxPillLp = binding.blurOmniboxPill.layoutParams as? FrameLayout.LayoutParams
         val omniboxFloatingMarginPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR) 0 else (6f * density).roundToInt()
 
@@ -2573,7 +2577,7 @@ class BrowserActivity : AppCompatActivity() {
                 val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillBottomPad = 0
-                val hideSidePills = AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing
+                val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && !hideOmniboxForHome) || editing
                 toolbarLp?.let {
                     it.width = compactToolbarWidthPx
                     it.height = maximizedBarEnvelopeHeightPx(layoutMode)
@@ -2599,7 +2603,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurExpandedNavRow.visibility = View.GONE
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
-                    AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing -> 0
+                    AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing && !hideOmniboxForHome -> 0
                     else -> sideChromePad
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
@@ -2761,7 +2765,7 @@ class BrowserActivity : AppCompatActivity() {
                 val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillTopPad = 0
-                val hideSidePills = AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing
+                val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && !hideOmniboxForHome) || editing
                 val maxTopBarH = topMaximizedBarHeightPx()
                 // Lock the top bar container height to the maximized envelope and bottom-anchor
                 // blurFlushBarSurface + evoBottomChrome inside it so minimal/morphing/maximized
@@ -2791,7 +2795,7 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurExpandedNavRow.visibility = View.GONE
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
-                    AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing -> 0
+                    AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing && !hideOmniboxForHome -> 0
                     else -> sideChromePad
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
@@ -3764,10 +3768,113 @@ class BrowserActivity : AppCompatActivity() {
         binding.homeSearchChipsRow.visibility = if (anyVisible) View.VISIBLE else View.GONE
     }
 
+    private fun shouldHideOmniboxPillOnStartPage(): Boolean {
+        val isHome = activeTab()?.isHome != false
+        val isEditingOmnibox = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+        return isHome && !isEditingOmnibox
+    }
+
+    private fun syncOmniboxPillStartPageVisibility(animated: Boolean) {
+        val hideOmnibox = shouldHideOmniboxPillOnStartPage()
+        val prevHidden = isOmniboxPillHiddenForStartPage
+        isOmniboxPillHiddenForStartPage = hideOmnibox
+        addressBarMorphController.preserveSidePillsForHiddenOmnibox = hideOmnibox
+
+        val layoutMode = prefs.browserBarLayout
+        val isTwoRowBottom = layoutMode == PrefsManager.BrowserBarLayout.BOTTOM
+        val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+        val isDockStyle = prefs.barStyle == PrefsManager.BarStyle.DOCK
+        val density = resources.displayMetrics.density
+        val sideChromePad = (8f * density).roundToInt()
+
+        if (!isTwoRowBottom) {
+            val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && !hideOmnibox) || isEditingNow
+            val desiredSideVis = if (hideSidePills) View.GONE else View.VISIBLE
+            if (binding.blurTabsPill.visibility != desiredSideVis) {
+                binding.blurTabsPill.visibility = desiredSideVis
+            }
+            if (binding.blurMenuPill.visibility != desiredSideVis) {
+                binding.blurMenuPill.visibility = desiredSideVis
+            }
+            val desiredChromePad = when {
+                isDockStyle -> sideChromePad
+                AddressBarMorphController.UNIFIED_CAPSULE_BAR && !isEditingNow && !hideOmnibox -> 0
+                else -> sideChromePad
+            }
+            if (binding.evoBottomChrome.paddingLeft != desiredChromePad ||
+                binding.evoBottomChrome.paddingRight != desiredChromePad
+            ) {
+                binding.evoBottomChrome.setPadding(desiredChromePad, 0, desiredChromePad, 0)
+            }
+        }
+
+        val slot = binding.omniboxSlot
+        val translatePx = AnimationConstants.OMNIBOX_PILL_TRANSLATE_DP * density *
+            if (layoutMode == PrefsManager.BrowserBarLayout.TOP) -1f else 1f
+        val hiddenVis = if (isTwoRowBottom) View.GONE else View.INVISIBLE
+
+        if (hideOmnibox) {
+            if (animated && prevHidden == false && slot.visibility == View.VISIBLE) {
+                slot.animate().cancel()
+                slot.animate()
+                    .alpha(0f)
+                    .translationY(translatePx)
+                    .setDuration(AnimationConstants.OMNIBOX_PILL_HIDE_MS)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction {
+                        if (shouldHideOmniboxPillOnStartPage()) {
+                            slot.visibility = if (prefs.browserBarLayout == PrefsManager.BrowserBarLayout.BOTTOM) {
+                                View.GONE
+                            } else {
+                                View.INVISIBLE
+                            }
+                            slot.alpha = 0f
+                            slot.translationY = translatePx
+                        }
+                    }
+                    .start()
+            } else if (!animated || prevHidden != true || slot.visibility == View.VISIBLE || (slot.visibility != hiddenVis && slot.alpha <= 0.01f)) {
+                slot.animate().cancel()
+                slot.alpha = 0f
+                slot.translationY = translatePx
+                if (slot.visibility != hiddenVis) {
+                    slot.visibility = hiddenVis
+                }
+            }
+        } else {
+            if (animated && prevHidden == true && slot.visibility != View.VISIBLE) {
+                slot.animate().cancel()
+                slot.alpha = 0f
+                slot.translationY = translatePx
+                slot.visibility = View.VISIBLE
+                slot.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(AnimationConstants.OMNIBOX_PILL_SHOW_MS)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction(null)
+                    .start()
+            } else if (!animated || prevHidden != false || slot.visibility != View.VISIBLE) {
+                slot.animate().cancel()
+                slot.alpha = 1f
+                slot.translationY = 0f
+                if (slot.visibility != View.VISIBLE) {
+                    slot.visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
     private fun updateBarVisibilityForActiveTab() {
         val isHome = activeTab()?.isHome != false
         val isSheetShowing = binding.bottomSheetMenuOverlay.visibility == View.VISIBLE
         val scrollMode = prefs.scrollToolbarMode
+        syncOmniboxPillStartPageVisibility(
+            animated = !isSheetShowing &&
+                !isFullscreenVideoActive() &&
+                !isInPictureInPictureMode &&
+                !shouldHideBarForIme()
+        )
         if (isFullscreenVideoActive() || isInPictureInPictureMode) {
             binding.evoToolbarContainer.animate().cancel()
             addressBarMorphController.setExpanded(true, animated = false)

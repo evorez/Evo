@@ -89,6 +89,7 @@ class AddressBarMorphController(
     private var isTopPlacement: Boolean = false
     private var isTwoRowBottom: Boolean = false
     private var isEditing: Boolean = false
+    var preserveSidePillsForHiddenOmnibox: Boolean = false
     private var wantsShieldVisible: Boolean = true
     private var wantsLockVisible: Boolean = true
     private var navRowGapPx: Int = 0
@@ -259,8 +260,10 @@ class AddressBarMorphController(
     private fun prepareVisibleForExpand() {
         if (!isEditing) {
             if (UNIFIED_CAPSULE_BAR) {
-                if (tabsPill.visibility != View.GONE) tabsPill.visibility = View.GONE
-                if (menuPill.visibility != View.GONE) menuPill.visibility = View.GONE
+                val showSeparateSidePills = preserveSidePillsForHiddenOmnibox && !isTwoRowBottom
+                val sidePillVis = if (showSeparateSidePills) View.VISIBLE else View.GONE
+                if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
+                if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis
                 val desiredNavVis = if (isTwoRowBottom) View.VISIBLE else View.GONE
                 if (expandedNavRow != null && expandedNavRow.visibility != desiredNavVis) {
                     expandedNavRow.visibility = desiredNavVis
@@ -460,8 +463,10 @@ class AddressBarMorphController(
         }
 
         if (UNIFIED_CAPSULE_BAR) {
-            if (tabsPill.visibility != View.GONE) tabsPill.visibility = View.GONE
-            if (menuPill.visibility != View.GONE) menuPill.visibility = View.GONE
+            val showSeparateSidePills = preserveSidePillsForHiddenOmnibox && !isTwoRowBottom
+            val sidePillVis = if (showSeparateSidePills) View.VISIBLE else View.GONE
+            if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
+            if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis
 
             val leftClusterW = unifiedLeftCluster?.width?.takeIf { it > 0 }?.toFloat() ?: (80f * density)
             val rightClusterW = unifiedRightCluster?.width?.takeIf { it > 0 }?.toFloat() ?: (80f * density)
@@ -590,6 +595,11 @@ class AddressBarMorphController(
     }
 
     private fun updateTouchDelegate(isSettledMinimized: Boolean) {
+        if (preserveSidePillsForHiddenOmnibox) {
+            omniboxSlot.touchDelegate = null
+            swipeBar.touchDelegate = null
+            return
+        }
         if (!isSettledMinimized) {
             omniboxSlot.touchDelegate = null
             if (!UNIFIED_CAPSULE_BAR || isAnimating || isEditing || unifiedTouchButtons.isEmpty()) {
