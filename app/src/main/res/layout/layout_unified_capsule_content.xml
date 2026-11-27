@@ -79,7 +79,7 @@
             android:layout_marginStart="6dp"
             android:layout_marginEnd="6dp"
             android:clickable="true"
-            android:contentDescription="@string/browser_site_info"
+            android:contentDescription="Connection security"
             android:focusable="true"
             android:padding="1dp"
             android:src="@drawable/ic_lock"
