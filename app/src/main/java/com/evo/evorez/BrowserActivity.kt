@@ -1811,6 +1811,27 @@ class BrowserActivity : AppCompatActivity() {
     private fun measuredBarHeightPx(layoutMode: PrefsManager.BrowserBarLayout): Int =
         maximizedBarEnvelopeHeightPx(layoutMode)
 
+    private fun visibleToolbarHeightPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
+        return if (layoutMode == PrefsManager.BrowserBarLayout.BOTTOM && shouldHideOmniboxPillOnStartPage()) {
+            measuredBarHeightPx(PrefsManager.BrowserBarLayout.COMPACT)
+        } else {
+            measuredBarHeightPx(layoutMode)
+        }
+    }
+
+    private fun isHomepageTabBarInline(
+        placement: PrefsManager.TabBarPlacement = prefs.tabBarPlacement
+    ): Boolean {
+        if (!shouldHideOmniboxPillOnStartPage()) return false
+        if (prefs.barStyle != PrefsManager.BarStyle.FLOATING) return false
+        if (binding.evoToolbarContainer.visibility != View.VISIBLE) return false
+        val layoutMode = prefs.browserBarLayout
+        return (layoutMode == PrefsManager.BrowserBarLayout.COMPACT &&
+            placement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL) ||
+            (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
+                placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL)
+    }
+
     private fun canAutoHideActiveTab(): Boolean {
         if (!prefs.scrollMinimizeToolbar) return false
         val tab = activeTab() ?: return false
@@ -2882,24 +2903,10 @@ class BrowserActivity : AppCompatActivity() {
             prefs.homepageLayout == PrefsManager.HomepageLayout.MINIMAL -> 44
             else -> 24
         }
-        val groupStripTopClearance = if (
-            binding.groupTabStripBar.visibility == View.VISIBLE &&
-            prefs.tabBarPlacement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL
-        ) {
-            (52 * density).toInt()
-        } else {
-            0
-        }
-        val isLeftVerticalTabBarVisible = binding.groupTabStripBar.visibility == View.VISIBLE &&
-            prefs.tabBarPlacement == PrefsManager.TabBarPlacement.LEFT_VERTICAL
-        val isRightVerticalTabBarVisible = binding.groupTabStripBar.visibility == View.VISIBLE &&
-            prefs.tabBarPlacement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
-        val leftSidePad = if (isLeftVerticalTabBarVisible) (56 * density).toInt() else sidePad
-        val rightSidePad = if (isRightVerticalTabBarVisible) (56 * density).toInt() else sidePad
         val safeTopPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
-            lastInsetTopPx + barVerticalGapPx(layoutMode) + measuredBarHeightPx(layoutMode) + groupStripTopClearance
+            lastInsetTopPx + barVerticalGapPx(layoutMode) + measuredBarHeightPx(layoutMode)
         } else {
-            lastInsetTopPx + groupStripTopClearance
+            lastInsetTopPx
         }
         val bottomChromePadDp = when (layoutMode) {
             PrefsManager.BrowserBarLayout.COMPACT -> 84
@@ -2907,9 +2914,9 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.TOP -> 32
         }
         binding.homeContentColumn.updatePadding(
-            left = lastInsetLeftPx + leftSidePad,
+            left = lastInsetLeftPx + sidePad,
             top = safeTopPx + (baseTopDp * density).toInt(),
-            right = lastInsetRightPx + rightSidePad,
+            right = lastInsetRightPx + sidePad,
             bottom = bottomPad + (bottomChromePadDp * density).toInt()
         )
     }
@@ -7027,7 +7034,7 @@ class BrowserActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val placement = prefs.tabBarPlacement
         val layoutMode = prefs.browserBarLayout
-        val barH = measuredBarHeightPx(layoutMode)
+        val barH = visibleToolbarHeightPx(layoutMode)
         val gap = (8 * density).toInt()
 
         if (placement == PrefsManager.TabBarPlacement.LEFT_VERTICAL ||
@@ -7069,9 +7076,16 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val horizontalH = (42 * density).toInt()
-        val sideMarginH = (16 * density).toInt()
+        val inlineOnHomepage = isHomepageTabBarInline(placement)
+        val sideMarginH = if (inlineOnHomepage) {
+            maxOf(lastInsetLeftPx, lastInsetRightPx) + (72 * density).roundToInt()
+        } else {
+            (16 * density).toInt()
+        }
         if (placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL) {
-            val desiredTop = if (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
+            val desiredTop = if (inlineOnHomepage) {
+                lastInsetTopPx + barVerticalGapPx(layoutMode)
+            } else if (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
                 binding.evoToolbarContainer.visibility == View.VISIBLE
             ) {
                 lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + gap
@@ -7096,7 +7110,9 @@ class BrowserActivity : AppCompatActivity() {
                 binding.groupTabStripBar.layoutParams = lp
             }
         } else {
-            val desiredBottom = if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
+            val desiredBottom = if (inlineOnHomepage) {
+                bottomToolbarGapPx()
+            } else if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
                 binding.evoToolbarContainer.visibility == View.VISIBLE
             ) {
                 bottomToolbarGapPx() + barH + gap
@@ -7752,14 +7768,15 @@ class BrowserActivity : AppCompatActivity() {
     private fun updateTabBarDockHandlePosition(edge: PrefsManager.TabBarPlacement) {
         val density = resources.displayMetrics.density
         val layoutMode = prefs.browserBarLayout
-        val barH = measuredBarHeightPx(layoutMode)
+        val barH = visibleToolbarHeightPx(layoutMode)
         val barVisible = binding.evoToolbarContainer.visibility == View.VISIBLE && !isBarHiddenByScroll
-        val topMarginPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
+        val inlineOnHomepage = isHomepageTabBarInline(edge)
+        val topMarginPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible && !inlineOnHomepage) {
             lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + (2 * density).roundToInt()
         } else {
             lastInsetTopPx + (4 * density).roundToInt()
         }
-        val bottomMarginPx = if (layoutMode != PrefsManager.BrowserBarLayout.TOP && barVisible) {
+        val bottomMarginPx = if (layoutMode != PrefsManager.BrowserBarLayout.TOP && barVisible && !inlineOnHomepage) {
             bottomToolbarGapPx() + barH + (2 * density).roundToInt()
         } else {
             lastSystemBottomPx + (4 * density).roundToInt()
@@ -9242,14 +9259,15 @@ class BrowserActivity : AppCompatActivity() {
                 prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
             val groupStripExtra = if (binding.groupTabStripBar.visibility == View.VISIBLE &&
                 prefs.tabBarPlacement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL &&
-                prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP
+                prefs.browserBarLayout != PrefsManager.BrowserBarLayout.TOP &&
+                !isHomepageTabBarInline(PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL)
             ) {
                 (50 * density).toInt()
             } else {
                 0
             }
             if (isBottomBarVisible) {
-                bottomToolbarGapPx() + measuredBarHeightPx(prefs.browserBarLayout) + groupStripExtra + (12 * density).toInt()
+                bottomToolbarGapPx() + visibleToolbarHeightPx(prefs.browserBarLayout) + groupStripExtra + (12 * density).toInt()
             } else {
                 lastSystemBottomPx + (20 * density).toInt()
             }
