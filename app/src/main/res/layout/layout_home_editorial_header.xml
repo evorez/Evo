@@ -26,6 +26,7 @@
         android:fontFamily="sans-serif"
         android:tag="keep_font"
         android:text="Thursday, Nov 26"
-        android:textColor="#8E8E93"
-        android:textSize="12sp" />
+        android:textColor="#111114"
+        android:textSize="12sp"
+        android:textStyle="bold" />
 </LinearLayout>

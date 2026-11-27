@@ -369,12 +369,12 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginStart="2dp"
                                         android:layout_weight="1"
-                                        android:fontFamily="sans-serif-medium"
+                                        android:fontFamily="sans-serif"
                                         android:letterSpacing="0.06"
                                         android:tag="keep_font"
                                         android:text="@string/browser_favorites"
                                         android:textAllCaps="true"
-                                        android:textColor="#8E8E93"
+                                        android:textColor="#000000"
                                         android:textSize="13sp"
                                         android:textStyle="bold" />
 
@@ -384,15 +384,16 @@
                                         android:layout_height="wrap_content"
                                         android:clickable="true"
                                         android:focusable="true"
-                                        android:fontFamily="sans-serif-medium"
+                                        android:fontFamily="sans-serif"
                                         android:paddingStart="10dp"
                                         android:paddingTop="4dp"
                                         android:paddingEnd="10dp"
                                         android:paddingBottom="4dp"
                                         android:tag="keep_font"
                                         android:text="Edit"
-                                        android:textColor="#8E8E93"
-                                        android:textSize="11.5sp" />
+                                        android:textColor="#000000"
+                                        android:textSize="11.5sp"
+                                        android:textStyle="bold" />
                                 </LinearLayout>
 
                                 <LinearLayout
@@ -416,12 +417,12 @@
                                     android:layout_marginStart="2dp"
                                     android:layout_marginTop="20dp"
                                     android:layout_marginBottom="10dp"
-                                    android:fontFamily="sans-serif-medium"
+                                    android:fontFamily="sans-serif"
                                     android:letterSpacing="0.06"
                                     android:tag="keep_font"
                                     android:text="@string/browser_privacy_report"
                                     android:textAllCaps="true"
-                                    android:textColor="#8E8E93"
+                                    android:textColor="#000000"
                                     android:textSize="13sp"
                                     android:textStyle="bold" />
 
@@ -450,12 +451,12 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="2dp"
                                     android:layout_marginBottom="10dp"
-                                    android:fontFamily="sans-serif-medium"
+                                    android:fontFamily="sans-serif"
                                     android:letterSpacing="0.06"
                                     android:tag="keep_font"
                                     android:text="@string/browser_frequently_visited"
                                     android:textAllCaps="true"
-                                    android:textColor="#8E8E93"
+                                    android:textColor="#000000"
                                     android:textSize="13sp"
                                     android:textStyle="bold" />
 

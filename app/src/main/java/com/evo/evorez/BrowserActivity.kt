@@ -3098,10 +3098,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.findInPageBar.setBackgroundColor(Color.TRANSPARENT)
         binding.urlSuggestionsCard.setBackgroundColor(Color.TRANSPARENT)
 
-        val homePrimaryText = if (homeDark) Color.WHITE else primaryText
-        val homeSecondaryText = if (homeDark) Color.parseColor("#E5E5EA") else secondaryText
+        val homePrimaryText = if (homeDark) Color.WHITE else Color.BLACK
+        val homeSecondaryText = if (homeDark) Color.parseColor("#E5E5EA") else Color.parseColor("#1C1C1E")
         val homeDividerColor = if (homeDark) Color.argb(56, 255, 255, 255) else dividerColor
-        val homeSectionHeaderColor = if (homeDark) Color.parseColor("#98989D") else Color.parseColor("#8E8E93")
+        val homeSectionHeaderColor = if (homeDark) Color.WHITE else Color.BLACK
 
         binding.homeSearchPill.background = makeStartPageGlassDrawable(homeDark, 24f)
         EvoGlassHelper.applySoftShadow(binding.homeSearchPill, 0f)
@@ -3239,15 +3239,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnShieldsUpdateLists.setTextColor(EvoGlassHelper.EMERALD_SECURITY)
         binding.ivShieldsPanelIcon.imageTintList = ColorStateList.valueOf(shieldStateColor())
 
-        val emeraldShield = Color.parseColor("#34C759")
-        binding.privacyDashboardCard.privacyShieldGlowBg.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.argb(38, Color.red(emeraldShield), Color.green(emeraldShield), Color.blue(emeraldShield)))
-            setStroke((1f * density).toInt().coerceAtLeast(1), Color.argb(80, Color.red(emeraldShield), Color.green(emeraldShield), Color.blue(emeraldShield)))
-        }
-        binding.privacyDashboardCard.ivPrivacyReportIcon.imageTintList = ColorStateList.valueOf(emeraldShield)
-        binding.privacyDashboardCard.ivPrivacyChevron.imageTintList = ColorStateList.valueOf(homeSecondaryText)
+        binding.privacyDashboardCard.privacyAnalogArc.setStyle(isDark = homeDark)
+        binding.privacyDashboardCard.ivPrivacyChevron.imageTintList = ColorStateList.valueOf(homePrimaryText)
         binding.privacyDashboardCard.tvPrivacyReportSummary.setTextColor(homePrimaryText)
+        binding.privacyDashboardCard.tvPrivacyReportDetail.setTextColor(homeSecondaryText)
         binding.privacyDashboardCard.homePrivacyReportCard.background = makeStartPageGlassDrawable(homeDark, 22f)
         binding.privacyDashboardCard.homePrivacyReportCard.clipToOutline = true
         binding.privacyDashboardCard.homePrivacyReportCard.outlineProvider = object : android.view.ViewOutlineProvider() {
@@ -3256,13 +3251,14 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val greetingColor = if (homeDark) Color.parseColor("#F2F2F7") else Color.parseColor("#1C1C1E")
+        val greetingColor = if (homeDark) Color.WHITE else Color.BLACK
         binding.tvHomeTechTitle.setTextColor(homePrimaryText)
         binding.tvHomeProfileGreeting.setTextColor(homePrimaryText)
         binding.tvHomeProfileTagline.setTextColor(homeSecondaryText)
         binding.homeEditorialHeader.tvHomeEditorialGreeting.setTextColor(greetingColor)
-        binding.homeEditorialHeader.tvHomeDateLabel.setTextColor(Color.parseColor("#8E8E93"))
-        updateFavoritesEditButtonStyle(homeDark, accentColor, homeSectionHeaderColor)
+        binding.homeEditorialHeader.tvHomeDateLabel.setTextColor(homeSecondaryText)
+        binding.homeEditorialHeader.tvHomeDateLabel.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        updateFavoritesEditButtonStyle(homeDark, homeSectionHeaderColor)
         binding.etHomeUrl.setTextColor(homePrimaryText)
         binding.etHomeUrl.setHintTextColor(homeSecondaryText)
         listOf(
@@ -3272,6 +3268,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.tvFrequentHeading
         ).forEach { heading ->
             heading.setTextColor(homeSectionHeaderColor)
+            heading.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }
 
         binding.tabSwipeHud.background = makeGlassCardDrawable(dark, accentColor, 22f, 120)
@@ -3673,7 +3670,14 @@ class BrowserActivity : AppCompatActivity() {
             }
             else -> "0 KB"
         }
-        binding.privacyDashboardCard.tvPrivacyReportSummary.text = "$count Blocked  •  $savedLabel Saved"
+        val formattedCount = java.text.NumberFormat.getIntegerInstance(Locale.US).format(count)
+        val shieldStatus = if (prefs.adBlockEnabled) "Shields Active" else "Shields Paused"
+        binding.privacyDashboardCard.tvPrivacyReportSummary.text = "$formattedCount Trackers Blocked"
+        binding.privacyDashboardCard.tvPrivacyReportDetail.text = "$savedLabel Saved  •  $shieldStatus"
+        binding.privacyDashboardCard.privacyAnalogArc.setTelemetry(
+            blockedCount = count,
+            shieldsActive = prefs.adBlockEnabled
+        )
     }
 
     private fun styleFrostedStatusChip(
@@ -9620,7 +9624,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.unifiedCapsuleContent.ivUnifiedShield.setColorFilter(stateColor)
         binding.ivMiniShield.setColorFilter(stateColor)
         binding.ivShieldsPanelIcon.setColorFilter(stateColor)
-        binding.privacyDashboardCard.ivPrivacyReportIcon.setColorFilter(Color.parseColor("#34C759"))
+        binding.privacyDashboardCard.privacyAnalogArc.setTelemetry(
+            blockedCount = prefs.totalBlockedLifetime + count,
+            shieldsActive = prefs.adBlockEnabled
+        )
 
         if (siteEnabled && displayCount > 0) {
             val badgeText = if (displayCount > 99) "99+" else displayCount.toString()
@@ -10013,8 +10020,8 @@ class BrowserActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER
                     text = letter
                     textSize = 14f
-                    setTextColor(accent)
-                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setTextColor(primary)
+                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 }
                 iconSquircle.addView(badge)
             }
@@ -10104,8 +10111,8 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val labelColor = if (homeDark) Color.parseColor("#E5E5EA") else Color.parseColor("#3A3A3C")
-        val mutedIconColor = if (homeDark) Color.parseColor("#98989D") else Color.parseColor("#6E6E73")
+        val labelColor = if (homeDark) Color.WHITE else Color.BLACK
+        val mutedIconColor = if (homeDark) Color.WHITE else Color.BLACK
 
         if (item.isAddButton) {
             tileBinding.ivFavoriteAddPlus.visibility = View.VISIBLE
@@ -10125,14 +10132,14 @@ class BrowserActivity : AppCompatActivity() {
                 tileBinding.tvFavoriteMonogram.visibility = View.VISIBLE
                 tileBinding.tvFavoriteMonogram.text =
                     item.title.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
-                tileBinding.tvFavoriteMonogram.setTextColor(accentColor)
-                tileBinding.tvFavoriteMonogram.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                tileBinding.tvFavoriteMonogram.setTextColor(labelColor)
+                tileBinding.tvFavoriteMonogram.typeface = Typeface.create("sans-serif", Typeface.BOLD)
             }
         }
 
         tileBinding.tvFavoriteLabel.text = item.title
         tileBinding.tvFavoriteLabel.setTextColor(labelColor)
-        tileBinding.tvFavoriteLabel.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        tileBinding.tvFavoriteLabel.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         tileBinding.tvFavoriteLabel.visibility = if (prefs.homeFavoritesLabels) View.VISIBLE else View.GONE
 
         val showRemoveBadge = isHomeFavoritesEditing && !item.isAddButton
@@ -10176,17 +10183,17 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun updateFavoritesEditButtonStyle(
         homeDark: Boolean,
-        accentColor: Int,
-        mutedColor: Int = if (homeDark) Color.parseColor("#98989D") else Color.parseColor("#8E8E93")
+        labelColor: Int = if (homeDark) Color.WHITE else Color.BLACK
     ) {
+        binding.btnFavoritesEdit.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         if (isHomeFavoritesEditing) {
             binding.btnFavoritesEdit.text = "Done"
-            binding.btnFavoritesEdit.setTextColor(accentColor)
-            val fill = Color.argb(38, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-            binding.btnFavoritesEdit.background = makeStartPageGlassDrawable(homeDark, 999f, accentColor, fill)
+            binding.btnFavoritesEdit.setTextColor(labelColor)
+            val fill = if (homeDark) Color.argb(56, 255, 255, 255) else Color.argb(32, 0, 0, 0)
+            binding.btnFavoritesEdit.background = makeStartPageGlassDrawable(homeDark, 999f, labelColor, fill)
         } else {
             binding.btnFavoritesEdit.text = "Edit"
-            binding.btnFavoritesEdit.setTextColor(mutedColor)
+            binding.btnFavoritesEdit.setTextColor(labelColor)
             binding.btnFavoritesEdit.background = makeStartPageGlassDrawable(homeDark, 999f)
         }
     }
@@ -14663,7 +14670,7 @@ class BrowserActivity : AppCompatActivity() {
                     activeTab()?.isIncognito != true &&
                     prefs.wallpaperDimPercent >= 20
                 )
-            updateFavoritesEditButtonStyle(homeDark, activeAccentColor())
+            updateFavoritesEditButtonStyle(homeDark)
             renderHomeShortcuts()
         }
 
