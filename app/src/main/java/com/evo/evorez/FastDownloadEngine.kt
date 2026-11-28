@@ -1094,14 +1094,16 @@ object FastDownloadEngine {
 
             val curBeforeSave = itemsMap[id] ?: workingItem
             val sniffedExt = DownloadFilenameResolver.sniffExtensionFromFile(tempFile, curBeforeSave.mimeType)
-            val finalFileName = if (sniffedExt != null) {
-                DownloadFilenameResolver.ensureNonBinExtension(
-                    curBeforeSave.fileName,
-                    curBeforeSave.mimeType,
-                    ByteArray(0)
-                ).let { candidate ->
-                    val hasExt = candidate.contains('.') && !candidate.endsWith(".bin", ignoreCase = true)
-                    if (hasExt) candidate else "${candidate.substringBeforeLast('.')}.$sniffedExt"
+            val finalFileName = if (sniffedExt != null && probe.contentDisposition.isBlank()) {
+                val cur = curBeforeSave.fileName
+                val curExt = cur.substringAfterLast('.', "").lowercase(Locale.US)
+                val needsReplace = !cur.contains('.') || curExt == "bin" ||
+                    DownloadFilenameResolver.isServerScriptExtension(curExt)
+                if (needsReplace) {
+                    val stem = if (cur.contains('.')) cur.substringBeforeLast('.') else cur
+                    "${stem.ifBlank { "download_${System.currentTimeMillis()}" }}.$sniffedExt"
+                } else {
+                    cur
                 }
             } else {
                 curBeforeSave.fileName

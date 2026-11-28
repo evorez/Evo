@@ -28,7 +28,15 @@ object DownloadFilenameResolver {
     )
 
     private val GENERIC_STEMS = setOf("download", "downloadfile", "file", "index", "get", "attachment")
+    private val SERVER_SCRIPT_EXTENSIONS = setOf(
+        "php", "asp", "aspx", "jsp", "jspx", "cgi", "pl", "py", "do", "action", "cfm", "html", "htm"
+    )
     private val EXT_REGEX = Regex("^[A-Za-z0-9]{1,12}$")
+
+    fun isServerScriptExtension(ext: String?): Boolean {
+        val norm = ext?.trim()?.lowercase(Locale.US) ?: return false
+        return norm in SERVER_SCRIPT_EXTENSIONS
+    }
 
     fun normalizeMimeType(url: String, mimeType: String?): String {
         val cleaned = mimeType?.substringBefore(';')?.trim()?.lowercase(Locale.US)
@@ -134,12 +142,12 @@ object DownloadFilenameResolver {
         val normMime = normalizeMimeType(url, mimeType)
         val dispName = parseContentDispositionFileName(contentDisposition)
         if (!dispName.isNullOrBlank()) {
-            return ensureNonBinExtension(dispName, normMime, magicBytes = null)
+            return ensureNonBinExtension(dispName, normMime, magicBytes = null, fromContentDisposition = true)
         }
 
         val urlName = extractUrlPathFileName(url)
         if (!urlName.isNullOrBlank()) {
-            return ensureNonBinExtension(urlName, normMime, magicBytes = null)
+            return ensureNonBinExtension(urlName, normMime, magicBytes = null, fromContentDisposition = false)
         }
 
         val extFromMime = mapMimeToSafeExtension(normMime)
@@ -157,34 +165,45 @@ object DownloadFilenameResolver {
         val normMime = normalizeMimeType(finalUrl.orEmpty(), contentType)
         val dispName = parseContentDispositionFileName(contentDisposition)
         if (!dispName.isNullOrBlank()) {
-            return ensureNonBinExtension(dispName, normMime, magicBytes)
+            return ensureNonBinExtension(dispName, normMime, magicBytes, fromContentDisposition = true)
         }
 
         val currentSafe = sanitizeFileName(currentName)
         val currentExt = extractValidExtension(currentSafe)
         val currentIsGeneric = currentSafe.startsWith("download_", ignoreCase = true) ||
-            currentSafe.substringBeforeLast('.', currentSafe).lowercase(Locale.US) in GENERIC_STEMS
+            currentSafe.substringBeforeLast('.', currentSafe).lowercase(Locale.US) in GENERIC_STEMS ||
+            isServerScriptExtension(currentExt)
 
         if ((currentExt == null || currentIsGeneric) && !finalUrl.isNullOrBlank()) {
             val finalUrlName = extractUrlPathFileName(finalUrl)
             if (!finalUrlName.isNullOrBlank()) {
-                return ensureNonBinExtension(finalUrlName, normMime, magicBytes)
+                return ensureNonBinExtension(finalUrlName, normMime, magicBytes, fromContentDisposition = false)
             }
         }
-        return ensureNonBinExtension(currentSafe, normMime, magicBytes)
+        return ensureNonBinExtension(currentSafe, normMime, magicBytes, fromContentDisposition = false)
     }
 
-    fun ensureNonBinExtension(name: String, mimeType: String, magicBytes: ByteArray? = null): String {
+    fun ensureNonBinExtension(
+        name: String,
+        mimeType: String,
+        magicBytes: ByteArray? = null,
+        fromContentDisposition: Boolean = false
+    ): String {
         val sanitized = sanitizeFileName(name)
-        val rawExt = sanitized.substringAfterLast('.', "")
-        val hasBinExt = rawExt.equals("bin", ignoreCase = true)
-        val validExt = extractValidExtension(sanitized)
-
-        if (validExt != null && !hasBinExt) {
+        if (fromContentDisposition) {
             return sanitized
         }
 
-        val base = if (hasBinExt) {
+        val rawExt = sanitized.substringAfterLast('.', "")
+        val hasBinExt = rawExt.equals("bin", ignoreCase = true)
+        val validExt = extractValidExtension(sanitized)
+        val isScriptExt = isServerScriptExtension(validExt)
+
+        if (validExt != null && !hasBinExt && !isScriptExt) {
+            return sanitized
+        }
+
+        val base = if (hasBinExt || isScriptExt) {
             sanitized.substringBeforeLast('.').ifBlank { "download_${System.currentTimeMillis()}" }
         } else {
             sanitized
@@ -196,12 +215,16 @@ object DownloadFilenameResolver {
         }
 
         val mimeExt = mapMimeToSafeExtension(mimeType)
-        if (!mimeExt.isNullOrBlank()) {
+        if (!mimeExt.isNullOrBlank() && (!isScriptExt || !isServerScriptExtension(mimeExt))) {
             return "$base.$mimeExt"
         }
 
-        // Preserve .bin ONLY if server explicitly named it .bin without a better match;
-        // otherwise return base without forcing .bin onto unknown octet-stream payloads.
+        // If a server-script extension had no better MIME/magic match, keep the original name.
+        if (isScriptExt) {
+            return sanitized
+        }
+
+        // Otherwise return base without forcing .bin onto unknown payloads.
         return base
     }
 

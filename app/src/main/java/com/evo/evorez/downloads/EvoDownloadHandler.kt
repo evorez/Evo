@@ -117,8 +117,11 @@ object EvoDownloadHandler {
                 } catch (_: Exception) {
                     ""
                 }
+                val urlPathName = DownloadFilenameResolver.extractUrlPathFileName(rawUrl)
+                val urlPathExt = urlPathName?.substringAfterLast('.', "")
                 val needsHeaderPeek = DownloadFilenameResolver.parseContentDispositionFileName(contentDisposition) == null &&
-                    (DownloadFilenameResolver.extractUrlPathFileName(rawUrl) == null ||
+                    (urlPathName == null ||
+                        DownloadFilenameResolver.isServerScriptExtension(urlPathExt) ||
                         resolvedMime == "application/octet-stream" ||
                         fileName.startsWith("download_", ignoreCase = true))
 
