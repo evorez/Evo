@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.evo.evorez.FastDownloadEngine
 import com.evo.evorez.net.SecureDnsEngine
+import com.evo.evorez.ui.FontManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,14 +98,14 @@ object EvoUpdateChecker {
 
             result.onSuccess { release ->
                 if (!isNewerThanInstalled(activity, release)) {
-                    MaterialAlertDialogBuilder(activity)
+                    val upToDateBuilder = MaterialAlertDialogBuilder(activity)
                         .setTitle("Evo is up to date")
                         .setMessage(
                             "Installed: ${currentVersionLabel(activity)}\n" +
                                 "Latest release: ${release.tagName}"
                         )
                         .setPositiveButton(android.R.string.ok, null)
-                        .show()
+                    FontManager.showStyled(upToDateBuilder, activity, "EvoUpdateChecker.UpToDate")
                     return@onSuccess
                 }
 
@@ -121,7 +122,7 @@ object EvoUpdateChecker {
                 val notesPreview = release.releaseNotes.trim().take(360)
                     .let { if (it.isNotEmpty()) "\n\n$it" else "" }
 
-                MaterialAlertDialogBuilder(activity)
+                val updateBuilder = MaterialAlertDialogBuilder(activity)
                     .setTitle("Update available: ${release.tagName}")
                     .setMessage(
                         "Current: ${currentVersionLabel(activity)}\n" +
@@ -133,7 +134,7 @@ object EvoUpdateChecker {
                         downloadAndInstall(activity, release, apkInstallHelper)
                     }
                     .setNegativeButton(android.R.string.cancel, null)
-                    .show()
+                FontManager.showStyled(updateBuilder, activity, "EvoUpdateChecker.UpdateAvailable")
             }
         }
     }

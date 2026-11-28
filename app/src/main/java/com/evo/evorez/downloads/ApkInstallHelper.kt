@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.evo.evorez.FastDownloadEngine
 import com.evo.evorez.PrefsManager
+import com.evo.evorez.ui.FontManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -51,7 +52,7 @@ class ApkInstallHelper(
             } else {
                 "Unknown size"
             }
-            MaterialAlertDialogBuilder(activity)
+            val builder = MaterialAlertDialogBuilder(activity)
                 .setTitle("Install app package?")
                 .setMessage(
                     "Only install apps from sources you trust.\n\n" +
@@ -63,7 +64,7 @@ class ApkInstallHelper(
                     checkPermissionAndLaunch(downloadId)
                 }
                 .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            FontManager.showStyled(builder, activity, "ApkInstallHelper.ConfirmInstall")
         } else {
             checkPermissionAndLaunch(downloadId)
         }
@@ -96,7 +97,7 @@ class ApkInstallHelper(
         }
 
         pendingDownloadId = downloadId
-        MaterialAlertDialogBuilder(activity)
+        val permBuilder = MaterialAlertDialogBuilder(activity)
             .setTitle("Allow app installs")
             .setMessage(
                 "To install downloaded APK files directly, allow Evo to install unknown apps in system settings."
@@ -124,7 +125,7 @@ class ApkInstallHelper(
             .setOnCancelListener {
                 pendingDownloadId = null
             }
-            .show()
+        FontManager.showStyled(permBuilder, activity, "ApkInstallHelper.UnknownSourcesPermission")
     }
 
     private fun launchVerifiedInstaller(downloadId: String) {

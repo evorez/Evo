@@ -162,7 +162,7 @@ class PunchHoleDownloadIndicator @JvmOverloads constructor(
             ellipsize = TextUtils.TruncateAt.MIDDLE
             textSize = 12f
             setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            FontManager.applyTextStyle(this, context, weight = 700)
         }
 
         subtitleView = TextView(context).apply {
@@ -177,6 +177,7 @@ class PunchHoleDownloadIndicator @JvmOverloads constructor(
             ellipsize = TextUtils.TruncateAt.END
             textSize = 10f
             setTextColor(Color.parseColor("#AEAEB2"))
+            FontManager.applyTextStyle(this, context, weight = 400)
         }
 
         progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -422,8 +423,10 @@ class PunchHoleDownloadIndicator @JvmOverloads constructor(
                 ).apply { marginStart = (6 * density).toInt() }
                 text = label
                 textSize = 12f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 setTextColor(textColor)
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                FontManager.applyTextStyle(this, context, weight = 700)
             })
             setOnClickListener { onClick() }
         }

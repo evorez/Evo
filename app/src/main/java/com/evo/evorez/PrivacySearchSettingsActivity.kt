@@ -249,7 +249,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
             val providers = PrefsManager.SecureDnsProvider.entries
             val labels = providers.map { "${it.label}\n${it.subtitle}" }.toTypedArray()
             val checked = providers.indexOf(prefs.secureDnsProvider).coerceAtLeast(0)
-            val dlg = MaterialAlertDialogBuilder(this)
+            val builder = MaterialAlertDialogBuilder(this)
                 .setTitle("Secure DNS (DoH)")
                 .setSingleChoiceItems(labels, checked) { dialog, which ->
                     val chosen = providers[which]
@@ -267,9 +267,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
                 .setOnDismissListener {
                     if (activeDialog === it) activeDialog = null
                 }
-                .show()
-            activeDialog = dlg
-            FontManager.applyToDialog(dlg, this, "PrivacySearchSettingsActivity.SecureDns")
+            activeDialog = FontManager.showStyled(builder, this, "PrivacySearchSettingsActivity.SecureDns")
         }
 
         binding.btnApplyCustomDoh.setOnClickListener {
@@ -293,7 +291,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
             val engines = PrefsManager.SearchEngine.entries
             val labels = engines.map { it.label }.toTypedArray()
             val checked = engines.indexOf(prefs.searchEngine).coerceAtLeast(0)
-            val dlg = MaterialAlertDialogBuilder(this)
+            val builder = MaterialAlertDialogBuilder(this)
                 .setTitle("Default Search Engine")
                 .setSingleChoiceItems(labels, checked) { dialog, which ->
                     val chosen = engines[which]
@@ -305,9 +303,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
                 .setOnDismissListener {
                     if (activeDialog === it) activeDialog = null
                 }
-                .show()
-            activeDialog = dlg
-            FontManager.applyToDialog(dlg, this, "PrivacySearchSettingsActivity.SearchEngine")
+            activeDialog = FontManager.showStyled(builder, this, "PrivacySearchSettingsActivity.SearchEngine")
         }
 
         binding.toggleCookiePolicy.addOnButtonCheckedListener { _, checkedId, isChecked ->

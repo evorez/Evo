@@ -178,7 +178,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
 
         binding.btnDeleteAll.setOnClickListener {
             if (allCredentials.isEmpty()) return@setOnClickListener
-            MaterialAlertDialogBuilder(this)
+            val builder = MaterialAlertDialogBuilder(this)
                 .setTitle("Delete all saved passwords?")
                 .setMessage("This permanently removes all ${allCredentials.size} saved login(s) from Evo's encrypted vault.")
                 .setPositiveButton("Delete All") { _, _ ->
@@ -188,7 +188,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
                     Toast.makeText(this, "All saved passwords deleted", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            FontManager.showStyled(builder, this, "SavedPasswordsActivity.DeleteAll")
         }
 
         binding.etFilterPasswords.addTextChangedListener(object : TextWatcher {
@@ -376,7 +376,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
             domainCol.addView(TextView(this).apply {
                 text = item.domain
                 textSize = 15f
-                typeface = Typeface.DEFAULT_BOLD
+                FontManager.applyTextStyle(this, this@SavedPasswordsActivity, weight = 700)
                 setTextColor(primary)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -386,6 +386,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
                     text = "Saved ${dateFormatter.format(Date(item.updatedAt))}"
                     textSize = 11.5f
                     setTextColor(secondary)
+                    FontManager.applyTextStyle(this, this@SavedPasswordsActivity, weight = 400)
                 })
             }
             val btnDelete = ImageButton(this).apply {
@@ -401,7 +402,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
                 val pad = (8 * density).toInt()
                 setPadding(pad, pad, pad, pad)
                 setOnClickListener {
-                    MaterialAlertDialogBuilder(this@SavedPasswordsActivity)
+                    val builder = MaterialAlertDialogBuilder(this@SavedPasswordsActivity)
                         .setTitle("Delete password for ${item.domain}?")
                         .setMessage(
                             if (item.username.isNotBlank()) "Remove login for ${item.username}?"
@@ -413,7 +414,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
                             reloadVaultData()
                         }
                         .setNegativeButton(android.R.string.cancel, null)
-                        .show()
+                    FontManager.showStyled(builder, this@SavedPasswordsActivity, "SavedPasswordsActivity.DeleteOne")
                 }
             }
             topRow.addView(domainCol)
@@ -436,6 +437,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
                 setTextColor(if (item.username.isBlank()) secondary else primary)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.MIDDLE
+                FontManager.applyTextStyle(this, this@SavedPasswordsActivity, weight = 400)
             }
             val btnCopyUser = ImageButton(this).apply {
                 val sz = (34 * density).toInt()
@@ -472,7 +474,11 @@ class SavedPasswordsActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = if (revealed) item.password else "•".repeat(item.password.length.coerceIn(8, 16))
                 textSize = 13.5f
-                typeface = if (revealed) Typeface.MONOSPACE else Typeface.DEFAULT
+                if (revealed) {
+                    typeface = Typeface.MONOSPACE
+                } else {
+                    FontManager.applyTextStyle(this, this@SavedPasswordsActivity, weight = 400)
+                }
                 setTextColor(primary)
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
@@ -549,7 +555,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
             Toast.makeText(this, "No excluded sites", Toast.LENGTH_SHORT).show()
             return
         }
-        MaterialAlertDialogBuilder(this)
+        val builder = MaterialAlertDialogBuilder(this)
             .setTitle("Never-saved sites")
             .setItems(domains.toTypedArray()) { _, which ->
                 val target = domains[which]
@@ -563,6 +569,6 @@ class SavedPasswordsActivity : AppCompatActivity() {
                 Toast.makeText(this, "Cleared all excluded sites", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Close", null)
-            .show()
+        FontManager.showStyled(builder, this, "SavedPasswordsActivity.NeverSavedSites")
     }
 }

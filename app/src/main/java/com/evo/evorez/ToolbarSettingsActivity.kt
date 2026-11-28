@@ -738,7 +738,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             updateAutoFullscreenSummary()
             Toast.makeText(this, "Fullscreen sites reset to defaults", Toast.LENGTH_SHORT).show()
         }
-        builder.show()
+        FontManager.showStyled(builder, this, "ToolbarSettingsActivity.AutoFullscreenSites")
     }
 
     private fun showAddAutoFullscreenSiteDialog() {
@@ -756,7 +756,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
         container.addView(input)
 
-        MaterialAlertDialogBuilder(this)
+        val builder = MaterialAlertDialogBuilder(this)
             .setTitle("Add Fullscreen Site")
             .setMessage("Exact host and subdomains will enter app-mode fullscreen over HTTPS.")
             .setView(container)
@@ -774,6 +774,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             .setNegativeButton(android.R.string.cancel) { _, _ ->
                 showManageAutoFullscreenSitesDialog()
             }
-            .show()
+        FontManager.showStyled(builder, this, "ToolbarSettingsActivity.AddFullscreenSite")
     }
 }

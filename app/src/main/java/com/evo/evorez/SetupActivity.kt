@@ -681,7 +681,7 @@ class SetupActivity : AppCompatActivity() {
         val tvPct = TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             textSize = 18f
-            setTypeface(FontManager.getActiveTypeface(this@SetupActivity, Typeface.BOLD), Typeface.BOLD)
+            FontManager.applyTextStyle(this, this@SetupActivity, weight = 700)
             setTextColor(primaryText)
         }
         val btnReset = MaterialButton(
@@ -692,6 +692,7 @@ class SetupActivity : AppCompatActivity() {
             text = "Reset to 100%"
             isAllCaps = false
             textSize = 12f
+            FontManager.applyTextStyle(this, this@SetupActivity, weight = 500)
         }
         headerRow.addView(tvPct)
         headerRow.addView(btnReset)
@@ -716,12 +717,12 @@ class SetupActivity : AppCompatActivity() {
         val tvPreviewMeta = TextView(this).apply {
             text = "example.org · Reading preview"
             setTextColor(accent)
-            setTypeface(FontManager.getActiveTypeface(this@SetupActivity, Typeface.BOLD), Typeface.BOLD)
+            FontManager.applyTextStyle(this, this@SetupActivity, weight = 700)
         }
         val tvPreviewTitle = TextView(this).apply {
             text = "How web pages scale with Evo"
             setTextColor(primaryText)
-            setTypeface(FontManager.getActiveTypeface(this@SetupActivity, Typeface.BOLD), Typeface.BOLD)
+            FontManager.applyTextStyle(this, this@SetupActivity, weight = 700)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -731,6 +732,7 @@ class SetupActivity : AppCompatActivity() {
             text = "Adjusting Page Zoom changes article and body text size across websites while keeping controls crisp and readable."
             setTextColor(secondaryText)
             setLineSpacing(0f, 1.25f)
+            FontManager.applyTextStyle(this, this@SetupActivity, weight = 400)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -739,6 +741,7 @@ class SetupActivity : AppCompatActivity() {
         val miniChip = TextView(this).apply {
             text = "Sample card · 4 min read"
             setTextColor(primaryText)
+            FontManager.applyTextStyle(this, this@SetupActivity, weight = 400)
             background = EvoGlassHelper.makeGlassSurface(this@SetupActivity, isNight, 10f)
             setPadding((10 * density).toInt(), (5 * density).toInt(), (10 * density).toInt(), (5 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
@@ -805,7 +808,7 @@ class SetupActivity : AppCompatActivity() {
             renderDraft(100)
         }
 
-        val dialog = MaterialAlertDialogBuilder(this)
+        val builder = MaterialAlertDialogBuilder(this)
             .setTitle("Page Zoom")
             .setView(container)
             .setPositiveButton("Apply") { _, _ ->
@@ -823,9 +826,7 @@ class SetupActivity : AppCompatActivity() {
             .setOnDismissListener {
                 if (activeZoomPreviewDialog === it) activeZoomPreviewDialog = null
             }
-            .show()
-        activeZoomPreviewDialog = dialog
-        FontManager.applyToDialog(dialog, this, "SetupActivity.PageZoomPreview")
+        activeZoomPreviewDialog = FontManager.showStyled(builder, this, "SetupActivity.PageZoomPreview")
     }
 
     private fun openCustomFontPicker() {

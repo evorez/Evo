@@ -279,6 +279,28 @@ object FontManager {
         applyToViewTree(decor, context, screenName)
     }
 
+    fun showStyled(
+        builder: AlertDialog.Builder,
+        context: Context,
+        screenName: String = context.javaClass.simpleName
+    ): AlertDialog {
+        val dialog = builder.create()
+        return showStyled(dialog, context, screenName)
+    }
+
+    fun showStyled(
+        dialog: AlertDialog,
+        context: Context,
+        screenName: String = context.javaClass.simpleName
+    ): AlertDialog {
+        dialog.setOnShowListener {
+            applyToDialog(dialog, context, screenName)
+        }
+        dialog.show()
+        applyToDialog(dialog, context, screenName)
+        return dialog
+    }
+
     suspend fun importCustomFont(context: Context, uri: Uri): ImportResult = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         val displayName = resolveDisplayName(appContext, uri)

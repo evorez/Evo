@@ -4369,7 +4369,7 @@ class BrowserActivity : AppCompatActivity() {
             val chip = TextView(this).apply {
                 text = label
                 textSize = 12.5f
-                typeface = Typeface.DEFAULT_BOLD
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
                 setTextColor(primary)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.MIDDLE
@@ -6491,7 +6491,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             .create()
         activeFileUploadDialog = dialog
-        dialog.show()
+        FontManager.showStyled(dialog, this, "BrowserActivity.FileUpload")
         return true
     }
 
@@ -8254,7 +8254,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 text = label
                 textSize = 11.5f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
                 setTextColor(primaryText)
                 this.gravity = Gravity.CENTER
             }
@@ -8706,7 +8706,7 @@ class BrowserActivity : AppCompatActivity() {
             )
             text = "Close tab"
             textSize = 12.5f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
             setTextColor(dangerColor)
         }
         trashRow.addView(trashIcon)
@@ -9259,7 +9259,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             text = "↑ Top"
             textSize = 12f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
             setTextColor(primaryText)
             gravity = Gravity.CENTER
         }
@@ -9273,7 +9273,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             text = "↓ Bottom"
             textSize = 12f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
             setTextColor(primaryText)
             gravity = Gravity.CENTER
         }
@@ -10536,6 +10536,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.customModalFooter.removeAllViews()
         buildBody(binding.customModalBody)
         buildFooter(binding.customModalFooter)
+        FontManager.applyToViewTree(binding.customModalOverlay, this, "BrowserActivity.Modal")
         binding.customModalOverlay.visibility = View.VISIBLE
         binding.customModalOverlay.bringToFront()
         updateBarVisibilityForActiveTab()
@@ -10612,6 +10613,7 @@ class BrowserActivity : AppCompatActivity() {
                             val v = super.getView(position, convertView, parent) as TextView
                             v.setTextColor(primary)
                             v.textSize = 13.5f
+                            FontManager.applyTextStyle(v, this@BrowserActivity, weight = 400)
                             return v
                         }
 
@@ -10619,6 +10621,7 @@ class BrowserActivity : AppCompatActivity() {
                             val v = super.getDropDownView(position, convertView, parent) as TextView
                             v.setTextColor(if (dark) Color.WHITE else Color.BLACK)
                             v.setBackgroundColor(if (dark) Color.parseColor("#1C1C1E") else Color.WHITE)
+                            FontManager.applyTextStyle(v, this@BrowserActivity, weight = 400)
                             return v
                         }
                     }
@@ -10702,7 +10705,10 @@ class BrowserActivity : AppCompatActivity() {
         return TextView(this).apply {
             text = label
             textSize = 13f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(textColor)
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             background = makeGlassCardDrawable(dark, borderAccent, 12f, 65)
             gravity = Gravity.CENTER
             setPadding((14 * density).toInt(), (8 * density).toInt(), (14 * density).toInt(), (8 * density).toInt())
@@ -10905,6 +10911,7 @@ class BrowserActivity : AppCompatActivity() {
                             textSize = 18f
                             setTextColor(secondary)
                             setPadding(0, 0, (10 * density).toInt(), 0)
+                            FontManager.applyTextStyle(this, parent.context, weight = 400)
                         }
                         val tvTitle = TextView(parent.context).apply {
                             id = android.R.id.text1
@@ -10913,6 +10920,7 @@ class BrowserActivity : AppCompatActivity() {
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                             setTextColor(primary)
+                            FontManager.applyTextStyle(this, parent.context, weight = 400)
                         }
                         val btnDel = android.widget.ImageButton(parent.context).apply {
                             id = android.R.id.button1
@@ -11799,7 +11807,7 @@ class BrowserActivity : AppCompatActivity() {
                 body.addView(TextView(this).apply {
                     text = titleText
                     textSize = 15f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
                     setTextColor(primary)
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
@@ -12027,7 +12035,9 @@ class BrowserActivity : AppCompatActivity() {
                 metaCol.addView(TextView(this).apply {
                     text = Uri.parse(safeUrl).host?.removePrefix("www.") ?: safeUrl
                     textSize = 14f
-                    typeface = Typeface.DEFAULT_BOLD
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
                     setTextColor(primary)
                 })
                 metaCol.addView(TextView(this).apply {
@@ -12553,7 +12563,10 @@ class BrowserActivity : AppCompatActivity() {
             val chip = TextView(this).apply {
                 text = label
                 textSize = 12f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 setTextColor(if (selected) accent else primary)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
                 background = makeGlassCardDrawable(dark, accent, 14f, if (selected) 150 else 28)
                 setPadding((12 * density).toInt(), (6 * density).toInt(), (12 * density).toInt(), (6 * density).toInt())
                 layoutParams = LinearLayout.LayoutParams(
@@ -12774,6 +12787,7 @@ class BrowserActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
             setTextColor(primary)
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
         })
         infoCol.addView(TextView(this).apply {
             text = meta
@@ -12781,6 +12795,7 @@ class BrowserActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(secondary)
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
         })
         topRow.addView(infoCol)
         card.addView(topRow)
@@ -12811,7 +12826,10 @@ class BrowserActivity : AppCompatActivity() {
             return TextView(this).apply {
                 text = label
                 textSize = 11.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 setTextColor(color)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
                 background = makeGlassCardDrawable(dark, color, 10f, 65)
                 setPadding((10 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
                 layoutParams = LinearLayout.LayoutParams(
@@ -12872,6 +12890,7 @@ class BrowserActivity : AppCompatActivity() {
             setTextColor(color)
             gravity = Gravity.CENTER
             setPadding(0, (36 * density).toInt(), 0, (36 * density).toInt())
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
         }
     }
 
@@ -12911,6 +12930,7 @@ class BrowserActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(primary)
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
         }
         val tvSub = TextView(this).apply {
             text = subtitle
@@ -12918,6 +12938,7 @@ class BrowserActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
             setTextColor(secondary)
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
         }
         textCol.addView(tvTitle)
         textCol.addView(tvSub)
@@ -12925,7 +12946,10 @@ class BrowserActivity : AppCompatActivity() {
         val btn = TextView(this).apply {
             text = actionLabel
             textSize = 12f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(accent)
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             setPadding((10 * density).toInt(), (6 * density).toInt(), (8 * density).toInt(), (6 * density).toInt())
             setOnClickListener { onAction() }
         }
@@ -13376,6 +13400,7 @@ class BrowserActivity : AppCompatActivity() {
                 text = if (tabSwitcherFilterIncognito) "No Private tabs open" else "No Normal tabs open"
                 textSize = 14f
                 setTextColor(secondaryText)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             }
             container.addView(emptyView)
             return
@@ -13427,7 +13452,7 @@ class BrowserActivity : AppCompatActivity() {
                     }
                     text = "Ungrouped (${ungroupedTabs.size})"
                     textSize = 12.5f
-                    typeface = FontManager.getActiveTypeface(this@BrowserActivity, android.graphics.Typeface.BOLD)
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
                     setTextColor(secondaryText)
                 }
                 container.addView(ungroupedHeader)
@@ -13531,7 +13556,7 @@ class BrowserActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             text = "${group.name} ($memberCount)"
             textSize = 13.5f
-            setTypeface(FontManager.getActiveTypeface(this@BrowserActivity, android.graphics.Typeface.BOLD), android.graphics.Typeface.BOLD)
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
             setTextColor(primaryText)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -13541,6 +13566,7 @@ class BrowserActivity : AppCompatActivity() {
             textSize = 14f
             setTextColor(secondaryText)
             setPadding((6 * density).toInt(), 0, (6 * density).toInt(), 0)
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
         }
         val btnAddInGroup = TextView(this).apply {
             text = "+"
@@ -13548,6 +13574,7 @@ class BrowserActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setTextColor(group.color)
             setPadding((8 * density).toInt(), (2 * density).toInt(), (8 * density).toInt(), (2 * density).toInt())
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             contentDescription = getString(R.string.menu_open_tab_in_group)
             setOnClickListener {
                 exitTabSelectionMode(rerender = false)
@@ -13568,6 +13595,7 @@ class BrowserActivity : AppCompatActivity() {
             setTextColor(secondaryText)
             setPadding((8 * density).toInt(), (2 * density).toInt(), (8 * density).toInt(), (2 * density).toInt())
             contentDescription = "Group options"
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             setOnClickListener {
                 showGroupOptionsDialog(group, tabSwitcherFilterIncognito)
             }
@@ -13684,7 +13712,7 @@ class BrowserActivity : AppCompatActivity() {
             actionIds.add(null)
         }
 
-        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(if (targetIncognito) "Private Tab Groups" else "Tab Groups")
             .setItems(labels.toTypedArray()) { _, which ->
                 val action = actionIds[which]
@@ -13699,13 +13727,12 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        FontManager.applyToDialog(dlg, this, "BrowserActivity.GroupPicker")
+        FontManager.showStyled(builder, this, "BrowserActivity.GroupPicker")
     }
 
     private fun showGroupOptionsDialog(group: TabGroup, targetIncognito: Boolean) {
         val options = arrayOf("Rename & Color", "Ungroup tabs", "Close group")
-        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(group.name)
             .setItems(options) { _, which ->
                 when (which) {
@@ -13725,8 +13752,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        FontManager.applyToDialog(dlg, this, "BrowserActivity.GroupOptions")
+        FontManager.showStyled(builder, this, "BrowserActivity.GroupOptions")
     }
 
     private fun showCreateOrEditGroupDialog(
@@ -13789,7 +13815,7 @@ class BrowserActivity : AppCompatActivity() {
         refreshSwatches()
         container.addView(swatchRow)
 
-        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(if (existingGroup == null) "New Tab Group" else "Edit Tab Group")
             .setView(container)
             .setPositiveButton(if (existingGroup == null) "Create" else "Save") { _, _ ->
@@ -13797,8 +13823,7 @@ class BrowserActivity : AppCompatActivity() {
                 onSaved(cleanName, chosenColor)
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        FontManager.applyToDialog(dlg, this, "BrowserActivity.EditGroup")
+        FontManager.showStyled(builder, this, "BrowserActivity.EditGroup")
     }
 
     private fun buildTabCard(
@@ -13917,6 +13942,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 textSize = 9.5f
                 setTextColor(cardColor)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             }
             badge.addView(icon)
             badge.addView(sub)
@@ -14044,6 +14070,7 @@ class BrowserActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(if (isActive) cardColor else primaryText)
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
         }
 
         footer.addView(ivFavicon)
@@ -14457,8 +14484,10 @@ class BrowserActivity : AppCompatActivity() {
             ).apply { marginStart = (10 * density).toInt() }
             text = getString(if (isTop) R.string.move_address_bar_to_bottom else R.string.move_address_bar_to_top)
             textSize = 13.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(textColor)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
         }
         card.addView(iconView)
         card.addView(labelView)
@@ -14584,10 +14613,7 @@ class BrowserActivity : AppCompatActivity() {
                     text = title
                     textSize = 13.5f
                     setTextColor(textOverride)
-                    setTypeface(
-                        FontManager.getActiveTypeface(this@BrowserActivity, Typeface.BOLD),
-                        Typeface.BOLD
-                    )
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
                 }
                 row.addView(iv)
                 row.addView(tv)
@@ -14726,7 +14752,7 @@ class BrowserActivity : AppCompatActivity() {
                     text = title
                     textSize = 13.5f
                     setTextColor(textColor)
-                    setTypeface(FontManager.getActiveTypeface(this@BrowserActivity, android.graphics.Typeface.BOLD), android.graphics.Typeface.BOLD)
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
                 }
                 row.addView(iv)
                 row.addView(tv)
@@ -15225,13 +15251,17 @@ class BrowserActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text = getString(if (isPasteAndGo) R.string.browser_paste_and_go else R.string.browser_paste)
                 textSize = 13.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 setTextColor(accent)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             }
             val tvTag = TextView(this).apply {
                 text = getString(R.string.browser_clipboard_tag)
                 textSize = 11f
                 setTextColor(secondary)
                 setPadding((8 * density).toInt(), 0, 0, 0)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             }
             pasteRow.addView(icon)
             pasteRow.addView(tvMain)
@@ -15258,12 +15288,14 @@ class BrowserActivity : AppCompatActivity() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(primary)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             }
             val tvTag = TextView(this).apply {
                 text = sug.source
                 textSize = 11f
                 setTextColor(secondary)
                 setPadding((8 * density).toInt(), 0, 0, 0)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             }
             row.addView(tvMain)
             row.addView(tvTag)
@@ -15728,7 +15760,9 @@ class BrowserActivity : AppCompatActivity() {
             textCol.addView(TextView(this).apply {
                 text = provider.label
                 textSize = 14f
-                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
                 setTextColor(if (selected) accent else primary)
             })
             textCol.addView(TextView(this).apply {
@@ -15741,6 +15775,7 @@ class BrowserActivity : AppCompatActivity() {
                 setTextColor(secondary)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.MIDDLE
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             })
             row.addView(textCol)
 

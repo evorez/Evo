@@ -290,11 +290,13 @@ class StartPageSettingsActivity : AppCompatActivity() {
                     text = "≡"
                     textSize = 19f
                     setPadding((4 * density).toInt(), (4 * density).toInt(), (12 * density).toInt(), (4 * density).toInt())
+                    FontManager.applyTextStyle(this, parent.context, weight = 400)
                 }
                 val tvLabel = TextView(parent.context).apply {
                     id = android.R.id.text1
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     textSize = 14f
+                    FontManager.applyTextStyle(this, parent.context, weight = 400)
                 }
                 val sw = MaterialSwitch(parent.context).apply {
                     id = android.R.id.checkbox
@@ -510,7 +512,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
         }
 
         binding.btnResetStartPage.setOnClickListener {
-            MaterialAlertDialogBuilder(this)
+            val builder = MaterialAlertDialogBuilder(this)
                 .setTitle("Reset Start Page?")
                 .setMessage("Restores Compact preset, header, sections, search position, background, and removes profile & wallpaper.")
                 .setPositiveButton("Reset") { _, _ ->
@@ -519,7 +521,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
                     Toast.makeText(this, "Start Page reset to Compact defaults", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            FontManager.showStyled(builder, this, "StartPageSettingsActivity.Reset")
         }
 
         binding.toggleHeaderMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -971,7 +973,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER
                     text = sampleTitles[c].take(1)
                     textSize = 9.5f
-                    typeface = Typeface.DEFAULT_BOLD
+                    FontManager.applyTextStyle(this, this@StartPageSettingsActivity, weight = 700)
                     setTextColor(accent)
                     background = EvoGlassHelper.makeGlassSurface(
                         context = this@StartPageSettingsActivity,

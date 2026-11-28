@@ -122,6 +122,7 @@ class SheetTileGridAdapter(
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_HORIZONTAL
             setLineSpacing(0f, 1.05f)
+            FontManager.applyTextStyle(this, context, weight = 400)
         }
         tile.addView(holder.iconBox)
         tile.addView(holder.label)
@@ -336,6 +337,7 @@ class SheetTileGridAdapter(
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_HORIZONTAL
             setLineSpacing(0f, 1.05f)
+            FontManager.applyTextStyle(this, context, weight = 400)
         }
         populateTileVisuals(
             iconBox = iconBox,
@@ -361,6 +363,7 @@ class SheetTileGridAdapter(
         density: Float
     ) {
         iconBox.removeAllViews()
+        FontManager.applyTextStyle(label, context, weight = 400)
         val activeOn = spec.isToggle && spec.isChecked
         val tileTint = when {
             activeOn -> theme.accentColor
