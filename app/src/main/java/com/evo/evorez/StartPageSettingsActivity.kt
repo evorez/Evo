@@ -853,7 +853,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
         val bgMode = prefs.homeBackgroundMode
         val previewDark = computePreviewHomeIsDark(isNight = isNight, accentColor = accent)
         val primary = if (previewDark) Color.WHITE else Color.parseColor("#111114")
-        val secondary = if (previewDark) Color.parseColor("#E5E5EA") else Color.parseColor("#6E6E73")
+        val secondary = if (previewDark) Color.parseColor("#E5E5EA") else Color.parseColor("#55555E")
 
         val baseBg = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
         val borderColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(28, 0, 0, 0)
@@ -947,6 +947,11 @@ class StartPageSettingsActivity : AppCompatActivity() {
                 }
             }
         } else {
+            previewWallpaperGen++
+            binding.previewWallpaperBg.setImageDrawable(null)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                binding.previewWallpaperBg.setRenderEffect(null)
+            }
             binding.previewWallpaperBg.visibility = View.GONE
             binding.previewBgScrim.visibility = View.GONE
         }
@@ -1297,5 +1302,17 @@ class StartPageSettingsActivity : AppCompatActivity() {
             canvas.drawText(letter, r, r - (tp.descent() + tp.ascent()) / 2f, tp)
         }
         return out
+    }
+
+    override fun onDestroy() {
+        previewWallpaperGen++
+        binding.previewWallpaperBg.setImageDrawable(null)
+        cachedPreviewWallpaperKey = null
+        cachedPreviewWallpaperBitmap?.let { if (!it.isRecycled) it.recycle() }
+        cachedPreviewWallpaperBitmap = null
+        cachedPreviewWallpaperLuminanceKey = null
+        cachedPreviewWallpaperLuminance = null
+        lastPreviewHomeDark = null
+        super.onDestroy()
     }
 }

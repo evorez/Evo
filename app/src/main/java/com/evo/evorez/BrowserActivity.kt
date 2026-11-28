@@ -619,6 +619,22 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             }
+            PrefsManager.KEY_HOME_BG_MODE,
+            PrefsManager.KEY_HOMEPAGE_BG_URI,
+            PrefsManager.KEY_HOMEPAGE_BG_VERSION,
+            PrefsManager.KEY_WALLPAPER_DIM_PERCENT,
+            PrefsManager.KEY_WALLPAPER_BLUR_RADIUS,
+            PrefsManager.KEY_HOME_AMBIENT_PRESET -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        applyVisualTheme()
+                        applyHomepageCustomization()
+                        renderHomeShortcuts()
+                        renderFrequentlyVisited()
+                        updateStartPageDnsChipUi()
+                    }
+                }
+            }
         }
     }
 
@@ -4761,16 +4777,17 @@ class BrowserActivity : AppCompatActivity() {
             }
         } else {
             wallpaperLoadGeneration++
-            cachedWallpaperKey = null
-            cachedWallpaperBitmap = null
-            cachedWallpaperLuminanceKey = null
-            cachedWallpaperLuminance = null
             binding.ivHomeCustomBg.setImageDrawable(null)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 binding.ivHomeCustomBg.setRenderEffect(null)
             }
             binding.ivHomeCustomBg.visibility = View.GONE
             binding.homeCustomBgScrim.visibility = View.GONE
+            cachedWallpaperKey = null
+            cachedWallpaperBitmap?.let { if (!it.isRecycled) it.recycle() }
+            cachedWallpaperBitmap = null
+            cachedWallpaperLuminanceKey = null
+            cachedWallpaperLuminance = null
         }
 
         // 2. Header: Evo Logo / Profile / None + Title + Greeting + Tagline (no leftover left padding)
@@ -16923,6 +16940,17 @@ class BrowserActivity : AppCompatActivity() {
             it.webView = null
         }
         tabs.clear()
+        wallpaperLoadGeneration++
+        binding.ivHomeCustomBg.setImageDrawable(null)
+        cachedWallpaperKey = null
+        cachedWallpaperBitmap?.let { if (!it.isRecycled) it.recycle() }
+        cachedWallpaperBitmap = null
+        cachedWallpaperLuminanceKey = null
+        cachedWallpaperLuminance = null
+        lastAppliedHomeIsDark = null
+        cachedAvatarKey = null
+        cachedAvatarBitmap?.let { if (!it.isRecycled) it.recycle() }
+        cachedAvatarBitmap = null
         super.onDestroy()
     }
 
