@@ -51,6 +51,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 object FastDownloadEngine {
 
@@ -191,6 +192,10 @@ object FastDownloadEngine {
     }
 
     fun isWaitingForNetwork(id: String): Boolean = waitingForNetworkIds.contains(id)
+
+    fun notifySettingsChanged(context: Context) {
+        scheduleNext(context.applicationContext)
+    }
 
     fun clearIncognitoDownloads(context: Context) {
         ensureLoaded(context)
@@ -934,7 +939,7 @@ object FastDownloadEngine {
                     segments.filter { it.current <= it.end }.forEach { queue.add(it) }
                     val rangeUnsupported = AtomicBoolean(false)
                     val fatalError = AtomicBoolean(false)
-                    @Volatile var firstFailure: Throwable? = null
+                    val firstFailure = AtomicReference<Throwable?>(null)
                     val workersRunning = AtomicInteger(0)
                     val workerFutures = mutableListOf<Future<*>>()
                     val adaptiveEnabled = prefs.downloadAdaptiveFallback
@@ -991,11 +996,11 @@ object FastDownloadEngine {
                                         recordHostCleanSegment(host, prefs.downloadFastMaxConnections)
                                     } catch (rue: RangeUnsupportedException) {
                                         rangeUnsupported.set(true)
-                                        firstFailure = rue
+                                        firstFailure.compareAndSet(null, rue)
                                         break
                                     } catch (pde: PermanentDownloadException) {
                                         fatalError.set(true)
-                                        firstFailure = pde
+                                        firstFailure.compareAndSet(null, pde)
                                         break
                                     } catch (e: Exception) {
                                         if (seg.current <= seg.end) {
@@ -1003,13 +1008,13 @@ object FastDownloadEngine {
                                         }
                                         if (!isNetworkValidated(context)) {
                                             fatalError.set(true)
-                                            firstFailure = OfflinePauseException("Waiting for network…")
+                                            firstFailure.compareAndSet(null, OfflinePauseException("Waiting for network…"))
                                             break
                                         }
                                         stepDownConcurrency(0)
-                                        if (activeWorkerCap.get() == 1 && firstFailure == null) {
+                                        if (activeWorkerCap.get() == 1 && firstFailure.get() == null) {
                                             fatalError.set(true)
-                                            firstFailure = e
+                                            firstFailure.compareAndSet(null, e)
                                             break
                                         }
                                     }
@@ -1031,7 +1036,7 @@ object FastDownloadEngine {
                     if (rangeUnsupported.get() && !control.paused.get() && !control.canceled.get()) {
                         fallbackToSingle = true
                     } else if (fatalError.get() && !control.paused.get() && !control.canceled.get()) {
-                        throw firstFailure ?: RuntimeException("Parallel segment transfer failed")
+                        throw firstFailure.get() ?: RuntimeException("Parallel segment transfer failed")
                     }
                 } else {
                     fallbackToSingle = true

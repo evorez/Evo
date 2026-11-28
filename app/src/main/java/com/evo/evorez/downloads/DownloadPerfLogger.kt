@@ -65,4 +65,30 @@ object DownloadPerfLogger {
     }
 
     fun snapshot(): List<Entry> = entries.toList()
+
+    fun clear() {
+        entries.clear()
+    }
+
+    fun dumpFormatted(): String {
+        val list = snapshot()
+        if (list.isEmpty()) return "No completed downloads logged in this session yet."
+        return list.joinToString("\n\n") { e ->
+            val secs = (e.durationMs / 1000.0).coerceAtLeast(0.001)
+            val mbps = ((e.totalBytes * 8.0) / 1_000_000.0) / secs
+            String.format(
+                Locale.US,
+                "%s\n%s • req %dx -> eff %dx • %.2f Mbps\nprobe %dms • total %dms • adapt %d • retries %d",
+                e.fileName,
+                e.mode,
+                e.requestedConns,
+                e.effectiveConns,
+                mbps,
+                e.probeMs,
+                e.durationMs,
+                e.adaptiveReductions,
+                e.retries
+            )
+        }
+    }
 }

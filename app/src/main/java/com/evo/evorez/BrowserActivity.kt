@@ -74,7 +74,6 @@ import android.view.inputmethod.InputMethodManager
 import android.view.textclassifier.TextClassifier
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
-import com.evo.evorez.downloads.EvoDownloadHandler
 import com.evo.evorez.media.MediaActionReceiver
 import com.evo.evorez.media.MediaDebugLogger
 import com.evo.evorez.media.MediaNotificationHelper
