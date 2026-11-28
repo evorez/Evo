@@ -163,7 +163,7 @@ class DownloadSettingsActivity : AppCompatActivity() {
         }
 
         val accentState = ColorStateList.valueOf(accent)
-        listOf(binding.seekMaxConnections, binding.seekMaxConcurrent, binding.seekMinConcurrent).forEach { seek ->
+        listOf(binding.seekMaxConnections, binding.seekMaxConcurrent).forEach { seek ->
             seek.progressTintList = accentState
             seek.thumbTintList = accentState
         }
@@ -204,11 +204,8 @@ class DownloadSettingsActivity : AppCompatActivity() {
         binding.switchBatteryCap.isChecked = prefs.downloadBatterySaverCap
 
         val maxConc = prefs.downloadMaxConcurrent.coerceIn(1, 6)
-        val minConc = prefs.downloadMinConcurrent.coerceIn(1, maxConc)
         binding.seekMaxConcurrent.progress = maxConc - 1
         binding.tvMaxConcurrentValue.text = "$maxConc"
-        binding.seekMinConcurrent.progress = minConc - 1
-        binding.tvMinConcurrentValue.text = "$minConc"
 
         when (prefs.downloadMaxRetries) {
             5 -> binding.toggleMaxRetries.check(R.id.btnRetry5)
@@ -269,31 +266,6 @@ class DownloadSettingsActivity : AppCompatActivity() {
                 binding.tvMaxConcurrentValue.text = "$maxVal"
                 if (fromUser && !isBindingState) {
                     prefs.downloadMaxConcurrent = maxVal
-                    if (prefs.downloadMinConcurrent > maxVal) {
-                        prefs.downloadMinConcurrent = maxVal
-                        isBindingState = true
-                        binding.seekMinConcurrent.progress = maxVal - 1
-                        binding.tvMinConcurrentValue.text = "$maxVal"
-                        isBindingState = false
-                    }
-                    FastDownloadEngine.notifySettingsChanged(this@DownloadSettingsActivity)
-                }
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-        })
-
-        binding.seekMinConcurrent.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val maxAllowed = prefs.downloadMaxConcurrent.coerceIn(1, 6)
-                val requestedMin = (progress + 1).coerceIn(1, 6)
-                val clampedMin = requestedMin.coerceAtMost(maxAllowed)
-                if (requestedMin != clampedMin && seekBar != null) {
-                    seekBar.progress = clampedMin - 1
-                }
-                binding.tvMinConcurrentValue.text = "$clampedMin"
-                if (fromUser && !isBindingState) {
-                    prefs.downloadMinConcurrent = clampedMin
                     FastDownloadEngine.notifySettingsChanged(this@DownloadSettingsActivity)
                 }
             }

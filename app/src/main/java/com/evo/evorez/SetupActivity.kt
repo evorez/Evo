@@ -452,7 +452,7 @@ class SetupActivity : AppCompatActivity() {
         } else {
             "${prefs.downloadMaxRetries} retries"
         }
-        binding.tvDownloadsSummary.text = "$modeLabel · Max ${prefs.downloadMaxConcurrent} · $retryLabel"
+        binding.tvDownloadsSummary.text = "$modeLabel · ${prefs.downloadMaxConcurrent} simultaneous · $retryLabel"
     }
 
     private fun updateStartPageSummary() {

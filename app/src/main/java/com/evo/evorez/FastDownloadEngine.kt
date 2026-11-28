@@ -382,10 +382,9 @@ object FastDownloadEngine {
         synchronized(schedulerLock) {
             val prefs = PrefsManager(appContext)
             val maxSlots = prefs.downloadMaxConcurrent
-            val minSlots = prefs.downloadMinConcurrent.coerceIn(1, maxSlots)
             val powerSave = isPowerSaveMode(appContext)
             val effectiveMax = if (powerSave && prefs.downloadBatterySaverCap) {
-                minSlots.coerceAtLeast((maxSlots + 1) / 2).coerceAtMost(maxSlots)
+                ((maxSlots + 1) / 2).coerceIn(1, maxSlots)
             } else {
                 maxSlots
             }

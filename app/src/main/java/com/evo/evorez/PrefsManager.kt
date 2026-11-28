@@ -624,11 +624,7 @@ class PrefsManager(context: Context) {
         get() = prefs.getInt(KEY_DL_MAX_CONCURRENT, 3).coerceIn(1, 6)
         set(value) {
             val clampedMax = value.coerceIn(1, 6)
-            val curMin = prefs.getInt(KEY_DL_MIN_CONCURRENT, 1).coerceIn(1, clampedMax)
-            prefs.edit()
-                .putInt(KEY_DL_MAX_CONCURRENT, clampedMax)
-                .putInt(KEY_DL_MIN_CONCURRENT, curMin)
-                .apply()
+            prefs.edit().putInt(KEY_DL_MAX_CONCURRENT, clampedMax).apply()
         }
 
     var downloadMinConcurrent: Int
