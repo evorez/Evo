@@ -8,7 +8,7 @@ branding/source/evo-logo-master.png without modifying the stored master file.
 import argparse
 from collections import deque
 import os
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 DEFAULT_MASTER = "branding/source/evo-logo-master.png"
 RES_DIR = "app/src/main/res"
@@ -276,26 +276,64 @@ def build_phase2_inapp(master_path: str) -> None:
     mark = cropped.resize((mark_w, mark_h), Image.Resampling.LANCZOS)
     mark_bytes = save_lossless_webp(mark, os.path.join(RES_DIR, "drawable-nodpi", "ic_brand_mark.webp"))
 
-    # 2. ic_brand_square.webp (192x192 lossless WebP, dark squircle plate + winged EVO mark)
+    # 2. ic_brand_square.webp (192x192 lossless WebP, 100% transparent background,
+    #    edge-to-edge horizontal fit, bolded chrome + red V glow for 16dp-24dp micro scale)
     sq_size = 192
-    plate_mask = make_mask("squircle", sq_size)
-    plate = Image.new("RGBA", (sq_size, sq_size), (0, 0, 0, 0))
-    fill = Image.new("RGBA", (sq_size, sq_size), (10, 11, 13, 255))
-    plate.paste(fill, (0, 0), plate_mask)
-    # Subtle 1px inner border for contrast on pure black surfaces
-    border_img = Image.new("RGBA", (sq_size, sq_size), (0, 0, 0, 0))
-    bd = ImageDraw.Draw(border_img)
-    bd.rounded_rectangle((1, 1, sq_size - 2, sq_size - 2), radius=42, outline=(46, 50, 58, 220), width=2)
-    plate.alpha_composite(border_img)
-    logo_sq_w = 156
+    work_w = sq_size * 4
+    work_h = max(1, int(round(work_w * cropped.height / cropped.width)))
+    hi = cropped.resize((work_w, work_h), Image.Resampling.LANCZOS)
+
+    # Split alpha so background stays strictly alpha=0 while RGB gets bolded
+    hr, hg, hb, ha = hi.split()
+    rgb = Image.merge("RGB", (hr, hg, hb))
+    rgb = ImageEnhance.Contrast(rgb).enhance(1.24)
+    rgb = ImageEnhance.Brightness(rgb).enhance(1.10)
+    rgb = ImageEnhance.Color(rgb).enhance(1.18)
+
+    # Selective highlight lift on chrome peaks and red V core / wing accents
+    rpx = rgb.load()
+    apx = ha.load()
+    for y in range(work_h):
+        for x in range(work_w):
+            if apx[x, y] == 0:
+                continue
+            pr, pg, pb = rpx[x, y]
+            redness = pr - max(pg, pb)
+            lum = 0.299 * pr + 0.587 * pg + 0.114 * pb
+            if redness > 24:
+                # Vivid red V core & wing highlights
+                pr = min(255, int(pr * 1.18 + 18))
+                pg = max(0, int(pg * 0.92))
+                pb = max(0, int(pb * 0.92))
+            elif lum > 115:
+                # Bright metallic chrome shoulders
+                pr = min(255, int(pr * 1.14 + 12))
+                pg = min(255, int(pg * 1.14 + 12))
+                pb = min(255, int(pb * 1.14 + 12))
+            rpx[x, y] = (pr, pg, pb)
+
+    rgb = rgb.filter(ImageFilter.UnsharpMask(radius=2.0, percent=135, threshold=2))
+    hi_bold = Image.merge("RGBA", (*rgb.split(), ha))
+
+    logo_sq_w = sq_size  # full 192px edge-to-edge horizontal fit
     logo_sq_h = max(1, int(round(logo_sq_w * cropped.height / cropped.width)))
-    logo_sq = cropped.resize((logo_sq_w, logo_sq_h), Image.Resampling.LANCZOS)
-    plate.alpha_composite(logo_sq, ((sq_size - logo_sq_w) // 2, (sq_size - logo_sq_h) // 2))
+    logo_sq = hi_bold.resize((logo_sq_w, logo_sq_h), Image.Resampling.LANCZOS)
+
+    # Subtle micro-crisp pass on RGB only; keep alpha clean & transparent
+    lr, lg, lb, la = logo_sq.split()
+    lrgb = Image.merge("RGB", (lr, lg, lb)).filter(
+        ImageFilter.UnsharpMask(radius=0.6, percent=55, threshold=2)
+    )
+    la_clean = la.point(lambda v: 0 if v <= 5 else v)
+    logo_sq = Image.merge("RGBA", (*lrgb.split(), la_clean))
+
+    plate = Image.new("RGBA", (sq_size, sq_size), (0, 0, 0, 0))
+    plate.alpha_composite(logo_sq, (0, (sq_size - logo_sq_h) // 2))
     sq_bytes = save_lossless_webp(plate, os.path.join(RES_DIR, "drawable-nodpi", "ic_brand_square.webp"))
 
     print(f"Built Phase 2 in-app assets:")
     print(f"  drawable-nodpi/ic_brand_mark.webp ({mark_w}x{mark_h}): {mark_bytes} bytes")
-    print(f"  drawable-nodpi/ic_brand_square.webp ({sq_size}x{sq_size}): {sq_bytes} bytes")
+    print(f"  drawable-nodpi/ic_brand_square.webp ({sq_size}x{sq_size}, mark={logo_sq_w}x{logo_sq_h}): {sq_bytes} bytes")
 
     # Render Phase 2 in-app verification sheet directly from shipped res/ files
     os.makedirs(PREVIEW_DIR, exist_ok=True)
@@ -311,7 +349,7 @@ def build_phase2_inapp(master_path: str) -> None:
     dark_card.alpha_composite(s_shipped.resize((24, 24), Image.Resampling.LANCZOS), (92, 126))
     sheet.paste(dark_card.convert("RGB"), (15, 15))
 
-    # Light panel (logo on dark rounded plate + square badge directly)
+    # Light panel (logo on dark rounded plate + transparent square mark)
     light_card = Image.new("RGBA", (320, 190), (242, 242, 247, 255))
     chip = Image.new("RGBA", (244, 76), (0, 0, 0, 0))
     ImageDraw.Draw(chip).rounded_rectangle((0, 0, 243, 75), radius=18, fill=(20, 22, 27, 236), outline=(0, 0, 0, 40), width=2)
@@ -323,6 +361,41 @@ def build_phase2_inapp(master_path: str) -> None:
 
     sheet.save(os.path.join(PREVIEW_DIR, "phase2_final_inapp.png"), optimize=True)
     print("Rendered branding/preview/phase2_final_inapp.png from shipped res/ files.")
+
+    # Render simulated 32dp tab chip preview (dark frosted + light frosted, at 1x/2x/3x and zoomed)
+    def render_tab_chip(chip_px: int, icon_px: int, frosted_bg: tuple, ring_col: tuple, outer_bg: tuple) -> Image.Image:
+        tile = Image.new("RGBA", (chip_px, chip_px), outer_bg + (255,))
+        d = ImageDraw.Draw(tile)
+        d.ellipse((0, 0, chip_px - 1, chip_px - 1), fill=frosted_bg, outline=ring_col, width=max(1, chip_px // 16))
+        ico = s_shipped.resize((icon_px, icon_px), Image.Resampling.LANCZOS)
+        off = (chip_px - icon_px) // 2
+        tile.alpha_composite(ico, (off, off))
+        return tile
+
+    tab_sheet = Image.new("RGB", (520, 210), (18, 19, 24))
+    # Left half: Dark frosted strip background (#202026)
+    dark_strip = Image.new("RGBA", (240, 180), (32, 32, 38, 255))
+    # 1x (32px chip, 24px icon) + 2x (64px chip, 48px icon) + 3x (96px chip, 72px icon)
+    c1d = render_tab_chip(32, 24, (44, 46, 56, 255), (10, 132, 255, 255), (32, 32, 38))
+    c2d = render_tab_chip(64, 48, (44, 46, 56, 255), (10, 132, 255, 255), (32, 32, 38))
+    c3d = render_tab_chip(96, 72, (44, 46, 56, 255), (10, 132, 255, 255), (32, 32, 38))
+    dark_strip.alpha_composite(c1d, (16, 74))
+    dark_strip.alpha_composite(c2d, (60, 58))
+    dark_strip.alpha_composite(c3d, (134, 42))
+    tab_sheet.paste(dark_strip.convert("RGB"), (12, 15))
+
+    # Right half: Light frosted strip background (#EBEBF0)
+    light_strip = Image.new("RGBA", (240, 180), (235, 235, 240, 255))
+    c1l = render_tab_chip(32, 24, (220, 224, 234, 255), (10, 132, 255, 255), (235, 235, 240))
+    c2l = render_tab_chip(64, 48, (220, 224, 234, 255), (10, 132, 255, 255), (235, 235, 240))
+    c3l = render_tab_chip(96, 72, (220, 224, 234, 255), (10, 132, 255, 255), (235, 235, 240))
+    light_strip.alpha_composite(c1l, (16, 74))
+    light_strip.alpha_composite(c2l, (60, 58))
+    light_strip.alpha_composite(c3l, (134, 42))
+    tab_sheet.paste(light_strip.convert("RGB"), (268, 15))
+
+    tab_sheet.save(os.path.join(PREVIEW_DIR, "phase2_tab_chip_preview.png"), optimize=True)
+    print("Rendered branding/preview/phase2_tab_chip_preview.png from shipped res/ files.")
 
 
 def main() -> None:

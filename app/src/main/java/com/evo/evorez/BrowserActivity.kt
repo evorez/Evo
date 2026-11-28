@@ -7374,28 +7374,59 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             null
         }
+        val restoreWebFaviconBounds: () -> Unit = {
+            iv.scaleType = ImageView.ScaleType.CENTER_CROP
+            iv.clipToOutline = true
+            iv.setPadding(0, 0, 0, 0)
+            val stdSize = (18 * iv.resources.displayMetrics.density).toInt()
+            val lp = iv.layoutParams
+            if (lp != null && (lp.width != stdSize || lp.height != stdSize)) {
+                lp.width = stdSize
+                lp.height = stdSize
+                iv.layoutParams = lp
+            }
+        }
         when {
             tab.isIncognito -> {
+                restoreWebFaviconBounds()
                 iv.setImageResource(R.drawable.ic_incognito)
                 iv.imageTintList = ColorStateList.valueOf(privateAccentColor(dark))
             }
             tab.isHome -> {
+                iv.scaleType = ImageView.ScaleType.FIT_CENTER
+                iv.clipToOutline = false
+                iv.setPadding(0, 0, 0, 0)
+                (iv.parent as? FrameLayout)?.let { chipParent ->
+                    val targetSize = (chipParent.layoutParams?.width ?: 0).takeIf { it > 0 }
+                        ?.let { (it * 0.76f).roundToInt() }
+                        ?: (24 * iv.resources.displayMetrics.density).toInt()
+                    val lp = iv.layoutParams
+                    if (lp != null && (lp.width != targetSize || lp.height != targetSize)) {
+                        lp.width = targetSize
+                        lp.height = targetSize
+                        iv.layoutParams = lp
+                    }
+                }
                 iv.setImageResource(R.drawable.ic_brand_square)
                 iv.imageTintList = null
             }
             liveFav != null -> {
+                restoreWebFaviconBounds()
                 iv.setImageBitmap(liveFav)
                 iv.imageTintList = null
             }
             webFav != null -> {
+                restoreWebFaviconBounds()
                 iv.setImageBitmap(webFav)
                 iv.imageTintList = null
             }
             cached != null -> {
+                restoreWebFaviconBounds()
                 iv.setImageBitmap(cached)
                 iv.imageTintList = null
             }
             else -> {
+                restoreWebFaviconBounds()
                 iv.setImageResource(R.drawable.ic_globe)
                 iv.imageTintList = ColorStateList.valueOf(secondaryText)
             }
@@ -7814,9 +7845,9 @@ class BrowserActivity : AppCompatActivity() {
                         outline.setOval(0, 0, view.width, view.height)
                     }
                 }
-                bindGroupTabChipFavicon(this, tab, dark, secondaryText)
             }
             chip.addView(ivFavicon)
+            bindGroupTabChipFavicon(ivFavicon, tab, dark, secondaryText)
             row.addView(chip)
             groupTabChipViewsById[tab.id] = chip to ivFavicon
             if (tab.id == newlyInsertedTabId && prevTabIds.isNotEmpty()) {
@@ -8674,9 +8705,9 @@ class BrowserActivity : AppCompatActivity() {
                     outline.setOval(0, 0, view.width, view.height)
                 }
             }
-            bindGroupTabChipFavicon(this, tab, dark, secondaryText)
         }
         ghostChip.addView(ghostFavicon)
+        bindGroupTabChipFavicon(ghostFavicon, tab, dark, secondaryText)
         ghost.addView(ghostChip)
         overlay.addView(ghost)
 
@@ -13955,6 +13986,9 @@ class BrowserActivity : AppCompatActivity() {
                     imageTintList = ColorStateList.valueOf(privateAccentColor(dark))
                 }
                 tab.isHome -> {
+                    layoutParams = LinearLayout.LayoutParams((20 * density).toInt(), faviconSize)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setPadding(0, 0, 0, 0)
                     setImageResource(R.drawable.ic_brand_square)
                     imageTintList = null
                 }
