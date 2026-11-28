@@ -130,12 +130,16 @@ class DownloadSettingsActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = !isNight
         }
 
-        val cardStyle = EvoGlassHelper.cardStyle(prefs, isNight, accent)
         listOf(binding.cardSpeed, binding.cardQueue, binding.cardFiles, binding.cardDebugPerf).forEach { card ->
-            EvoGlassHelper.applyCardSurface(card, cardStyle, cornerDp = 22f)
+            card.background = EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
         }
 
-        applyTextHierarchy(binding.downloadSettingsContentColumn, primaryText, secondaryText, dividerColor)
+        EvoGlassHelper.applyTextAndIconTheme(
+            root = binding.downloadSettingsContentColumn,
+            primaryText = primaryText,
+            secondaryText = secondaryText,
+            dividerColor = dividerColor
+        )
         binding.btnBack.imageTintList = ColorStateList.valueOf(primaryText)
 
         styleToggleGroup(binding.toggleDownloadMode, isNight, accent, primaryText)
