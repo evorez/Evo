@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""
+Unified Evo Browser branding asset generator.
+Generates all Phase 1 (and future Phase 2, once cleared) assets directly from
+branding/source/evo-logo-master.png without modifying the stored master file.
+"""
+
+import argparse
+from collections import deque
+import os
+from PIL import Image, ImageDraw, ImageFilter
+
+DEFAULT_MASTER = "branding/source/evo-logo-master.png"
+RES_DIR = "app/src/main/res"
+PREVIEW_DIR = "branding/preview"
+
+
+def load_cleaned_logo(master_path: str) -> Image.Image:
+    """
+    Load master RGBA and remove <=5/255 WebP edge compression dust on derived
+    outputs only (never mutates the stored master). Returns tightly cropped RGBA.
+    """
+    raw = Image.open(master_path).convert("RGBA")
+    r, g, b, a = raw.split()
+    clean_a = a.point(lambda v: 0 if v <= 5 else v)
+    cleaned = Image.merge("RGBA", (r, g, b, clean_a))
+    bbox = cleaned.getbbox()
+    if bbox is None:
+        raise RuntimeError("Master image has no non-transparent pixels.")
+    return cleaned.crop(bbox)
+
+
+def build_cutout_masks(cropped: Image.Image) -> tuple[Image.Image, Image.Image]:
+    """
+    Derive (full_cutout_mask, wing_plus_v_cutout_mask) from the logo pixels.
+    Keeps brushed metal surfaces + vivid red highlights while opening the recessed
+    dark crevices between the E wing bars, E-V, and V-O so silhouettes stay crisp.
+    """
+    cw, ch = cropped.size
+    work_w = 1200
+    work_h = int(round(work_w * ch / cw))
+    work = cropped.resize((work_w, work_h), Image.Resampling.LANCZOS)
+
+    cut_mask = Image.new("L", (work_w, work_h), 0)
+    wpx = work.load()
+    cpx = cut_mask.load()
+    for y in range(work_h):
+        for x in range(work_w):
+            pr, pg, pb, pa = wpx[x, y]
+            if pa < 90:
+                continue
+            lum = 0.299 * pr + 0.587 * pg + 0.114 * pb
+            redness = pr - max(pg, pb)
+            if lum >= 58 or (redness >= 40 and pr >= 70):
+                cpx[x, y] = 255
+
+    cut_mask = cut_mask.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+    mpx = cut_mask.load()
+    visited = bytearray(work_w * work_h)
+    for sy in range(work_h):
+        for sx in range(work_w):
+            idx = sy * work_w + sx
+            if visited[idx] or mpx[sx, sy] > 0:
+                continue
+            q = deque([(sx, sy)])
+            visited[idx] = 1
+            comp = [(sx, sy)]
+            touches_border = sx == 0 or sy == 0 or sx == work_w - 1 or sy == work_h - 1
+            while q:
+                cx, cy = q.popleft()
+                for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+                    if 0 <= nx < work_w and 0 <= ny < work_h:
+                        nidx = ny * work_w + nx
+                        if not visited[nidx] and mpx[nx, ny] == 0:
+                            visited[nidx] = 1
+                            q.append((nx, ny))
+                            comp.append((nx, ny))
+                            if nx == 0 or ny == 0 or nx == work_w - 1 or ny == work_h - 1:
+                                touches_border = True
+            if not touches_border and len(comp) < 2500:
+                for hx, hy in comp:
+                    mpx[hx, hy] = 255
+
+    # Option 2 simplified notification silhouette: Left Wing + V (exclude O cleanly)
+    wing_v = cut_mask.copy()
+    vpx = wing_v.load()
+    for y in range(work_h):
+        t = y / work_h
+        cutoff = int(work_w * (0.615 - 0.08 * t))
+        for x in range(cutoff, work_w):
+            vpx[x, y] = 0
+    wb = wing_v.getbbox()
+    if wb is not None:
+        wing_v = wing_v.crop(wb)
+
+    return cut_mask, wing_v
+
+
+def center_on_square_rgba(src: Image.Image, canvas_px: int, logo_width_px: int) -> Image.Image:
+    lw = logo_width_px
+    lh = max(1, int(round(lw * src.height / src.width)))
+    scaled = src.resize((lw, lh), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (canvas_px, canvas_px), (0, 0, 0, 0))
+    canvas.alpha_composite(scaled, ((canvas_px - lw) // 2, (canvas_px - lh) // 2))
+    return canvas
+
+
+def white_alpha_only_from_mask(mask: Image.Image, canvas_px: int, target_w: int, target_h: int) -> Image.Image:
+    ms = mask.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    white = Image.new("RGBA", (target_w, target_h), (255, 255, 255, 255))
+    white.putalpha(ms)
+    canvas = Image.new("RGBA", (canvas_px, canvas_px), (0, 0, 0, 0))
+    canvas.alpha_composite(white, ((canvas_px - target_w) // 2, (canvas_px - target_h) // 2))
+    return canvas
+
+
+def save_lossless_webp(img: Image.Image, path: str) -> int:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.save(path, format="WEBP", lossless=True, method=6)
+    return os.path.getsize(path)
+
+
+def make_mask(shape: str, size: int) -> Image.Image:
+    ss = size * 4
+    m = Image.new("L", (ss, ss), 0)
+    if shape == "circle":
+        ImageDraw.Draw(m).ellipse((0, 0, ss - 1, ss - 1), fill=255)
+    elif shape == "roundedsquare":
+        ImageDraw.Draw(m).rounded_rectangle((0, 0, ss - 1, ss - 1), radius=int(round(ss * 0.22)), fill=255)
+    elif shape == "squircle":
+        mp = m.load()
+        half = (ss - 1) / 2.0
+        n = 4.5
+        for y in range(ss):
+            ny = abs((y - half) / half) ** n
+            for x in range(ss):
+                if abs((x - half) / half) ** n + ny <= 1.0:
+                    mp[x, y] = 255
+    elif shape == "teardrop":
+        d = ImageDraw.Draw(m)
+        half = ss // 2
+        d.ellipse((0, 0, ss - 1, ss - 1), fill=255)
+        br_rad = int(round(ss * 0.14))
+        d.rectangle((half, half, ss - 1 - br_rad, ss - 1), fill=255)
+        d.rectangle((half, half, ss - 1, ss - 1 - br_rad), fill=255)
+        d.pieslice((ss - 1 - 2 * br_rad, ss - 1 - 2 * br_rad, ss - 1, ss - 1), 0, 90, fill=255)
+    else:
+        raise ValueError(shape)
+    return m.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def render_phase1_verification_from_shipped() -> None:
+    """Render final verification images strictly by reading the shipped res/ files."""
+    os.makedirs(PREVIEW_DIR, exist_ok=True)
+
+    # 1. Adaptive icon under circle, squircle, teardrop at 48px (from shipped WebP)
+    fg = Image.open(os.path.join(RES_DIR, "drawable-nodpi", "ic_launcher_foreground.webp")).convert("RGBA")
+    bg = Image.new("RGBA", fg.size, (0, 0, 0, 255))
+    bg.alpha_composite(fg)
+    vp = 288  # inner 72dp of 108dp (432px)
+    off = (fg.width - vp) // 2
+    viewport = bg.crop((off, off, off + vp, off + vp)).resize((48, 48), Image.Resampling.LANCZOS)
+
+    adaptive_sheet = Image.new("RGB", (340, 120), (32, 33, 36))
+    for idx, shape in enumerate(["circle", "squircle", "teardrop"]):
+        masked = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
+        masked.paste(viewport, (0, 0), make_mask(shape, 48))
+        # Paste 1:1 (48px) + 1.5x (72px? no keep exact 48px on left and 2x nearest zoom on right? prompt says at 48px)
+        adaptive_sheet.paste(masked, (24 + idx * 108, 36), masked)
+    adaptive_sheet.save(os.path.join(PREVIEW_DIR, "phase1_final_adaptive_48px.png"), optimize=True)
+
+    # 2. Themed monochrome preview (from shipped ic_launcher_monochrome.webp)
+    mono = Image.open(os.path.join(RES_DIR, "drawable-nodpi", "ic_launcher_monochrome.webp")).convert("RGBA")
+    mono_vp = mono.crop((off, off, off + vp, off + vp))
+    mono_alpha = mono_vp.getchannel("A")
+
+    def tint_mono(bg_rgb, fg_rgb, size):
+        tile = Image.new("RGBA", (size, size), bg_rgb + (255,))
+        fg_layer = Image.new("RGBA", (size, size), fg_rgb + (255,))
+        fg_layer.putalpha(mono_alpha.resize((size, size), Image.Resampling.LANCZOS))
+        tile.alpha_composite(fg_layer)
+        out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        out.paste(tile, (0, 0), make_mask("circle", size))
+        return out
+
+    mono_sheet = Image.new("RGB", (360, 160), (24, 24, 28))
+    # Dark Material You themed + Light Material You themed (both 96px and 48px)
+    d96 = tint_mono((42, 47, 56), (206, 224, 255), 96)
+    l96 = tint_mono((218, 229, 245), (32, 48, 72), 96)
+    d48 = tint_mono((42, 47, 56), (206, 224, 255), 48)
+    l48 = tint_mono((218, 229, 245), (32, 48, 72), 48)
+    mono_sheet.paste(d96, (20, 32), d96)
+    mono_sheet.paste(d48, (128, 56), d48)
+    mono_sheet.paste(l96, (192, 32), l96)
+    mono_sheet.paste(l48, (300, 56), l48)
+    mono_sheet.save(os.path.join(PREVIEW_DIR, "phase1_final_monochrome.png"), optimize=True)
+
+    # 3. Notification 24dp (from shipped mdpi 24px and xhdpi 48px)
+    n24 = Image.open(os.path.join(RES_DIR, "drawable-mdpi", "ic_notif_evo.webp")).convert("RGBA")
+    n48 = Image.open(os.path.join(RES_DIR, "drawable-xhdpi", "ic_notif_evo.webp")).convert("RGBA")
+    notif_sheet = Image.new("RGB", (260, 140), (32, 33, 36))
+    notif_sheet.paste(n24.resize((96, 96), Image.Resampling.NEAREST), (20, 22), n24.resize((96, 96), Image.Resampling.NEAREST))
+    notif_sheet.paste(n24, (136, 58), n24)
+    notif_sheet.paste(n48, (184, 46), n48)
+    notif_sheet.save(os.path.join(PREVIEW_DIR, "phase1_final_notif_24dp.png"), optimize=True)
+
+    # 4. Splash preview (from shipped ic_splash_logo.webp)
+    sp = Image.open(os.path.join(RES_DIR, "drawable-nodpi", "ic_splash_logo.webp")).convert("RGBA")
+    sp_bg = Image.new("RGBA", sp.size, (0, 0, 0, 255))
+    sp_bg.alpha_composite(sp)
+    sp_bg.resize((576, 576), Image.Resampling.LANCZOS).convert("RGB").save(
+        os.path.join(PREVIEW_DIR, "phase1_final_splash.png"), optimize=True
+    )
+
+
+def build_phase1(master_path: str) -> None:
+    cropped = load_cleaned_logo(master_path)
+    full_cutout, wing_v_cutout = build_cutout_masks(cropped)
+
+    # 1. Adaptive launcher foreground (Candidate B: 64dp inside 108dp = 256px inside 432x432)
+    fg = center_on_square_rgba(cropped, canvas_px=432, logo_width_px=256)
+    fg_bytes = save_lossless_webp(fg, os.path.join(RES_DIR, "drawable-nodpi", "ic_launcher_foreground.webp"))
+
+    # 2. Adaptive launcher monochrome (cutout silhouette, exact same 64dp scale & placement)
+    mono_w = 256
+    mono_h = max(1, int(round(mono_w * full_cutout.height / full_cutout.width)))
+    mono = white_alpha_only_from_mask(full_cutout, canvas_px=432, target_w=mono_w, target_h=mono_h)
+    mono_bytes = save_lossless_webp(mono, os.path.join(RES_DIR, "drawable-nodpi", "ic_launcher_monochrome.webp"))
+
+    # 3. Splash screen (152dp inside 288dp SplashScreen asset; rendered at 2x = 576x576, 304px logo)
+    # Using 2x (576x576, 304px) stays ultra-sharp on SplashScreen while saving >115 KB over old PNG.
+    splash = center_on_square_rgba(cropped, canvas_px=576, logo_width_px=304)
+    splash_bytes = save_lossless_webp(splash, os.path.join(RES_DIR, "drawable-nodpi", "ic_splash_logo.webp"))
+
+    # 4. Notification small icon (Option 2: Wing + V cutout, white-on-transparent alpha-only, 24dp buckets)
+    notif_buckets = {
+        "drawable-mdpi": 24,
+        "drawable-hdpi": 36,
+        "drawable-xhdpi": 48,
+        "drawable-xxhdpi": 72,
+        "drawable-xxxhdpi": 96,
+    }
+    notif_total = 0
+    for folder, px in notif_buckets.items():
+        max_dim = px * (21.0 / 24.0)
+        sc = min(max_dim / wing_v_cutout.width, max_dim / wing_v_cutout.height)
+        tw = max(1, int(round(wing_v_cutout.width * sc)))
+        th = max(1, int(round(wing_v_cutout.height * sc)))
+        notif_img = white_alpha_only_from_mask(wing_v_cutout, canvas_px=px, target_w=tw, target_h=th)
+        b = save_lossless_webp(notif_img, os.path.join(RES_DIR, folder, "ic_notif_evo.webp"))
+        notif_total += b
+        print(f"  {folder}/ic_notif_evo.webp ({px}x{px}): {b} bytes")
+
+    print(f"Built Phase 1 assets:")
+    print(f"  drawable-nodpi/ic_launcher_foreground.webp (432x432): {fg_bytes} bytes")
+    print(f"  drawable-nodpi/ic_launcher_monochrome.webp (432x432): {mono_bytes} bytes")
+    print(f"  drawable-nodpi/ic_splash_logo.webp (576x576): {splash_bytes} bytes")
+    print(f"  ic_notif_evo (mdpi..xxxhdpi total): {notif_total} bytes")
+    print(f"  Total Phase 1 new assets: {fg_bytes + mono_bytes + splash_bytes + notif_total} bytes")
+
+    render_phase1_verification_from_shipped()
+    print("Rendered Phase 1 final verification images from shipped res/ files.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build Evo Browser branding assets.")
+    parser.add_argument("--master", default=DEFAULT_MASTER, help="Path to master RGBA PNG.")
+    parser.add_argument("--phase", type=int, choices=[1, 2], required=True, help="Asset generation phase.")
+    parser.add_argument("--logo-cleared", action="store_true", help="Required flag to unlock Phase 2.")
+    args = parser.parse_args()
+
+    if args.phase == 1:
+        build_phase1(args.master)
+    elif args.phase == 2:
+        if not args.logo_cleared:
+            raise SystemExit("BLOCKED: Phase 2 in-app/brand exports require explicit user clearance ('LOGO CLEARED').")
+        raise SystemExit("Phase 2 not yet implemented.")
+
+
+if __name__ == "__main__":
+    main()

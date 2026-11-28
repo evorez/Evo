@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.evo.evorez.BrowserActivity
 import com.evo.evorez.FastDownloadEngine
+import com.evo.evorez.R
 
 object DownloadNotificationHelper {
 
@@ -81,7 +82,7 @@ object DownloadNotificationHelper {
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_notif_evo)
             .setContentTitle(item.fileName)
             .setContentText("$sizeStr • $speedStr (${item.threadsUsed}x)")
             .setOngoing(true)
@@ -128,7 +129,7 @@ object DownloadNotificationHelper {
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setSmallIcon(R.drawable.ic_notif_evo)
             .setContentTitle(item.fileName)
             .setContentText("Download complete • $sizeStr")
             .setAutoCancel(true)
@@ -146,7 +147,7 @@ object DownloadNotificationHelper {
         ensureChannel(context)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setSmallIcon(R.drawable.ic_notif_evo)
             .setContentTitle(item.fileName)
             .setContentText("Download failed: ${item.errorMessage.ifBlank { "Network error" }}")
             .setAutoCancel(true)
