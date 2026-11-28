@@ -545,6 +545,17 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
             }
+            PrefsManager.KEY_SHOW_TOOLBAR_LABELS -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        applyToolbarLabels()
+                        applyToolbarLayout()
+                        applyGlassBarSurfaceForActiveTab()
+                        addressBarMorphController.invalidateCache()
+                        addressBarMorphController.refreshLayoutIfSettled()
+                    }
+                }
+            }
             "menu_sheet_surface_style",
             "bottom_search_bar_surface_style",
             "bar_style",
@@ -1308,7 +1319,17 @@ class BrowserActivity : AppCompatActivity() {
                 binding.etBrowserUrl,
                 binding.unifiedCapsuleContent.tvCapsuleTabCount,
                 binding.tvCompactTabCount,
-                binding.tvNavBarTabCount
+                binding.tvNavBarTabCount,
+                binding.tvCompactTabsLabel,
+                binding.tvCompactMenuLabel,
+                binding.tvNavBarTabsLabel,
+                binding.tvNavBarForwardLabel,
+                binding.tvNavBarHomeLabel,
+                binding.tvNavBarMenuLabel,
+                binding.unifiedCapsuleContent.tvCapsuleTabsLabel,
+                binding.unifiedCapsuleContent.tvCapsuleShareLabel,
+                binding.unifiedCapsuleContent.tvCapsuleReloadLabel,
+                binding.unifiedCapsuleContent.tvCapsuleMenuLabel
             ),
             tintableIcons = listOf(
                 binding.unifiedCapsuleContent.ivCapsuleTabsIcon,
@@ -1316,16 +1337,16 @@ class BrowserActivity : AppCompatActivity() {
                 binding.unifiedCapsuleContent.ivCapsuleReloadIcon,
                 binding.unifiedCapsuleContent.ivCapsuleMenuIcon,
                 binding.ivCompactTabsIcon,
-                binding.btnBrowserMenu,
+                binding.ivCompactMenuIcon,
                 binding.btnOmniboxShare,
                 binding.btnBrowserReload,
                 binding.btnUrlClear,
                 binding.btnOmniboxPaste,
                 binding.btnVoiceSearch,
                 binding.ivNavBarTabsIcon,
-                binding.btnNavBarForward,
-                binding.btnNavBarHome,
-                binding.btnNavBarMenu
+                binding.ivNavBarForwardIcon,
+                binding.ivNavBarHomeIcon,
+                binding.ivNavBarMenuIcon
             ),
             neutralSearchIcons = listOf(
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon,
@@ -2858,7 +2879,68 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyToolbarLabels() {
+        val show = prefs.showToolbarLabels
+        val vis = if (show) View.VISIBLE else View.GONE
+        val density = resources.displayMetrics.density
+
+        binding.tvCompactTabsLabel.visibility = vis
+        binding.tvCompactMenuLabel.visibility = vis
+        binding.tvNavBarTabsLabel.visibility = vis
+        binding.tvNavBarForwardLabel.visibility = vis
+        binding.tvNavBarHomeLabel.visibility = vis
+        binding.tvNavBarMenuLabel.visibility = vis
+
+        val sidePadH = if (show) (12f * density).roundToInt() else 0
+        binding.btnCompactTabs.setPadding(sidePadH, 0, sidePadH, 0)
+        binding.btnBrowserMenu.setPadding(sidePadH, 0, sidePadH, 0)
+
+        val uc = binding.unifiedCapsuleContent
+        uc.tvCapsuleTabsLabel.visibility = vis
+        uc.tvCapsuleShareLabel.visibility = vis
+        uc.tvCapsuleReloadLabel.visibility = vis
+        uc.tvCapsuleMenuLabel.visibility = vis
+
+        val circleSize = (32f * density).roundToInt()
+        val circleCompactH = if (show) (26f * density).roundToInt() else circleSize
+        listOf(
+            uc.capsuleTabsCircleBg,
+            uc.capsuleShareCircleBg,
+            uc.capsuleReloadCircleBg,
+            uc.capsuleMenuCircleBg
+        ).forEach { circleBg ->
+            circleBg.layoutParams?.let { lp ->
+                if (lp.width != circleSize || lp.height != circleCompactH) {
+                    lp.width = circleSize
+                    lp.height = circleCompactH
+                    circleBg.layoutParams = lp
+                }
+            }
+        }
+
+        val minTapW = if (show) (42f * density).roundToInt() else 0
+        val edgePad = if (show) (4f * density).roundToInt() else 0
+        val btnTargets = listOf(
+            uc.btnCapsuleTabs to (36f * density).roundToInt(),
+            uc.btnCapsuleShare to (34f * density).roundToInt(),
+            uc.btnCapsuleReload to (34f * density).roundToInt(),
+            uc.btnCapsuleMenu to (36f * density).roundToInt()
+        )
+        btnTargets.forEach { (btn, defaultW) ->
+            btn.minimumWidth = minTapW
+            btn.setPadding(edgePad, 0, edgePad, 0)
+            btn.layoutParams?.let { lp ->
+                val targetW = if (show) ViewGroup.LayoutParams.WRAP_CONTENT else defaultW
+                if (lp.width != targetW) {
+                    lp.width = targetW
+                    btn.layoutParams = lp
+                }
+            }
+        }
+    }
+
     private fun applyToolbarLayout() {
+        applyToolbarLabels()
         val density = resources.displayMetrics.density
         val topInset = lastInsetTopPx
         val bottomPad = lastInsetBottomPx
@@ -3013,8 +3095,9 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 tabsPillLp?.let {
-                    it.width = pillHeight
+                    it.width = if (prefs.showToolbarLabels) ViewGroup.LayoutParams.WRAP_CONTENT else pillHeight
                     it.height = pillHeight
+                    binding.blurTabsPill.minimumWidth = pillHeight
                     binding.blurTabsPill.layoutParams = it
                 }
                 binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
@@ -3041,8 +3124,9 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.blurOmniboxPill.updatePadding(top = 0, bottom = pillBottomPad)
                 menuPillLp?.let {
-                    it.width = pillHeight
+                    it.width = if (prefs.showToolbarLabels) ViewGroup.LayoutParams.WRAP_CONTENT else pillHeight
                     it.height = pillHeight
+                    binding.blurMenuPill.minimumWidth = pillHeight
                     binding.blurMenuPill.layoutParams = it
                 }
                 binding.blurMenuPill.updatePadding(top = 0, bottom = pillBottomPad)
@@ -3205,8 +3289,9 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 tabsPillLp?.let {
-                    it.width = pillHeight
+                    it.width = if (prefs.showToolbarLabels) ViewGroup.LayoutParams.WRAP_CONTENT else pillHeight
                     it.height = pillHeight
+                    binding.blurTabsPill.minimumWidth = pillHeight
                     binding.blurTabsPill.layoutParams = it
                 }
                 binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
@@ -3233,8 +3318,9 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 binding.blurOmniboxPill.updatePadding(top = pillTopPad, bottom = 0)
                 menuPillLp?.let {
-                    it.width = pillHeight
+                    it.width = if (prefs.showToolbarLabels) ViewGroup.LayoutParams.WRAP_CONTENT else pillHeight
                     it.height = pillHeight
+                    binding.blurMenuPill.minimumWidth = pillHeight
                     binding.blurMenuPill.layoutParams = it
                 }
                 binding.blurMenuPill.updatePadding(top = pillTopPad, bottom = 0)
@@ -3639,16 +3725,22 @@ class BrowserActivity : AppCompatActivity() {
 
         binding.ivCompactTabsIcon.imageTintList = toolbarTint
         binding.tvCompactTabCount.setTextColor(primaryText)
+        binding.tvCompactTabsLabel.setTextColor(primaryText)
         binding.btnBrowserForward.imageTintList = toolbarTint
         binding.btnBrowserHome.imageTintList = toolbarTint
         binding.ivTabsIcon.imageTintList = toolbarTint
         binding.tvTabCount.setTextColor(primaryText)
-        binding.btnBrowserMenu.imageTintList = toolbarTint
+        binding.ivCompactMenuIcon.imageTintList = toolbarTint
+        binding.tvCompactMenuLabel.setTextColor(primaryText)
         binding.unifiedCapsuleContent.ivCapsuleTabsIcon.imageTintList = toolbarTint
         binding.unifiedCapsuleContent.tvCapsuleTabCount.setTextColor(primaryText)
+        binding.unifiedCapsuleContent.tvCapsuleTabsLabel.setTextColor(primaryText)
         binding.unifiedCapsuleContent.ivCapsuleShareIcon.imageTintList = toolbarTint
+        binding.unifiedCapsuleContent.tvCapsuleShareLabel.setTextColor(primaryText)
         binding.unifiedCapsuleContent.ivCapsuleReloadIcon.imageTintList = toolbarTint
+        binding.unifiedCapsuleContent.tvCapsuleReloadLabel.setTextColor(primaryText)
         binding.unifiedCapsuleContent.ivCapsuleMenuIcon.imageTintList = toolbarTint
+        binding.unifiedCapsuleContent.tvCapsuleMenuLabel.setTextColor(primaryText)
         val circleFillColor = if (dark) Color.argb(26, 255, 255, 255) else Color.argb(16, 0, 0, 0)
         val circleStrokeColor = if (dark) Color.argb(36, 255, 255, 255) else Color.argb(22, 0, 0, 0)
         val circleStrokeW = (0.75f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
@@ -3688,9 +3780,13 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnBrowserReload.imageTintList = glassBarSecondaryTint
         binding.ivNavBarTabsIcon.imageTintList = toolbarTint
         binding.tvNavBarTabCount.setTextColor(primaryText)
-        binding.btnNavBarForward.imageTintList = toolbarTint
-        binding.btnNavBarHome.imageTintList = toolbarTint
-        binding.btnNavBarMenu.imageTintList = toolbarTint
+        binding.tvNavBarTabsLabel.setTextColor(primaryText)
+        binding.ivNavBarForwardIcon.imageTintList = toolbarTint
+        binding.tvNavBarForwardLabel.setTextColor(primaryText)
+        binding.ivNavBarHomeIcon.imageTintList = toolbarTint
+        binding.tvNavBarHomeLabel.setTextColor(primaryText)
+        binding.ivNavBarMenuIcon.imageTintList = toolbarTint
+        binding.tvNavBarMenuLabel.setTextColor(primaryText)
         applyToolbarLayout()
         val activeThemeTab = activeTab()
         val isGlassToolbar = prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR &&

@@ -217,6 +217,14 @@
     <string name="external_redirect_cancel">Cancel / Stay in Evo</string>
     <string name="pref_swap_tabs_menu_title">Swap Tabs &amp; Menu Positions</string>
     <string name="pref_swap_tabs_menu_desc">Place the 3-dot menu on the left and Tabs switcher on the right for easier one-handed reach.</string>
+    <string name="pref_show_toolbar_labels_title">Show toolbar labels</string>
+    <string name="pref_show_toolbar_labels_desc">Show short text labels next to or under toolbar icons</string>
+    <string name="toolbar_label_tabs">Tabs</string>
+    <string name="toolbar_label_forward">Forward</string>
+    <string name="toolbar_label_home">Home</string>
+    <string name="toolbar_label_menu">Menu</string>
+    <string name="toolbar_label_share">Share</string>
+    <string name="toolbar_label_reload">Reload</string>
 
     <string name="default_browser_settings_title">Set Evo as default browser</string>
     <string name="default_browser_settings_subtitle">Open web links from other apps in Evo</string>

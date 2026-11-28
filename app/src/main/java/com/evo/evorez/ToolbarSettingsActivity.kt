@@ -41,6 +41,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
         if (key == PrefsManager.KEY_BROWSER_BAR_LAYOUT ||
             key == PrefsManager.KEY_SWAP_TABS_AND_MENU ||
+            key == PrefsManager.KEY_SHOW_TOOLBAR_LABELS ||
             key == "bar_style" ||
             key == "glass_bar_mode" ||
             key == "bottom_search_bar_surface_style" ||
@@ -357,11 +358,11 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             preview.previewAddressRow.addView(leftChip, 0)
             preview.previewAddressRow.addView(rightChip)
         }
-        val navFirst = if (swapped) preview.previewNavMenuIcon else preview.previewNavTabsIcon
-        val navLast = if (swapped) preview.previewNavTabsIcon else preview.previewNavMenuIcon
+        val navFirst = if (swapped) preview.previewNavMenuItem else preview.previewNavTabsItem
+        val navLast = if (swapped) preview.previewNavTabsItem else preview.previewNavMenuItem
         if (preview.previewNavRow.getChildAt(0) !== navFirst) {
-            preview.previewNavRow.removeView(preview.previewNavTabsIcon)
-            preview.previewNavRow.removeView(preview.previewNavMenuIcon)
+            preview.previewNavRow.removeView(preview.previewNavTabsItem)
+            preview.previewNavRow.removeView(preview.previewNavMenuItem)
             preview.previewNavRow.addView(navFirst, 0)
             preview.previewNavRow.addView(navLast)
         }
@@ -504,13 +505,24 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             preview.previewShareIcon,
             preview.previewSearchIcon,
             preview.previewReloadIcon,
-            preview.previewMenuIcon
+            preview.previewMenuIcon,
+            preview.previewNavTabsIcon,
+            preview.previewNavForwardIcon,
+            preview.previewNavHomeIcon,
+            preview.previewNavMenuIcon
         ).forEach { iv ->
             iv.imageTintList = ColorStateList.valueOf(barTextColor)
         }
-        for (i in 0 until preview.previewNavRow.childCount) {
-            (preview.previewNavRow.getChildAt(i) as? android.widget.ImageView)?.imageTintList =
-                ColorStateList.valueOf(barTextColor)
+        val showLabels = prefs.showToolbarLabels
+        val navLabelVis = if (showLabels) View.VISIBLE else View.GONE
+        listOf(
+            preview.previewNavTabsLabel,
+            preview.previewNavForwardLabel,
+            preview.previewNavHomeLabel,
+            preview.previewNavMenuLabel
+        ).forEach { tv ->
+            tv.visibility = navLabelVis
+            tv.setTextColor(barTextColor)
         }
     }
 
@@ -568,6 +580,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
         binding.switchAutoMinimizeIdle.isChecked = prefs.autoMinimizeToolbarIdle
         binding.switchSwapTabsAndMenu.isChecked = prefs.swapTabsAndMenu
+        binding.switchShowToolbarLabels.isChecked = prefs.showToolbarLabels
         when (prefs.tabBarPlacement) {
             PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarTop)
             PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarBottom)
@@ -661,6 +674,14 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.switchSwapTabsAndMenu.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.swapTabsAndMenu = isChecked
+                val night = isNightTheme()
+                updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
+            }
+        }
+
+        binding.switchShowToolbarLabels.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.showToolbarLabels = isChecked
                 val night = isNightTheme()
                 updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
             }
