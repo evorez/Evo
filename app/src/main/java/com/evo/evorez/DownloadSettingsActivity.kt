@@ -188,20 +188,6 @@ class DownloadSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyTextHierarchy(root: ViewGroup, primary: Int, secondary: Int, divider: Int) {
-        for (i in 0 until root.childCount) {
-            val child = root.getChildAt(i)
-            when {
-                child is MaterialButtonToggleGroup -> Unit
-                child.tag == "divider" -> child.setBackgroundColor(divider)
-                child is android.widget.TextView -> {
-                    child.setTextColor(if (child.tag == "secondary") secondary else primary)
-                }
-                child is ViewGroup -> applyTextHierarchy(child, primary, secondary, divider)
-            }
-        }
-    }
-
     private fun bindState() {
         isBindingState = true
         when (prefs.downloadMode) {
