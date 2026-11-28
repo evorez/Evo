@@ -629,7 +629,7 @@ object FastDownloadEngine {
             )
             val finalUrl = conn.url.toString()
             val code = conn.responseCode
-            if (isPermanentHttpError(code)) {
+            if (isPermanentHttpError(code) || code == 403) {
                 throw PermanentDownloadException(httpErrorMessage(code))
             }
             if (code >= 400) {
@@ -681,7 +681,7 @@ object FastDownloadEngine {
     }
 
     private fun isPermanentHttpError(code: Int): Boolean {
-        return code in setOf(400, 401, 403, 404, 405, 410, 414, 451)
+        return code in setOf(400, 401, 404, 405, 410, 414, 451)
     }
 
     private fun httpErrorMessage(code: Int): String = when (code) {
@@ -1025,7 +1025,11 @@ object FastDownloadEngine {
                                             seg = seg,
                                             counter = downloadedCounter,
                                             control = control,
-                                            onThrottle = { code -> stepDownConcurrency(code) }
+                                            onThrottle = { code ->
+                                                val alreadySingle = activeWorkerCap.get() <= 1
+                                                stepDownConcurrency(code)
+                                                alreadySingle
+                                            }
                                         )
                                         recordHostCleanSegment(host, prefs.downloadFastMaxConnections)
                                     } catch (rue: RangeUnsupportedException) {
@@ -1304,7 +1308,7 @@ object FastDownloadEngine {
         seg: SegmentState,
         counter: AtomicLong,
         control: ActiveControl,
-        onThrottle: (Int) -> Unit
+        onThrottle: (Int) -> Boolean
     ) {
         var segRetries = 0
         while (seg.current <= seg.end && !control.canceled.get() && !control.paused.get()) {
@@ -1326,7 +1330,10 @@ object FastDownloadEngine {
                     throw PermanentDownloadException(httpErrorMessage(code))
                 }
                 if (code == 429 || code == 403 || code == 503) {
-                    onThrottle(code)
+                    val alreadyAtSingleWorker = onThrottle(code)
+                    if (code == 403 && alreadyAtSingleWorker) {
+                        throw PermanentDownloadException(httpErrorMessage(code))
+                    }
                     val retryAfterSec = conn.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(1L, 30L)
                     if (retryAfterSec != null) {
                         Thread.sleep(retryAfterSec * 1000L)
