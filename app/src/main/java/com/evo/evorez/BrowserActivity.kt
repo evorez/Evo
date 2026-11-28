@@ -731,7 +731,8 @@ class BrowserActivity : AppCompatActivity() {
             bgPath = prefs.homepageBgUri,
             dimPercent = prefs.wallpaperDimPercent,
             cachedLuminance = lum,
-            previousResult = lastAppliedHomeIsDark
+            previousResult = lastAppliedHomeIsDark,
+            ambientPresetId = prefs.homeAmbientPreset
         ).also { result ->
             lastAppliedHomeIsDark = result
         }
@@ -4651,9 +4652,10 @@ class BrowserActivity : AppCompatActivity() {
         // 1. Background: Solid / Ambient / Wallpaper
         val bgMode = if (isIncognito) PrefsManager.HomeBackgroundMode.SOLID else prefs.homeBackgroundMode
         if (bgMode == PrefsManager.HomeBackgroundMode.AMBIENT) {
-            binding.homeAmbientBgView.background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                com.evo.evorez.ui.StartPageContrastHelper.computeAmbientGradientColors(dark, accent)
+            binding.homeAmbientBgView.setAmbientStyle(
+                presetId = prefs.homeAmbientPreset,
+                isDark = dark,
+                accentColor = accent
             )
             binding.homeAmbientBgView.visibility = View.VISIBLE
         } else {

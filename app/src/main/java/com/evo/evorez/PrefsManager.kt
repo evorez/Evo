@@ -1257,6 +1257,16 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_HOME_BG_MODE, value.name).apply()
 
+    var homeAmbientPreset: String
+        get() = prefs.getString(KEY_HOME_AMBIENT_PRESET, null)
+            ?: com.evo.evorez.ui.AmbientPresetRegistry.DEFAULT_ID
+        set(value) = prefs.edit().putString(KEY_HOME_AMBIENT_PRESET, value).apply()
+
+    // Reserved for future Ambient animation step; unused in Step 2.
+    var homeAmbientAnimated: Boolean
+        get() = prefs.getBoolean(KEY_HOME_AMBIENT_ANIMATED, false)
+        set(value) = prefs.edit().putBoolean(KEY_HOME_AMBIENT_ANIMATED, value).apply()
+
     fun applyHomepagePreset(preset: HomepageLayout) {
         if (preset == HomepageLayout.CUSTOM) {
             homepageLayout = HomepageLayout.CUSTOM
@@ -1690,7 +1700,9 @@ class PrefsManager(context: Context) {
         private const val KEY_HOME_FAV_LABELS = "home_fav_labels"
         private const val KEY_HOME_FREQUENT_COUNT = "home_frequent_count"
         private const val KEY_HOME_DISMISSED_FREQUENT = "home_dismissed_frequent"
-        private const val KEY_HOME_BG_MODE = "home_bg_mode"
+        const val KEY_HOME_BG_MODE = "home_bg_mode"
+        const val KEY_HOME_AMBIENT_PRESET = "home_ambient_preset"
+        const val KEY_HOME_AMBIENT_ANIMATED = "home_ambient_animated"
         const val KEY_BROWSER_BAR_LAYOUT = "browser_bar_layout"
         const val KEY_SWAP_TABS_AND_MENU = "swap_tabs_and_menu"
         private const val KEY_COOKIE_POLICY = "cookie_policy"

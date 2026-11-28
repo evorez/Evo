@@ -22,20 +22,23 @@ object StartPageContrastHelper {
         return (0.299f * r + 0.587f * g + 0.114f * b) / 255f
     }
 
-    fun computeAmbientGradientColors(themeIsDark: Boolean, accentColor: Int): IntArray {
-        val baseColor = if (themeIsDark) Color.BLACK else Color.parseColor("#F2F2F7")
-        val topGlow = ColorUtils.blendARGB(baseColor, accentColor, if (themeIsDark) 0.44f else 0.28f)
-        val midGlow = ColorUtils.blendARGB(baseColor, accentColor, if (themeIsDark) 0.18f else 0.12f)
-        return intArrayOf(topGlow, midGlow, baseColor)
+    fun computeAmbientGradientColors(
+        themeIsDark: Boolean,
+        accentColor: Int,
+        presetId: String = AmbientPresetRegistry.DEFAULT_ID
+    ): IntArray {
+        val p = AmbientPresetRegistry.findById(presetId).resolvePalette(themeIsDark, accentColor)
+        val topGlow = ColorUtils.blendARGB(p.baseTop, p.glowPrimary, p.glowAlphaPrimary / 255f)
+        val midGlow = ColorUtils.blendARGB(p.baseBottom, p.glowSecondary, p.glowAlphaSecondary / 255f)
+        return intArrayOf(topGlow, midGlow, p.baseBottom)
     }
 
-    fun computeAmbientGradientLuminance(themeIsDark: Boolean, accentColor: Int): Float {
-        val stops = computeAmbientGradientColors(themeIsDark, accentColor)
-        var sum = 0f
-        for (c in stops) {
-            sum += perceptualLuminance(c)
-        }
-        return sum / stops.size.toFloat()
+    fun computeAmbientGradientLuminance(
+        themeIsDark: Boolean,
+        accentColor: Int,
+        presetId: String = AmbientPresetRegistry.DEFAULT_ID
+    ): Float {
+        return AmbientPresetRegistry.sampledLuminance(presetId, themeIsDark, accentColor)
     }
 
     /**
@@ -91,13 +94,14 @@ object StartPageContrastHelper {
         bgPath: String,
         dimPercent: Int,
         cachedLuminance: Float?,
-        previousResult: Boolean?
+        previousResult: Boolean?,
+        ambientPresetId: String = AmbientPresetRegistry.DEFAULT_ID
     ): Boolean {
         if (isIncognito) return themeIsDark
         return when (bgMode) {
             PrefsManager.HomeBackgroundMode.SOLID -> themeIsDark
             PrefsManager.HomeBackgroundMode.AMBIENT -> {
-                val lum = computeAmbientGradientLuminance(themeIsDark, accentColor)
+                val lum = computeAmbientGradientLuminance(themeIsDark, accentColor, ambientPresetId)
                 applyHysteresis(lum, previousResult, fallbackIsDark = themeIsDark)
             }
             PrefsManager.HomeBackgroundMode.WALLPAPER -> {

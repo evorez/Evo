@@ -88,7 +88,7 @@
                     android:scaleType="centerCrop"
                     android:visibility="gone" />
 
-                <View
+                <com.evo.evorez.ui.AmbientWallpaperView
                     android:id="@+id/previewAmbientBg"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
@@ -953,6 +953,30 @@
                         android:textAllCaps="false"
                         android:textSize="12sp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <LinearLayout
+                    android:id="@+id/layoutBgAmbientOptions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="12dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Ambient Preset"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:id="@+id/containerAmbientPresetGroups"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/layoutBgWallpaperOptions"

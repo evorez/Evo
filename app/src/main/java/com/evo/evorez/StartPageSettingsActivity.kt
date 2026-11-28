@@ -25,6 +25,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -96,7 +97,8 @@ class StartPageSettingsActivity : AppCompatActivity() {
             bgPath = prefs.homepageBgUri,
             dimPercent = prefs.wallpaperDimPercent,
             cachedLuminance = lum,
-            previousResult = lastPreviewHomeDark
+            previousResult = lastPreviewHomeDark,
+            ambientPresetId = prefs.homeAmbientPreset
         ).also { result ->
             lastPreviewHomeDark = result
         }
@@ -168,7 +170,123 @@ class StartPageSettingsActivity : AppCompatActivity() {
         super.onResume()
         applyVisualTheme()
         renderStartPagePreview()
+        renderAmbientPresetSwatches()
         FontManager.applyToViewTree(window.decorView, this)
+    }
+
+    private fun renderAmbientPresetSwatches() {
+        val container = binding.containerAmbientPresetGroups
+        container.removeAllViews()
+        val density = resources.displayMetrics.density
+        val isNight = isNightUi()
+        val accent = accentColorInt()
+        val selectedId = prefs.homeAmbientPreset
+        val secondaryColor = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E")
+        val primaryColor = if (isNight) Color.WHITE else Color.BLACK
+        val neutralStroke = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(36, 0, 0, 0)
+
+        for ((group, items) in com.evo.evorez.ui.AmbientPresetRegistry.groupsWithPresets()) {
+            val groupLabel = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = (8 * density).toInt()
+                    bottomMargin = (6 * density).toInt()
+                }
+                text = group.title
+                textSize = 11.5f
+                setTextColor(secondaryColor)
+                FontManager.applyTextStyle(this, this@StartPageSettingsActivity, weight = 600)
+            }
+            container.addView(groupLabel)
+
+            val row = LinearLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = (4 * density).toInt()
+                }
+                orientation = LinearLayout.HORIZONTAL
+            }
+
+            items.forEachIndexed { idx, preset ->
+                val isSelected = preset.id == selectedId
+                val itemCol = LinearLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (idx > 0) marginStart = (8 * density).toInt()
+                    }
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        prefs.homeAmbientPreset = preset.id
+                        prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.AMBIENT
+                        renderAmbientPresetSwatches()
+                        renderStartPagePreview()
+                    }
+                }
+
+                val frame = FrameLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (52 * density).toInt()
+                    )
+                    clipToOutline = true
+                    outlineProvider = object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: android.graphics.Outline) {
+                            outline.setRoundRect(0, 0, view.width, view.height, 14f * density)
+                        }
+                    }
+                }
+                val swatchView = com.evo.evorez.ui.AmbientWallpaperView(this).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setAmbientStyle(preset.id, isNight, accent)
+                }
+                val ringOverlay = View(this).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 14f * density
+                        setColor(Color.TRANSPARENT)
+                        setStroke(
+                            ((if (isSelected) 2.5f else 1f) * density).toInt().coerceAtLeast(1),
+                            if (isSelected) accent else neutralStroke
+                        )
+                    }
+                }
+                frame.addView(swatchView)
+                frame.addView(ringOverlay)
+
+                val label = TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (4 * density).toInt() }
+                    text = preset.label
+                    textSize = 11f
+                    maxLines = 1
+                    setTextColor(if (isSelected) accent else primaryColor)
+                    FontManager.applyTextStyle(
+                        this,
+                        this@StartPageSettingsActivity,
+                        weight = if (isSelected) 700 else 500
+                    )
+                }
+                itemCol.addView(frame)
+                itemCol.addView(label)
+                row.addView(itemCol)
+            }
+            container.addView(row)
+        }
     }
 
     private fun applySystemBarInsets() {
@@ -485,8 +603,11 @@ class StartPageSettingsActivity : AppCompatActivity() {
             PrefsManager.HomeBackgroundMode.AMBIENT -> binding.toggleBackgroundMode.check(R.id.btnBgAmbient)
             PrefsManager.HomeBackgroundMode.WALLPAPER -> binding.toggleBackgroundMode.check(R.id.btnBgWallpaper)
         }
+        binding.layoutBgAmbientOptions.visibility =
+            if (prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.AMBIENT) View.VISIBLE else View.GONE
         binding.layoutBgWallpaperOptions.visibility =
             if (prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER) View.VISIBLE else View.GONE
+        renderAmbientPresetSwatches()
         binding.seekBgDim.progress = prefs.wallpaperDimPercent
         binding.tvBgDimLabel.text = "Background Dim: ${prefs.wallpaperDimPercent}%"
         binding.seekBgBlur.progress = prefs.wallpaperBlurRadius
@@ -673,8 +794,13 @@ class StartPageSettingsActivity : AppCompatActivity() {
                 return@addOnButtonCheckedListener
             }
             prefs.homeBackgroundMode = mode
+            binding.layoutBgAmbientOptions.visibility =
+                if (mode == PrefsManager.HomeBackgroundMode.AMBIENT) View.VISIBLE else View.GONE
             binding.layoutBgWallpaperOptions.visibility =
                 if (mode == PrefsManager.HomeBackgroundMode.WALLPAPER) View.VISIBLE else View.GONE
+            if (mode == PrefsManager.HomeBackgroundMode.AMBIENT) {
+                renderAmbientPresetSwatches()
+            }
             renderStartPagePreview()
         }
 
@@ -741,9 +867,10 @@ class StartPageSettingsActivity : AppCompatActivity() {
 
         // 1. Background (Solid / Ambient / Wallpaper)
         if (bgMode == PrefsManager.HomeBackgroundMode.AMBIENT) {
-            binding.previewAmbientBg.background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                com.evo.evorez.ui.StartPageContrastHelper.computeAmbientGradientColors(isNight, accent)
+            binding.previewAmbientBg.setAmbientStyle(
+                presetId = prefs.homeAmbientPreset,
+                isDark = isNight,
+                accentColor = accent
             )
             binding.previewAmbientBg.visibility = View.VISIBLE
         } else {
