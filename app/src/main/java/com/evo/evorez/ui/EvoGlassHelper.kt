@@ -1413,4 +1413,29 @@ object EvoGlassHelper {
             bottomCornerDp = bottomCornerRadiusDp
         )
     }
+
+    fun applyBrandLogoSurface(
+        imageView: ImageView,
+        isDark: Boolean,
+        cornerDp: Float = 8f,
+        padHdp: Float = 6f,
+        padVdp: Float = 3f
+    ) {
+        imageView.imageTintList = null
+        if (isDark) {
+            imageView.background = null
+            imageView.setPadding(0, 0, 0, 0)
+        } else {
+            val d = imageView.resources.displayMetrics.density
+            val padH = (padHdp * d).toInt().coerceAtLeast(1)
+            val padV = (padVdp * d).toInt().coerceAtLeast(1)
+            imageView.setPadding(padH, padV, padH, padV)
+            imageView.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = cornerDp * d
+                setColor(Color.argb(236, 20, 22, 27))
+                setStroke((1f * d).toInt().coerceAtLeast(1), Color.argb(38, 0, 0, 0))
+            }
+        }
+    }
 }

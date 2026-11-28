@@ -782,6 +782,13 @@ class StartPageSettingsActivity : AppCompatActivity() {
             prefs.homeProfilePosition == PrefsManager.ProfilePosition.CENTER
         binding.previewHeaderLogo.visibility =
             if (headerMode == PrefsManager.HomeHeaderMode.LOGO) View.VISIBLE else View.GONE
+        EvoGlassHelper.applyBrandLogoSurface(
+            binding.previewHeaderLogo,
+            isDark = previewDark,
+            cornerDp = 5f,
+            padHdp = 3f,
+            padVdp = 2f
+        )
 
         if (headerMode == PrefsManager.HomeHeaderMode.PROFILE) {
             val avatarPath = prefs.homeProfileAvatarPath

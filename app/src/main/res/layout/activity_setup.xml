@@ -1056,6 +1056,16 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
+                <ImageView
+                    android:id="@+id/ivAboutBrand"
+                    android:layout_width="76dp"
+                    android:layout_height="26dp"
+                    android:layout_marginBottom="10dp"
+                    android:contentDescription="@string/app_name"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_brand_mark"
+                    android:tag="keep" />
+
                 <TextView
                     android:id="@+id/tvAboutVersion"
                     android:layout_width="match_parent"

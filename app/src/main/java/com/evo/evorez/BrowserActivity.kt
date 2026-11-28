@@ -3359,7 +3359,7 @@ class BrowserActivity : AppCompatActivity() {
 
         binding.ivHomeCustomBg.imageTintList = null
         binding.ivHomeProfileAvatar.imageTintList = null
-        binding.ivHomeLogo.imageTintList = null
+        EvoGlassHelper.applyBrandLogoSurface(binding.ivHomeLogo, isDark = homeDark)
         binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
         binding.homeQuickAccessDock.ivQuickBookmarks.imageTintList = accentTint
         binding.homeQuickAccessDock.ivQuickHistory.imageTintList = accentTint
@@ -13837,7 +13837,7 @@ class BrowserActivity : AppCompatActivity() {
                     )
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setImageResource(R.drawable.ic_brand_mark)
-                    imageTintList = null
+                    EvoGlassHelper.applyBrandLogoSurface(this, isDark = dark)
                 }
             }
             val sub = TextView(this).apply {

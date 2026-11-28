@@ -262,19 +262,85 @@ def build_phase1(master_path: str) -> None:
     print("Rendered Phase 1 final verification images from shipped res/ files.")
 
 
+def build_phase2_inapp(master_path: str) -> None:
+    """
+    Generate Phase 2 in-app brand drawables (ic_brand_mark.webp, ic_brand_square.webp)
+    directly from the lossless master. Keeps external branding/export/ gated behind
+    explicit LOGO CLEARED approval.
+    """
+    cropped = load_cleaned_logo(master_path)
+
+    # 1. ic_brand_mark.webp (600x160 lossless WebP, tight 3.75:1 transparent horizontal mark)
+    mark_w = 600
+    mark_h = max(1, int(round(mark_w * cropped.height / cropped.width)))
+    mark = cropped.resize((mark_w, mark_h), Image.Resampling.LANCZOS)
+    mark_bytes = save_lossless_webp(mark, os.path.join(RES_DIR, "drawable-nodpi", "ic_brand_mark.webp"))
+
+    # 2. ic_brand_square.webp (192x192 lossless WebP, dark squircle plate + winged EVO mark)
+    sq_size = 192
+    plate_mask = make_mask("squircle", sq_size)
+    plate = Image.new("RGBA", (sq_size, sq_size), (0, 0, 0, 0))
+    fill = Image.new("RGBA", (sq_size, sq_size), (10, 11, 13, 255))
+    plate.paste(fill, (0, 0), plate_mask)
+    # Subtle 1px inner border for contrast on pure black surfaces
+    border_img = Image.new("RGBA", (sq_size, sq_size), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(border_img)
+    bd.rounded_rectangle((1, 1, sq_size - 2, sq_size - 2), radius=42, outline=(46, 50, 58, 220), width=2)
+    plate.alpha_composite(border_img)
+    logo_sq_w = 156
+    logo_sq_h = max(1, int(round(logo_sq_w * cropped.height / cropped.width)))
+    logo_sq = cropped.resize((logo_sq_w, logo_sq_h), Image.Resampling.LANCZOS)
+    plate.alpha_composite(logo_sq, ((sq_size - logo_sq_w) // 2, (sq_size - logo_sq_h) // 2))
+    sq_bytes = save_lossless_webp(plate, os.path.join(RES_DIR, "drawable-nodpi", "ic_brand_square.webp"))
+
+    print(f"Built Phase 2 in-app assets:")
+    print(f"  drawable-nodpi/ic_brand_mark.webp ({mark_w}x{mark_h}): {mark_bytes} bytes")
+    print(f"  drawable-nodpi/ic_brand_square.webp ({sq_size}x{sq_size}): {sq_bytes} bytes")
+
+    # Render Phase 2 in-app verification sheet directly from shipped res/ files
+    os.makedirs(PREVIEW_DIR, exist_ok=True)
+    m_shipped = Image.open(os.path.join(RES_DIR, "drawable-nodpi", "ic_brand_mark.webp")).convert("RGBA")
+    s_shipped = Image.open(os.path.join(RES_DIR, "drawable-nodpi", "ic_brand_square.webp")).convert("RGBA")
+
+    sheet = Image.new("RGB", (680, 220), (20, 21, 24))
+    # Dark panel (logo placed directly)
+    dark_card = Image.new("RGBA", (320, 190), (0, 0, 0, 255))
+    m_disp = m_shipped.resize((220, int(round(220 * m_shipped.height / m_shipped.width))), Image.Resampling.LANCZOS)
+    dark_card.alpha_composite(m_disp, (24, 34))
+    dark_card.alpha_composite(s_shipped.resize((48, 48), Image.Resampling.LANCZOS), (24, 114))
+    dark_card.alpha_composite(s_shipped.resize((24, 24), Image.Resampling.LANCZOS), (92, 126))
+    sheet.paste(dark_card.convert("RGB"), (15, 15))
+
+    # Light panel (logo on dark rounded plate + square badge directly)
+    light_card = Image.new("RGBA", (320, 190), (242, 242, 247, 255))
+    chip = Image.new("RGBA", (244, 76), (0, 0, 0, 0))
+    ImageDraw.Draw(chip).rounded_rectangle((0, 0, 243, 75), radius=18, fill=(20, 22, 27, 236), outline=(0, 0, 0, 40), width=2)
+    chip.alpha_composite(m_disp, (12, (76 - m_disp.height) // 2))
+    light_card.alpha_composite(chip, (18, 26))
+    light_card.alpha_composite(s_shipped.resize((48, 48), Image.Resampling.LANCZOS), (24, 114))
+    light_card.alpha_composite(s_shipped.resize((24, 24), Image.Resampling.LANCZOS), (92, 126))
+    sheet.paste(light_card.convert("RGB"), (345, 15))
+
+    sheet.save(os.path.join(PREVIEW_DIR, "phase2_final_inapp.png"), optimize=True)
+    print("Rendered branding/preview/phase2_final_inapp.png from shipped res/ files.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build Evo Browser branding assets.")
     parser.add_argument("--master", default=DEFAULT_MASTER, help="Path to master RGBA PNG.")
-    parser.add_argument("--phase", type=int, choices=[1, 2], required=True, help="Asset generation phase.")
-    parser.add_argument("--logo-cleared", action="store_true", help="Required flag to unlock Phase 2.")
+    parser.add_argument("--phase", choices=["1", "2-inapp", "2"], required=True, help="Asset generation phase.")
+    parser.add_argument("--logo-cleared", action="store_true", help="Required flag to unlock Phase 2 exports.")
     args = parser.parse_args()
 
-    if args.phase == 1:
+    if args.phase == "1":
         build_phase1(args.master)
-    elif args.phase == 2:
+    elif args.phase == "2-inapp":
+        build_phase2_inapp(args.master)
+    elif args.phase == "2":
         if not args.logo_cleared:
-            raise SystemExit("BLOCKED: Phase 2 in-app/brand exports require explicit user clearance ('LOGO CLEARED').")
-        raise SystemExit("Phase 2 not yet implemented.")
+            raise SystemExit("BLOCKED: Phase 2 external brand exports require explicit user clearance ('LOGO CLEARED').")
+        build_phase2_inapp(args.master)
+        raise SystemExit("Phase 2 external exports not yet enabled.")
 
 
 if __name__ == "__main__":

@@ -230,7 +230,8 @@ class SetupActivity : AppCompatActivity() {
         )
         updateSurfaceOptionVisibility()
 
-        binding.ivSetupBrand.imageTintList = null
+        EvoGlassHelper.applyBrandLogoSurface(binding.ivSetupBrand, isDark = isNight)
+        EvoGlassHelper.applyBrandLogoSurface(binding.ivAboutBrand, isDark = isNight)
         binding.btnBackToBrowser.backgroundTintList = ColorStateList.valueOf(btnBg)
         binding.btnBackToBrowser.setTextColor(btnFg)
         binding.btnBackToBrowser.iconTint = null
