@@ -527,7 +527,11 @@
                         android:paddingEnd="6dp"
                         android:tag="keep_font"
                         android:text="System Default"
-                        android:textSize="11.5sp" />
+                        android:textSize="11.5sp"
+                        app:autoSizeMaxTextSize="11.5sp"
+                        app:autoSizeMinTextSize="9.5sp"
+                        app:autoSizeStepGranularity="0.5sp"
+                        app:autoSizeTextType="uniform" />
 
                     <TextView
                         android:id="@+id/chipFontNewRoman"
@@ -543,7 +547,11 @@
                         android:paddingEnd="6dp"
                         android:tag="keep_font"
                         android:text="New Roman"
-                        android:textSize="11.5sp" />
+                        android:textSize="11.5sp"
+                        app:autoSizeMaxTextSize="11.5sp"
+                        app:autoSizeMinTextSize="9.5sp"
+                        app:autoSizeStepGranularity="0.5sp"
+                        app:autoSizeTextType="uniform" />
 
                     <TextView
                         android:id="@+id/chipFontTypewriter"
@@ -559,7 +567,11 @@
                         android:paddingEnd="6dp"
                         android:tag="keep_font"
                         android:text="Typewriter"
-                        android:textSize="11.5sp" />
+                        android:textSize="11.5sp"
+                        app:autoSizeMaxTextSize="11.5sp"
+                        app:autoSizeMinTextSize="9.5sp"
+                        app:autoSizeStepGranularity="0.5sp"
+                        app:autoSizeTextType="uniform" />
                 </LinearLayout>
 
                 <!-- Font Selection Chips (Row 2) -->
@@ -582,7 +594,11 @@
                         android:paddingEnd="8dp"
                         android:tag="keep_font"
                         android:text="Modern Display"
-                        android:textSize="11.5sp" />
+                        android:textSize="11.5sp"
+                        app:autoSizeMaxTextSize="11.5sp"
+                        app:autoSizeMinTextSize="9.5sp"
+                        app:autoSizeStepGranularity="0.5sp"
+                        app:autoSizeTextType="uniform" />
 
                     <TextView
                         android:id="@+id/chipFontCustom"
@@ -598,7 +614,11 @@
                         android:paddingEnd="8dp"
                         android:tag="keep_font"
                         android:text="Custom Font"
-                        android:textSize="11.5sp" />
+                        android:textSize="11.5sp"
+                        app:autoSizeMaxTextSize="11.5sp"
+                        app:autoSizeMinTextSize="9.5sp"
+                        app:autoSizeStepGranularity="0.5sp"
+                        app:autoSizeTextType="uniform" />
                 </LinearLayout>
 
                 <!-- Live Font Preview Box -->
@@ -611,13 +631,35 @@
                     android:padding="12dp">
 
                     <TextView
+                        android:id="@+id/tvFontPreviewHeading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Start Page · Bookmarks"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="15.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvFontPreviewMedium"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:tag="secondary"
+                        android:text="Privacy Report · History · Downloads"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="12sp" />
+
+                    <TextView
                         android:id="@+id/tvFontPreviewSample"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
                         android:lineSpacingExtra="2dp"
                         android:text="The quick brown fox jumps over the lazy dog 1234567890"
                         android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="14sp" />
+                        android:textSize="13.5sp" />
 
                     <TextView
                         android:id="@+id/tvCustomFontFile"
@@ -1084,6 +1126,16 @@
                     android:text="com.evo.evorez"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/tvAboutFontLicenses"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:tag="secondary"
+                    android:text="Bundled fonts: Courier Prime &amp; Space Grotesk (SIL Open Font License 1.1)"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="11.5sp" />
 
                 <TextView
                     android:id="@+id/tvDebugLogStatus"

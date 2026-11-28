@@ -281,7 +281,7 @@ class SetupActivity : AppCompatActivity() {
 
         chipPairs.forEach { (chip, font) ->
             val selected = activeFont == font
-            chip.typeface = FontManager.getPreviewTypeface(this, font)
+            chip.typeface = FontManager.getPreviewTypeface(this, font, weight = 400, italic = false)
             chip.setTextColor(if (selected) accentColor else primaryText)
             chip.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -306,10 +306,11 @@ class SetupActivity : AppCompatActivity() {
             setColor(if (isNight) Color.argb(26, 255, 255, 255) else Color.argb(14, 0, 0, 0))
             setStroke((1f * density).toInt().coerceAtLeast(1), dividerColor)
         }
-        binding.tvFontPreviewSample.setTypeface(
-            FontManager.getActiveTypeface(this, Typeface.NORMAL),
-            Typeface.NORMAL
-        )
+        FontManager.applyTextStyle(binding.tvFontPreviewHeading, this, weight = 700)
+        binding.tvFontPreviewHeading.setTextColor(primaryText)
+        FontManager.applyTextStyle(binding.tvFontPreviewMedium, this, weight = 500)
+        binding.tvFontPreviewMedium.setTextColor(secondaryText)
+        FontManager.applyTextStyle(binding.tvFontPreviewSample, this, weight = 400)
         binding.tvFontPreviewSample.setTextColor(primaryText)
 
         if (hasCustomFont || activeFont == PrefsManager.AppFont.CUSTOM) {

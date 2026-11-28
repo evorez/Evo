@@ -1,6 +1,7 @@
 package com.evo.evorez.ui
 
 import android.content.Context
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -13,9 +14,11 @@ import android.webkit.WebView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.LayoutInflaterCompat
 import com.evo.evorez.LocalDebugLog
 import com.evo.evorez.PrefsManager
+import com.evo.evorez.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -31,6 +34,7 @@ object FontManager {
         data class Failure(val message: String) : ImportResult
     }
 
+    // 6 variant slots: weightBucket (0=400, 1=500, 2=700) * 2 + (1 if italic else 0)
     private data class CachedFont(
         val font: PrefsManager.AppFont,
         val customPath: String,
@@ -41,19 +45,126 @@ object FontManager {
     @Volatile
     private var cached: CachedFont? = null
 
-    private val modernDisplayBase: Typeface by lazy {
-        try {
-            Typeface.create("sans-serif-condensed", Typeface.NORMAL) ?: Typeface.SANS_SERIF
-        } catch (_: Throwable) {
-            Typeface.SANS_SERIF
-        }
-    }
-
     fun invalidateCache() {
         cached = null
     }
 
-    fun getActiveTypeface(context: Context, style: Int = Typeface.NORMAL): Typeface {
+    /**
+     * Single central typeface resolver shared by Settings previews, LayoutInflater factory,
+     * tree traversal, and explicit programmatic text styling.
+     *
+     * Weight mapping:
+     * - API 28+ (Android 9+): preserves real 400 (Regular), 500 (Medium), and 700 (Bold).
+     * - API 26-27 (Android 8.0/8.1): maps 500 (Medium) -> 400 (Regular) since Typeface.create(base, 500, false)
+     *   is unavailable prior to API 28.
+     */
+    fun resolveTypeface(
+        context: Context,
+        font: PrefsManager.AppFont,
+        weight: Int = 400,
+        italic: Boolean = false
+    ): Typeface {
+        val normalizedWeight = normalizeWeight(weight)
+        val effectiveWeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            normalizedWeight
+        } else {
+            if (normalizedWeight >= 600) 700 else 400
+        }
+
+        return when (font) {
+            PrefsManager.AppFont.SYSTEM_DEFAULT -> {
+                when (effectiveWeight) {
+                    700 -> Typeface.create(
+                        Typeface.SANS_SERIF,
+                        if (italic) Typeface.BOLD_ITALIC else Typeface.BOLD
+                    ) ?: Typeface.DEFAULT_BOLD
+                    500 -> Typeface.create(
+                        "sans-serif-medium",
+                        if (italic) Typeface.ITALIC else Typeface.NORMAL
+                    ) ?: Typeface.DEFAULT
+                    else -> if (italic) {
+                        Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC) ?: Typeface.DEFAULT
+                    } else {
+                        Typeface.DEFAULT
+                    }
+                }
+            }
+
+            PrefsManager.AppFont.NEW_ROMAN -> {
+                when (effectiveWeight) {
+                    700 -> Typeface.create(
+                        Typeface.SERIF,
+                        if (italic) Typeface.BOLD_ITALIC else Typeface.BOLD
+                    ) ?: Typeface.SERIF
+                    500 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        Typeface.create(Typeface.SERIF, 500, italic)
+                    } else {
+                        Typeface.SERIF
+                    }
+                    else -> if (italic) {
+                        Typeface.create(Typeface.SERIF, Typeface.ITALIC) ?: Typeface.SERIF
+                    } else {
+                        Typeface.SERIF
+                    }
+                }
+            }
+
+            PrefsManager.AppFont.TYPEWRITER -> {
+                // Courier Prime ships unmodified static Regular (400) and Bold (700) TTFs; map 500 -> 400.
+                val resId = if (effectiveWeight >= 600) {
+                    R.font.courier_prime_bold
+                } else {
+                    R.font.courier_prime_regular
+                }
+                val base = loadBundledFont(context, resId) ?: Typeface.MONOSPACE
+                if (!italic) {
+                    base
+                } else {
+                    val style = if (effectiveWeight >= 600) Typeface.BOLD_ITALIC else Typeface.ITALIC
+                    Typeface.create(base, style) ?: base
+                }
+            }
+
+            PrefsManager.AppFont.MODERN_DISPLAY -> {
+                // Space Grotesk ships unmodified static Regular (400), Medium (500), and Bold (700) TTFs.
+                val resId = when (effectiveWeight) {
+                    700 -> R.font.space_grotesk_bold
+                    500 -> R.font.space_grotesk_medium
+                    else -> R.font.space_grotesk_regular
+                }
+                val base = loadBundledFont(context, resId) ?: Typeface.SANS_SERIF
+                if (!italic) {
+                    base
+                } else {
+                    val style = if (effectiveWeight >= 600) Typeface.BOLD_ITALIC else Typeface.ITALIC
+                    Typeface.create(base, style) ?: base
+                }
+            }
+
+            PrefsManager.AppFont.CUSTOM -> {
+                val customPath = PrefsManager(context).customFontPath
+                val custom = loadValidatedCustomTypeface(context, customPath)
+                if (custom == null) {
+                    // Missing/unreadable custom font: fall back in-memory without mutating SharedPreferences.
+                    resolveTypeface(context, PrefsManager.AppFont.SYSTEM_DEFAULT, weight, italic)
+                } else if (effectiveWeight == 400 && !italic) {
+                    custom
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    Typeface.create(custom, effectiveWeight, italic)
+                } else {
+                    val style = (if (effectiveWeight >= 600) Typeface.BOLD else 0) or
+                        (if (italic) Typeface.ITALIC else 0)
+                    Typeface.create(custom, style) ?: custom
+                }
+            }
+        }
+    }
+
+    fun getActiveTypeface(
+        context: Context,
+        style: Int = Typeface.NORMAL,
+        weight: Int? = null
+    ): Typeface {
         val prefs = PrefsManager(context)
         val appFont = prefs.appFont
         val customPath = prefs.customFontPath
@@ -63,38 +174,52 @@ object FontManager {
             0L
         }
 
+        val resolvedWeight = normalizeWeight(weight ?: if ((style and Typeface.BOLD) != 0) 700 else 400)
+        val italic = (style and Typeface.ITALIC) != 0
+        val slot = variantSlot(resolvedWeight, italic)
+
         val current = cached
         if (current != null &&
             current.font == appFont &&
             current.customPath == customPath &&
             current.lastModified == lastModified
         ) {
-            return current.variants[styleIndex(style)]
+            return current.variants[slot]
         }
 
-        val base = resolveBaseTypeface(context, prefs, appFont, customPath)
-        val variants = Array(4) { idx ->
-            try {
-                Typeface.create(base, idx) ?: base
-            } catch (_: Throwable) {
-                base
+        val variants = Array(6) { idx ->
+            val w = when (idx / 2) {
+                2 -> 700
+                1 -> 500
+                else -> 400
             }
+            val it = (idx % 2) == 1
+            resolveTypeface(context, appFont, w, it)
         }
         cached = CachedFont(appFont, customPath, lastModified, variants)
-        return variants[styleIndex(style)]
+        return variants[slot]
     }
 
-    fun getPreviewTypeface(context: Context, font: PrefsManager.AppFont): Typeface {
-        return when (font) {
-            PrefsManager.AppFont.SYSTEM_DEFAULT -> Typeface.DEFAULT
-            PrefsManager.AppFont.NEW_ROMAN -> Typeface.SERIF
-            PrefsManager.AppFont.TYPEWRITER -> Typeface.MONOSPACE
-            PrefsManager.AppFont.MODERN_DISPLAY -> modernDisplayBase
-            PrefsManager.AppFont.CUSTOM -> {
-                val path = PrefsManager(context).customFontPath
-                loadValidatedCustomTypeface(context, path) ?: Typeface.DEFAULT
-            }
-        }
+    fun getPreviewTypeface(
+        context: Context,
+        font: PrefsManager.AppFont,
+        weight: Int = 400,
+        italic: Boolean = false
+    ): Typeface {
+        return resolveTypeface(context, font, weight, italic)
+    }
+
+    fun applyTextStyle(
+        tv: TextView,
+        context: Context,
+        weight: Int = 400,
+        italic: Boolean = false
+    ) {
+        if (isFontLocked(tv)) return
+        val normalizedWeight = normalizeWeight(weight)
+        val baseline = resolveTypeface(context, PrefsManager.AppFont.SYSTEM_DEFAULT, normalizedWeight, italic)
+        tv.setTag(R.id.tag_font_orig_typeface, baseline)
+        applyTypefaceWithOriginal(tv, context, baseline, normalizedWeight, italic, context.javaClass.simpleName)
     }
 
     fun installFactory(activity: AppCompatActivity) {
@@ -122,7 +247,7 @@ object FontManager {
                     null
                 } ?: createFallbackView(context, name, attrs, screenName)
 
-                if (view is TextView && view !is WebView && view.tag != TAG_KEEP_FONT) {
+                if (view is TextView && view !is WebView && !isFontLocked(view)) {
                     applyTypefaceToTextView(view, context, screenName)
                 }
                 return view
@@ -138,7 +263,7 @@ object FontManager {
 
     fun applyToViewTree(root: View?, context: Context, screenName: String = context.javaClass.simpleName) {
         if (root == null || root is WebView) return
-        if (root.tag == TAG_KEEP_FONT) return
+        if (isFontLocked(root)) return
         if (root is TextView) {
             applyTypefaceToTextView(root, context, screenName)
         }
@@ -184,22 +309,14 @@ object FontManager {
                 throw IllegalArgumentException("File does not have a valid TTF/OTF header")
             }
 
-            // Native Typeface validation: throws RuntimeException on corrupt/truncated fonts
-            val validated = Typeface.createFromFile(tempFile)
-                ?: throw IllegalStateException("Typeface.createFromFile returned null")
-            if (validated == Typeface.DEFAULT) {
-                // Ensure the file actually exists and parsed cleanly
-                throw IllegalStateException("Font could not be decoded")
-            }
+            validateFontFile(tempFile)
 
             val fontsDir = File(appContext.filesDir, "fonts").apply { mkdirs() }
             val destFile = File(fontsDir, "custom_app_font.ttf")
             if (destFile.exists()) destFile.delete()
             tempFile.copyTo(destFile, overwrite = true)
 
-            // Re-validate final destination file before persisting preference
-            Typeface.createFromFile(destFile)
-                ?: throw IllegalStateException("Destination font validation failed")
+            validateFontFile(destFile)
 
             val prefs = PrefsManager(appContext)
             prefs.customFontPath = destFile.absolutePath
@@ -225,26 +342,31 @@ object FontManager {
         }
     }
 
-    private fun resolveBaseTypeface(
-        context: Context,
-        prefs: PrefsManager,
-        appFont: PrefsManager.AppFont,
-        customPath: String
-    ): Typeface {
-        return when (appFont) {
-            PrefsManager.AppFont.SYSTEM_DEFAULT -> Typeface.DEFAULT
-            PrefsManager.AppFont.NEW_ROMAN -> Typeface.SERIF
-            PrefsManager.AppFont.TYPEWRITER -> Typeface.MONOSPACE
-            PrefsManager.AppFont.MODERN_DISPLAY -> modernDisplayBase
-            PrefsManager.AppFont.CUSTOM -> {
-                val loaded = loadValidatedCustomTypeface(context, customPath)
-                if (loaded != null) {
-                    loaded
-                } else {
-                    prefs.appFont = PrefsManager.AppFont.SYSTEM_DEFAULT
-                    Typeface.DEFAULT
-                }
-            }
+    private fun validateFontFile(file: File): Typeface {
+        val validated = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Typeface.Builder(file).build()
+        } else {
+            Typeface.createFromFile(file)
+        } ?: throw IllegalStateException("Font decoder returned null")
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P && validated === Typeface.DEFAULT) {
+            throw IllegalStateException("Font fell back to system default")
+        }
+
+        val probe = Paint().apply { typeface = validated }
+        val hasUsableGlyphs = probe.hasGlyph("A") || probe.hasGlyph("a") || probe.hasGlyph("0")
+        if (!hasUsableGlyphs && probe.measureText("M") <= 0f) {
+            throw IllegalStateException("Font has no usable glyphs")
+        }
+        return validated
+    }
+
+    private fun loadBundledFont(context: Context, resId: Int): Typeface? {
+        return try {
+            ResourcesCompat.getFont(context, resId)
+        } catch (t: Throwable) {
+            LocalDebugLog.record(context.applicationContext, "FontManager.loadBundledFont", t)
+            null
         }
     }
 
@@ -253,20 +375,84 @@ object FontManager {
         val file = File(path)
         if (!file.isFile || file.length() < 12L) return null
         return try {
-            Typeface.createFromFile(file)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                Typeface.Builder(file).build()
+            } else {
+                Typeface.createFromFile(file)?.takeIf { it !== Typeface.DEFAULT }
+            }
         } catch (t: Throwable) {
             LocalDebugLog.record(context.applicationContext, "FontManager.loadCustom", t)
             null
         }
     }
 
+    private fun isFontLocked(view: View): Boolean {
+        if (view.id == R.id.tvUnifiedEvoLabel) return true
+        if (view.getTag(R.id.tag_keep_font) == true) return true
+        return view.tag == TAG_KEEP_FONT
+    }
+
     private fun applyTypefaceToTextView(tv: TextView, context: Context, screenName: String) {
-        // TODO: Backstop guard if an OEM/custom TextView subclass throws when applying a typeface; skip only this view.
         try {
-            val style = tv.typeface?.style ?: Typeface.NORMAL
-            val desired = getActiveTypeface(context, style)
+            var orig = tv.getTag(R.id.tag_font_orig_typeface) as? Typeface
+            if (orig == null) {
+                orig = tv.typeface ?: Typeface.DEFAULT
+                tv.setTag(R.id.tag_font_orig_typeface, orig)
+            }
+            val origItalic = orig.isItalic
+            val origWeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                normalizeWeight(orig.weight)
+            } else {
+                if (orig.isBold) 700 else 400
+            }
+            applyTypefaceWithOriginal(tv, context, orig, origWeight, origItalic, screenName)
+        } catch (t: Throwable) {
+            LocalDebugLog.record(
+                context.applicationContext,
+                "FontManager.applyTypeface[$screenName:${tv.javaClass.simpleName}]",
+                t
+            )
+        }
+    }
+
+    private fun applyTypefaceWithOriginal(
+        tv: TextView,
+        context: Context,
+        orig: Typeface,
+        origWeight: Int,
+        origItalic: Boolean,
+        screenName: String
+    ) {
+        try {
+            val appFont = PrefsManager(context).appFont
+            if (appFont == PrefsManager.AppFont.SYSTEM_DEFAULT) {
+                val hadFlags = tv.paint.isFakeBoldText || tv.paint.textSkewX != 0f
+                tv.paint.isFakeBoldText = false
+                tv.paint.textSkewX = 0f
+                if (tv.typeface != orig) {
+                    tv.typeface = orig
+                } else if (hadFlags) {
+                    tv.invalidate()
+                }
+                return
+            }
+
+            val desired = getActiveTypeface(
+                context = context,
+                style = if (origItalic) Typeface.ITALIC else Typeface.NORMAL,
+                weight = origWeight
+            )
+            // Avoid double Typeface.create via 2-arg setTypeface(tf, style); never enable fakeBold when real bold is present.
+            val needsFakeBold = origWeight >= 600 && !desired.isBold
+            val needsSkew = origItalic && !desired.isItalic
+            val expectedSkew = if (needsSkew) -0.25f else 0f
+            val flagsChanged = tv.paint.isFakeBoldText != needsFakeBold || tv.paint.textSkewX != expectedSkew
+            tv.paint.isFakeBoldText = needsFakeBold
+            tv.paint.textSkewX = expectedSkew
             if (tv.typeface != desired) {
-                tv.setTypeface(desired, style)
+                tv.typeface = desired
+            } else if (flagsChanged) {
+                tv.invalidate()
             }
         } catch (t: Throwable) {
             LocalDebugLog.record(
@@ -277,13 +463,21 @@ object FontManager {
         }
     }
 
-    private fun styleIndex(style: Int): Int {
-        return when (style and Typeface.BOLD_ITALIC) {
-            Typeface.BOLD -> 1
-            Typeface.ITALIC -> 2
-            Typeface.BOLD_ITALIC -> 3
+    private fun normalizeWeight(weight: Int): Int {
+        return when {
+            weight >= 600 -> 700
+            weight >= 450 -> 500
+            else -> 400
+        }
+    }
+
+    private fun variantSlot(normalizedWeight: Int, italic: Boolean): Int {
+        val wIdx = when (normalizedWeight) {
+            700 -> 2
+            500 -> 1
             else -> 0
         }
+        return wIdx * 2 + (if (italic) 1 else 0)
     }
 
     private fun createFallbackView(

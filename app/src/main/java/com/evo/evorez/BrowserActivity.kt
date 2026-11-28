@@ -1129,6 +1129,7 @@ class BrowserActivity : AppCompatActivity() {
         val evoGlyphPaint = Paint().apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
+        binding.unifiedCapsuleContent.tvUnifiedEvoLabel.setTag(R.id.tag_keep_font, true)
         binding.unifiedCapsuleContent.tvUnifiedEvoLabel.text =
             if (hasAllUnicodeGlyphs(evoGlyphPaint, evoBadgeText)) evoBadgeText else "EVO"
 
@@ -3493,7 +3494,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvHomeProfileTagline.setTextColor(homeSecondaryText)
         binding.homeEditorialHeader.tvHomeEditorialGreeting.setTextColor(greetingColor)
         binding.homeEditorialHeader.tvHomeDateLabel.setTextColor(homeSecondaryText)
-        binding.homeEditorialHeader.tvHomeDateLabel.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        FontManager.applyTextStyle(binding.homeEditorialHeader.tvHomeDateLabel, this, weight = 700)
         updateFavoritesEditButtonStyle(homeDark, homeSectionHeaderColor)
         binding.etHomeUrl.setTextColor(homePrimaryText)
         binding.etHomeUrl.setHintTextColor(homeSecondaryText)
@@ -3504,7 +3505,7 @@ class BrowserActivity : AppCompatActivity() {
             binding.tvFrequentHeading
         ).forEach { heading ->
             heading.setTextColor(homeSectionHeaderColor)
-            heading.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            FontManager.applyTextStyle(heading, this, weight = 700)
         }
 
         binding.tabSwipeHud.background = makeGlassCardDrawable(dark, accentColor, 22f, 120)
@@ -10330,7 +10331,7 @@ class BrowserActivity : AppCompatActivity() {
                     text = letter
                     textSize = 14f
                     setTextColor(primary)
-                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
                 }
                 iconSquircle.addView(badge)
             }
@@ -10345,7 +10346,7 @@ class BrowserActivity : AppCompatActivity() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(primary)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 500)
             }
             val tvHost = TextView(this).apply {
                 text = host
@@ -10353,7 +10354,7 @@ class BrowserActivity : AppCompatActivity() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(secondary)
-                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             }
             textCol.addView(tvTitle)
             textCol.addView(tvHost)
@@ -10441,13 +10442,13 @@ class BrowserActivity : AppCompatActivity() {
                 tileBinding.tvFavoriteMonogram.text =
                     item.title.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
                 tileBinding.tvFavoriteMonogram.setTextColor(labelColor)
-                tileBinding.tvFavoriteMonogram.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                FontManager.applyTextStyle(tileBinding.tvFavoriteMonogram, this, weight = 700)
             }
         }
 
         tileBinding.tvFavoriteLabel.text = item.title
         tileBinding.tvFavoriteLabel.setTextColor(labelColor)
-        tileBinding.tvFavoriteLabel.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        FontManager.applyTextStyle(tileBinding.tvFavoriteLabel, this, weight = 700)
         tileBinding.tvFavoriteLabel.visibility = if (prefs.homeFavoritesLabels) View.VISIBLE else View.GONE
 
         val showRemoveBadge = isHomeFavoritesEditing && !item.isAddButton
@@ -10493,7 +10494,7 @@ class BrowserActivity : AppCompatActivity() {
         homeDark: Boolean,
         labelColor: Int = if (homeDark) Color.WHITE else Color.BLACK
     ) {
-        binding.btnFavoritesEdit.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        FontManager.applyTextStyle(binding.btnFavoritesEdit, this, weight = 700)
         if (isHomeFavoritesEditing) {
             binding.btnFavoritesEdit.text = "Done"
             binding.btnFavoritesEdit.setTextColor(labelColor)
