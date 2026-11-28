@@ -255,6 +255,13 @@ class BrowserActivity : AppCompatActivity() {
     private val tabGroups = mutableListOf<TabGroup>()
     private var activeTabIndex = 0
     private var lastActiveNormalTabId: String? = null
+    private var incognitoDownloadNoticeShownInSession = false
+
+    private fun maybeShowIncognitoDownloadNotice(isIncognito: Boolean) {
+        if (!isIncognito || incognitoDownloadNoticeShownInSession) return
+        incognitoDownloadNoticeShownInSession = true
+        Toast.makeText(this, R.string.incognito_download_saved_note, Toast.LENGTH_LONG).show()
+    }
 
     private data class PendingClosedTab(
         val tab: BrowserTab,
@@ -5856,6 +5863,7 @@ class BrowserActivity : AppCompatActivity() {
             webView = wv,
             isIncognitoProvider = { tabRef.isIncognito }
         ) { dlId, fileName ->
+            maybeShowIncognitoDownloadNotice(tabRef.isIncognito)
             binding.punchHoleDownloadIndicator.onDownloadStarted(dlId, fileName)
         }
 
@@ -5891,6 +5899,7 @@ class BrowserActivity : AppCompatActivity() {
                     showDuplicateDownloadModal(match, req)
                 },
                 onDownloadStarted = { dlId, fileName ->
+                    maybeShowIncognitoDownloadNotice(tabRef.isIncognito)
                     binding.punchHoleDownloadIndicator.onDownloadStarted(dlId, fileName)
                 }
             )
@@ -9943,6 +9952,10 @@ class BrowserActivity : AppCompatActivity() {
         pendingClosedTab = null
         hideUndoCloseTabBanner(animated = true)
         disposeTabResources(pending.tab)
+        if (pending.tab.isIncognito && tabs.none { it.isIncognito }) {
+            FastDownloadEngine.clearIncognitoDownloads(this)
+            incognitoDownloadNoticeShownInSession = false
+        }
         schedulePersistTabs()
     }
 
@@ -10068,6 +10081,7 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             if (tabs.none { it.isIncognito }) {
                 FastDownloadEngine.clearIncognitoDownloads(this)
+                incognitoDownloadNoticeShownInSession = false
             }
             schedulePersistTabs()
         }
@@ -10143,6 +10157,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         CookieManager.getInstance().flush()
         FastDownloadEngine.clearIncognitoDownloads(this)
+        incognitoDownloadNoticeShownInSession = false
         MediaPlaybackCoordinator.onIncognitoClosed(this)
         if (tabs.isEmpty()) {
             openNewTab(null, switchTo = true, isIncognito = false)
@@ -10174,6 +10189,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         CookieManager.getInstance().flush()
         FastDownloadEngine.clearIncognitoDownloads(this)
+        incognitoDownloadNoticeShownInSession = false
         MediaPlaybackCoordinator.stopAndClose(this)
         TabSessionStore.clearSessionAsync(this)
         openNewTab(null, switchTo = true, isIncognito = false)
@@ -12120,6 +12136,7 @@ class BrowserActivity : AppCompatActivity() {
                         request = request,
                         overrideFileName = renamedCandidate,
                         onDownloadStarted = { dlId, fileName ->
+                            maybeShowIncognitoDownloadNotice(request.isIncognito)
                             binding.punchHoleDownloadIndicator.onDownloadStarted(dlId, fileName)
                         }
                     )
@@ -13431,6 +13448,7 @@ class BrowserActivity : AppCompatActivity() {
             CookieManager.getInstance().flush()
             if (tabs.none { it.isIncognito }) {
                 FastDownloadEngine.clearIncognitoDownloads(this)
+                incognitoDownloadNoticeShownInSession = false
                 MediaPlaybackCoordinator.onIncognitoClosed(this)
             }
         }
@@ -14050,6 +14068,7 @@ class BrowserActivity : AppCompatActivity() {
             CookieManager.getInstance().flush()
             if (tabs.none { it.isIncognito }) {
                 FastDownloadEngine.clearIncognitoDownloads(this)
+                incognitoDownloadNoticeShownInSession = false
                 MediaPlaybackCoordinator.onIncognitoClosed(this)
             }
         }

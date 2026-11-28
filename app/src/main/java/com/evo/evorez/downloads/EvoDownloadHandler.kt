@@ -15,6 +15,7 @@ import android.webkit.WebView
 import android.widget.Toast
 import com.evo.evorez.FastDownloadEngine
 import com.evo.evorez.PrefsManager
+import com.evo.evorez.R
 import com.evo.evorez.net.SecureDnsEngine
 import org.json.JSONObject
 import java.io.BufferedOutputStream
@@ -182,6 +183,10 @@ object EvoDownloadHandler {
             )
             mainHandler.post { onDownloadStarted(item.id, item.fileName) }
         } catch (_: Exception) {
+            if (request.isIncognito) {
+                showToast(context, context.getString(R.string.incognito_download_failed))
+                return
+            }
             mainHandler.post {
                 enqueueSystemDownloadManager(
                     context = context,

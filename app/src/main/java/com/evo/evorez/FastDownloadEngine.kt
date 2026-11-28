@@ -1137,22 +1137,24 @@ object FastDownloadEngine {
             DownloadNotificationHelper.showCompleted(context, completedItem)
             notifyListeners()
 
-            DownloadPerfLogger.record(
-                context,
-                DownloadPerfLogger.Entry(
-                    id = id,
-                    fileName = completedItem.fileName,
-                    mode = prefs.downloadMode.name,
-                    requestedConns = requestedConnections,
-                    effectiveConns = effectiveConnections,
-                    probeMs = probeDurationMs,
-                    durationMs = (System.currentTimeMillis() - downloadStartMs).coerceAtLeast(1L),
-                    totalBytes = finalSize,
-                    adaptiveReductions = adaptiveReductions.get(),
-                    retries = completedItem.retryCount,
-                    status = "COMPLETED"
+            if (!completedItem.isIncognito) {
+                DownloadPerfLogger.record(
+                    context,
+                    DownloadPerfLogger.Entry(
+                        id = id,
+                        fileName = completedItem.fileName,
+                        mode = prefs.downloadMode.name,
+                        requestedConns = requestedConnections,
+                        effectiveConns = effectiveConnections,
+                        probeMs = probeDurationMs,
+                        durationMs = (System.currentTimeMillis() - downloadStartMs).coerceAtLeast(1L),
+                        totalBytes = finalSize,
+                        adaptiveReductions = adaptiveReductions.get(),
+                        retries = completedItem.retryCount,
+                        status = "COMPLETED"
+                    )
                 )
-            )
+            }
         } catch (ope: OfflinePauseException) {
             if (control.canceled.get() || control.paused.get()) return
             val cur = itemsMap[id] ?: initial
