@@ -2,7 +2,6 @@ package com.evo.evorez
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -847,25 +846,7 @@ class PrefsManager(context: Context) {
         if (hasPriorPrefs) return true
         if (context.getDatabasePath("evo_browser.db").exists()) return true
         if (File(context.filesDir, "adblock_dynamic_hosts.txt").exists()) return true
-        if (File(context.filesDir, "tabs_session/session.json").exists()) return true
-        return isPackageUpgraded(context)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun isPackageUpgraded(context: Context): Boolean {
-        return try {
-            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(
-                    context.packageName,
-                    PackageManager.PackageInfoFlags.of(0L)
-                )
-            } else {
-                context.packageManager.getPackageInfo(context.packageName, 0)
-            }
-            pkgInfo.lastUpdateTime > pkgInfo.firstInstallTime
-        } catch (_: Exception) {
-            false
-        }
+        return File(context.filesDir, "tabs_session/session.json").exists()
     }
 
     var homepageLayout: HomepageLayout
