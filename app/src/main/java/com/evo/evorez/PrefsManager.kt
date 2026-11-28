@@ -170,7 +170,8 @@ class PrefsManager(context: Context) {
         SAVED_PASSWORDS,
         SITE_SETTINGS,
         SECURE_DNS,
-        CUSTOMIZE_START_PAGE
+        CUSTOMIZE_START_PAGE,
+        THEME_TOGGLE
     }
 
     enum class GlassMode {
@@ -972,6 +973,14 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_LINK_OPEN_IN_SOURCE_GROUP, true)
         set(value) = prefs.edit().putBoolean(KEY_LINK_OPEN_IN_SOURCE_GROUP, value).apply()
 
+    var liteModeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LITE_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_LITE_MODE, value).apply()
+
+    var liteModeBatteryDismissed: Boolean
+        get() = prefs.getBoolean(KEY_LITE_MODE_BATTERY_DISMISSED, false)
+        set(value) = prefs.edit().putBoolean(KEY_LITE_MODE_BATTERY_DISMISSED, value).apply()
+
     var showStartPageDnsChip: Boolean
         get() = prefs.getBoolean(KEY_SHOW_START_PAGE_DNS_CHIP, true)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_START_PAGE_DNS_CHIP, value).apply()
@@ -1569,6 +1578,13 @@ class PrefsManager(context: Context) {
         AppCompatDelegate.setDefaultNightMode(mode)
     }
 
+    fun toggleLightDarkTheme(currentUiDark: Boolean): ThemeMode {
+        val next = if (currentUiDark) ThemeMode.LIGHT else ThemeMode.DARK
+        themeMode = next
+        applyTheme()
+        return next
+    }
+
     companion object {
         const val KEY_IMMERSIVE_MODE = "immersive_mode"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
@@ -1619,7 +1635,8 @@ class PrefsManager(context: Context) {
             SheetTileId.SAVED_PASSWORDS,
             SheetTileId.SITE_SETTINGS,
             SheetTileId.SECURE_DNS,
-            SheetTileId.CUSTOMIZE_START_PAGE
+            SheetTileId.CUSTOMIZE_START_PAGE,
+            SheetTileId.THEME_TOGGLE
         )
         private const val KEY_SHEET_MAIN_ORDER = "sheet_main_order_v1"
         private const val KEY_SHEET_TOOLS_ITEMS = "sheet_tools_folder_v1"
@@ -1692,6 +1709,8 @@ class PrefsManager(context: Context) {
         private const val KEY_YOUTUBE_SEARCH_MODE = "youtube_search_mode"
         private const val KEY_SHOW_YOUTUBE_CHIP = "show_youtube_search_chip"
         private const val KEY_LINK_OPEN_IN_SOURCE_GROUP = "link_open_in_source_group"
+        const val KEY_LITE_MODE = "lite_mode_enabled"
+        private const val KEY_LITE_MODE_BATTERY_DISMISSED = "lite_mode_battery_dismissed"
         const val KEY_SHOW_START_PAGE_DNS_CHIP = "show_start_page_dns_chip"
         const val KEY_SHOW_START_PAGE_SEARCH_BAR = "show_start_page_search_bar"
         private const val KEY_LAST_FILTER_UPDATE = "last_filter_update_at"

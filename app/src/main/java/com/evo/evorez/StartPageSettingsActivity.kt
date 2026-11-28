@@ -166,6 +166,8 @@ class StartPageSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyVisualTheme()
+        renderStartPagePreview()
         FontManager.applyToViewTree(window.decorView, this)
     }
 
@@ -757,7 +759,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
                 if (bmp != null) {
                     binding.previewWallpaperBg.setImageBitmap(bmp)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        if (blurRadius > 0) {
+                        if (!prefs.liteModeEnabled && blurRadius > 0) {
                             val px = (blurRadius * density * 0.65f).coerceAtLeast(1f)
                             binding.previewWallpaperBg.setRenderEffect(
                                 RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP)

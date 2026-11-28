@@ -416,6 +416,34 @@
                     android:background="#268E8E93"
                     android:tag="divider" />
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchLiteMode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/lite_mode_title"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvLiteModeNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="sans-serif"
+                    android:tag="secondary"
+                    android:text="@string/lite_mode_note"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="#268E8E93"
+                    android:tag="divider" />
+
                 <!-- Dedicated Toolbar Settings Entry -->
                 <LinearLayout
                     android:id="@+id/rowToolbarSettings"

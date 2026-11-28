@@ -71,18 +71,19 @@ object EvoGlassHelper {
         }
     }
 
-    fun canUseRealBlur(context: Context, prefs: PrefsManager): Boolean {
-        return prefs.glossyBlurEnabled &&
+    fun isBlurAllowed(context: Context, prefs: PrefsManager = PrefsManager(context)): Boolean {
+        return !prefs.liteModeEnabled &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !isLowRamDevice(context) &&
             !isPowerSaveMode(context)
     }
 
+    fun canUseRealBlur(context: Context, prefs: PrefsManager): Boolean {
+        return prefs.glossyBlurEnabled && isBlurAllowed(context, prefs)
+    }
+
     fun canUseSheetSnapshotBlur(context: Context, prefs: PrefsManager): Boolean {
-        return prefs.glassMode != PrefsManager.GlassMode.OFF &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !isLowRamDevice(context) &&
-            !isPowerSaveMode(context)
+        return prefs.glassMode != PrefsManager.GlassMode.OFF && isBlurAllowed(context, prefs)
     }
 
     fun sheetBlurRadiusDp(mode: PrefsManager.GlassMode): Float = when (mode) {
@@ -209,7 +210,12 @@ object EvoGlassHelper {
     ): Drawable {
         val density = context.resources.displayMetrics.density
         val strokePx = (0.5f * density).toInt().coerceAtLeast(1)
-        val fill = fillOverride ?: fallbackSolidTranslucentColor(isDark, isIncognito)
+        val rawFill = fillOverride ?: fallbackSolidTranslucentColor(isDark, isIncognito)
+        val fill = if (fillOverride == null && PrefsManager(context).liteModeEnabled) {
+            ColorUtils.setAlphaComponent(rawFill, 248)
+        } else {
+            rawFill
+        }
         val stroke = hairlineStrokeColor(isDark, accentColor, borderAlpha)
         val cornerPx = cornerDp * density
 
@@ -238,11 +244,20 @@ object EvoGlassHelper {
         borderAlpha: Int = -1,
         isIncognito: Boolean = false
     ): Drawable {
-        val fill = when {
-            isIncognito && !isDark -> Color.argb(88, 245, 243, 252)
-            isIncognito -> Color.argb(74, 48, 34, 72)
-            isDark -> Color.argb(68, 44, 44, 48)
-            else -> Color.argb(54, 255, 255, 255)
+        val fill = if (PrefsManager(context).liteModeEnabled) {
+            when {
+                isIncognito && !isDark -> Color.argb(246, 244, 242, 252)
+                isIncognito -> Color.argb(244, 34, 26, 52)
+                isDark -> Color.argb(244, 34, 34, 40)
+                else -> Color.argb(248, 255, 255, 255)
+            }
+        } else {
+            when {
+                isIncognito && !isDark -> Color.argb(88, 245, 243, 252)
+                isIncognito -> Color.argb(74, 48, 34, 72)
+                isDark -> Color.argb(68, 44, 44, 48)
+                else -> Color.argb(54, 255, 255, 255)
+            }
         }
         val effectiveBorderAlpha = if (borderAlpha >= 0) borderAlpha else if (isDark) 34 else 24
         return makeGlassSurface(
@@ -469,7 +484,8 @@ object EvoGlassHelper {
         topCornersOnly: Boolean = false
     ) {
         val context = blurView.context
-        if (blurEnabled) {
+        val effectiveBlurEnabled = blurEnabled && isBlurAllowed(context)
+        if (effectiveBlurEnabled) {
             val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
             if (!alreadySetup) {
                 val facade = blurView.setupWith(target)
@@ -534,7 +550,7 @@ object EvoGlassHelper {
     }
 
     fun canUseBarBackdropBlur(context: Context): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isLowRamDevice(context)
+        return isBlurAllowed(context)
     }
 
     /**
@@ -739,9 +755,12 @@ object EvoGlassHelper {
         bottomCornerDp: Float = cornerDp
     ) {
         val context = blurView.context
+        val blurAllowed = isBlurAllowed(context)
+        val liteMode = PrefsManager(context).liteModeEnabled
         val effectiveMode = when {
+            liteMode -> PrefsManager.GlassBarMode.OFF
             mode == PrefsManager.GlassBarMode.OFF -> PrefsManager.GlassBarMode.OFF
-            mode == PrefsManager.GlassBarMode.BLUR && allowLiveBlur && canUseBarBackdropBlur(context) ->
+            mode == PrefsManager.GlassBarMode.BLUR && allowLiveBlur && blurAllowed ->
                 PrefsManager.GlassBarMode.BLUR
             else -> PrefsManager.GlassBarMode.FROSTED
         }
@@ -857,9 +876,12 @@ object EvoGlassHelper {
         bottomCornerDp: Float = 0f
     ) {
         val context = blurView.context
+        val blurAllowed = isBlurAllowed(context)
+        val liteMode = PrefsManager(context).liteModeEnabled
         val effectiveMode = when {
+            liteMode -> PrefsManager.GlassBarMode.OFF
             mode == PrefsManager.GlassBarMode.OFF -> PrefsManager.GlassBarMode.OFF
-            mode == PrefsManager.GlassBarMode.BLUR && allowLiveBlur && canUseBarBackdropBlur(context) ->
+            mode == PrefsManager.GlassBarMode.BLUR && allowLiveBlur && blurAllowed ->
                 PrefsManager.GlassBarMode.BLUR
             else -> PrefsManager.GlassBarMode.FROSTED
         }
@@ -1394,18 +1416,17 @@ object EvoGlassHelper {
         }
 
         val isBlurRequested = style == PrefsManager.SurfaceStyle.BLUR
-        val canHardwareBlur = isBlurRequested &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !isLowRamDevice(view.context) &&
-            !isPowerSaveMode(view.context)
+        val liteMode = PrefsManager(view.context).liteModeEnabled
+        val canHardwareBlur = isBlurRequested && isBlurAllowed(view.context)
+        val useOpaqueFallback = style == PrefsManager.SurfaceStyle.OPAQUE || liteMode
 
         view.configureSurface(
             source = if (canHardwareBlur) backdropSource else null,
             blurMode = canHardwareBlur,
             blurRadiusDp = blurRadiusDp,
             saturationBoost = 1.72f,
-            tintOverlayColor = if (style == PrefsManager.SurfaceStyle.OPAQUE) Color.TRANSPARENT else blendedBlurTint,
-            fallbackFillColor = if (style == PrefsManager.SurfaceStyle.OPAQUE) solidOpaque else fallbackTint,
+            tintOverlayColor = if (useOpaqueFallback) Color.TRANSPARENT else blendedBlurTint,
+            fallbackFillColor = if (useOpaqueFallback) solidOpaque else fallbackTint,
             windowClearColor = windowClear,
             borderColor = borderColor,
             borderWidthDp = 0.75f,

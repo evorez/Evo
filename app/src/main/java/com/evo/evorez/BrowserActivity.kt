@@ -8,12 +8,14 @@ import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -551,6 +553,7 @@ class BrowserActivity : AppCompatActivity() {
             "glass_tint_mode",
             "glass_mode",
             PrefsManager.KEY_TAB_SWITCHER_BG,
+            PrefsManager.KEY_LITE_MODE,
             "accent_theme",
             "theme_mode" -> {
                 mainHandler.post {
@@ -561,6 +564,13 @@ class BrowserActivity : AppCompatActivity() {
                         applyVisualTheme()
                         applyToolbarLayout()
                         applyGlassBarSurfaceForActiveTab()
+                        applyHomepageCustomization()
+                        if (key == "theme_mode") {
+                            applyBrowserPreferencesToTabs()
+                        }
+                        renderHomeShortcuts()
+                        renderFrequentlyVisited()
+                        renderGroupTabStrip()
                         updateWebContainerBounds()
                         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
                             configureBottomSheetGlassClipAndBase(
@@ -568,6 +578,13 @@ class BrowserActivity : AppCompatActivity() {
                                 isIncognito = activeTab()?.isIncognito == true,
                                 accentColor = activeAccentColor()
                             )
+                            if (binding.toolsFolderOverlay.visibility == View.VISIBLE) {
+                                configureToolsFolderGlassSurface(
+                                    isDark = isDarkUi(),
+                                    isIncognito = activeTab()?.isIncognito == true,
+                                    accentColor = activeAccentColor()
+                                )
+                            }
                             renderBottomSheetMenu()
                         }
                     }
@@ -671,12 +688,25 @@ class BrowserActivity : AppCompatActivity() {
     private var cachedAvatarBitmap: Bitmap? = null
     private var lastFailedWallpaperPath: String? = null
     private var wallpaperLoadGeneration: Int = 0
+    private var batterySaverLitePromptDialog: androidx.appcompat.app.AlertDialog? = null
+    private var powerSaveReceiverRegistered: Boolean = false
+    private val powerSaveReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+                maybeCheckBatterySaverLiteModePrompt()
+            }
+        }
+    }
 
     private fun wallpaperCacheKey(): String {
         val bgPath = prefs.homepageBgUri
         val bgVersion = prefs.homepageBgVersion
-        val softwareBlurKey = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) prefs.wallpaperBlurRadius else 0
-        return "$bgPath|$bgVersion|$softwareBlurKey"
+        val softwareBlurKey = if (!prefs.liteModeEnabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            prefs.wallpaperBlurRadius
+        } else {
+            0
+        }
+        return "$bgPath|$bgVersion|$softwareBlurKey|${prefs.liteModeEnabled}"
     }
 
     private fun computeHomeIsDark(
@@ -1410,6 +1440,19 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         return when (action) {
+            LauncherActivity.ACTION_TOGGLE_THEME -> {
+                prefs.applyTheme()
+                applyVisualTheme()
+                applyHomepageCustomization()
+                applyBrowserPreferencesToTabs()
+                applyToolbarLayout()
+                applyGlassBarSurfaceForActiveTab()
+                renderGroupTabStrip()
+                renderHomeShortcuts()
+                renderFrequentlyVisited()
+                if (tabs.isEmpty()) openNewTab(null, switchTo = true)
+                true
+            }
             ACTION_OPEN_SHORTCUT_SITE -> {
                 val safeUrl = sanitizeExternalHttpUrl(incoming.getStringExtra(EXTRA_URL))
                 if (safeUrl == null) {
@@ -1576,6 +1619,51 @@ class BrowserActivity : AppCompatActivity() {
         if (!shouldFs) {
             scheduleIdleAutoMinimize()
         }
+        maybeCheckBatterySaverLiteModePrompt()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!powerSaveReceiverRegistered) {
+            try {
+                ContextCompat.registerReceiver(
+                    this,
+                    powerSaveReceiver,
+                    IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                powerSaveReceiverRegistered = true
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun maybeCheckBatterySaverLiteModePrompt() {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        val powerSaveOn = pm.isPowerSaveMode
+        if (!powerSaveOn) {
+            if (prefs.liteModeBatteryDismissed) {
+                prefs.liteModeBatteryDismissed = false
+            }
+            return
+        }
+        if (prefs.liteModeEnabled || prefs.liteModeBatteryDismissed) return
+        if (isFinishing || isDestroyed || batterySaverLitePromptDialog?.isShowing == true) return
+
+        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setMessage(getString(R.string.lite_mode_battery_prompt_message))
+            .setPositiveButton(R.string.lite_mode_battery_yes) { _, _ ->
+                prefs.liteModeEnabled = true
+            }
+            .setNegativeButton(R.string.lite_mode_battery_not_now) { _, _ ->
+                prefs.liteModeBatteryDismissed = true
+            }
+            .setOnCancelListener {
+                prefs.liteModeBatteryDismissed = true
+            }
+            .show()
+        batterySaverLitePromptDialog = dlg
+        FontManager.applyToDialog(dlg, this, "BrowserActivity.BatterySaverLiteDialog")
     }
 
     private fun clearWindowBrightnessOverride() {
@@ -1624,6 +1712,13 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (powerSaveReceiverRegistered) {
+            try {
+                unregisterReceiver(powerSaveReceiver)
+            } catch (_: Exception) {
+            }
+            powerSaveReceiverRegistered = false
+        }
         cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
         persistTabsNow()
@@ -3416,7 +3511,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val accentColor = activeAccentColor()
         val primaryText = if (dark) Color.WHITE else Color.BLACK
-        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E")
         val dividerColor = if (dark) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
         val toolbarTint = ColorStateList.valueOf(primaryText)
         val accentTint = ColorStateList.valueOf(accentColor)
@@ -3787,6 +3882,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun shouldAllowLiveBarBlur(): Boolean {
+        if (!EvoGlassHelper.isBlurAllowed(this, prefs)) return false
         if (isFullscreenVideoActive()) return false
         val tab = activeTab() ?: return true
         if (tab.isHome) return true
@@ -4567,8 +4663,8 @@ class BrowserActivity : AppCompatActivity() {
         val bgPath = prefs.homepageBgUri
         if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank() && !isIncognito) {
             val dimPercent = prefs.wallpaperDimPercent
-            val blurRadiusDp = prefs.wallpaperBlurRadius
-            val softwareBlurKey = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) blurRadiusDp else 0
+            val blurRadiusDp = if (prefs.liteModeEnabled) 0 else prefs.wallpaperBlurRadius
+            val softwareBlurKey = if (!prefs.liteModeEnabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) blurRadiusDp else 0
             val cacheKey = wallpaperCacheKey()
             val dm = resources.displayMetrics
             val maxEdge = maxOf(dm.widthPixels, dm.heightPixels)
@@ -4578,7 +4674,7 @@ class BrowserActivity : AppCompatActivity() {
                     binding.ivHomeCustomBg.imageTintList = null
                     binding.ivHomeCustomBg.setImageBitmap(bmp)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        if (blurRadiusDp > 0) {
+                        if (!prefs.liteModeEnabled && blurRadiusDp > 0) {
                             val px = (blurRadiusDp * density).coerceAtLeast(1f)
                             binding.ivHomeCustomBg.setRenderEffect(
                                 RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP)
@@ -8105,10 +8201,10 @@ class BrowserActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val accent = group.color
         val primaryText = if (dark) Color.WHITE else Color.parseColor("#111114")
-        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E")
         val cornerDp = if (isVertical) 24f else 21f
-        val useBlurTabBar = prefs.tabBarStyle == PrefsManager.SurfaceStyle.BLUR
-        val canLiveBlur = useBlurTabBar && EvoGlassHelper.canUseBarBackdropBlur(this)
+        val useBlurTabBar = !prefs.liteModeEnabled && prefs.tabBarStyle == PrefsManager.SurfaceStyle.BLUR
+        val canLiveBlur = useBlurTabBar && EvoGlassHelper.isBlurAllowed(this, prefs)
         val progressStyle = prefs.tabBarProgressStyle
 
         val tintColor = if (dark) Color.parseColor("#331E1E24") else Color.parseColor("#33F2F2F7")
@@ -9470,7 +9566,7 @@ class BrowserActivity : AppCompatActivity() {
         val blurOverlay = binding.dragBackdropBlurOverlay
         blurOverlay.animate().cancel()
 
-        val canHardwareBlur = EvoGlassHelper.canUseBarBackdropBlur(this)
+        val canHardwareBlur = EvoGlassHelper.isBlurAllowed(this, prefs)
         if (canHardwareBlur) {
             if (blurOverlay.getTag(R.id.tag_blur_initialized) != true) {
                 val facade = blurOverlay.setupWith(binding.browserBlurTarget)
@@ -9489,7 +9585,9 @@ class BrowserActivity : AppCompatActivity() {
                 blurOverlay.setBlurAutoUpdate(false)
             }
             blurOverlay.setBlurEnabled(false)
-            blurOverlay.setBackgroundColor(Color.parseColor("#66000000"))
+            blurOverlay.setBackgroundColor(
+                if (prefs.liteModeEnabled) Color.parseColor("#B8000000") else Color.parseColor("#66000000")
+            )
         }
 
         if (blurOverlay.visibility != View.VISIBLE) {
@@ -9905,18 +10003,23 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun configureUndoCloseBannerSurface(dark: Boolean) {
+        val blurAllowed = EvoGlassHelper.isBlurAllowed(this, prefs)
         val tintColor = if (dark) Color.parseColor("#331E1E24") else Color.parseColor("#33F2F2F7")
-        val fallbackColor = if (dark) Color.parseColor("#DC1E1E24") else Color.parseColor("#DCF2F2F7")
+        val fallbackColor = if (prefs.liteModeEnabled) {
+            if (dark) Color.parseColor("#F51E1E24") else Color.parseColor("#F7FFFFFF")
+        } else {
+            if (dark) Color.parseColor("#DC1E1E24") else Color.parseColor("#DCF2F2F7")
+        }
         val clearColor = if (dark) Color.parseColor("#0A0A0D") else Color.parseColor("#F5F5F8")
         binding.undoCloseTabBanner.configureSurface(
-            source = binding.browserBackdropSource,
-            blurMode = EvoGlassHelper.canUseBarBackdropBlur(this),
+            source = if (blurAllowed) binding.browserBackdropSource else null,
+            blurMode = blurAllowed,
             blurRadiusDp = 22f,
             saturationBoost = 1.4f,
             tintOverlayColor = tintColor,
             fallbackFillColor = fallbackColor,
             windowClearColor = clearColor,
-            borderColor = Color.parseColor("#25FFFFFF"),
+            borderColor = if (dark) Color.parseColor("#25FFFFFF") else Color.argb(36, 0, 0, 0),
             borderWidthDp = 0.5f,
             borderMode = FrostedBackdropView.BorderMode.ALL,
             topCornerDp = 22f,
@@ -11404,7 +11507,7 @@ class BrowserActivity : AppCompatActivity() {
                 isDark = dark,
                 isIncognito = isIncognito,
                 primaryText = if (dark) Color.WHITE else Color.BLACK,
-                secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73"),
+                secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E"),
                 accentColor = activeAccentColor()
             )
         }
@@ -11615,6 +11718,13 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.SheetTileId.SITE_SETTINGS -> SheetTileSpec(id, "Page Info & Site Settings", R.drawable.ic_info)
             PrefsManager.SheetTileId.SECURE_DNS -> SheetTileSpec(id, "Secure DNS", R.drawable.ic_shield, fixedTint = activeAccentColor())
             PrefsManager.SheetTileId.CUSTOMIZE_START_PAGE -> SheetTileSpec(id, "Customize Start Page", R.drawable.ic_appearance)
+            PrefsManager.SheetTileId.THEME_TOGGLE -> SheetTileSpec(
+                id = id,
+                title = getString(R.string.tool_theme_light_dark),
+                iconRes = R.drawable.ic_theme_light_dark,
+                isToggle = true,
+                isChecked = isDarkUi()
+            )
         }
     }
 
@@ -11788,6 +11898,20 @@ class BrowserActivity : AppCompatActivity() {
                 closeToolsFolderOverlay(immediate = true)
                 closeBottomSheetMenu(immediate = true)
                 startActivity(Intent(this, StartPageSettingsActivity::class.java))
+            }
+            PrefsManager.SheetTileId.THEME_TOGGLE -> {
+                closeToolsFolderOverlay(immediate = true)
+                closeBottomSheetMenu(immediate = true)
+                persistTabsNow()
+                prefs.toggleLightDarkTheme(isDarkUi())
+                applyVisualTheme()
+                applyHomepageCustomization()
+                applyBrowserPreferencesToTabs()
+                applyToolbarLayout()
+                applyGlassBarSurfaceForActiveTab()
+                renderGroupTabStrip()
+                renderHomeShortcuts()
+                renderFrequentlyVisited()
             }
         }
     }
@@ -13679,20 +13803,29 @@ class BrowserActivity : AppCompatActivity() {
         val effectiveAccent = if (isIncognito) privateAccentColor(isDark) else accentColor
         when (prefs.tabSwitcherBgStyle) {
             PrefsManager.TabSwitcherBgStyle.BLUR -> {
-                EvoGlassHelper.applyBlurSurface(
-                    blurView = binding.tabSwitcherOverlay,
-                    target = binding.browserBlurTarget,
-                    windowBackground = winBg,
-                    isDark = isDark,
-                    cornerDp = 0f,
-                    blurEnabled = !isFullscreenVideoActive(),
-                    isIncognito = isIncognito,
-                    borderAlpha = 0,
-                    shadowDp = 0f
-                )
-                binding.tabSwitcherScrim.setBackgroundColor(
-                    if (isDark) Color.argb(66, 8, 8, 12) else Color.argb(38, 245, 245, 250)
-                )
+                if (prefs.liteModeEnabled) {
+                    binding.tabSwitcherOverlay.setBlurAutoUpdate(false)
+                    binding.tabSwitcherOverlay.setBlurEnabled(false)
+                    binding.tabSwitcherOverlay.setBackgroundColor(baseColor)
+                    binding.tabSwitcherOverlay.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                    binding.tabSwitcherOverlay.elevation = 16f * resources.displayMetrics.density
+                    binding.tabSwitcherScrim.setBackgroundColor(Color.TRANSPARENT)
+                } else {
+                    EvoGlassHelper.applyBlurSurface(
+                        blurView = binding.tabSwitcherOverlay,
+                        target = binding.browserBlurTarget,
+                        windowBackground = winBg,
+                        isDark = isDark,
+                        cornerDp = 0f,
+                        blurEnabled = EvoGlassHelper.isBlurAllowed(this, prefs) && !isFullscreenVideoActive(),
+                        isIncognito = isIncognito,
+                        borderAlpha = 0,
+                        shadowDp = 0f
+                    )
+                    binding.tabSwitcherScrim.setBackgroundColor(
+                        if (isDark) Color.argb(66, 8, 8, 12) else Color.argb(38, 245, 245, 250)
+                    )
+                }
             }
             PrefsManager.TabSwitcherBgStyle.OPAQUE -> {
                 binding.tabSwitcherOverlay.setBlurAutoUpdate(false)
@@ -16749,17 +16882,19 @@ class BrowserActivity : AppCompatActivity() {
     override fun onDestroy() {
         if (isFinishing) {
             MediaPlaybackCoordinator.onActivityFinishing(this)
+            ClearBrowsingDataHelper.executeClearOnExit(
+                context = this,
+                webViews = tabs.mapNotNull { it.webView },
+                prefs = prefs
+            )
         }
         exitFullscreenVideo()
         val remainingBlocked = pendingLifetimeBlocked.getAndSet(0)
         if (remainingBlocked > 0) {
             prefs.incrementTotalBlockedLifetimeBy(remainingBlocked)
         }
-        ClearBrowsingDataHelper.executeClearOnExit(
-            context = this,
-            webViews = tabs.mapNotNull { it.webView },
-            prefs = prefs
-        )
+        batterySaverLitePromptDialog?.dismiss()
+        batterySaverLitePromptDialog = null
         FastDownloadEngine.removeListener(downloadsListener)
         prefs.unregisterListener(surfacePrefListener)
         cancelIdleAutoMinimize()

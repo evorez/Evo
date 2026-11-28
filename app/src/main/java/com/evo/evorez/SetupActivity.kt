@@ -202,7 +202,7 @@ class SetupActivity : AppCompatActivity() {
 
         val bgColor = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
         val primaryText = if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E")
         val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
 
         binding.setupRoot.setBackgroundColor(bgColor)
@@ -426,7 +426,10 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.TabSwitcherBgStyle.ACCENT -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherAccent)
         }
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
+        binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
+        binding.switchLiteMode.isChecked = prefs.liteModeEnabled
         updateSurfaceOptionVisibility()
+        applyVisualTheme()
         isBindingState = false
     }
 
@@ -549,6 +552,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
         binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
+        binding.switchLiteMode.isChecked = prefs.liteModeEnabled
 
         isBindingState = false
     }
@@ -729,6 +733,13 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchLinkOpenInSourceGroup.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.linkOpenInSourceGroup = isChecked
+        }
+
+        binding.switchLiteMode.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.liteModeEnabled = isChecked
+                applyVisualTheme()
+            }
         }
     }
 

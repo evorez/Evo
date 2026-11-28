@@ -277,6 +277,14 @@
     <string name="incognito_download_saved_note">Saved to Downloads. Incognito does not delete downloaded files.</string>
     <string name="incognito_download_failed">Private download failed</string>
     <string name="link_open_in_source_group_label">Open links from a grouped tab in the same group</string>
+    <string name="lite_mode_title">Lite Mode</string>
+    <string name="lite_mode_note">Smoother UI on weak devices. Does not make pages load faster.</string>
+    <string name="lite_mode_battery_prompt_message">Battery Saver is on. Turn on Lite Mode?</string>
+    <string name="lite_mode_battery_yes">Yes</string>
+    <string name="lite_mode_battery_not_now">Not now</string>
+    <string name="tool_theme_light_dark">Light/Dark</string>
+    <string name="shortcut_theme_short">Light/Dark</string>
+    <string name="shortcut_theme_long">Switch Light / Dark theme</string>
 
     <string name="media_notif_default_title">Playing media</string>
     <string name="media_notif_incognito_title">Private playback</string>
