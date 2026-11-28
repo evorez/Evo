@@ -193,8 +193,8 @@ object FontManager {
                 1 -> 500
                 else -> 400
             }
-            val it = (idx % 2) == 1
-            resolveTypeface(context, appFont, w, it)
+            val isItalicVariant = (idx % 2) == 1
+            resolveTypeface(context, appFont, w, isItalicVariant)
         }
         cached = CachedFont(appFont, customPath, lastModified, variants)
         return variants[slot]
@@ -394,11 +394,8 @@ object FontManager {
 
     private fun applyTypefaceToTextView(tv: TextView, context: Context, screenName: String) {
         try {
-            var orig = tv.getTag(R.id.tag_font_orig_typeface) as? Typeface
-            if (orig == null) {
-                orig = tv.typeface ?: Typeface.DEFAULT
-                tv.setTag(R.id.tag_font_orig_typeface, orig)
-            }
+            val orig = (tv.getTag(R.id.tag_font_orig_typeface) as? Typeface)
+                ?: (tv.typeface ?: Typeface.DEFAULT).also { tv.setTag(R.id.tag_font_orig_typeface, it) }
             val origItalic = orig.isItalic
             val origWeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 normalizeWeight(orig.weight)
@@ -427,8 +424,8 @@ object FontManager {
             val appFont = PrefsManager(context).appFont
             if (appFont == PrefsManager.AppFont.SYSTEM_DEFAULT) {
                 val hadFlags = tv.paint.isFakeBoldText || tv.paint.textSkewX != 0f
-                tv.paint.isFakeBoldText = false
-                tv.paint.textSkewX = 0f
+                tv.paint.setFakeBoldText(false)
+                tv.paint.setTextSkewX(0f)
                 if (tv.typeface != orig) {
                     tv.typeface = orig
                 } else if (hadFlags) {
@@ -447,8 +444,8 @@ object FontManager {
             val needsSkew = origItalic && !desired.isItalic
             val expectedSkew = if (needsSkew) -0.25f else 0f
             val flagsChanged = tv.paint.isFakeBoldText != needsFakeBold || tv.paint.textSkewX != expectedSkew
-            tv.paint.isFakeBoldText = needsFakeBold
-            tv.paint.textSkewX = expectedSkew
+            tv.paint.setFakeBoldText(needsFakeBold)
+            tv.paint.setTextSkewX(expectedSkew)
             if (tv.typeface != desired) {
                 tv.typeface = desired
             } else if (flagsChanged) {
