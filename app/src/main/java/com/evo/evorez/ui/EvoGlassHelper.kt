@@ -155,7 +155,8 @@ object EvoGlassHelper {
 
     /**
      * Liquid Glass surface for Start Page containers and squircle tiles:
-     * 15% translucent tint (#26FFFFFF dark / #1A000000 light) with a crisp 1dp specular border.
+     * 15% white tint (#26FFFFFF) in dark mode; 72% white frosted tint (#B8FFFFFF) with subtle
+     * hairline border (#1F000000) in light mode so cards never look muddy grey-blue.
      */
     fun makeStartPageGlassSurface(
         context: Context,
@@ -172,7 +173,7 @@ object EvoGlassHelper {
             isIncognito && !isDark -> Color.argb(28, 88, 66, 130)
             isIncognito -> Color.argb(40, 175, 82, 222)
             isDark -> Color.parseColor("#26FFFFFF")
-            else -> Color.parseColor("#1A000000")
+            else -> Color.parseColor("#B8FFFFFF")
         }
         val stroke = borderColorOverride ?: when {
             accentColor != null -> Color.argb(
@@ -182,7 +183,7 @@ object EvoGlassHelper {
                 Color.blue(accentColor)
             )
             isDark -> Color.parseColor("#30FFFFFF")
-            else -> Color.parseColor("#15000000")
+            else -> Color.parseColor("#1F000000")
         }
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE

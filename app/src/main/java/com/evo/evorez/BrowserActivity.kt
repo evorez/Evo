@@ -642,10 +642,48 @@ class BrowserActivity : AppCompatActivity() {
 
     private var cachedWallpaperKey: String? = null
     private var cachedWallpaperBitmap: Bitmap? = null
+    private var cachedWallpaperLuminanceKey: String? = null
+    private var cachedWallpaperLuminance: Float? = null
+    private var lastAppliedHomeIsDark: Boolean? = null
     private var cachedAvatarKey: String? = null
     private var cachedAvatarBitmap: Bitmap? = null
     private var lastFailedWallpaperPath: String? = null
     private var wallpaperLoadGeneration: Int = 0
+
+    private fun wallpaperCacheKey(): String {
+        val bgPath = prefs.homepageBgUri
+        val bgVersion = prefs.homepageBgVersion
+        val softwareBlurKey = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) prefs.wallpaperBlurRadius else 0
+        return "$bgPath|$bgVersion|$softwareBlurKey"
+    }
+
+    private fun computeHomeIsDark(
+        dark: Boolean = isDarkUi(),
+        isIncognito: Boolean = activeTab()?.isIncognito == true,
+        accentColor: Int = activeAccentColor()
+    ): Boolean {
+        val bgMode = if (isIncognito) PrefsManager.HomeBackgroundMode.SOLID else prefs.homeBackgroundMode
+        val cacheKey = wallpaperCacheKey()
+        val lum = if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+            cachedWallpaperLuminanceKey == cacheKey
+        ) {
+            cachedWallpaperLuminance
+        } else {
+            null
+        }
+        return com.evo.evorez.ui.StartPageContrastHelper.computeHomeIsDark(
+            themeIsDark = dark,
+            isIncognito = isIncognito,
+            bgMode = bgMode,
+            accentColor = accentColor,
+            bgPath = prefs.homepageBgUri,
+            dimPercent = prefs.wallpaperDimPercent,
+            cachedLuminance = lum,
+            previousResult = lastAppliedHomeIsDark
+        ).also { result ->
+            lastAppliedHomeIsDark = result
+        }
+    }
 
     private val documentStartScript by lazy { AdBlockEngine.buildDocumentStartScript() }
 
@@ -3128,11 +3166,7 @@ class BrowserActivity : AppCompatActivity() {
         setImmersiveSystemBars(false)
         syncImmersiveScrollLockState(false, animated = animated)
         val dark = isDarkUi()
-        val hasWallpaperForeground = prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
-            prefs.homepageBgUri.isNotBlank() &&
-            activeTab()?.isIncognito != true &&
-            prefs.wallpaperDimPercent >= 20
-        val homeDark = dark || hasWallpaperForeground
+        val homeDark = computeHomeIsDark(dark = dark)
         val activeIsHome = activeTab()?.isHome == true
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = if (activeIsHome) !homeDark else !dark
@@ -3243,11 +3277,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.browserRoot.setBackgroundColor(bg)
         binding.browserHomeView.setBackgroundColor(bg)
 
-        val hasWallpaperForeground = prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
-            prefs.homepageBgUri.isNotBlank() &&
-            !isIncognito &&
-            prefs.wallpaperDimPercent >= 20
-        val homeDark = dark || hasWallpaperForeground
+        val homeDark = computeHomeIsDark(dark = dark, isIncognito = isIncognito)
         val activeIsHome = activeTab()?.isHome == true
 
         if (!(isSiteFullscreen && prefs.immersiveMode) && !isAppModeFullscreenActive) {
@@ -4398,12 +4428,9 @@ class BrowserActivity : AppCompatActivity() {
         // 1. Background: Solid / Ambient / Wallpaper
         val bgMode = if (isIncognito) PrefsManager.HomeBackgroundMode.SOLID else prefs.homeBackgroundMode
         if (bgMode == PrefsManager.HomeBackgroundMode.AMBIENT) {
-            val baseColor = if (dark) Color.BLACK else Color.parseColor("#F2F2F7")
-            val topGlow = ColorUtils.blendARGB(baseColor, accent, if (dark) 0.44f else 0.28f)
-            val midGlow = ColorUtils.blendARGB(baseColor, accent, if (dark) 0.18f else 0.12f)
             binding.homeAmbientBgView.background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(topGlow, midGlow, baseColor)
+                com.evo.evorez.ui.StartPageContrastHelper.computeAmbientGradientColors(dark, accent)
             )
             binding.homeAmbientBgView.visibility = View.VISIBLE
         } else {
@@ -4414,9 +4441,8 @@ class BrowserActivity : AppCompatActivity() {
         if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank() && !isIncognito) {
             val dimPercent = prefs.wallpaperDimPercent
             val blurRadiusDp = prefs.wallpaperBlurRadius
-            val bgVersion = prefs.homepageBgVersion
             val softwareBlurKey = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) blurRadiusDp else 0
-            val cacheKey = "$bgPath|$bgVersion|$softwareBlurKey"
+            val cacheKey = wallpaperCacheKey()
             val dm = resources.displayMetrics
             val maxEdge = maxOf(dm.widthPixels, dm.heightPixels)
 
@@ -4467,8 +4493,12 @@ class BrowserActivity : AppCompatActivity() {
                 applyWallpaperUi(cached)
             } else {
                 val gen = ++wallpaperLoadGeneration
+                val priorHomeDark = lastAppliedHomeIsDark
                 lifecycleScope.launch(Dispatchers.IO) {
                     var loaded = prefs.loadWallpaperBitmap(this@BrowserActivity, maxEdge)
+                    val sampledLum = loaded?.let {
+                        com.evo.evorez.ui.StartPageContrastHelper.sampleBitmapLuminance(it)
+                    }
                     if (loaded != null && softwareBlurKey > 0) {
                         val blurred = fastSoftwareBlur(loaded, softwareBlurKey)
                         if (blurred !== loaded) {
@@ -4481,15 +4511,25 @@ class BrowserActivity : AppCompatActivity() {
                         if (loaded != null) {
                             cachedWallpaperKey = cacheKey
                             cachedWallpaperBitmap = loaded
+                            cachedWallpaperLuminanceKey = cacheKey
+                            cachedWallpaperLuminance = sampledLum
                         } else {
                             cachedWallpaperKey = null
                             cachedWallpaperBitmap = null
+                            cachedWallpaperLuminanceKey = null
+                            cachedWallpaperLuminance = null
                         }
                         if (prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
                             prefs.homepageBgUri == bgPath &&
                             activeTab()?.isIncognito != true
                         ) {
                             applyWallpaperUi(loaded)
+                            val updatedHomeDark = computeHomeIsDark()
+                            if (priorHomeDark != null && updatedHomeDark != priorHomeDark) {
+                                applyVisualTheme()
+                                renderHomeShortcuts()
+                                renderFrequentlyVisited()
+                            }
                         }
                     }
                 }
@@ -4498,6 +4538,8 @@ class BrowserActivity : AppCompatActivity() {
             wallpaperLoadGeneration++
             cachedWallpaperKey = null
             cachedWallpaperBitmap = null
+            cachedWallpaperLuminanceKey = null
+            cachedWallpaperLuminance = null
             binding.ivHomeCustomBg.setImageDrawable(null)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 binding.ivHomeCustomBg.setRenderEffect(null)
@@ -10209,12 +10251,7 @@ class BrowserActivity : AppCompatActivity() {
         val container = binding.homeFrequentContainer
         container.removeAllViews()
 
-        val dark = isDarkUi() || (
-            prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
-                prefs.homepageBgUri.isNotBlank() &&
-                activeTab()?.isIncognito != true &&
-                prefs.wallpaperDimPercent >= 20
-            )
+        val dark = computeHomeIsDark()
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
         val primary = if (dark) Color.WHITE else Color.BLACK
@@ -10361,12 +10398,7 @@ class BrowserActivity : AppCompatActivity() {
         accentColor: Int,
         density: Float
     ): View {
-        val homeDark = dark || (
-            prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
-                prefs.homepageBgUri.isNotBlank() &&
-                activeTab()?.isIncognito != true &&
-                prefs.wallpaperDimPercent >= 20
-            )
+        val homeDark = computeHomeIsDark(dark = dark, accentColor = accentColor)
         val tileBinding = ItemFavoriteSquircleBinding.inflate(layoutInflater)
         val cachedFavicon = if (item.isAddButton) null else loadCachedFavicon(item.url)
         val iconBoxSize = (48 * density).toInt()
@@ -14948,12 +14980,7 @@ class BrowserActivity : AppCompatActivity() {
 
         binding.btnFavoritesEdit.setOnClickListener {
             isHomeFavoritesEditing = !isHomeFavoritesEditing
-            val homeDark = isDarkUi() || (
-                prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
-                    prefs.homepageBgUri.isNotBlank() &&
-                    activeTab()?.isIncognito != true &&
-                    prefs.wallpaperDimPercent >= 20
-                )
+            val homeDark = computeHomeIsDark()
             updateFavoritesEditButtonStyle(homeDark)
             renderHomeShortcuts()
         }

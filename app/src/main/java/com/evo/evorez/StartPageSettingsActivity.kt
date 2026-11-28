@@ -66,7 +66,41 @@ class StartPageSettingsActivity : AppCompatActivity() {
     private lateinit var sectionTouchHelper: ItemTouchHelper
     private var cachedPreviewWallpaperKey: String? = null
     private var cachedPreviewWallpaperBitmap: Bitmap? = null
+    private var cachedPreviewWallpaperLuminanceKey: String? = null
+    private var cachedPreviewWallpaperLuminance: Float? = null
+    private var lastPreviewHomeDark: Boolean? = null
     private var previewWallpaperGen: Int = 0
+
+    private fun previewWallpaperCacheKey(): String {
+        return "${prefs.homepageBgUri}|${prefs.homepageBgVersion}"
+    }
+
+    private fun computePreviewHomeIsDark(
+        isNight: Boolean = isNightUi(),
+        accentColor: Int = accentColorInt()
+    ): Boolean {
+        val bgMode = prefs.homeBackgroundMode
+        val key = previewWallpaperCacheKey()
+        val lum = if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
+            cachedPreviewWallpaperLuminanceKey == key
+        ) {
+            cachedPreviewWallpaperLuminance
+        } else {
+            null
+        }
+        return com.evo.evorez.ui.StartPageContrastHelper.computeHomeIsDark(
+            themeIsDark = isNight,
+            isIncognito = false,
+            bgMode = bgMode,
+            accentColor = accentColor,
+            bgPath = prefs.homepageBgUri,
+            dimPercent = prefs.wallpaperDimPercent,
+            cachedLuminance = lum,
+            previousResult = lastPreviewHomeDark
+        ).also { result ->
+            lastPreviewHomeDark = result
+        }
+    }
 
     private val pickAvatarLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -687,10 +721,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
         val isNight = isNightUi()
         val accent = accentColorInt()
         val bgMode = prefs.homeBackgroundMode
-        val hasWallpaperForeground = bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
-            prefs.homepageBgUri.isNotBlank() &&
-            prefs.wallpaperDimPercent >= 20
-        val previewDark = isNight || hasWallpaperForeground
+        val previewDark = computePreviewHomeIsDark(isNight = isNight, accentColor = accent)
         val primary = if (previewDark) Color.WHITE else Color.parseColor("#111114")
         val secondary = if (previewDark) Color.parseColor("#E5E5EA") else Color.parseColor("#6E6E73")
 
@@ -706,11 +737,9 @@ class StartPageSettingsActivity : AppCompatActivity() {
 
         // 1. Background (Solid / Ambient / Wallpaper)
         if (bgMode == PrefsManager.HomeBackgroundMode.AMBIENT) {
-            val topGlow = ColorUtils.blendARGB(baseBg, accent, if (isNight) 0.44f else 0.28f)
-            val midGlow = ColorUtils.blendARGB(baseBg, accent, if (isNight) 0.18f else 0.12f)
             binding.previewAmbientBg.background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(topGlow, midGlow, baseBg)
+                com.evo.evorez.ui.StartPageContrastHelper.computeAmbientGradientColors(isNight, accent)
             )
             binding.previewAmbientBg.visibility = View.VISIBLE
         } else {
@@ -721,7 +750,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
         if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank()) {
             val dimPercent = prefs.wallpaperDimPercent
             val blurRadius = prefs.wallpaperBlurRadius
-            val key = "$bgPath|${prefs.homepageBgVersion}"
+            val key = previewWallpaperCacheKey()
             val applyPreviewWallpaper: (Bitmap?) -> Unit = { bmp ->
                 if (bmp != null) {
                     binding.previewWallpaperBg.setImageBitmap(bmp)
@@ -755,18 +784,33 @@ class StartPageSettingsActivity : AppCompatActivity() {
                 applyPreviewWallpaper(cached)
             } else {
                 val gen = ++previewWallpaperGen
+                val priorPreviewDark = lastPreviewHomeDark
                 lifecycleScope.launch(Dispatchers.IO) {
                     val bmp = prefs.loadWallpaperBitmap(this@StartPageSettingsActivity, 900)
+                    val sampledLum = bmp?.let {
+                        com.evo.evorez.ui.StartPageContrastHelper.sampleBitmapLuminance(it)
+                    }
                     withContext(Dispatchers.Main) {
                         if (gen != previewWallpaperGen || isDestroyed) return@withContext
                         if (bmp != null) {
                             cachedPreviewWallpaperKey = key
                             cachedPreviewWallpaperBitmap = bmp
+                            cachedPreviewWallpaperLuminanceKey = key
+                            cachedPreviewWallpaperLuminance = sampledLum
+                        } else {
+                            cachedPreviewWallpaperKey = null
+                            cachedPreviewWallpaperBitmap = null
+                            cachedPreviewWallpaperLuminanceKey = null
+                            cachedPreviewWallpaperLuminance = null
                         }
                         if (prefs.homeBackgroundMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
                             prefs.homepageBgUri == bgPath
                         ) {
                             applyPreviewWallpaper(bmp)
+                            val updatedPreviewDark = computePreviewHomeIsDark()
+                            if (priorPreviewDark != null && updatedPreviewDark != priorPreviewDark) {
+                                renderStartPagePreview()
+                            }
                         }
                     }
                 }
@@ -866,7 +910,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
         binding.previewHeaderRow.visibility = if (showHeaderRow) View.VISIBLE else View.GONE
 
         // 3. Search pill & chips
-        binding.previewSearchPill.background = EvoGlassHelper.makeGlassSurface(
+        binding.previewSearchPill.background = EvoGlassHelper.makeStartPageGlassSurface(
             context = this, isDark = previewDark, cornerDp = 14f, accentColor = accent
         )
         binding.previewSearchIcon.imageTintList = ColorStateList.valueOf(secondary)
