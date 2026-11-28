@@ -120,8 +120,8 @@
 
                                 <ImageView
                                     android:id="@+id/ivHomeProfileAvatar"
-                                    android:layout_width="84dp"
-                                    android:layout_height="84dp"
+                                    android:layout_width="88dp"
+                                    android:layout_height="88dp"
                                     android:contentDescription="@null"
                                     android:scaleType="centerCrop"
                                     android:tag="keep"

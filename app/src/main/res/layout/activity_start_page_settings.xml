@@ -130,8 +130,8 @@
 
                         <ImageView
                             android:id="@+id/previewHeaderAvatar"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="19dp"
+                            android:layout_height="19dp"
                             android:layout_marginEnd="6dp"
                             android:contentDescription="@null"
                             android:scaleType="centerCrop"

@@ -981,12 +981,20 @@ class StartPageSettingsActivity : AppCompatActivity() {
             } else {
                 null
             }
+            val previewAvatarDim = (19.2f * density).toInt().coerceAtLeast(19)
             val circular = makeCircularPreviewAvatar(
                 avatarBmp,
                 prefs.homeProfileName.ifBlank { "E" },
                 accent,
-                (24 * density).toInt().coerceAtLeast(24)
+                previewAvatarDim
             )
+            (binding.previewHeaderAvatar.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                if (lp.width != previewAvatarDim || lp.height != previewAvatarDim) {
+                    lp.width = previewAvatarDim
+                    lp.height = previewAvatarDim
+                    binding.previewHeaderAvatar.layoutParams = lp
+                }
+            }
             binding.previewHeaderAvatar.setImageBitmap(circular)
             binding.previewHeaderAvatar.visibility = View.VISIBLE
         } else {
