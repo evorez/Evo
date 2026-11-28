@@ -454,7 +454,7 @@ class SetupActivity : AppCompatActivity() {
             "Standard (1x)"
         }
         val retryLabel = if (prefs.downloadMaxRetries == PrefsManager.RETRY_INFINITE) {
-            "∞ retries"
+            "Unlimited retries"
         } else {
             "${prefs.downloadMaxRetries} retries"
         }

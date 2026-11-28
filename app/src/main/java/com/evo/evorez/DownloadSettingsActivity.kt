@@ -143,7 +143,6 @@ class DownloadSettingsActivity : AppCompatActivity() {
         binding.btnBack.imageTintList = ColorStateList.valueOf(primaryText)
 
         styleToggleGroup(binding.toggleDownloadMode, isNight, accent, primaryText)
-        styleToggleGroup(binding.toggleMaxRetries, isNight, accent, primaryText)
         styleToggleGroup(binding.toggleDuplicateAction, isNight, accent, primaryText)
 
         val thumbTint = ColorStateList(
@@ -163,7 +162,7 @@ class DownloadSettingsActivity : AppCompatActivity() {
         }
 
         val accentState = ColorStateList.valueOf(accent)
-        listOf(binding.seekMaxConnections, binding.seekMaxConcurrent).forEach { seek ->
+        listOf(binding.seekMaxConnections, binding.seekMaxConcurrent, binding.seekMaxRetries).forEach { seek ->
             seek.progressTintList = accentState
             seek.thumbTintList = accentState
         }
@@ -207,12 +206,10 @@ class DownloadSettingsActivity : AppCompatActivity() {
         binding.seekMaxConcurrent.progress = maxConc - 1
         binding.tvMaxConcurrentValue.text = "$maxConc"
 
-        when (prefs.downloadMaxRetries) {
-            5 -> binding.toggleMaxRetries.check(R.id.btnRetry5)
-            100 -> binding.toggleMaxRetries.check(R.id.btnRetry100)
-            PrefsManager.RETRY_INFINITE -> binding.toggleMaxRetries.check(R.id.btnRetryInf)
-            else -> binding.toggleMaxRetries.check(R.id.btnRetry10)
-        }
+        val retryStopIdx = PrefsManager.RETRY_STOPS.indexOf(prefs.downloadMaxRetries)
+            .takeIf { it >= 0 } ?: 3
+        binding.seekMaxRetries.progress = retryStopIdx
+        binding.tvMaxRetriesValue.text = formatRetriesLabel(PrefsManager.RETRY_STOPS[retryStopIdx])
 
         when (prefs.downloadDuplicateAction) {
             PrefsManager.DuplicateDownloadAction.ASK -> binding.toggleDuplicateAction.check(R.id.btnDupAsk)
@@ -273,16 +270,18 @@ class DownloadSettingsActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
         })
 
-        binding.toggleMaxRetries.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked || isBindingState) return@addOnButtonCheckedListener
-            prefs.downloadMaxRetries = when (checkedId) {
-                R.id.btnRetry5 -> 5
-                R.id.btnRetry100 -> 100
-                R.id.btnRetryInf -> PrefsManager.RETRY_INFINITE
-                else -> 10
+        binding.seekMaxRetries.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val idx = progress.coerceIn(0, PrefsManager.RETRY_STOPS.lastIndex)
+                val stopVal = PrefsManager.RETRY_STOPS[idx]
+                binding.tvMaxRetriesValue.text = formatRetriesLabel(stopVal)
+                if (fromUser && !isBindingState) {
+                    prefs.downloadMaxRetries = stopVal
+                }
             }
-            applyVisualTheme()
-        }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
 
         binding.toggleDuplicateAction.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked || isBindingState) return@addOnButtonCheckedListener
@@ -297,6 +296,10 @@ class DownloadSettingsActivity : AppCompatActivity() {
         binding.rowViewPerfLog.setOnClickListener {
             showPerfLogDialog()
         }
+    }
+
+    private fun formatRetriesLabel(value: Int): String {
+        return if (value == PrefsManager.RETRY_INFINITE) "Unlimited" else "$value"
     }
 
     private fun showPerfLogDialog() {

@@ -681,7 +681,7 @@ object FastDownloadEngine {
     }
 
     private fun isPermanentHttpError(code: Int): Boolean {
-        return code in setOf(400, 401, 404, 405, 410, 414, 451)
+        return code in setOf(400, 401, 403, 404, 405, 410, 414, 451)
     }
 
     private fun httpErrorMessage(code: Int): String = when (code) {
@@ -797,29 +797,30 @@ object FastDownloadEngine {
 
     private fun runDownload(context: Context, id: String, control: ActiveControl) {
         val prefs = PrefsManager(context)
-        val initial = itemsMap[id] ?: return
         val tempFile = tempFileFor(context, id)
         val metaFile = metaFileFor(context, id)
-        val downloadStartMs = System.currentTimeMillis()
-        var probeDurationMs = 0L
-        var requestedConnections = 1
-        var effectiveConnections = 1
-        val adaptiveReductions = AtomicInteger(0)
+        while (!control.canceled.get() && !control.paused.get()) {
+            val initial = itemsMap[id] ?: return
+            val downloadStartMs = System.currentTimeMillis()
+            var probeDurationMs = 0L
+            var requestedConnections = 1
+            var effectiveConnections = 1
+            val adaptiveReductions = AtomicInteger(0)
 
-        try {
-            if (!isNetworkValidated(context)) {
-                throw OfflinePauseException("Waiting for network…")
-            }
+            try {
+                if (!isNetworkValidated(context)) {
+                    throw OfflinePauseException("Waiting for network…")
+                }
 
-            val tProbeStart = System.currentTimeMillis()
-            val probe = probeUrl(
-                context = context,
-                url = initial.url,
-                userAgent = initial.userAgent,
-                referer = initial.referer,
-                cookieSnapshot = initial.cookieSnapshot
-            )
-            probeDurationMs = System.currentTimeMillis() - tProbeStart
+                val tProbeStart = System.currentTimeMillis()
+                val probe = probeUrl(
+                    context = context,
+                    url = initial.url,
+                    userAgent = initial.userAgent,
+                    referer = initial.referer,
+                    cookieSnapshot = initial.cookieSnapshot
+                )
+                probeDurationMs = System.currentTimeMillis() - tProbeStart
 
             val refinedName = DownloadFilenameResolver.refineFileName(
                 currentName = initial.fileName,
@@ -1190,6 +1191,7 @@ object FastDownloadEngine {
                     )
                 )
             }
+            return
         } catch (ope: OfflinePauseException) {
             if (control.canceled.get() || control.paused.get()) return
             val cur = itemsMap[id] ?: initial
@@ -1205,6 +1207,7 @@ object FastDownloadEngine {
             syncToRoom(context, pausedOffline)
             DownloadNotificationHelper.updateProgress(context, pausedOffline)
             notifyListeners()
+            return
         } catch (pde: PermanentDownloadException) {
             if (control.canceled.get() || control.paused.get()) return
             val cur = itemsMap[id] ?: initial
@@ -1218,6 +1221,7 @@ object FastDownloadEngine {
             syncToRoom(context, failedItem)
             DownloadNotificationHelper.showFailed(context, failedItem)
             notifyListeners()
+            return
         } catch (e: Exception) {
             if (control.canceled.get() || control.paused.get()) return
             val cur = itemsMap[id] ?: initial
@@ -1269,9 +1273,9 @@ object FastDownloadEngine {
                     slept += 250L
                 }
                 if (!control.canceled.get() && !control.paused.get()) {
-                    runDownload(context, id, control)
-                    return
+                    continue
                 }
+                return
             }
 
             val failedItem = cur.copy(
@@ -1284,6 +1288,8 @@ object FastDownloadEngine {
             syncToRoom(context, failedItem)
             DownloadNotificationHelper.showFailed(context, failedItem)
             notifyListeners()
+            return
+        }
         }
     }
 

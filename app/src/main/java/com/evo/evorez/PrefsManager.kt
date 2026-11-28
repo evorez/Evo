@@ -605,19 +605,9 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_DL_ADAPTIVE_FALLBACK, value).apply()
 
     var downloadMaxRetries: Int
-        get() {
-            val v = prefs.getInt(KEY_DL_MAX_RETRIES, 10)
-            return when (v) {
-                5, 10, 100, RETRY_INFINITE -> v
-                else -> 10
-            }
-        }
+        get() = normalizeDownloadMaxRetries(prefs.getInt(KEY_DL_MAX_RETRIES, 10))
         set(value) {
-            val normalized = when (value) {
-                5, 10, 100, RETRY_INFINITE -> value
-                else -> 10
-            }
-            prefs.edit().putInt(KEY_DL_MAX_RETRIES, normalized).apply()
+            prefs.edit().putInt(KEY_DL_MAX_RETRIES, normalizeDownloadMaxRetries(value)).apply()
         }
 
     var downloadMaxConcurrent: Int
@@ -1683,6 +1673,13 @@ class PrefsManager(context: Context) {
         private const val KEY_DL_DUPLICATE_ACTION = "dl_duplicate_action"
         private const val KEY_DL_BATTERY_SAVER_CAP = "dl_battery_saver_cap"
         const val RETRY_INFINITE = -1
+        val RETRY_STOPS = intArrayOf(1, 3, 5, 10, 25, 100, RETRY_INFINITE)
+
+        fun normalizeDownloadMaxRetries(value: Int): Int {
+            if (value == RETRY_INFINITE || value < 0 || value >= 1000) return RETRY_INFINITE
+            val finiteStops = intArrayOf(1, 3, 5, 10, 25, 100)
+            return finiteStops.minByOrNull { kotlin.math.abs(it - value) } ?: 10
+        }
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_SEARCH_ENGINE_MIGRATION_DONE = "search_engine_migration_done"
         private const val KEY_HOMEPAGE_LAYOUT = "homepage_layout"
