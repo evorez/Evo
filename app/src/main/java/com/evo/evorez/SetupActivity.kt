@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -31,6 +32,7 @@ import com.evo.evorez.downloads.ApkInstallHelper
 import com.evo.evorez.downloads.EvoUpdateChecker
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.ui.FontManager
+import com.evo.evorez.ui.OnboardingController
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -42,6 +44,33 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var prefs: PrefsManager
     private var isBindingState = false
     private var activeZoomPreviewDialog: androidx.appcompat.app.AlertDialog? = null
+    private var isOnboardingMode = false
+    private var onboardingController: OnboardingController? = null
+    private var roleRequestLaunchedAtMs: Long = 0L
+    private var rolePromptThrottled = false
+
+    private val defaultBrowserRoleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val elapsedMs = SystemClock.elapsedRealtime() - roleRequestLaunchedAtMs
+        val isDefault = DefaultBrowserHelper.isDefaultBrowser(this)
+        if (isOnboardingMode) {
+            if (isDefault && result.resultCode == RESULT_OK) {
+                onboardingController?.finishOnboarding()
+            } else {
+                if (!isDefault && elapsedMs < 300L) {
+                    rolePromptThrottled = true
+                }
+                onboardingController?.refreshDefaultBrowserState(revealFallbackIfNotDefault = !isDefault)
+            }
+        } else {
+            updateDefaultBrowserRowVisibility()
+            if (!isDefault && elapsedMs < 300L) {
+                rolePromptThrottled = true
+                DefaultBrowserHelper.openDefaultAppsSettings(this)
+            }
+        }
+    }
 
     private val customFontLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -93,6 +122,23 @@ class SetupActivity : AppCompatActivity() {
         prefs.applyTheme()
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+
+        isOnboardingMode = intent.getBooleanExtra(EXTRA_ONBOARDING, false)
+        if (isOnboardingMode) {
+            val initialPage = savedInstanceState?.getInt(STATE_ONBOARDING_PAGE, 0) ?: 0
+            onboardingController = OnboardingController(
+                activity = this,
+                prefs = prefs,
+                initialPage = initialPage,
+                onRequestDefaultBrowser = { requestDefaultBrowserFromUi() },
+                onComplete = {
+                    startActivity(Intent(this, BrowserActivity::class.java))
+                    finish()
+                }
+            )
+            return
+        }
+
         binding = ActivitySetupBinding.inflate(layoutInflater)
         setContentView(binding.root)
         apkInstallHelper = ApkInstallHelper(
@@ -106,6 +152,13 @@ class SetupActivity : AppCompatActivity() {
         bindInitialState()
         applyVisualTheme()
         setupListeners()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        onboardingController?.let {
+            outState.putInt(STATE_ONBOARDING_PAGE, it.currentPage())
+        }
     }
 
     private fun applySystemBarInsets() {
@@ -344,9 +397,15 @@ class SetupActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (isOnboardingMode) {
+            onboardingController?.refreshDefaultBrowserState()
+            return
+        }
         updateToolbarSummary()
         updateStartPageSummary()
         updatePrivacySearchSummary()
+        updateDownloadsSummary()
+        updateDefaultBrowserRowVisibility()
         updateAboutDebugLogUi()
         applyAppFontUiState(applyTree = true)
         isBindingState = true
@@ -380,6 +439,20 @@ class SetupActivity : AppCompatActivity() {
             ""
         }
         binding.tvPrivacySearchSummary.text = "${prefs.searchEngine.label} · $cookieLabel$dnsSuffix"
+    }
+
+    private fun updateDownloadsSummary() {
+        val modeLabel = if (prefs.downloadMode == PrefsManager.DownloadMode.FAST) {
+            "Fast (${prefs.downloadFastMaxConnections}x)"
+        } else {
+            "Standard (1x)"
+        }
+        val retryLabel = if (prefs.downloadMaxRetries == PrefsManager.RETRY_INFINITE) {
+            "∞ retries"
+        } else {
+            "${prefs.downloadMaxRetries} retries"
+        }
+        binding.tvDownloadsSummary.text = "$modeLabel · Max ${prefs.downloadMaxConcurrent} · $retryLabel"
     }
 
     private fun updateStartPageSummary() {
@@ -432,6 +505,8 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
+        binding.switchBackgroundAudio.isChecked = prefs.backgroundAudioEnabled
+        binding.switchMinimizeVideoPip.isChecked = prefs.minimizeVideoPipEnabled
         when (prefs.menuSheetStyle) {
             PrefsManager.SurfaceStyle.BLUR -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetBlur)
             PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetOpaque)
@@ -459,9 +534,11 @@ class SetupActivity : AppCompatActivity() {
         }
 
         updatePrivacySearchSummary()
+        updateDownloadsSummary()
         updateStartPageSummary()
 
         updatePageZoomSummary()
+        updateDefaultBrowserRowVisibility()
         binding.tvUpdateVersionState.text =
             "Installed ${EvoUpdateChecker.currentVersionLabel(this)} · GitHub Releases"
         updateAboutDebugLogUi()
@@ -491,6 +568,14 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchKeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.keepScreenOn = isChecked
+        }
+
+        binding.switchBackgroundAudio.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.backgroundAudioEnabled = isChecked
+        }
+
+        binding.switchMinimizeVideoPip.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.minimizeVideoPipEnabled = isChecked
         }
 
         binding.rowToolbarSettings.setOnClickListener {
@@ -585,6 +670,10 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(this, PrivacySearchSettingsActivity::class.java))
         }
 
+        binding.rowDownloadSettings.setOnClickListener {
+            startActivity(Intent(this, DownloadSettingsActivity::class.java))
+        }
+
         binding.rowSavedPasswords.setOnClickListener {
             startActivity(Intent(this, SavedPasswordsActivity::class.java))
         }
@@ -595,6 +684,10 @@ class SetupActivity : AppCompatActivity() {
 
         binding.rowPageZoom.setOnClickListener {
             showPageZoomPreviewDialog()
+        }
+
+        binding.rowSetDefaultBrowser.setOnClickListener {
+            requestDefaultBrowserFromUi()
         }
 
         binding.rowCheckUpdates.setOnClickListener {
@@ -840,5 +933,45 @@ class SetupActivity : AppCompatActivity() {
                 "*/*"
             )
         )
+    }
+
+    private fun updateDefaultBrowserRowVisibility() {
+        if (!::binding.isInitialized) return
+        val visible = !DefaultBrowserHelper.isDefaultBrowser(this)
+        val vis = if (visible) View.VISIBLE else View.GONE
+        binding.rowSetDefaultBrowser.visibility = vis
+        binding.dividerSetDefaultBrowser.visibility = vis
+    }
+
+    private fun requestDefaultBrowserFromUi() {
+        if (DefaultBrowserHelper.isDefaultBrowser(this)) {
+            if (isOnboardingMode) {
+                onboardingController?.finishOnboarding()
+            } else {
+                updateDefaultBrowserRowVisibility()
+            }
+            return
+        }
+        val roleIntent = if (!rolePromptThrottled) {
+            DefaultBrowserHelper.createBrowserRoleRequestIntent(this)
+        } else {
+            null
+        }
+        if (roleIntent != null) {
+            roleRequestLaunchedAtMs = SystemClock.elapsedRealtime()
+            try {
+                defaultBrowserRoleLauncher.launch(roleIntent)
+            } catch (_: Exception) {
+                rolePromptThrottled = true
+                DefaultBrowserHelper.openDefaultAppsSettings(this)
+            }
+        } else {
+            DefaultBrowserHelper.openDefaultAppsSettings(this)
+        }
+    }
+
+    companion object {
+        const val EXTRA_ONBOARDING = "extra_onboarding"
+        private const val STATE_ONBOARDING_PAGE = "state_onboarding_page"
     }
 }

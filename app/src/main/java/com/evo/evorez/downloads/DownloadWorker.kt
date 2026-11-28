@@ -1,19 +1,23 @@
 package com.evo.evorez.downloads
 
 import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.evo.evorez.FastDownloadEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * Keeps large multi-part downloads alive in background via WorkManager.
+ * Keeps active/queued downloads alive in background via a dataSync ForegroundInfo when permitted.
  */
 class DownloadWorker(
     appContext: Context,
@@ -21,23 +25,46 @@ class DownloadWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val downloadId = inputData.getString(KEY_DOWNLOAD_ID) ?: return@withContext Result.success()
-        var waitTicks = 0
-        while (waitTicks < 7200) {
-            val item = FastDownloadEngine.getItems(applicationContext).firstOrNull { it.id == downloadId }
-                ?: return@withContext Result.success()
-            when (item.status) {
-                FastDownloadEngine.Status.COMPLETED,
-                FastDownloadEngine.Status.CANCELED,
-                FastDownloadEngine.Status.FAILED,
-                FastDownloadEngine.Status.PAUSED -> return@withContext Result.success()
-                else -> {
-                    delay(1000L)
-                    waitTicks++
-                }
+        promoteToForeground(1)
+        var lastCount = 1
+        while (isActive) {
+            val items = FastDownloadEngine.getItems(applicationContext)
+            val activeCount = items.count {
+                it.status == FastDownloadEngine.Status.QUEUED ||
+                    it.status == FastDownloadEngine.Status.PROBING ||
+                    it.status == FastDownloadEngine.Status.DOWNLOADING ||
+                    FastDownloadEngine.isWaitingForNetwork(it.id)
             }
+            if (activeCount <= 0) {
+                return@withContext Result.success()
+            }
+            if (activeCount != lastCount) {
+                lastCount = activeCount
+                promoteToForeground(activeCount)
+            }
+            delay(1000L)
         }
         Result.success()
+    }
+
+    private suspend fun promoteToForeground(activeCount: Int) {
+        if (!DownloadNotificationHelper.canNotify(applicationContext)) return
+        val notif = DownloadNotificationHelper.buildForegroundNotification(applicationContext, activeCount)
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(
+                DownloadNotificationHelper.FOREGROUND_NOTIFICATION_ID,
+                notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            ForegroundInfo(DownloadNotificationHelper.FOREGROUND_NOTIFICATION_ID, notif)
+        }
+        try {
+            setForeground(info)
+        } catch (_: Exception) {
+            // Android 12+ may disallow foreground start if triggered solely from background;
+            // download continues cleanly as long as process lives.
+        }
     }
 
     companion object {
@@ -49,7 +76,7 @@ class DownloadWorker(
                 .setInputData(data)
                 .build()
             WorkManager.getInstance(context.applicationContext)
-                .enqueueUniqueWork("dl_keepalive_$downloadId", ExistingWorkPolicy.REPLACE, req)
+                .enqueueUniqueWork("dl_keepalive_global", ExistingWorkPolicy.KEEP, req)
         }
     }
 }

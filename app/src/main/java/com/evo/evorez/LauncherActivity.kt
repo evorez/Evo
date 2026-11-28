@@ -11,15 +11,26 @@ class LauncherActivity : AppCompatActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
 
+        val prefs = PrefsManager(this)
         when (intent?.action) {
             ACTION_OPEN_SETTINGS -> openAppearance()
-            ACTION_OPEN_BROWSER -> openBrowser()
-            else -> openBrowser()
+            ACTION_OPEN_BROWSER -> if (!prefs.onboardingDone) openOnboarding() else openBrowser()
+            else -> if (!prefs.onboardingDone) openOnboarding() else openBrowser()
         }
     }
 
     private fun openBrowser() {
         startActivity(Intent(this, BrowserActivity::class.java))
+        finish()
+    }
+
+    private fun openOnboarding() {
+        startActivity(
+            Intent(this, SetupActivity::class.java).putExtra(
+                SetupActivity.EXTRA_ONBOARDING,
+                true
+            )
+        )
         finish()
     }
 

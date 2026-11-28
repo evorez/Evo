@@ -4,7 +4,9 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
@@ -31,6 +33,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Icon
 import com.evo.evorez.databinding.ItemFavoriteSquircleBinding
 import android.media.AudioManager
 import android.net.Uri
@@ -41,6 +44,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -71,6 +75,10 @@ import android.view.textclassifier.TextClassifier
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import com.evo.evorez.downloads.EvoDownloadHandler
+import com.evo.evorez.media.MediaActionReceiver
+import com.evo.evorez.media.MediaDebugLogger
+import com.evo.evorez.media.MediaNotificationHelper
+import com.evo.evorez.media.MediaPlaybackCoordinator
 import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.AddressBarMorphController
@@ -142,7 +150,9 @@ import com.evo.evorez.data.db.BookmarkEntity
 import com.evo.evorez.data.db.HistoryEntity
 import com.evo.evorez.databinding.ActivityBrowserBinding
 import com.evo.evorez.downloads.ApkInstallHelper
+import com.evo.evorez.downloads.DownloadFilenameResolver
 import com.evo.evorez.downloads.DownloadNotificationHelper
+import com.evo.evorez.downloads.EvoDownloadHandler
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.ui.FrostedBackdropView
 import com.evo.evorez.ui.SheetTileDragController
@@ -351,6 +361,8 @@ class BrowserActivity : AppCompatActivity() {
     private var isInAppMiniplayerActive: Boolean = false
     private var pendingPopupModeAfterFullscreen: PrefsManager.PopupVideoMode? = null
     private var pipSessionActive: Boolean = false
+    private var isInlinePipSession: Boolean = false
+    private var pipControlsPlaying: Boolean = true
     private var pendingPostVideoUiRefresh: Boolean = false
     private var pendingVideoExitRestore: Boolean = false
     private val finishVideoExitFallbackRunnable = Runnable {
@@ -686,6 +698,27 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private val documentStartScript by lazy { AdBlockEngine.buildDocumentStartScript() }
+    private val blobFilenameCaptureScript = """
+        (function() {
+            if (window.__evoBlobHookInstalled) return;
+            window.__evoBlobHookInstalled = true;
+            document.addEventListener('click', function(e) {
+                var a = e.target && e.target.closest ? e.target.closest('a[href^="blob:"]') : null;
+                if (a && a.download && window.__evoBlobBridge) {
+                    window.__evoBlobBridge.rememberBlobFilename(a.href, a.download);
+                }
+            }, true);
+            var origClick = HTMLAnchorElement.prototype.click;
+            HTMLAnchorElement.prototype.click = function() {
+                try {
+                    if (this.href && this.href.indexOf('blob:') === 0 && this.download && window.__evoBlobBridge) {
+                        window.__evoBlobBridge.rememberBlobFilename(this.href, this.download);
+                    }
+                } catch (_) {}
+                return origClick.apply(this, arguments);
+            };
+        })();
+    """.trimIndent()
 
     private inner class EvoScrollJsBridge(private val ownerTab: BrowserTab) {
         @JavascriptInterface
@@ -1267,6 +1300,7 @@ class BrowserActivity : AppCompatActivity() {
         AdBlockEngine.init(this)
         AdBlockUpdateWorker.scheduleWeekly(this)
         DownloadNotificationHelper.ensureChannel(this)
+        MediaNotificationHelper.ensureChannel(this)
         requestNotificationPermissionIfNeeded()
         configureServiceWorkerAdBlock()
         configureWindow()
@@ -1499,6 +1533,8 @@ class BrowserActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         pipSessionActive = false
+        isInlinePipSession = false
+        MediaPlaybackCoordinator.setAppForeground(this, true)
         applyVisualTheme()
         applyToolbarLayout()
         val resumeTab = activeTab()
@@ -1515,6 +1551,18 @@ class BrowserActivity : AppCompatActivity() {
         renderFrequentlyVisited()
         updateHomePasteButtonVisibility()
         FontManager.applyToViewTree(window.decorView, this)
+        if (binding.tvHomeProfileGreeting.visibility == View.VISIBLE) {
+            binding.tvHomeProfileGreeting.text = resolveStartPageGreetingText(
+                binding.tvHomeProfileGreeting,
+                activeTab()?.isIncognito == true
+            )
+        }
+        if (binding.homeEditorialHeader.root.visibility == View.VISIBLE) {
+            binding.homeEditorialHeader.tvHomeEditorialGreeting.text = resolveStartPageGreetingText(
+                binding.homeEditorialHeader.tvHomeEditorialGreeting,
+                activeTab()?.isIncognito == true
+            )
+        }
         if (!shouldFs) {
             scheduleIdleAutoMinimize()
         }
@@ -1567,27 +1615,63 @@ class BrowserActivity : AppCompatActivity() {
         cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
         persistTabsNow()
+        MediaPlaybackCoordinator.setAppForeground(this, false)
         if (isFinishing) {
             activeFileUploadDialog?.dismiss()
             activeFileUploadDialog = null
             deliverFileUploadResult(null)
         }
         if (pipSessionActive && !isInPictureInPictureMode) {
+            val wasInlinePip = isInlinePipSession
             pipSessionActive = false
-            VideoJsBridge.pauseAll(activeWebView())
-            if (customVideoView != null) {
-                exitFullscreenVideo()
+            isInlinePipSession = false
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val screenOff = pm != null && !pm.isInteractive
+            if (screenOff && prefs.backgroundAudioEnabled) {
+                if (customVideoView != null) {
+                    exitFullscreenVideo()
+                }
+            } else {
+                val targetWv = customVideoOwnerTab?.webView ?: activeWebView()
+                VideoJsBridge.pauseAll(targetWv)
+                MediaPlaybackCoordinator.stopAndClose(this)
+                if (customVideoView != null) {
+                    exitFullscreenVideo()
+                }
             }
+            MediaDebugLogger.log(
+                applicationContext,
+                "pip_stop_check",
+                "inline=$wasInlinePip,screenOff=$screenOff"
+            )
         }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (customVideoView != null &&
-            !isInPictureInPictureMode &&
-            prefs.popupVideoMode == PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT
-        ) {
-            enterVideoPictureInPicture(showUnsupportedToast = false)
+        if (isInPictureInPictureMode) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val screenOn = pm == null || pm.isInteractive
+        if (!screenOn) return
+
+        if (customVideoView != null) {
+            if (prefs.minimizeVideoPipEnabled ||
+                prefs.popupVideoMode == PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT
+            ) {
+                enterVideoPictureInPicture(showUnsupportedToast = false)
+            }
+            return
+        }
+
+        if (prefs.minimizeVideoPipEnabled) {
+            val tab = activeTab()
+            val wv = tab?.webView
+            if (tab != null && !tab.isHome && wv != null) {
+                val st = VideoJsBridge.getCachedPlaybackState(wv)
+                if (st.hasVideo && st.isPlaying) {
+                    enterInlineVideoPictureInPicture(wv, st)
+                }
+            }
         }
     }
 
@@ -1598,16 +1682,43 @@ class BrowserActivity : AppCompatActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (isInPictureInPictureMode) {
             pipSessionActive = true
+            MediaDebugLogger.log(
+                applicationContext,
+                "pip_enter",
+                if (isInlinePipSession && customVideoView == null) "inline" else "fullscreen"
+            )
             mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
             binding.videoGestureHud.animate().cancel()
             binding.videoGestureHud.visibility = View.GONE
             binding.btnVideoPip.visibility = View.GONE
             binding.inAppMiniPlayerCard.visibility = View.GONE
             binding.bottomSheetMenuOverlay.visibility = View.GONE
-            binding.browserFrameWrapper.visibility = View.GONE
-            binding.fullscreenVideoContainer.visibility = View.VISIBLE
-            binding.fullscreenVideoContainer.bringToFront()
+            if (isInlinePipSession && customVideoView == null) {
+                binding.browserFrameWrapper.visibility = View.VISIBLE
+                binding.webContainer.visibility = View.VISIBLE
+                binding.evoToolbarContainer.visibility = View.GONE
+                binding.groupTabStripBar.visibility = View.GONE
+                binding.tabBarDockHandle.visibility = View.GONE
+                binding.btnBarEdgeHandle.visibility = View.GONE
+                binding.btnMiniToolbarPill.visibility = View.GONE
+                binding.shieldsOverlay.visibility = View.GONE
+                binding.managerOverlay.visibility = View.GONE
+                binding.tabSwitcherOverlay.visibility = View.GONE
+                binding.undoCloseTabBanner.visibility = View.GONE
+                binding.browserHomeView.visibility = View.GONE
+            } else {
+                binding.browserFrameWrapper.visibility = View.GONE
+                binding.fullscreenVideoContainer.visibility = View.VISIBLE
+                binding.fullscreenVideoContainer.bringToFront()
+            }
         } else {
+            val wasInline = isInlinePipSession
+            isInlinePipSession = false
+            MediaDebugLogger.log(
+                applicationContext,
+                "pip_exit",
+                if (wasInline) "inline" else "fullscreen"
+            )
             binding.browserFrameWrapper.visibility = View.VISIBLE
             if (customVideoView != null) {
                 if (isInAppMiniplayerActive) {
@@ -1629,6 +1740,9 @@ class BrowserActivity : AppCompatActivity() {
                 binding.webContainer.visibility = View.VISIBLE
                 reconcileFullscreenForActiveTab(animated = false)
                 updateBarVisibilityForActiveTab()
+                if (wasInline) {
+                    updateGroupTabStripVisibility()
+                }
                 flushPendingPostVideoUiRefresh()
             }
         }
@@ -4644,7 +4758,10 @@ class BrowserActivity : AppCompatActivity() {
         val showProfileMeta = headerMode == PrefsManager.HomeHeaderMode.PROFILE
         val profileName = prefs.homeProfileName
         if (showProfileMeta && prefs.homeProfileGreetingEnabled && (profileName.isNotBlank() || !showTitle)) {
-            binding.tvHomeProfileGreeting.text = buildTimeGreeting(profileName)
+            binding.tvHomeProfileGreeting.text = resolveStartPageGreetingText(
+                binding.tvHomeProfileGreeting,
+                isIncognito
+            )
             binding.tvHomeProfileGreeting.visibility = View.VISIBLE
         } else {
             binding.tvHomeProfileGreeting.visibility = View.GONE
@@ -4698,7 +4815,10 @@ class BrowserActivity : AppCompatActivity() {
             prefs.homepageLayout != PrefsManager.HomepageLayout.MINIMAL
         binding.homeEditorialHeader.root.visibility = if (showEditorialGreeting) View.VISIBLE else View.GONE
         if (showEditorialGreeting) {
-            binding.homeEditorialHeader.tvHomeEditorialGreeting.text = buildTimeGreeting(prefs.homeProfileName)
+            binding.homeEditorialHeader.tvHomeEditorialGreeting.text = resolveStartPageGreetingText(
+                binding.homeEditorialHeader.tvHomeEditorialGreeting,
+                isIncognito
+            )
             binding.homeEditorialHeader.tvHomeDateLabel.text = java.text.SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
                 .format(java.util.Date())
         }
@@ -4810,6 +4930,16 @@ class BrowserActivity : AppCompatActivity() {
         updateYoutubeToggleUi()
         updateStartPageDnsChipUi()
         renderFrequentlyVisited()
+    }
+
+    private fun resolveStartPageGreetingText(tv: TextView, isIncognito: Boolean): String {
+        if (isIncognito) return buildTimeGreeting("")
+        val name = prefs.homeProfileName.trim()
+        return if (name.isNotBlank()) {
+            buildTimeGreeting(name)
+        } else {
+            com.evo.evorez.ui.ProjectEvoGreeting.resolveWelcomeTitle(tv.paint)
+        }
     }
 
     private fun buildTimeGreeting(name: String): String {
@@ -5670,8 +5800,11 @@ class BrowserActivity : AppCompatActivity() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(wv, documentStartScript, setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(wv, scrollCaptureScript, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(wv, blobFilenameCaptureScript, setOf("*"))
         }
-        VideoJsBridge.attachToWebView(wv)
+        VideoJsBridge.attachToWebView(wv) { state ->
+            handleTabMediaStateChanged(tabRef, wv, state)
+        }
 
         wv.settings.apply {
             javaScriptEnabled = true
@@ -5719,7 +5852,11 @@ class BrowserActivity : AppCompatActivity() {
         // Preserve WebView IME / contenteditable touch focus + hybrid scroll detection (a) WebView, (b) touch delta, (c) JS bridge
         attachWebViewScrollAndTouchHandlers(wv, tabRef)
 
-        EvoDownloadHandler.attachBlobBridge(this, wv) { dlId, fileName ->
+        EvoDownloadHandler.attachBlobBridge(
+            context = this,
+            webView = wv,
+            isIncognitoProvider = { tabRef.isIncognito }
+        ) { dlId, fileName ->
             binding.punchHoleDownloadIndicator.onDownloadStarted(dlId, fileName)
         }
 
@@ -5734,6 +5871,26 @@ class BrowserActivity : AppCompatActivity() {
                 userAgent = userAgent,
                 contentDisposition = contentDisposition,
                 mimeType = mimeType,
+                isIncognito = tabRef.isIncognito,
+                onExternalScheme = { raw ->
+                    val parsed = try { Uri.parse(raw) } catch (_: Exception) { null }
+                    val scheme = parsed?.scheme?.lowercase(Locale.US).orEmpty()
+                    if (parsed != null && scheme.isNotEmpty()) {
+                        handleNonWebExternalRedirect(
+                            view = wv,
+                            tab = tabRef,
+                            uri = parsed,
+                            rawUrl = raw,
+                            scheme = scheme,
+                            hasGesture = true
+                        )
+                    } else {
+                        false
+                    }
+                },
+                onDuplicatePrompt = { match, req ->
+                    showDuplicateDownloadModal(match, req)
+                },
                 onDownloadStarted = { dlId, fileName ->
                     binding.punchHoleDownloadIndicator.onDownloadStarted(dlId, fileName)
                 }
@@ -6049,6 +6206,22 @@ class BrowserActivity : AppCompatActivity() {
                         }
                     }
                     return false
+                }
+
+                if (scheme == "blob" || (scheme == "data" && !rawUrl.startsWith("data:text/html", ignoreCase = true) && request?.hasGesture() == true)) {
+                    EvoDownloadHandler.handleDownload(
+                        context = this@BrowserActivity,
+                        webView = view,
+                        url = rawUrl,
+                        userAgent = view?.settings?.userAgentString,
+                        contentDisposition = null,
+                        mimeType = null,
+                        isIncognito = tabRef.isIncognito,
+                        onDownloadStarted = { dlId, fileName ->
+                            binding.punchHoleDownloadIndicator.onDownloadStarted(dlId, fileName)
+                        }
+                    )
+                    return true
                 }
 
                 if (scheme == "about" || scheme == "javascript" || scheme == "data" || scheme == "blob") {
@@ -6751,6 +6924,133 @@ class BrowserActivity : AppCompatActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
+    private fun handleTabMediaStateChanged(
+        tab: BrowserTab,
+        wv: WebView,
+        state: VideoJsBridge.PlaybackState
+    ) {
+        if (isFinishing || isDestroyed) return
+        val host = tab.currentHost.orEmpty().ifBlank {
+            try {
+                Uri.parse(wv.url ?: tab.savedUrl).host.orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+        }
+        val title = tab.savedTitle.ifBlank { wv.title.orEmpty() }
+        MediaPlaybackCoordinator.onTabMediaStateChanged(
+            context = applicationContext,
+            tabId = tab.id,
+            webView = wv,
+            pageTitle = title,
+            pageHost = host,
+            isIncognito = tab.isIncognito,
+            state = state
+        )
+        if (isInPictureInPictureMode &&
+            tab == (customVideoOwnerTab ?: activeTab()) &&
+            pipControlsPlaying != state.isPlaying
+        ) {
+            refreshActivePipActions(state.isPlaying)
+        }
+    }
+
+    private fun buildPipToggleRemoteAction(isPlaying: Boolean): RemoteAction {
+        val intent = Intent(this, MediaActionReceiver::class.java).apply {
+            action = MediaActionReceiver.ACTION_PIP_TOGGLE
+        }
+        val pi = PendingIntent.getBroadcast(
+            this,
+            9120,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val icon = Icon.createWithResource(
+            this,
+            if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
+        )
+        val label = if (isPlaying) "Pause" else "Play"
+        return RemoteAction(icon, label, label, pi)
+    }
+
+    private fun buildPipParams(
+        aspectRatio: Rational,
+        sourceRect: Rect,
+        isPlaying: Boolean
+    ): PictureInPictureParams {
+        pipControlsPlaying = isPlaying
+        return PictureInPictureParams.Builder()
+            .setAspectRatio(aspectRatio)
+            .setSourceRectHint(sourceRect)
+            .setActions(listOf(buildPipToggleRemoteAction(isPlaying)))
+            .build()
+    }
+
+    private fun refreshActivePipActions(isPlaying: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode) return
+        try {
+            val wv = customVideoOwnerTab?.webView ?: activeWebView()
+            val st = VideoJsBridge.getCachedPlaybackState(wv)
+            val aspect = if (customVideoView != null) {
+                computePipAspectRatio()
+            } else if (st.videoWidth > 0 && st.videoHeight > 0) {
+                val ratio = (st.videoWidth.toFloat() / st.videoHeight.toFloat()).coerceIn(0.45f, 2.39f)
+                Rational((ratio * 1000f).toInt(), 1000)
+            } else {
+                Rational(16, 9)
+            }
+            val rect = Rect()
+            val hostView = if (customVideoView != null) binding.fullscreenVideoContainer else binding.webContainer
+            if (!hostView.getGlobalVisibleRect(rect) || rect.isEmpty) {
+                val dm = resources.displayMetrics
+                rect.set(0, 0, dm.widthPixels.coerceAtLeast(1), (dm.widthPixels * 9f / 16f).toInt().coerceAtLeast(1))
+            }
+            setPictureInPictureParams(buildPipParams(aspect, rect, isPlaying))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun enterInlineVideoPictureInPicture(
+        wv: WebView,
+        state: VideoJsBridge.PlaybackState
+    ): Boolean {
+        if (!isPipSupported()) return false
+        return try {
+            isInlinePipSession = true
+            val ratio = if (state.videoWidth > 0 && state.videoHeight > 0) {
+                (state.videoWidth.toFloat() / state.videoHeight.toFloat()).coerceIn(0.45f, 2.39f)
+            } else {
+                16f / 9f
+            }
+            val aspect = Rational((ratio * 1000f).toInt(), 1000)
+            val webRect = Rect()
+            if (!wv.getGlobalVisibleRect(webRect) || webRect.isEmpty) {
+                val dm = resources.displayMetrics
+                webRect.set(0, 0, dm.widthPixels.coerceAtLeast(1), (dm.widthPixels * 9f / 16f).toInt().coerceAtLeast(1))
+            }
+            val sourceRect = if (state.rectRightNorm > state.rectLeftNorm && state.rectBottomNorm > state.rectTopNorm) {
+                val w = webRect.width()
+                val h = webRect.height()
+                Rect(
+                    webRect.left + (w * state.rectLeftNorm).toInt(),
+                    webRect.top + (h * state.rectTopNorm).toInt(),
+                    webRect.left + (w * state.rectRightNorm).toInt(),
+                    webRect.top + (h * state.rectBottomNorm).toInt()
+                ).takeIf { !it.isEmpty && it.width() >= 16 && it.height() >= 16 } ?: webRect
+            } else {
+                webRect
+            }
+            val entered = enterPictureInPictureMode(buildPipParams(aspect, sourceRect, state.isPlaying))
+            if (!entered) {
+                isInlinePipSession = false
+            }
+            entered
+        } catch (_: Exception) {
+            isInlinePipSession = false
+            false
+        }
+    }
+
     private fun enterVideoPictureInPicture(showUnsupportedToast: Boolean = true): Boolean {
         val videoView = customVideoView
         if (videoView == null) {
@@ -6766,6 +7066,7 @@ class BrowserActivity : AppCompatActivity() {
             return false
         }
         return try {
+            isInlinePipSession = false
             // Isolate ONLY the active video view inside fullscreenVideoContainer before entering PiP
             if (isInAppMiniplayerActive) {
                 isInAppMiniplayerActive = false
@@ -6795,10 +7096,11 @@ class BrowserActivity : AppCompatActivity() {
                 val h = (w * 9f / 16f).toInt().coerceAtLeast(1)
                 sourceRect.set(0, 0, w, h)
             }
-            val params = PictureInPictureParams.Builder()
-                .setAspectRatio(computePipAspectRatio())
-                .setSourceRectHint(sourceRect)
-                .build()
+            val ownerWv = customVideoOwnerTab?.webView ?: activeWebView()
+            val isPlaying = VideoJsBridge.getCachedPlaybackState(ownerWv).let {
+                if (it.hasAnyMedia()) it.isPlaying else true
+            }
+            val params = buildPipParams(computePipAspectRatio(), sourceRect, isPlaying)
             enterPictureInPictureMode(params)
         } catch (_: Exception) {
             binding.browserFrameWrapper.visibility = View.VISIBLE
@@ -7274,6 +7576,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun disposeTabResources(tab: BrowserTab) {
+        MediaPlaybackCoordinator.onTabClosed(this, tab.id)
         if (tab == customVideoOwnerTab && customVideoView != null) {
             exitFullscreenVideo()
         }
@@ -9724,6 +10027,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         if (allowUndo) {
+            MediaPlaybackCoordinator.onTabClosed(this, removed.id)
             removed.webView?.let { wv ->
                 wv.onPause()
                 wv.visibility = View.INVISIBLE
@@ -9763,6 +10067,9 @@ class BrowserActivity : AppCompatActivity() {
             )
             showUndoCloseTabBanner(removed)
         } else {
+            if (tabs.none { it.isIncognito }) {
+                FastDownloadEngine.clearIncognitoDownloads(this)
+            }
             schedulePersistTabs()
         }
     }
@@ -9836,6 +10143,8 @@ class BrowserActivity : AppCompatActivity() {
             removeTabFromGroup(removed)
         }
         CookieManager.getInstance().flush()
+        FastDownloadEngine.clearIncognitoDownloads(this)
+        MediaPlaybackCoordinator.onIncognitoClosed(this)
         if (tabs.isEmpty()) {
             openNewTab(null, switchTo = true, isIncognito = false)
         } else {
@@ -9865,6 +10174,8 @@ class BrowserActivity : AppCompatActivity() {
             tab.webView = null
         }
         CookieManager.getInstance().flush()
+        FastDownloadEngine.clearIncognitoDownloads(this)
+        MediaPlaybackCoordinator.stopAndClose(this)
         TabSessionStore.clearSessionAsync(this)
         openNewTab(null, switchTo = true, isIncognito = false)
         Toast.makeText(this, "Closed all tabs", Toast.LENGTH_SHORT).show()
@@ -11764,6 +12075,79 @@ class BrowserActivity : AppCompatActivity() {
             .start()
     }
 
+    private fun showDuplicateDownloadModal(
+        match: DownloadFilenameResolver.DuplicateMatch,
+        request: EvoDownloadHandler.PendingDownloadRequest
+    ) {
+        val dark = isDarkUi()
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val renamedCandidate = EvoDownloadHandler.buildRenamedCandidate(this, request.fileName)
+
+        showStyledModal(
+            title = if (match.isActiveInFlight) "Download already in progress" else "File already exists",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = match.fileName
+                    textSize = 15f
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
+                    setTextColor(primary)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.MIDDLE
+                })
+                body.addView(TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (6 * resources.displayMetrics.density).toInt() }
+                    text = if (match.isActiveInFlight) {
+                        "This file is already downloading. Download another copy as \"$renamedCandidate\"?"
+                    } else {
+                        "A file with this name already exists on your device. Open the existing file or download again as \"$renamedCandidate\"."
+                    }
+                    textSize = 13.5f
+                    setTextColor(secondary)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) {
+                    closeCustomModal()
+                })
+                footer.addView(makeModalButton("Download again", accent, accent) {
+                    closeCustomModal()
+                    EvoDownloadHandler.enqueueConfirmed(
+                        context = this,
+                        request = request,
+                        overrideFileName = renamedCandidate,
+                        onDownloadStarted = { dlId, fileName ->
+                            binding.punchHoleDownloadIndicator.onDownloadStarted(dlId, fileName)
+                        }
+                    )
+                })
+                footer.addView(makeModalButton("Open", accent, accent) {
+                    closeCustomModal()
+                    if (match.isActiveInFlight) {
+                        openManager(ManagerMode.DOWNLOADS)
+                    } else {
+                        val matchedItem = match.downloadId?.let { id ->
+                            FastDownloadEngine.getItems(this).firstOrNull { it.id == id }
+                        } ?: FastDownloadEngine.DownloadItem(
+                            id = "dup_${System.currentTimeMillis()}",
+                            url = request.url,
+                            fileName = match.fileName,
+                            mimeType = match.mimeType,
+                            userAgent = request.userAgent,
+                            status = FastDownloadEngine.Status.COMPLETED,
+                            contentUri = match.contentUri
+                        )
+                        openDownloadedItem(matchedItem)
+                    }
+                })
+            }
+        )
+    }
+
     private fun openDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
         if (FastDownloadEngine.isApkDownload(entry)) {
             if (::apkInstallHelper.isInitialized) {
@@ -12681,22 +13065,28 @@ class BrowserActivity : AppCompatActivity() {
                             secondary = secondary,
                             density = density,
                             onOpen = {
+                                val tab = activeTab()
                                 val item = FastDownloadEngine.enqueue(
                                     context = this,
                                     url = media.url,
                                     fileName = media.fileName,
                                     mimeType = media.mimeType,
-                                    userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa
+                                    userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa,
+                                    referer = tab?.savedUrl.orEmpty(),
+                                    isIncognito = tab?.isIncognito == true
                                 )
                                 binding.punchHoleDownloadIndicator.onDownloadStarted(item.id, item.fileName)
                             },
                             onAction = {
+                                val tab = activeTab()
                                 val item = FastDownloadEngine.enqueue(
                                     context = this,
                                     url = media.url,
                                     fileName = media.fileName,
                                     mimeType = media.mimeType,
-                                    userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa
+                                    userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa,
+                                    referer = tab?.savedUrl.orEmpty(),
+                                    isIncognito = tab?.isIncognito == true
                                 )
                                 binding.punchHoleDownloadIndicator.onDownloadStarted(item.id, item.fileName)
                             }
@@ -12768,13 +13158,18 @@ class BrowserActivity : AppCompatActivity() {
         } else 0
 
         val meta = when (item.status) {
+            FastDownloadEngine.Status.QUEUED -> "Queued…"
             FastDownloadEngine.Status.PROBING -> item.errorMessage.ifBlank { "Connecting…" }
             FastDownloadEngine.Status.DOWNLOADING ->
                 "${item.threadsUsed}x · ${formatBytes(item.speedBytesPerSec)}/s · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)} ($pct%)"
             FastDownloadEngine.Status.COMPLETED ->
                 "${item.category.label} · ${formatBytes(item.totalBytes)} · Completed"
             FastDownloadEngine.Status.PAUSED ->
-                "Paused · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)}"
+                if (item.errorMessage.isNotBlank()) {
+                    "${item.errorMessage} · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)}"
+                } else {
+                    "Paused · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)}"
+                }
             FastDownloadEngine.Status.FAILED ->
                 "Failed: ${item.errorMessage}"
             FastDownloadEngine.Status.CANCELED ->
@@ -12802,6 +13197,7 @@ class BrowserActivity : AppCompatActivity() {
 
         if (item.status == FastDownloadEngine.Status.DOWNLOADING ||
             item.status == FastDownloadEngine.Status.PROBING ||
+            item.status == FastDownloadEngine.Status.QUEUED ||
             item.status == FastDownloadEngine.Status.PAUSED
         ) {
             card.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -12810,7 +13206,9 @@ class BrowserActivity : AppCompatActivity() {
                     (4 * density).toInt()
                 ).apply { topMargin = (6 * density).toInt() }
                 max = 100
-                isIndeterminate = item.status == FastDownloadEngine.Status.PROBING || item.totalBytes <= 0L
+                isIndeterminate = item.status == FastDownloadEngine.Status.PROBING ||
+                    item.status == FastDownloadEngine.Status.QUEUED ||
+                    item.totalBytes <= 0L
                 progress = pct
                 progressTintList = ColorStateList.valueOf(accent)
             })
@@ -12856,7 +13254,9 @@ class BrowserActivity : AppCompatActivity() {
                     confirmDeleteSingleFile(item)
                 })
             }
-            FastDownloadEngine.Status.DOWNLOADING, FastDownloadEngine.Status.PROBING -> {
+            FastDownloadEngine.Status.DOWNLOADING,
+            FastDownloadEngine.Status.PROBING,
+            FastDownloadEngine.Status.QUEUED -> {
                 actionsRow.addView(makeActionChip("Pause", accent) {
                     FastDownloadEngine.pause(this, item.id)
                 })
@@ -13023,12 +13423,17 @@ class BrowserActivity : AppCompatActivity() {
                 wv.destroy()
             }
             removed.webView = null
+            MediaPlaybackCoordinator.onTabClosed(this, removed.id)
             removeTabFromGroup(removed)
             if (removed.isIncognito) closedIncognito = true
         }
 
         if (closedIncognito) {
             CookieManager.getInstance().flush()
+            if (tabs.none { it.isIncognito }) {
+                FastDownloadEngine.clearIncognitoDownloads(this)
+                MediaPlaybackCoordinator.onIncognitoClosed(this)
+            }
         }
 
         isTabSelectionMode = false
@@ -13638,11 +14043,16 @@ class BrowserActivity : AppCompatActivity() {
                 wv.destroy()
             }
             removed.webView = null
+            MediaPlaybackCoordinator.onTabClosed(this, removed.id)
             removeTabFromGroup(removed)
             if (removed.isIncognito) closedIncognito = true
         }
         if (closedIncognito) {
             CookieManager.getInstance().flush()
+            if (tabs.none { it.isIncognito }) {
+                FastDownloadEngine.clearIncognitoDownloads(this)
+                MediaPlaybackCoordinator.onIncognitoClosed(this)
+            }
         }
         selectedTabIds.clear()
         isTabSelectionMode = false
@@ -15938,6 +16348,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing) {
+            MediaPlaybackCoordinator.onActivityFinishing(this)
+        }
         exitFullscreenVideo()
         val remainingBlocked = pendingLifetimeBlocked.getAndSet(0)
         if (remainingBlocked > 0) {

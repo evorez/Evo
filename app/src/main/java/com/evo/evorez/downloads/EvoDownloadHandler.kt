@@ -11,33 +11,47 @@ import android.os.Looper
 import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
-import android.webkit.MimeTypeMap
-import android.webkit.URLUtil
 import android.webkit.WebView
 import android.widget.Toast
 import com.evo.evorez.FastDownloadEngine
+import com.evo.evorez.PrefsManager
+import com.evo.evorez.net.SecureDnsEngine
 import org.json.JSONObject
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLDecoder
-import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 object EvoDownloadHandler {
 
+    data class PendingDownloadRequest(
+        val url: String,
+        val fileName: String,
+        val mimeType: String,
+        val userAgent: String,
+        val referer: String,
+        val isIncognito: Boolean,
+        val profileId: String,
+        val cookieSnapshot: String
+    )
+
     private const val BLOB_CHUNK_BYTES = 512 * 1024 // 512KB binary -> ~683KB Base64 (safe under 1MB Binder limit)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ioExecutor = Executors.newCachedThreadPool()
+    private val rememberedBlobNames = ConcurrentHashMap<String, String>()
 
     fun attachBlobBridge(
         context: Context,
         webView: WebView,
+        isIncognitoProvider: () -> Boolean = { false },
         onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
     ): BlobDownloadBridge {
-        val bridge = BlobDownloadBridge(context.applicationContext, onDownloadStarted)
+        val bridge = BlobDownloadBridge(context.applicationContext, isIncognitoProvider, onDownloadStarted)
         webView.addJavascriptInterface(bridge, "__evoBlobBridge")
         return bridge
     }
@@ -49,13 +63,22 @@ object EvoDownloadHandler {
         userAgent: String?,
         contentDisposition: String?,
         mimeType: String?,
+        isIncognito: Boolean = false,
+        profileId: String = "default",
+        onExternalScheme: ((rawUrl: String) -> Boolean)? = null,
+        onDuplicatePrompt: ((DownloadFilenameResolver.DuplicateMatch, PendingDownloadRequest) -> Unit)? = null,
         onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
     ) {
         val rawUrl = url?.trim().orEmpty()
         if (rawUrl.isEmpty()) return
 
-        val resolvedMime = normalizeMimeType(rawUrl, mimeType)
-        val fileName = resolveFileName(rawUrl, contentDisposition, resolvedMime)
+        val resolvedMime = DownloadFilenameResolver.normalizeMimeType(rawUrl, mimeType)
+        var fileName = DownloadFilenameResolver.resolveFileName(rawUrl, contentDisposition, resolvedMime)
+        val referer = try {
+            webView?.url.orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
 
         when {
             rawUrl.startsWith("blob:", ignoreCase = true) -> {
@@ -63,35 +86,214 @@ object EvoDownloadHandler {
                     showToast(context, "Unable to capture blob stream")
                     return
                 }
+                val remembered = rememberedBlobNames.remove(rawUrl)
+                if (!remembered.isNullOrBlank()) {
+                    fileName = DownloadFilenameResolver.ensureNonBinExtension(remembered, resolvedMime)
+                }
                 injectBlobStreamScript(webView, rawUrl, fileName, resolvedMime)
             }
             rawUrl.startsWith("data:", ignoreCase = true) -> {
-                handleDataUriDownload(context.applicationContext, rawUrl, fileName, resolvedMime, onDownloadStarted)
+                handleDataUriDownload(
+                    appContext = context.applicationContext,
+                    dataUri = rawUrl,
+                    fallbackName = fileName,
+                    fallbackMime = resolvedMime,
+                    isIncognito = isIncognito,
+                    onDownloadStarted = onDownloadStarted
+                )
             }
             rawUrl.startsWith("tg:", ignoreCase = true) ||
                 rawUrl.startsWith("intent:", ignoreCase = true) -> {
+                if (onExternalScheme?.invoke(rawUrl) == true) return
                 handleExternalScheme(context, webView, rawUrl)
             }
             rawUrl.startsWith("http://", ignoreCase = true) ||
                 rawUrl.startsWith("https://", ignoreCase = true) -> {
                 val ua = userAgent?.takeIf { it.isNotBlank() } ?: "Mozilla/5.0"
-                try {
-                    val item = FastDownloadEngine.enqueue(
-                        context = context,
-                        url = rawUrl,
-                        fileName = fileName,
-                        mimeType = resolvedMime,
-                        userAgent = ua
-                    )
-                    onDownloadStarted(item.id, item.fileName)
+                val appContext = context.applicationContext
+                val cookieSnapshot = try {
+                    CookieManager.getInstance().getCookie(rawUrl).orEmpty()
                 } catch (_: Exception) {
-                    enqueueSystemDownloadManager(context, rawUrl, ua, fileName, resolvedMime, onDownloadStarted)
+                    ""
+                }
+                val needsHeaderPeek = DownloadFilenameResolver.parseContentDispositionFileName(contentDisposition) == null &&
+                    (DownloadFilenameResolver.extractUrlPathFileName(rawUrl) == null ||
+                        resolvedMime == "application/octet-stream" ||
+                        fileName.startsWith("download_", ignoreCase = true))
+
+                ioExecutor.execute {
+                    var finalName = fileName
+                    var finalMime = resolvedMime
+                    if (needsHeaderPeek) {
+                        val peeked = peekHeadersForFilename(appContext, rawUrl, ua, referer, cookieSnapshot)
+                        if (peeked != null) {
+                            finalMime = DownloadFilenameResolver.normalizeMimeType(
+                                peeked.finalUrl,
+                                peeked.contentType.ifBlank { resolvedMime }
+                            )
+                            finalName = DownloadFilenameResolver.refineFileName(
+                                currentName = fileName,
+                                finalUrl = peeked.finalUrl,
+                                contentDisposition = peeked.contentDisposition,
+                                contentType = finalMime,
+                                magicBytes = peeked.magicBytes
+                            )
+                        }
+                    }
+
+                    val request = PendingDownloadRequest(
+                        url = rawUrl,
+                        fileName = finalName,
+                        mimeType = finalMime,
+                        userAgent = ua,
+                        referer = referer,
+                        isIncognito = isIncognito,
+                        profileId = profileId,
+                        cookieSnapshot = cookieSnapshot
+                    )
+                    dispatchWithDuplicateCheck(appContext, request, onDuplicatePrompt, onDownloadStarted)
                 }
             }
             else -> {
+                if (onExternalScheme?.invoke(rawUrl) == true) return
                 handleExternalScheme(context, webView, rawUrl)
             }
         }
+    }
+
+    fun enqueueConfirmed(
+        context: Context,
+        request: PendingDownloadRequest,
+        overrideFileName: String? = null,
+        onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
+    ) {
+        val chosenName = overrideFileName?.takeIf { it.isNotBlank() } ?: request.fileName
+        try {
+            val item = FastDownloadEngine.enqueue(
+                context = context,
+                url = request.url,
+                fileName = chosenName,
+                mimeType = request.mimeType,
+                userAgent = request.userAgent,
+                referer = request.referer,
+                isIncognito = request.isIncognito,
+                profileId = request.profileId,
+                cookieSnapshot = request.cookieSnapshot
+            )
+            mainHandler.post { onDownloadStarted(item.id, item.fileName) }
+        } catch (_: Exception) {
+            mainHandler.post {
+                enqueueSystemDownloadManager(
+                    context = context,
+                    url = request.url,
+                    userAgent = request.userAgent,
+                    fileName = chosenName,
+                    mimeType = request.mimeType,
+                    onDownloadStarted = onDownloadStarted
+                )
+            }
+        }
+    }
+
+    fun buildRenamedCandidate(context: Context, fileName: String): String {
+        val items = FastDownloadEngine.getItems(context)
+        return DownloadFilenameResolver.buildNextAvailableFileName(context, fileName, items, items)
+    }
+
+    private fun dispatchWithDuplicateCheck(
+        appContext: Context,
+        request: PendingDownloadRequest,
+        onDuplicatePrompt: ((DownloadFilenameResolver.DuplicateMatch, PendingDownloadRequest) -> Unit)?,
+        onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
+    ) {
+        val prefs = PrefsManager(appContext)
+        val items = FastDownloadEngine.getItems(appContext)
+        val dup = DownloadFilenameResolver.findDuplicateCandidate(appContext, request.fileName, items, items)
+        if (dup == null) {
+            enqueueConfirmed(appContext, request, null, onDownloadStarted)
+            return
+        }
+
+        when (prefs.downloadDuplicateAction) {
+            PrefsManager.DuplicateDownloadAction.SKIP -> {
+                showToast(appContext, "Skipped existing ${dup.fileName}")
+            }
+            PrefsManager.DuplicateDownloadAction.AUTO_RENAME -> {
+                val unique = DownloadFilenameResolver.buildNextAvailableFileName(appContext, request.fileName, items, items)
+                enqueueConfirmed(appContext, request, unique, onDownloadStarted)
+            }
+            PrefsManager.DuplicateDownloadAction.ASK -> {
+                if (onDuplicatePrompt != null) {
+                    mainHandler.post { onDuplicatePrompt(dup, request) }
+                } else {
+                    val unique = DownloadFilenameResolver.buildNextAvailableFileName(appContext, request.fileName, items, items)
+                    enqueueConfirmed(appContext, request, unique, onDownloadStarted)
+                }
+            }
+        }
+    }
+
+    private data class HeaderPeek(
+        val finalUrl: String,
+        val contentDisposition: String,
+        val contentType: String,
+        val magicBytes: ByteArray?
+    )
+
+    private fun peekHeadersForFilename(
+        context: Context,
+        url: String,
+        userAgent: String,
+        referer: String,
+        cookieSnapshot: String
+    ): HeaderPeek? {
+        var currentUrl = url
+        var redirects = 0
+        while (redirects < 6) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = SecureDnsEngine.openConnection(currentUrl, context).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 7_000
+                    readTimeout = 7_000
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", userAgent)
+                    setRequestProperty("Accept", "*/*")
+                    setRequestProperty("Range", "bytes=0-63")
+                    if (referer.isNotBlank()) setRequestProperty("Referer", referer)
+                    if (cookieSnapshot.isNotBlank()) setRequestProperty("Cookie", cookieSnapshot)
+                }
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location")
+                    conn.disconnect()
+                    if (loc.isNullOrBlank()) return null
+                    currentUrl = URL(URL(currentUrl), loc).toString()
+                    redirects++
+                    continue
+                }
+                val disp = conn.getHeaderField("Content-Disposition").orEmpty()
+                val ctype = conn.getHeaderField("Content-Type").orEmpty()
+                val magic = try {
+                    val buf = ByteArray(64)
+                    val read = conn.inputStream.use { it.read(buf) }
+                    if (read > 0) buf.copyOf(read) else null
+                } catch (_: Exception) {
+                    null
+                }
+                return HeaderPeek(
+                    finalUrl = conn.url.toString(),
+                    contentDisposition = disp,
+                    contentType = ctype,
+                    magicBytes = magic
+                )
+            } catch (_: Exception) {
+                return null
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        return null
     }
 
     private fun enqueueSystemDownloadManager(
@@ -124,9 +326,15 @@ object EvoDownloadHandler {
     private fun handleExternalScheme(context: Context, webView: WebView?, rawUrl: String) {
         try {
             val intent = if (rawUrl.startsWith("intent:", ignoreCase = true)) {
-                Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME)
+                Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    component = null
+                    selector = null
+                }
             } else {
-                Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))
+                Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                }
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
@@ -134,6 +342,7 @@ object EvoDownloadHandler {
             try {
                 val parsed = Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME)
                 val fallback = parsed.getStringExtra("browser_fallback_url")
+                    ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
                 if (!fallback.isNullOrBlank() && webView != null) {
                     mainHandler.post { webView.loadUrl(fallback) }
                     return
@@ -151,6 +360,7 @@ object EvoDownloadHandler {
         dataUri: String,
         fallbackName: String,
         fallbackMime: String,
+        isIncognito: Boolean,
         onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
     ) {
         ioExecutor.execute {
@@ -166,13 +376,13 @@ object EvoDownloadHandler {
                 val payload = dataUri.substring(commaIdx + 1)
                 val isBase64 = header.contains(";base64", ignoreCase = true)
                 val parsedMime = header.substringBefore(';').trim().takeIf { it.contains('/') } ?: fallbackMime
-                val finalName = ensureExtension(fallbackName, parsedMime)
 
                 val bytes = if (isBase64) {
                     Base64.decode(payload.replace("\\s".toRegex(), ""), Base64.DEFAULT)
                 } else {
                     URLDecoder.decode(payload, "UTF-8").toByteArray(Charsets.UTF_8)
                 }
+                val finalName = DownloadFilenameResolver.ensureNonBinExtension(fallbackName, parsedMime, bytes)
 
                 val item = FastDownloadEngine.beginExternalDownload(
                     context = appContext,
@@ -180,7 +390,8 @@ object EvoDownloadHandler {
                     fileName = finalName,
                     mimeType = parsedMime,
                     totalBytes = bytes.size.toLong(),
-                    userAgent = "Evo-DataUri"
+                    userAgent = "Evo-DataUri",
+                    isIncognito = isIncognito
                 )
                 downloadId = item.id
                 mainHandler.post { onDownloadStarted(item.id, finalName) }
@@ -276,59 +487,6 @@ object EvoDownloadHandler {
         }
     }
 
-    private fun normalizeMimeType(url: String, mimeType: String?): String {
-        val cleaned = mimeType?.substringBefore(';')?.trim()
-        if (!cleaned.isNullOrBlank() && !cleaned.equals("application/unknown", ignoreCase = true)) {
-            return cleaned
-        }
-        if (url.startsWith("data:", ignoreCase = true)) {
-            val headerMime = url.substringAfter("data:", "").substringBefore(',').substringBefore(';').trim()
-            if (headerMime.contains('/')) return headerMime
-        }
-        return "application/octet-stream"
-    }
-
-    private fun resolveFileName(url: String, contentDisposition: String?, mimeType: String): String {
-        val guessed = if (url.startsWith("blob:", ignoreCase = true) || url.startsWith("data:", ignoreCase = true)) {
-            val dispName = parseContentDispositionFileName(contentDisposition)
-            dispName ?: "download_${System.currentTimeMillis()}"
-        } else {
-            URLUtil.guessFileName(url, contentDisposition, mimeType)
-        }
-        return ensureExtension(guessed, mimeType)
-    }
-
-    private fun parseContentDispositionFileName(disposition: String?): String? {
-        if (disposition.isNullOrBlank()) return null
-        val utf8Match = Regex("""filename\*\s*=\s*(?:UTF-8''|utf-8'')?([^;]+)""").find(disposition)
-        if (utf8Match != null) {
-            return try {
-                URLDecoder.decode(utf8Match.groupValues[1].trim().trim('"'), "UTF-8")
-                    .substringAfterLast('/')
-                    .takeIf { it.isNotBlank() }
-            } catch (_: Exception) {
-                null
-            }
-        }
-        val plainMatch = Regex("""filename\s*=\s*"?([^";]+)"?""", RegexOption.IGNORE_CASE).find(disposition)
-        return plainMatch?.groupValues?.getOrNull(1)?.trim()?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-    }
-
-    private fun ensureExtension(name: String, mimeType: String): String {
-        val safe = name.replace(Regex("""[\\/:*?"<>|]"""), "_").ifBlank { "download_${System.currentTimeMillis()}" }
-        val ext = safe.substringAfterLast('.', "")
-        if (ext.isNotEmpty() && ext.length <= 6 && !ext.equals("bin", ignoreCase = true)) {
-            return safe
-        }
-        val mapped = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType.lowercase(Locale.US))
-        return if (!mapped.isNullOrBlank()) {
-            val base = if (ext.equals("bin", ignoreCase = true)) safe.substringBeforeLast('.') else safe
-            "$base.$mapped"
-        } else {
-            safe
-        }
-    }
-
     private fun showToast(context: Context, msg: String) {
         mainHandler.post {
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -337,6 +495,7 @@ object EvoDownloadHandler {
 
     class BlobDownloadBridge(
         private val appContext: Context,
+        private val isIncognitoProvider: () -> Boolean,
         private val onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
     ) {
         private class StreamSession(
@@ -352,17 +511,28 @@ object EvoDownloadHandler {
         private val sessions = ConcurrentHashMap<String, StreamSession>()
 
         @JavascriptInterface
+        fun rememberBlobFilename(blobUrl: String?, fileName: String?) {
+            val u = blobUrl?.trim()?.takeIf { it.startsWith("blob:", ignoreCase = true) } ?: return
+            val n = fileName?.trim()?.takeIf { it.isNotEmpty() } ?: return
+            if (rememberedBlobNames.size > 64) {
+                rememberedBlobNames.clear()
+            }
+            rememberedBlobNames[u] = n
+        }
+
+        @JavascriptInterface
         fun beginBlobDownload(streamId: String, fileName: String, mimeType: String, totalBytes: Long): Boolean {
             return try {
                 val safeMime = mimeType.substringBefore(';').trim().ifBlank { "application/octet-stream" }
-                val finalName = ensureExtension(fileName, safeMime)
+                val finalName = DownloadFilenameResolver.ensureNonBinExtension(fileName, safeMime)
                 val item = FastDownloadEngine.beginExternalDownload(
                     context = appContext,
-                    url = "blob://telegram-stream/$streamId",
+                    url = "blob://stream/$streamId",
                     fileName = finalName,
                     mimeType = safeMime,
                     totalBytes = totalBytes,
-                    userAgent = "Evo-Blob"
+                    userAgent = "Evo-Blob",
+                    isIncognito = isIncognitoProvider()
                 )
                 val dir = File(appContext.cacheDir, "blob_dl").apply { mkdirs() }
                 val tempFile = File(dir, "${item.id}.part")
@@ -414,8 +584,13 @@ object EvoDownloadHandler {
                     try {
                         session.out.flush()
                         session.out.close()
-                        FastDownloadEngine.completeExternalDownload(appContext, session.downloadId, session.tempFile)
-                        showToast(appContext, "Saved ${session.fileName} to Downloads/Evo")
+                        val completed = FastDownloadEngine.completeExternalDownload(
+                            appContext,
+                            session.downloadId,
+                            session.tempFile
+                        )
+                        val savedName = completed?.fileName ?: session.fileName
+                        showToast(appContext, "Saved $savedName to Downloads/Evo")
                     } catch (e: Exception) {
                         FastDownloadEngine.failExternalDownload(
                             appContext,

@@ -16,11 +16,11 @@ import java.util.WeakHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Frame-aware HTML5 video inspection and control bridge.
+ * Frame-aware HTML5 video & audio inspection and control bridge.
  *
  * Uses [WebViewCompat.addDocumentStartJavaScript] + [WebViewCompat.addWebMessageListener]
- * when supported by the WebView provider so <video> elements inside same-origin and
- * cross-origin iframes (in addition to the main frame) can report playback state and
+ * when supported by the WebView provider so <video> and <audio> elements inside same-origin
+ * and cross-origin iframes (in addition to the main frame) can report playback state and
  * receive control commands without relying solely on main-frame [WebView.evaluateJavascript].
  *
  * Security tradeoff on [ALLOWED_ORIGIN_RULES]:
@@ -32,8 +32,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  *   1. In-script protocol gate: ignores non-HTTP(S) documents (file://, content://, data:).
  *   2. Early closure capture: the document-start IIFE grabs window.__evoVideoMsg before page
  *      scripts execute and deletes the global reference when configurable.
- *   3. Fixed command allowlist: only play/pause/toggle/seekBy/seekPercent/query are handled
- *      (never eval or arbitrary DOM/JS execution).
+ *   3. Fixed command allowlist: only play/pause/pauseAll/toggle/seekBy/seekPercent/setVolume/query
+ *      are handled (never eval or arbitrary DOM/JS execution).
  */
 object VideoJsBridge {
 
@@ -42,10 +42,6 @@ object VideoJsBridge {
     private const val FEATURE_MISSING_WARNED_LOG =
         "DOCUMENT_START_SCRIPT or WEB_MESSAGE_LISTENER not supported by current WebView provider; falling back to main-frame evaluateJavascript"
 
-    /**
-     * Scoped to "*" for arbitrary-domain browsing compatibility (see class KDoc for Chromium
-     * OriginMatcher constraints and compensating in-script HTTP(S) + command-allowlist guards).
-     */
     private val ALLOWED_ORIGIN_RULES: Set<String> = setOf("*")
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -56,9 +52,20 @@ object VideoJsBridge {
         val currentTimeSec: Float = 0f,
         val durationSec: Float = 0f,
         val hasVideo: Boolean = false,
+        val hasAudio: Boolean = false,
+        val isVideoActive: Boolean = false,
+        val videoWidth: Int = 0,
+        val videoHeight: Int = 0,
+        val rectLeftNorm: Float = 0f,
+        val rectTopNorm: Float = 0f,
+        val rectRightNorm: Float = 0f,
+        val rectBottomNorm: Float = 0f,
+        val mediaTitle: String = "",
         val isIframe: Boolean = false,
         val updatedAtMs: Long = 0L
-    )
+    ) {
+        fun hasAnyMedia(): Boolean = hasVideo || hasAudio
+    }
 
     private data class FrameEntry(
         val origin: String,
@@ -68,7 +75,7 @@ object VideoJsBridge {
     )
 
     private class WebViewSession(
-        val onStateChanged: ((PlaybackState) -> Unit)? = null
+        @Volatile var onStateChanged: ((PlaybackState) -> Unit)? = null
     ) {
         val frames = CopyOnWriteArrayList<FrameEntry>()
         var latestState: PlaybackState = PlaybackState()
@@ -77,11 +84,6 @@ object VideoJsBridge {
 
     private val sessions = Collections.synchronizedMap(WeakHashMap<WebView, WebViewSession>())
 
-    /**
-     * Core video selection expression preserved across both main-frame evaluation and
-     * per-frame document-start listeners: prioritizes actively playing visible <video>,
-     * falling back to the largest visible <video> element in the document.
-     */
     const val ACTIVE_VIDEO_JS: String = """
         (function() {
             var vids = Array.prototype.slice.call(document.querySelectorAll('video'));
@@ -107,6 +109,37 @@ object VideoJsBridge {
         })()
     """
 
+    const val ACTIVE_MEDIA_JS: String = """
+        (function() {
+            var all = Array.prototype.slice.call(document.querySelectorAll('video, audio'));
+            if (!all.length) return null;
+            function visibleArea(el) {
+                if (el.tagName !== 'VIDEO') return 0;
+                var r = el.getBoundingClientRect();
+                if (!r || r.width <= 1 || r.height <= 1) return 0;
+                return r.width * r.height;
+            }
+            function isPlaying(el) {
+                return !el.paused && !el.ended && el.readyState > 0;
+            }
+            var playingVids = all.filter(function(el) {
+                return el.tagName === 'VIDEO' && isPlaying(el) && visibleArea(el) > 0;
+            });
+            if (playingVids.length) {
+                playingVids.sort(function(a, b) { return visibleArea(b) - visibleArea(a); });
+                return playingVids[0];
+            }
+            var playingAny = all.filter(isPlaying);
+            if (playingAny.length) return playingAny[0];
+            var visibleVids = all.filter(function(el) { return visibleArea(el) > 0; });
+            if (visibleVids.length) {
+                visibleVids.sort(function(a, b) { return visibleArea(b) - visibleArea(a); });
+                return visibleVids[0];
+            }
+            return all[0];
+        })()
+    """
+
     private val DOCUMENT_START_VIDEO_SCRIPT: String = """
         (function() {
             if (window.__evoVideoBridgeInitialized) return;
@@ -122,58 +155,107 @@ object VideoJsBridge {
             var isIframe = (window.self !== window.top);
             var lastSentAt = 0;
             var lastSentPlaying = null;
+            var volumeScale = 1.0;
 
-            function pickActiveVideo() {
-                var vids = Array.prototype.slice.call(document.querySelectorAll('video'));
-                if (!vids.length) return null;
-                function visibleArea(v) {
-                    var r = v.getBoundingClientRect();
+            function pickActiveMedia() {
+                var all = Array.prototype.slice.call(document.querySelectorAll('video, audio'));
+                if (!all.length) return null;
+                function visibleArea(el) {
+                    if (el.tagName !== 'VIDEO') return 0;
+                    var r = el.getBoundingClientRect();
                     if (!r || r.width <= 1 || r.height <= 1) return 0;
                     return r.width * r.height;
                 }
-                var playing = vids.filter(function(v) {
-                    return !v.paused && !v.ended && v.readyState > 0 && visibleArea(v) > 0;
+                function isPlaying(el) {
+                    return !el.paused && !el.ended && el.readyState > 0;
+                }
+                var playingVids = all.filter(function(el) {
+                    return el.tagName === 'VIDEO' && isPlaying(el) && visibleArea(el) > 0;
                 });
-                if (playing.length) {
-                    playing.sort(function(a, b) { return visibleArea(b) - visibleArea(a); });
-                    return playing[0];
+                if (playingVids.length) {
+                    playingVids.sort(function(a, b) { return visibleArea(b) - visibleArea(a); });
+                    return playingVids[0];
                 }
-                var visible = vids.filter(function(v) { return visibleArea(v) > 0; });
-                if (visible.length) {
-                    visible.sort(function(a, b) { return visibleArea(b) - visibleArea(a); });
-                    return visible[0];
+                var playingAny = all.filter(isPlaying);
+                if (playingAny.length) return playingAny[0];
+                var visibleVids = all.filter(function(el) { return visibleArea(el) > 0; });
+                if (visibleVids.length) {
+                    visibleVids.sort(function(a, b) { return visibleArea(b) - visibleArea(a); });
+                    return visibleVids[0];
                 }
-                return vids[0];
+                return all[0];
             }
 
-            function readState(v) {
-                if (!v) {
+            function readState(el) {
+                if (!el) {
                     return {
                         type: 'state',
                         hasVideo: false,
+                        hasAudio: false,
+                        isVideoActive: false,
                         isPlaying: false,
                         currentTime: 0,
                         duration: 0,
+                        videoWidth: 0,
+                        videoHeight: 0,
+                        rectLeftNorm: 0,
+                        rectTopNorm: 0,
+                        rectRightNorm: 0,
+                        rectBottomNorm: 0,
+                        mediaTitle: '',
                         isIframe: isIframe
                     };
                 }
-                var dur = (typeof v.duration === 'number' && isFinite(v.duration) && v.duration > 0) ? v.duration : 0;
-                var cur = (typeof v.currentTime === 'number' && isFinite(v.currentTime) && v.currentTime >= 0) ? v.currentTime : 0;
-                var playing = (!v.paused && !v.ended && v.readyState > 0);
+                var isVid = (el.tagName === 'VIDEO');
+                var dur = (typeof el.duration === 'number' && isFinite(el.duration) && el.duration > 0) ? el.duration : 0;
+                var cur = (typeof el.currentTime === 'number' && isFinite(el.currentTime) && el.currentTime >= 0) ? el.currentTime : 0;
+                var playing = (!el.paused && !el.ended && el.readyState > 0);
+                var vw = 0, vh = 0;
+                var lN = 0, tN = 0, rN = 0, bN = 0;
+                var visibleVid = false;
+                if (isVid) {
+                    var rect = el.getBoundingClientRect();
+                    visibleVid = !!(rect && rect.width > 1 && rect.height > 1);
+                    vw = Math.round(el.videoWidth || (rect ? rect.width : 0) || 0);
+                    vh = Math.round(el.videoHeight || (rect ? rect.height : 0) || 0);
+                    if (!isIframe && rect && window.innerWidth > 0 && window.innerHeight > 0 && visibleVid) {
+                        lN = Math.max(0, Math.min(1, rect.left / window.innerWidth));
+                        tN = Math.max(0, Math.min(1, rect.top / window.innerHeight));
+                        rN = Math.max(0, Math.min(1, rect.right / window.innerWidth));
+                        bN = Math.max(0, Math.min(1, rect.bottom / window.innerHeight));
+                    }
+                }
+                var mTitle = '';
+                try {
+                    if (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.title) {
+                        mTitle = String(navigator.mediaSession.metadata.title);
+                    } else if (!isIframe && document.title) {
+                        mTitle = String(document.title);
+                    }
+                } catch (_) {}
                 return {
                     type: 'state',
-                    hasVideo: true,
+                    hasVideo: isVid,
+                    hasAudio: !isVid,
+                    isVideoActive: isVid && visibleVid,
                     isPlaying: playing,
                     currentTime: cur,
                     duration: dur,
+                    videoWidth: vw,
+                    videoHeight: vh,
+                    rectLeftNorm: lN,
+                    rectTopNorm: tN,
+                    rectRightNorm: rN,
+                    rectBottomNorm: bN,
+                    mediaTitle: mTitle,
                     isIframe: isIframe
                 };
             }
 
             function postState(force, reqId) {
                 var now = Date.now();
-                var v = pickActiveVideo();
-                var st = readState(v);
+                var el = pickActiveMedia();
+                var st = readState(el);
                 if (!force && !reqId && st.isPlaying === lastSentPlaying && (now - lastSentAt) < 400) {
                     return;
                 }
@@ -185,19 +267,23 @@ object VideoJsBridge {
                 } catch (_) {}
             }
 
-            function bindVideo(v) {
-                if (!v || v.__evoBound) return;
-                v.__evoBound = true;
+            function bindMedia(el) {
+                if (!el || el.__evoBound) return;
+                el.__evoBound = true;
+                if (volumeScale < 0.99 && typeof el.__evoBaseVol === 'undefined') {
+                    el.__evoBaseVol = el.volume;
+                    try { el.volume = Math.max(0, Math.min(1, el.__evoBaseVol * volumeScale)); } catch (_) {}
+                }
                 ['play', 'playing', 'pause', 'ended', 'loadedmetadata', 'emptied'].forEach(function(evt) {
-                    v.addEventListener(evt, function() { postState(true); }, true);
+                    el.addEventListener(evt, function() { postState(true); }, true);
                 });
-                v.addEventListener('timeupdate', function() { postState(false); }, true);
+                el.addEventListener('timeupdate', function() { postState(false); }, true);
             }
 
-            function scanVideos() {
-                var vids = document.querySelectorAll('video');
-                for (var i = 0; i < vids.length; i++) {
-                    bindVideo(vids[i]);
+            function scanMedia() {
+                var all = document.querySelectorAll('video, audio');
+                for (var i = 0; i < all.length; i++) {
+                    bindMedia(all[i]);
                 }
             }
 
@@ -208,40 +294,57 @@ object VideoJsBridge {
                 } catch (_) {
                     return;
                 }
-                var v = pickActiveVideo();
+                var el = pickActiveMedia();
                 var action = cmd.action;
                 if (action === 'query') {
-                    scanVideos();
+                    scanMedia();
                     postState(true, cmd.reqId || null);
                     return;
                 }
-                if (!v) return;
-                bindVideo(v);
+                if (action === 'setVolume') {
+                    var mul = Math.max(0, Math.min(1, Number(cmd.multiplier)));
+                    if (!isFinite(mul)) mul = 1.0;
+                    volumeScale = mul;
+                    document.querySelectorAll('video, audio').forEach(function(item) {
+                        try {
+                            if (mul < 0.99) {
+                                if (typeof item.__evoBaseVol === 'undefined') item.__evoBaseVol = item.volume;
+                                item.volume = Math.max(0, Math.min(1, item.__evoBaseVol * mul));
+                            } else if (typeof item.__evoBaseVol === 'number') {
+                                item.volume = item.__evoBaseVol;
+                                delete item.__evoBaseVol;
+                            }
+                        } catch (_) {}
+                    });
+                    return;
+                }
+                if (!el) return;
+                bindMedia(el);
                 try {
                     if (action === 'play') {
-                        var p = v.play();
+                        var p = el.play();
                         if (p && typeof p.catch === 'function') p.catch(function() {});
                     } else if (action === 'pause') {
-                        v.pause();
+                        el.pause();
                     } else if (action === 'pauseAll') {
-                        document.querySelectorAll('video').forEach(function(item) {
+                        document.querySelectorAll('video, audio').forEach(function(item) {
                             try { item.pause(); } catch (_) {}
                         });
                     } else if (action === 'toggle') {
-                        if (v.paused || v.ended) {
-                            var pr = v.play();
+                        if (el.paused || el.ended) {
+                            var pr = el.play();
                             if (pr && typeof pr.catch === 'function') pr.catch(function() {});
                         } else {
-                            v.pause();
+                            el.pause();
                         }
                     } else if (action === 'seekBy') {
                         var delta = Number(cmd.delta) || 0;
-                        var dur = (isFinite(v.duration) && v.duration > 0) ? v.duration : Infinity;
-                        v.currentTime = Math.max(0, Math.min(dur, (v.currentTime || 0) + delta));
+                        var dur = (isFinite(el.duration) && el.duration > 0) ? el.duration : Infinity;
+                        el.currentTime = Math.max(0, Math.min(dur, (el.currentTime || 0) + delta));
                     } else if (action === 'seekPercent') {
                         var pct = Math.max(0, Math.min(1, Number(cmd.percent) || 0));
-                        if (isFinite(v.duration) && v.duration > 0) {
-                            v.currentTime = v.duration * pct;
+                        if (isFinite(el.duration) && el.duration > 0) {
+                            el.currentTime = el.duration * pct;
                         }
                     }
                     postState(true, cmd.reqId || null);
@@ -253,26 +356,26 @@ object VideoJsBridge {
             } catch (_) {}
 
             document.addEventListener('play', function(e) {
-                if (e && e.target && e.target.tagName === 'VIDEO') {
-                    bindVideo(e.target);
+                if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {
+                    bindMedia(e.target);
                     postState(true);
                 }
             }, true);
 
             document.addEventListener('pause', function(e) {
-                if (e && e.target && e.target.tagName === 'VIDEO') {
-                    bindVideo(e.target);
+                if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {
+                    bindMedia(e.target);
                     postState(true);
                 }
             }, true);
 
             if (document.readyState === 'loading') {
                 document.addEventListener('DOMContentLoaded', function() {
-                    scanVideos();
+                    scanMedia();
                     postState(true);
                 }, { once: true });
             } else {
-                scanVideos();
+                scanMedia();
                 postState(true);
             }
 
@@ -285,7 +388,8 @@ object VideoJsBridge {
                         for (var j = 0; j < added.length; j++) {
                             var node = added[j];
                             if (!node || node.nodeType !== 1) continue;
-                            if (node.tagName === 'VIDEO' || (node.querySelector && node.querySelector('video'))) {
+                            if (node.tagName === 'VIDEO' || node.tagName === 'AUDIO' ||
+                                (node.querySelector && node.querySelector('video, audio'))) {
                                 found = true;
                                 break;
                             }
@@ -293,7 +397,7 @@ object VideoJsBridge {
                         if (found) break;
                     }
                     if (found) {
-                        scanVideos();
+                        scanMedia();
                         postState(true);
                     }
                 });
@@ -313,7 +417,10 @@ object VideoJsBridge {
         onStateChanged: ((PlaybackState) -> Unit)? = null
     ) {
         val existing = sessions[webView]
-        if (existing != null && existing.scriptHandlerAttached) return
+        if (existing != null && existing.scriptHandlerAttached) {
+            if (onStateChanged != null) existing.onStateChanged = onStateChanged
+            return
+        }
 
         val session = WebViewSession(onStateChanged)
         sessions[webView] = session
@@ -367,11 +474,6 @@ object VideoJsBridge {
         return sessions[webView]?.latestState ?: PlaybackState()
     }
 
-    /**
-     * Queries the best active video playback state across frames (using live iframe/main-frame
-     * bridge state when available, plus a main-frame [WebView.evaluateJavascript] fallback).
-     * Always invokes [callback] with a safe default `(false, 0f, 0f)` if [webView] is null.
-     */
     fun queryPlaybackState(
         webView: WebView?,
         callback: (isPlaying: Boolean, currentTimeSec: Float, durationSec: Float) -> Unit
@@ -383,23 +485,23 @@ object VideoJsBridge {
 
         val session = sessions[webView]
         val cached = session?.latestState
-        if (cached != null && cached.hasVideo && (cached.isPlaying || cached.isIframe)) {
+        if (cached != null && cached.hasAnyMedia() && (cached.isPlaying || cached.isIframe)) {
             mainHandler.post {
                 callback(cached.isPlaying, cached.currentTimeSec, cached.durationSec)
             }
-            // Also refresh active frames asynchronously for subsequent queries.
             dispatchFrameCommand(session, JSONObject().put("action", "query"))
             return
         }
 
         val js = """
             (function() {
-                var v = $ACTIVE_VIDEO_JS;
-                if (!v) return JSON.stringify({ hasVideo: false, isPlaying: false, currentTime: 0, duration: 0 });
-                var dur = (typeof v.duration === 'number' && isFinite(v.duration) && v.duration > 0) ? v.duration : 0;
-                var cur = (typeof v.currentTime === 'number' && isFinite(v.currentTime) && v.currentTime >= 0) ? v.currentTime : 0;
-                var playing = (!v.paused && !v.ended && v.readyState > 0);
-                return JSON.stringify({ hasVideo: true, isPlaying: playing, currentTime: cur, duration: dur });
+                var el = $ACTIVE_MEDIA_JS;
+                if (!el) return JSON.stringify({ hasVideo: false, hasAudio: false, isPlaying: false, currentTime: 0, duration: 0 });
+                var isVid = (el.tagName === 'VIDEO');
+                var dur = (typeof el.duration === 'number' && isFinite(el.duration) && el.duration > 0) ? el.duration : 0;
+                var cur = (typeof el.currentTime === 'number' && isFinite(el.currentTime) && el.currentTime >= 0) ? el.currentTime : 0;
+                var playing = (!el.paused && !el.ended && el.readyState > 0);
+                return JSON.stringify({ hasVideo: isVid, hasAudio: !isVid, isPlaying: playing, currentTime: cur, duration: dur });
             })();
         """.trimIndent()
 
@@ -407,7 +509,7 @@ object VideoJsBridge {
             try {
                 webView.evaluateJavascript(js) { raw ->
                     val parsed = parsePlaybackJson(raw, cached)
-                    if (parsed.hasVideo && session != null) {
+                    if (parsed.hasAnyMedia() && session != null) {
                         session.latestState = parsed
                     }
                     callback(parsed.isPlaying, parsed.currentTimeSec, parsed.durationSec)
@@ -423,7 +525,7 @@ object VideoJsBridge {
         val session = sessions[webView]
         val sentToFrames = dispatchFrameCommand(session, JSONObject().put("action", "play"))
         if (!sentToFrames || session?.latestState?.isIframe != true) {
-            runMainFrameJs(webView, "var v = $ACTIVE_VIDEO_JS; if (v) { var p = v.play(); if (p && p.catch) p.catch(function(){}); }")
+            runMainFrameJs(webView, "var el = $ACTIVE_MEDIA_JS; if (el) { var p = el.play(); if (p && p.catch) p.catch(function(){}); }")
         }
     }
 
@@ -432,7 +534,7 @@ object VideoJsBridge {
         val session = sessions[webView]
         val sentToFrames = dispatchFrameCommand(session, JSONObject().put("action", "pause"))
         if (!sentToFrames || session?.latestState?.isIframe != true) {
-            runMainFrameJs(webView, "var v = $ACTIVE_VIDEO_JS; if (v) v.pause();")
+            runMainFrameJs(webView, "var el = $ACTIVE_MEDIA_JS; if (el) el.pause();")
         }
     }
 
@@ -440,7 +542,30 @@ object VideoJsBridge {
         if (webView == null) return
         val session = sessions[webView]
         dispatchFrameCommand(session, JSONObject().put("action", "pauseAll"))
-        runMainFrameJs(webView, "document.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(_){} });")
+        runMainFrameJs(webView, "document.querySelectorAll('video, audio').forEach(function(m){ try{ m.pause(); }catch(_){} });")
+    }
+
+    fun setVolumeMultiplier(webView: WebView?, multiplier01: Float) {
+        if (webView == null || !multiplier01.isFinite()) return
+        val clamped = multiplier01.coerceIn(0f, 1f)
+        val session = sessions[webView]
+        dispatchToAllFrames(session, JSONObject().put("action", "setVolume").put("multiplier", clamped.toDouble()))
+        runMainFrameJs(
+            webView,
+            """
+            document.querySelectorAll('video, audio').forEach(function(item) {
+                try {
+                    if ($clamped < 0.99) {
+                        if (typeof item.__evoBaseVol === 'undefined') item.__evoBaseVol = item.volume;
+                        item.volume = Math.max(0, Math.min(1, item.__evoBaseVol * $clamped));
+                    } else if (typeof item.__evoBaseVol === 'number') {
+                        item.volume = item.__evoBaseVol;
+                        delete item.__evoBaseVol;
+                    }
+                } catch(_) {}
+            });
+            """.trimIndent()
+        )
     }
 
     fun togglePlayPause(webView: WebView?, onResult: ((isNowPlaying: Boolean) -> Unit)? = null) {
@@ -450,7 +575,7 @@ object VideoJsBridge {
         }
         val session = sessions[webView]
         val activeFrame = selectBestFrame(session)
-        if (activeFrame != null && activeFrame.lastState.hasVideo) {
+        if (activeFrame != null && activeFrame.lastState.hasAnyMedia()) {
             val expectedPlaying = !activeFrame.lastState.isPlaying
             val cmd = JSONObject().put("action", "toggle")
             try {
@@ -463,14 +588,14 @@ object VideoJsBridge {
 
         val js = """
             (function() {
-                var v = $ACTIVE_VIDEO_JS;
-                if (!v) return false;
-                if (v.paused || v.ended) {
-                    var p = v.play();
+                var el = $ACTIVE_MEDIA_JS;
+                if (!el) return false;
+                if (el.paused || el.ended) {
+                    var p = el.play();
                     if (p && p.catch) p.catch(function(){});
                     return true;
                 } else {
-                    v.pause();
+                    el.pause();
                     return false;
                 }
             })();
@@ -495,10 +620,10 @@ object VideoJsBridge {
             runMainFrameJs(
                 webView,
                 """
-                var v = $ACTIVE_VIDEO_JS;
-                if (v) {
-                    var dur = (isFinite(v.duration) && v.duration > 0) ? v.duration : Infinity;
-                    v.currentTime = Math.max(0, Math.min(dur, (v.currentTime || 0) + ($deltaSeconds)));
+                var el = $ACTIVE_MEDIA_JS;
+                if (el) {
+                    var dur = (isFinite(el.duration) && el.duration > 0) ? el.duration : Infinity;
+                    el.currentTime = Math.max(0, Math.min(dur, (el.currentTime || 0) + ($deltaSeconds)));
                 }
                 """.trimIndent()
             )
@@ -515,9 +640,9 @@ object VideoJsBridge {
             runMainFrameJs(
                 webView,
                 """
-                var v = $ACTIVE_VIDEO_JS;
-                if (v && isFinite(v.duration) && v.duration > 0) {
-                    v.currentTime = v.duration * $clamped;
+                var el = $ACTIVE_MEDIA_JS;
+                if (el && isFinite(el.duration) && el.duration > 0) {
+                    el.currentTime = el.duration * $clamped;
                 }
                 """.trimIndent()
             )
@@ -587,6 +712,15 @@ object VideoJsBridge {
                 currentTimeSec = json.optDouble("currentTime", 0.0).toFloat().coerceAtLeast(0f),
                 durationSec = json.optDouble("duration", 0.0).toFloat().coerceAtLeast(0f),
                 hasVideo = json.optBoolean("hasVideo", false),
+                hasAudio = json.optBoolean("hasAudio", false),
+                isVideoActive = json.optBoolean("isVideoActive", false),
+                videoWidth = json.optInt("videoWidth", 0).coerceAtLeast(0),
+                videoHeight = json.optInt("videoHeight", 0).coerceAtLeast(0),
+                rectLeftNorm = json.optDouble("rectLeftNorm", 0.0).toFloat().coerceIn(0f, 1f),
+                rectTopNorm = json.optDouble("rectTopNorm", 0.0).toFloat().coerceIn(0f, 1f),
+                rectRightNorm = json.optDouble("rectRightNorm", 0.0).toFloat().coerceIn(0f, 1f),
+                rectBottomNorm = json.optDouble("rectBottomNorm", 0.0).toFloat().coerceIn(0f, 1f),
+                mediaTitle = json.optString("mediaTitle", ""),
                 isIframe = json.optBoolean("isIframe", !isMainFrame),
                 updatedAtMs = System.currentTimeMillis()
             )
@@ -601,20 +735,34 @@ object VideoJsBridge {
 
     private fun recomputeBestSessionState(session: WebViewSession): PlaybackState {
         val frames = session.frames
-        val playing = frames.firstOrNull { it.lastState.hasVideo && it.lastState.isPlaying }
+        val playing = frames.firstOrNull { it.lastState.hasAnyMedia() && it.lastState.isPlaying }
         if (playing != null) return playing.lastState
-        val anyVideo = frames.firstOrNull { it.lastState.hasVideo }
-        if (anyVideo != null) return anyVideo.lastState
+        val anyMedia = frames.firstOrNull { it.lastState.hasAnyMedia() }
+        if (anyMedia != null) return anyMedia.lastState
         return PlaybackState(updatedAtMs = System.currentTimeMillis())
     }
 
     private fun selectBestFrame(session: WebViewSession?): FrameEntry? {
         if (session == null) return null
         val frames = session.frames
-        return frames.firstOrNull { it.lastState.hasVideo && it.lastState.isPlaying }
-            ?: frames.firstOrNull { it.lastState.hasVideo }
+        return frames.firstOrNull { it.lastState.hasAnyMedia() && it.lastState.isPlaying }
+            ?: frames.firstOrNull { it.lastState.hasAnyMedia() }
             ?: frames.firstOrNull { it.isMainFrame }
             ?: frames.firstOrNull()
+    }
+
+    private fun dispatchToAllFrames(session: WebViewSession?, cmd: JSONObject) {
+        if (session == null || session.frames.isEmpty()) return
+        val payload = cmd.toString()
+        val stale = ArrayList<FrameEntry>()
+        for (frame in session.frames) {
+            try {
+                frame.replyProxy.postMessage(payload)
+            } catch (_: Throwable) {
+                stale.add(frame)
+            }
+        }
+        if (stale.isNotEmpty()) session.frames.removeAll(stale.toSet())
     }
 
     private fun dispatchFrameCommand(session: WebViewSession?, cmd: JSONObject): Boolean {
@@ -657,7 +805,7 @@ object VideoJsBridge {
 
     private fun parsePlaybackJson(raw: String?, fallback: PlaybackState?): PlaybackState {
         if (raw.isNullOrBlank() || raw == "null") {
-            return fallback?.takeIf { it.hasVideo } ?: PlaybackState()
+            return fallback?.takeIf { it.hasAnyMedia() } ?: PlaybackState()
         }
         return try {
             val unquoted = if (raw.startsWith("\"") && raw.endsWith("\"")) {
@@ -671,11 +819,12 @@ object VideoJsBridge {
                 currentTimeSec = obj.optDouble("currentTime", 0.0).toFloat().coerceAtLeast(0f),
                 durationSec = obj.optDouble("duration", 0.0).toFloat().coerceAtLeast(0f),
                 hasVideo = obj.optBoolean("hasVideo", false),
+                hasAudio = obj.optBoolean("hasAudio", false),
                 isIframe = false,
                 updatedAtMs = System.currentTimeMillis()
             )
         } catch (_: Throwable) {
-            fallback?.takeIf { it.hasVideo } ?: PlaybackState()
+            fallback?.takeIf { it.hasAnyMedia() } ?: PlaybackState()
         }
     }
 }

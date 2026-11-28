@@ -516,6 +516,17 @@ class PunchHoleDownloadIndicator @JvmOverloads constructor(
         }
         val item = items.firstOrNull { it.id == currentId } ?: return
         when (item.status) {
+            FastDownloadEngine.Status.QUEUED -> {
+                isPausedState = false
+                isShowingTerminalState = false
+                mainHandler.removeCallbacks(collapseRunnable)
+                applyProgressVisuals(
+                    title = item.fileName,
+                    subtitle = "Queued…",
+                    progressPercent = -1
+                )
+                expandCapsule()
+            }
             FastDownloadEngine.Status.PROBING -> {
                 isPausedState = false
                 isShowingTerminalState = false

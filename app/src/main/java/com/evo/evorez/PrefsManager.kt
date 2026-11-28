@@ -207,6 +207,17 @@ class PrefsManager(context: Context) {
         SYSTEM_PIP_ON_EXIT
     }
 
+    enum class DownloadMode {
+        NORMAL,
+        FAST
+    }
+
+    enum class DuplicateDownloadAction {
+        ASK,
+        AUTO_RENAME,
+        SKIP
+    }
+
     enum class SecureDnsProvider(
         val label: String,
         val shortLabel: String,
@@ -505,6 +516,14 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_POPUP_VIDEO_MODE, value.name).apply()
 
+    var backgroundAudioEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BACKGROUND_AUDIO_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_BACKGROUND_AUDIO_ENABLED, value).apply()
+
+    var minimizeVideoPipEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MINIMIZE_VIDEO_PIP_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_MINIMIZE_VIDEO_PIP_ENABLED, value).apply()
+
     var themeMode: ThemeMode
         get() {
             val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)
@@ -570,6 +589,69 @@ class PrefsManager(context: Context) {
         get() = prefs.getString(KEY_BROWSER_DOWNLOADS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_BROWSER_DOWNLOADS, value).apply()
 
+    var downloadMode: DownloadMode
+        get() {
+            val raw = prefs.getString(KEY_DL_MODE, DownloadMode.FAST.name)
+            return DownloadMode.entries.firstOrNull { it.name == raw } ?: DownloadMode.FAST
+        }
+        set(value) = prefs.edit().putString(KEY_DL_MODE, value.name).apply()
+
+    var downloadFastMaxConnections: Int
+        get() = prefs.getInt(KEY_DL_FAST_MAX_CONNECTIONS, 30).coerceIn(1, 30)
+        set(value) = prefs.edit().putInt(KEY_DL_FAST_MAX_CONNECTIONS, value.coerceIn(1, 30)).apply()
+
+    var downloadAdaptiveFallback: Boolean
+        get() = prefs.getBoolean(KEY_DL_ADAPTIVE_FALLBACK, true)
+        set(value) = prefs.edit().putBoolean(KEY_DL_ADAPTIVE_FALLBACK, value).apply()
+
+    var downloadMaxRetries: Int
+        get() {
+            val v = prefs.getInt(KEY_DL_MAX_RETRIES, 10)
+            return when (v) {
+                5, 10, 100, RETRY_INFINITE -> v
+                else -> 10
+            }
+        }
+        set(value) {
+            val normalized = when (value) {
+                5, 10, 100, RETRY_INFINITE -> value
+                else -> 10
+            }
+            prefs.edit().putInt(KEY_DL_MAX_RETRIES, normalized).apply()
+        }
+
+    var downloadMaxConcurrent: Int
+        get() = prefs.getInt(KEY_DL_MAX_CONCURRENT, 3).coerceIn(1, 6)
+        set(value) {
+            val clampedMax = value.coerceIn(1, 6)
+            val curMin = prefs.getInt(KEY_DL_MIN_CONCURRENT, 1).coerceIn(1, clampedMax)
+            prefs.edit()
+                .putInt(KEY_DL_MAX_CONCURRENT, clampedMax)
+                .putInt(KEY_DL_MIN_CONCURRENT, curMin)
+                .apply()
+        }
+
+    var downloadMinConcurrent: Int
+        get() {
+            val maxC = downloadMaxConcurrent
+            return prefs.getInt(KEY_DL_MIN_CONCURRENT, 1).coerceIn(1, maxC)
+        }
+        set(value) {
+            val maxC = downloadMaxConcurrent
+            prefs.edit().putInt(KEY_DL_MIN_CONCURRENT, value.coerceIn(1, maxC)).apply()
+        }
+
+    var downloadDuplicateAction: DuplicateDownloadAction
+        get() {
+            val raw = prefs.getString(KEY_DL_DUPLICATE_ACTION, DuplicateDownloadAction.ASK.name)
+            return DuplicateDownloadAction.entries.firstOrNull { it.name == raw } ?: DuplicateDownloadAction.ASK
+        }
+        set(value) = prefs.edit().putString(KEY_DL_DUPLICATE_ACTION, value.name).apply()
+
+    var downloadBatterySaverCap: Boolean
+        get() = prefs.getBoolean(KEY_DL_BATTERY_SAVER_CAP, true)
+        set(value) = prefs.edit().putBoolean(KEY_DL_BATTERY_SAVER_CAP, value).apply()
+
     var searchEngine: SearchEngine
         get() {
             val raw = prefs.getString(KEY_SEARCH_ENGINE, null)
@@ -581,6 +663,14 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.name).apply()
 
+    var onboardingDone: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
+
+    var defaultBrowserPromptShown: Boolean
+        get() = prefs.getBoolean(KEY_DEFAULT_BROWSER_PROMPT_SHOWN, false)
+        set(value) = prefs.edit().putBoolean(KEY_DEFAULT_BROWSER_PROMPT_SHOWN, value).apply()
+
     fun runStartupMigrations(context: Context) {
         val needSearchMigration = !prefs.getBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, false)
         val needBarPlacementMigration = !prefs.getBoolean(KEY_BAR_PLACEMENT_MIGRATION_DONE, false)
@@ -589,12 +679,14 @@ class PrefsManager(context: Context) {
         val needHomeNoStandardMigration = !prefs.getBoolean(KEY_HOME_LAYOUT_NO_STANDARD_DONE, false)
         val needGlassModeMigration = !prefs.getBoolean(KEY_GLASS_MODE_MIGRATION_DONE, false)
         val needKeepScreenOnMigration = !prefs.getBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, false)
+        val needOnboardingMigration = !prefs.getBoolean(KEY_ONBOARDING_MIGRATION_DONE, false)
         val needLegacyEdgeGapCleanup = prefs.contains("bar_edge_gap") ||
             prefs.contains("bar_edge_gap_migration_done") ||
             prefs.contains("bar_edge_gap_none_migration_done")
         if (!needSearchMigration && !needBarPlacementMigration && !needLegacyEdgeGapCleanup &&
             !needClearOnExitMigration && !needHomePresetMigration &&
-            !needHomeNoStandardMigration && !needGlassModeMigration && !needKeepScreenOnMigration
+            !needHomeNoStandardMigration && !needGlassModeMigration && !needKeepScreenOnMigration &&
+            !needOnboardingMigration
         ) return
 
         val isExistingInstall = hasExistingInstallData(context)
@@ -724,6 +816,19 @@ class PrefsManager(context: Context) {
             }
             edit.apply()
         }
+
+        if (needOnboardingMigration) {
+            val edit = prefs.edit().putBoolean(KEY_ONBOARDING_MIGRATION_DONE, true)
+            if (isExistingInstall) {
+                if (!prefs.contains(KEY_ONBOARDING_DONE)) {
+                    edit.putBoolean(KEY_ONBOARDING_DONE, true)
+                }
+                if (!prefs.contains(KEY_DEFAULT_BROWSER_PROMPT_SHOWN)) {
+                    edit.putBoolean(KEY_DEFAULT_BROWSER_PROMPT_SHOWN, true)
+                }
+            }
+            edit.apply()
+        }
     }
 
     private fun hasExistingInstallData(context: Context): Boolean {
@@ -737,12 +842,16 @@ class PrefsManager(context: Context) {
             KEY_HOME_PRESET_MIGRATION_DONE,
             KEY_HOME_LAYOUT_NO_STANDARD_DONE,
             KEY_GLASS_MODE_MIGRATION_DONE,
-            KEY_KEEP_SCREEN_ON_MIGRATION_DONE
+            KEY_KEEP_SCREEN_ON_MIGRATION_DONE,
+            KEY_ONBOARDING_DONE,
+            KEY_ONBOARDING_MIGRATION_DONE,
+            KEY_DEFAULT_BROWSER_PROMPT_SHOWN
         )
         val hasPriorPrefs = prefs.all.keys.any { it !in migrationKeys }
         if (hasPriorPrefs) return true
         if (context.getDatabasePath("evo_browser.db").exists()) return true
         if (File(context.filesDir, "adblock_dynamic_hosts.txt").exists()) return true
+        if (File(context.filesDir, "tabs_session/session.json").exists()) return true
         return isPackageUpgraded(context)
     }
 
@@ -1481,6 +1590,9 @@ class PrefsManager(context: Context) {
 
     companion object {
         const val KEY_IMMERSIVE_MODE = "immersive_mode"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_ONBOARDING_MIGRATION_DONE = "onboarding_migration_done"
+        private const val KEY_DEFAULT_BROWSER_PROMPT_SHOWN = "default_browser_prompt_shown"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_KEEP_SCREEN_ON_MIGRATION_DONE = "keep_screen_on_migration_done"
         private const val KEY_APK_INSTALL_WARNING_ACKED = "apk_install_warning_acked"
@@ -1536,6 +1648,8 @@ class PrefsManager(context: Context) {
         const val KEY_BAR_STYLE = "bar_style"
         private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
         private const val KEY_POPUP_VIDEO_MODE = "popup_video_mode"
+        private const val KEY_BACKGROUND_AUDIO_ENABLED = "media_background_audio"
+        private const val KEY_MINIMIZE_VIDEO_PIP_ENABLED = "media_minimize_video_pip"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ACCENT_THEME = "accent_theme"
         private const val KEY_ADBLOCK_ENABLED = "adblock_enabled"
@@ -1548,6 +1662,15 @@ class PrefsManager(context: Context) {
         private const val KEY_TOTAL_BLOCKED_LIFETIME = "total_blocked_lifetime"
         private const val KEY_CUSTOM_SHORTCUTS = "custom_shortcuts_json"
         private const val KEY_BROWSER_DOWNLOADS = "browser_downloads_json"
+        private const val KEY_DL_MODE = "dl_mode"
+        private const val KEY_DL_FAST_MAX_CONNECTIONS = "dl_fast_max_connections"
+        private const val KEY_DL_ADAPTIVE_FALLBACK = "dl_adaptive_fallback"
+        private const val KEY_DL_MAX_RETRIES = "dl_max_retries"
+        private const val KEY_DL_MAX_CONCURRENT = "dl_max_concurrent"
+        private const val KEY_DL_MIN_CONCURRENT = "dl_min_concurrent"
+        private const val KEY_DL_DUPLICATE_ACTION = "dl_duplicate_action"
+        private const val KEY_DL_BATTERY_SAVER_CAP = "dl_battery_saver_cap"
+        const val RETRY_INFINITE = -1
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_SEARCH_ENGINE_MIGRATION_DONE = "search_engine_migration_done"
         private const val KEY_HOMEPAGE_LAYOUT = "homepage_layout"
