@@ -998,6 +998,15 @@
                     android:textColor="?android:attr/textColorPrimary"
                     android:textSize="14sp" />
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchLinkOpenInSourceGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/link_open_in_source_group_label"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="14sp" />
+
             </LinearLayout>
 
             <!-- Display & Behavior Section -->

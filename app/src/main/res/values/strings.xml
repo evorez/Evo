@@ -276,6 +276,7 @@
     <string name="download_storage_note">Files save to Downloads/Evo. Incognito downloads are isolated from disk history and clear when the last Private tab closes.</string>
     <string name="incognito_download_saved_note">Saved to Downloads. Incognito does not delete downloaded files.</string>
     <string name="incognito_download_failed">Private download failed</string>
+    <string name="link_open_in_source_group_label">Open links from a grouped tab in the same group</string>
 
     <string name="media_notif_default_title">Playing media</string>
     <string name="media_notif_incognito_title">Private playback</string>

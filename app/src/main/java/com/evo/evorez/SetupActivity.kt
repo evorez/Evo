@@ -548,6 +548,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
+        binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
 
         isBindingState = false
     }
@@ -724,6 +725,10 @@ class SetupActivity : AppCompatActivity() {
                 prefs.markHomepageCustomized()
                 updateStartPageSummary()
             }
+        }
+
+        binding.switchLinkOpenInSourceGroup.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.linkOpenInSourceGroup = isChecked
         }
     }
 

@@ -11,6 +11,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -426,6 +427,9 @@ class BrowserActivity : AppCompatActivity() {
     private var addressBarPosPopup: android.widget.PopupWindow? = null
     private var menuQuickPopup: android.widget.PopupWindow? = null
     private var tabCardContextPopup: android.widget.PopupWindow? = null
+    private var linkContextPopup: android.widget.PopupWindow? = null
+    private var lastWebLongPressWindowX = 0
+    private var lastWebLongPressWindowY = 0
     private var groupChipTrashPopup: android.widget.PopupWindow? = null
     private val dismissGroupChipTrashRunnable = Runnable {
         dismissGroupChipTrashPopup()
@@ -1599,6 +1603,8 @@ class BrowserActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         dismissGroupChipTrashPopup()
+        linkContextPopup?.dismiss()
+        linkContextPopup = null
         isTabBarDragging = false
         cleanupTabBarDragOverlay()
         if (isTabChipDragging) {
@@ -5631,6 +5637,10 @@ class BrowserActivity : AppCompatActivity() {
 
         wv.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                val loc = IntArray(2)
+                wv.getLocationInWindow(loc)
+                lastWebLongPressWindowX = loc[0] + event.x.toInt()
+                lastWebLongPressWindowY = loc[1] + event.y.toInt()
                 if (binding.etBrowserUrl.hasFocus()) binding.etBrowserUrl.clearFocus()
                 if (binding.etHomeUrl.hasFocus()) binding.etHomeUrl.clearFocus()
                 binding.blurSuggestionsCard.visibility = View.GONE
@@ -5758,10 +5768,15 @@ class BrowserActivity : AppCompatActivity() {
         isIncognito: Boolean,
         isHome: Boolean = true,
         parentTab: BrowserTab? = null,
-        groupId: String? = null
+        groupId: String? = null,
+        inheritParentGroup: Boolean = true
     ): WebView {
         val resolvedGroupId = groupId
-            ?: parentTab?.takeIf { it.isIncognito == isIncognito }?.groupId
+            ?: if (inheritParentGroup) {
+                parentTab?.takeIf { it.isIncognito == isIncognito }?.groupId
+            } else {
+                null
+            }
         val validGroup = resolvedGroupId?.let { id -> tabGroups.firstOrNull { it.id == id } }
         val tabRef = BrowserTab(
             webView = null,
@@ -5857,6 +5872,7 @@ class BrowserActivity : AppCompatActivity() {
 
         // Preserve WebView IME / contenteditable touch focus + hybrid scroll detection (a) WebView, (b) touch delta, (c) JS bridge
         attachWebViewScrollAndTouchHandlers(wv, tabRef)
+        attachWebViewLinkLongPressHandler(wv, tabRef)
 
         EvoDownloadHandler.attachBlobBridge(
             context = this,
@@ -6307,13 +6323,15 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                 val sourceTab = tabs.firstOrNull { it.webView == view }
+                val canInheritGroup = prefs.linkOpenInSourceGroup && sourceTab?.isIncognito != true
                 val newTab = openNewTab(
                     url = null,
                     switchTo = true,
                     openAsWebPage = true,
                     isIncognito = sourceTab?.isIncognito == true,
                     parentTab = sourceTab,
-                    groupId = sourceTab?.groupId
+                    groupId = if (canInheritGroup) sourceTab?.groupId else null,
+                    inheritParentGroup = canInheritGroup
                 )
                 transport.webView = newTab
                 resultMsg.sendToTarget()
@@ -7325,13 +7343,15 @@ class BrowserActivity : AppCompatActivity() {
         openAsWebPage: Boolean = !url.isNullOrBlank(),
         isIncognito: Boolean = activeTab()?.isIncognito == true && url == null && !openAsWebPage,
         parentTab: BrowserTab? = null,
-        groupId: String? = null
+        groupId: String? = null,
+        inheritParentGroup: Boolean = true
     ): WebView {
         val wv = createTabWebView(
             isIncognito = isIncognito,
             isHome = !openAsWebPage,
             parentTab = parentTab,
-            groupId = groupId
+            groupId = groupId,
+            inheritParentGroup = inheritParentGroup
         )
         val createdTab = tabs.lastOrNull()
         binding.webContainer.addView(wv, 0)
@@ -15108,6 +15128,367 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun attachWebViewLinkLongPressHandler(wv: WebView, tabRef: BrowserTab) {
+        wv.setOnLongClickListener {
+            if (tabRef != activeTab() || wv != activeWebView() || tabRef.isHome || customVideoView != null) {
+                return@setOnLongClickListener false
+            }
+            val hit = wv.hitTestResult
+            when (hit.type) {
+                WebView.HitTestResult.SRC_ANCHOR_TYPE -> {
+                    val raw = hit.extra?.trim().orEmpty()
+                    val scheme = classifyLinkMenuScheme(raw, wv.url) ?: return@setOnLongClickListener false
+                    wv.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    showWebLinkContextMenu(wv, tabRef, raw, scheme)
+                    true
+                }
+                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                    val hrefHandler = Handler(Looper.getMainLooper()) { message ->
+                        if (isFinishing || isDestroyed || tabRef != activeTab() || wv != activeWebView()) {
+                            return@Handler true
+                        }
+                        val linkUrl = message.data?.getString("url")?.trim().orEmpty()
+                        val scheme = classifyLinkMenuScheme(linkUrl, wv.url) ?: return@Handler true
+                        wv.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        showWebLinkContextMenu(wv, tabRef, linkUrl, scheme)
+                        true
+                    }
+                    wv.requestFocusNodeHref(Message.obtain(hrefHandler))
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private enum class LinkMenuSchemeMode {
+        FULL_HTTP,
+        EXTERNAL_LIMITED
+    }
+
+    private fun classifyLinkMenuScheme(rawUrl: String, pageUrl: String?): LinkMenuSchemeMode? {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || trimmed == "#" || trimmed.startsWith("#")) return null
+        val pageBase = pageUrl?.trim()?.substringBefore("#").orEmpty()
+        if (pageBase.isNotEmpty() && trimmed == "$pageBase#") return null
+        val lower = trimmed.lowercase(Locale.US)
+        if (lower.startsWith("javascript:") || lower.startsWith("blob:")) return null
+        val scheme = try {
+            Uri.parse(trimmed).scheme?.lowercase(Locale.US).orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        return when (scheme) {
+            "http", "https" -> LinkMenuSchemeMode.FULL_HTTP
+            "mailto", "tel", "geo", "intent" -> LinkMenuSchemeMode.EXTERNAL_LIMITED
+            else -> null
+        }
+    }
+
+    private fun showWebLinkContextMenu(
+        anchor: View,
+        sourceTab: BrowserTab,
+        linkUrl: String,
+        mode: LinkMenuSchemeMode
+    ) {
+        if (!anchor.isAttachedToWindow || isFinishing || isDestroyed) return
+        try {
+            linkContextPopup?.dismiss()
+            linkContextPopup = null
+
+            val density = resources.displayMetrics.density
+            val dark = isDarkUi()
+            val accent = if (sourceTab.isIncognito) privateAccentColor(dark) else activeAccentColor()
+            val textColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+            val secondaryColor = if (dark) Color.parseColor("#D4D4DC") else Color.parseColor("#4A4A55")
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(
+                    (8 * density).toInt(),
+                    (6 * density).toInt(),
+                    (8 * density).toInt(),
+                    (6 * density).toInt()
+                )
+                background = EvoGlassHelper.makeGlassSurface(
+                    context = this@BrowserActivity,
+                    isDark = dark,
+                    cornerDp = 18f,
+                    accentColor = accent,
+                    borderAlpha = 110,
+                    isIncognito = sourceTab.isIncognito,
+                    fillOverride = if (dark) Color.argb(244, 24, 24, 30) else Color.argb(248, 249, 249, 252)
+                )
+                elevation = 14f * density
+            }
+
+            val urlHeader = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                setPadding(
+                    (12 * density).toInt(),
+                    (6 * density).toInt(),
+                    (12 * density).toInt(),
+                    (6 * density).toInt()
+                )
+                text = linkUrl
+                textSize = 11.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.MIDDLE
+                setTextColor(secondaryColor)
+                FontManager.applyTextStyle(this, this@BrowserActivity, weight = 500)
+            }
+            card.addView(urlHeader)
+
+            val divider = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (1 * density).toInt().coerceAtLeast(1)
+                ).apply {
+                    marginStart = (10 * density).toInt()
+                    marginEnd = (10 * density).toInt()
+                    bottomMargin = (2 * density).toInt()
+                }
+                setBackgroundColor(if (dark) Color.argb(38, 255, 255, 255) else Color.argb(26, 0, 0, 0))
+            }
+            card.addView(divider)
+
+            lateinit var popup: android.widget.PopupWindow
+
+            fun addAction(title: String, iconRes: Int, tint: Int, action: () -> Unit) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(
+                        (12 * density).toInt(),
+                        (10 * density).toInt(),
+                        (16 * density).toInt(),
+                        (10 * density).toInt()
+                    )
+                    setOnClickListener {
+                        if (anchor.isAttachedToWindow) {
+                            anchor.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        popup.dismiss()
+                        action()
+                    }
+                }
+                val iv = ImageView(this).apply {
+                    val sz = (17 * density).toInt()
+                    layoutParams = LinearLayout.LayoutParams(sz, sz)
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(tint)
+                }
+                val tv = TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = (10 * density).toInt() }
+                    text = title
+                    textSize = 13.5f
+                    setTextColor(textColor)
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 700)
+                }
+                row.addView(iv)
+                row.addView(tv)
+                card.addView(row)
+            }
+
+            fun inheritedSourceGroupId(): String? {
+                if (sourceTab.isIncognito || !prefs.linkOpenInSourceGroup) return null
+                return sourceTab.groupId?.takeIf { gid -> tabGroups.any { it.id == gid } }
+            }
+
+            fun openWithChooser() {
+                try {
+                    val viewIntent = if (linkUrl.startsWith("intent:", ignoreCase = true)) {
+                        Intent.parseUri(linkUrl, Intent.URI_INTENT_SCHEME).apply {
+                            addCategory(Intent.CATEGORY_BROWSABLE)
+                            component = null
+                            selector = null
+                        }
+                    } else {
+                        Intent(Intent.ACTION_VIEW, Uri.parse(linkUrl)).apply {
+                            addCategory(Intent.CATEGORY_BROWSABLE)
+                        }
+                    }
+                    val selfComponents = try {
+                        packageManager.queryIntentActivities(viewIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                            .mapNotNull { ri ->
+                                val ai = ri.activityInfo ?: return@mapNotNull null
+                                if (ai.packageName == packageName) ComponentName(ai.packageName, ai.name) else null
+                            }
+                    } catch (_: Exception) {
+                        emptyList()
+                    } + ComponentName(this, BrowserActivity::class.java)
+
+                    val chooser = Intent.createChooser(viewIntent, "Open with").apply {
+                        putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, selfComponents.distinct().toTypedArray())
+                    }
+                    startActivity(chooser)
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(this, "No app found to open this link", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Unable to open this link", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            fun shareLink() {
+                try {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, linkUrl)
+                    }
+                    startActivity(Intent.createChooser(shareIntent, "Share link"))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "No app available to share", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            fun copyUrl() {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("URL", linkUrl))
+                Toast.makeText(this, "URL copied", Toast.LENGTH_SHORT).show()
+            }
+
+            if (mode == LinkMenuSchemeMode.FULL_HTTP) {
+                // Alphabetical order: Background tab, Copy URL, Group tab, Incognito, New tab, Open with, Share
+                addAction("Background tab", R.drawable.ic_tabs, accent) {
+                    val grp = inheritedSourceGroupId()
+                    openNewTab(
+                        url = linkUrl,
+                        switchTo = false,
+                        openAsWebPage = true,
+                        isIncognito = sourceTab.isIncognito,
+                        parentTab = sourceTab,
+                        groupId = grp,
+                        inheritParentGroup = grp != null
+                    )
+                    Toast.makeText(this, "Opened in background", Toast.LENGTH_SHORT).show()
+                }
+                addAction("Copy URL", R.drawable.ic_copy, textColor) { copyUrl() }
+                addAction("Group tab", R.drawable.ic_tools_folder, accent) {
+                    if (sourceTab.isIncognito) {
+                        val grpId = sourceTab.groupId?.takeIf { gid ->
+                            tabGroups.any { it.id == gid } &&
+                                tabs.none { it.groupId == gid && !it.isIncognito }
+                        } ?: run {
+                            val created = TabGroup(
+                                name = "Group ${tabGroups.size + 1}",
+                                color = nextDefaultGroupColor()
+                            )
+                            tabGroups.add(created)
+                            assignTabToGroup(sourceTab, created.id)
+                            created.id
+                        }
+                        openNewTab(
+                            url = linkUrl,
+                            switchTo = true,
+                            openAsWebPage = true,
+                            isIncognito = true,
+                            parentTab = sourceTab,
+                            groupId = grpId,
+                            inheritParentGroup = true
+                        )
+                    } else {
+                        val grpId = sourceTab.groupId?.takeIf { gid -> tabGroups.any { it.id == gid } } ?: run {
+                            val created = TabGroup(
+                                name = "Group ${tabGroups.size + 1}",
+                                color = nextDefaultGroupColor()
+                            )
+                            tabGroups.add(created)
+                            assignTabToGroup(sourceTab, created.id)
+                            created.id
+                        }
+                        openNewTab(
+                            url = linkUrl,
+                            switchTo = true,
+                            openAsWebPage = true,
+                            isIncognito = false,
+                            parentTab = sourceTab,
+                            groupId = grpId,
+                            inheritParentGroup = true
+                        )
+                    }
+                }
+                addAction("Incognito", R.drawable.ic_incognito, accent) {
+                    openNewTab(
+                        url = linkUrl,
+                        switchTo = true,
+                        openAsWebPage = true,
+                        isIncognito = true,
+                        parentTab = null,
+                        groupId = null,
+                        inheritParentGroup = false
+                    )
+                }
+                addAction("New tab", R.drawable.ic_plus, textColor) {
+                    val grp = inheritedSourceGroupId()
+                    openNewTab(
+                        url = linkUrl,
+                        switchTo = true,
+                        openAsWebPage = true,
+                        isIncognito = sourceTab.isIncognito,
+                        parentTab = sourceTab,
+                        groupId = grp,
+                        inheritParentGroup = grp != null
+                    )
+                }
+                addAction("Open with", R.drawable.ic_launch, textColor) { openWithChooser() }
+                addAction("Share", R.drawable.ic_share, textColor) { shareLink() }
+            } else {
+                // mailto / tel / geo / intent: Copy URL, Open with, Share (A-Z)
+                addAction("Copy URL", R.drawable.ic_copy, textColor) { copyUrl() }
+                addAction("Open with", R.drawable.ic_launch, accent) { openWithChooser() }
+                addAction("Share", R.drawable.ic_share, textColor) { shareLink() }
+            }
+
+            val maxCardWidth = (resources.displayMetrics.widthPixels - (32 * density).toInt())
+                .coerceAtLeast((210 * density).toInt())
+                .coerceAtMost((260 * density).toInt())
+            card.measure(
+                View.MeasureSpec.makeMeasureSpec(maxCardWidth, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val popupW = card.measuredWidth.coerceIn((200 * density).toInt(), maxCardWidth)
+            val popupH = card.measuredHeight.coerceAtLeast((116 * density).toInt())
+
+            popup = android.widget.PopupWindow(card, popupW, popupH, true).apply {
+                isOutsideTouchable = true
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                elevation = 16f * density
+                setOnDismissListener {
+                    if (linkContextPopup === this) {
+                        linkContextPopup = null
+                    }
+                }
+            }
+            linkContextPopup = popup
+
+            val screenW = resources.displayMetrics.widthPixels
+            val screenH = resources.displayMetrics.heightPixels
+            val margin = (12 * density).toInt()
+            val x = (lastWebLongPressWindowX - popupW / 2).coerceIn(
+                margin,
+                (screenW - popupW - margin).coerceAtLeast(margin)
+            )
+            val minTop = lastInsetTopPx + (12 * density).toInt()
+            val maxBottom = (screenH - lastSystemBottomPx - popupH - (12 * density).toInt()).coerceAtLeast(minTop)
+            val preferredAbove = lastWebLongPressWindowY - popupH - (16 * density).toInt()
+            val y = if (preferredAbove >= minTop) {
+                preferredAbove
+            } else {
+                (lastWebLongPressWindowY + (16 * density).toInt()).coerceIn(minTop, maxBottom)
+            }
+            popup.showAtLocation(binding.root, Gravity.NO_GRAVITY, x, y)
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun showMenuQuickActionsPopup(anchor: View) {
         if (!anchor.isAttachedToWindow || isFinishing || isDestroyed) return
         try {
@@ -16392,6 +16773,8 @@ class BrowserActivity : AppCompatActivity() {
         menuQuickPopup = null
         tabCardContextPopup?.dismiss()
         tabCardContextPopup = null
+        linkContextPopup?.dismiss()
+        linkContextPopup = null
         dismissGroupChipTrashPopup()
         activeFileUploadDialog?.dismiss()
         activeFileUploadDialog = null
