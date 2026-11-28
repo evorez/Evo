@@ -35,6 +35,7 @@ class OnboardingController(
     private val activity: AppCompatActivity,
     private val prefs: PrefsManager,
     initialPage: Int = 0,
+    initialDraftName: String? = null,
     private val onRequestDefaultBrowser: () -> Unit,
     private val onComplete: () -> Unit
 ) {
@@ -127,7 +128,7 @@ class OnboardingController(
 
     val binding: ActivityOnboardingBinding = ActivityOnboardingBinding.inflate(activity.layoutInflater)
     private var selectedPalette: OnboardingPalette = OnboardingPalette.fromAccentTheme(prefs.accentTheme)
-    private var draftName: String = prefs.homeProfileName
+    private var draftName: String = initialDraftName ?: prefs.homeProfileName
     private var showDefaultFallbackHint = false
 
     private var welcomeBinding: PageOnboardingWelcomeBinding? = null
@@ -159,6 +160,8 @@ class OnboardingController(
     }
 
     fun currentPage(): Int = binding.onboardingPager.currentItem
+
+    fun currentDraftName(): String = nameBinding?.etOnboardingName?.text?.toString() ?: draftName
 
     fun refreshDefaultBrowserState(revealFallbackIfNotDefault: Boolean = false) {
         if (revealFallbackIfNotDefault && !DefaultBrowserHelper.isDefaultBrowser(activity)) {

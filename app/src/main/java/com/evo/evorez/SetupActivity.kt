@@ -126,10 +126,12 @@ class SetupActivity : AppCompatActivity() {
         isOnboardingMode = intent.getBooleanExtra(EXTRA_ONBOARDING, false)
         if (isOnboardingMode) {
             val initialPage = savedInstanceState?.getInt(STATE_ONBOARDING_PAGE, 0) ?: 0
+            val initialDraftName = savedInstanceState?.getString(STATE_ONBOARDING_DRAFT_NAME)
             onboardingController = OnboardingController(
                 activity = this,
                 prefs = prefs,
                 initialPage = initialPage,
+                initialDraftName = initialDraftName,
                 onRequestDefaultBrowser = { requestDefaultBrowserFromUi() },
                 onComplete = {
                     startActivity(Intent(this, BrowserActivity::class.java))
@@ -158,6 +160,7 @@ class SetupActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         onboardingController?.let {
             outState.putInt(STATE_ONBOARDING_PAGE, it.currentPage())
+            outState.putString(STATE_ONBOARDING_DRAFT_NAME, it.currentDraftName())
         }
     }
 
@@ -973,5 +976,6 @@ class SetupActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_ONBOARDING = "extra_onboarding"
         private const val STATE_ONBOARDING_PAGE = "state_onboarding_page"
+        private const val STATE_ONBOARDING_DRAFT_NAME = "state_onboarding_draft_name"
     }
 }
