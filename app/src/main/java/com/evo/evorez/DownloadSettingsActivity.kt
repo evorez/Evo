@@ -192,7 +192,7 @@ class DownloadSettingsActivity : AppCompatActivity() {
         isBindingState = true
         when (prefs.downloadMode) {
             PrefsManager.DownloadMode.FAST -> binding.toggleDownloadMode.check(R.id.btnModeFast)
-            PrefsManager.DownloadMode.STANDARD -> binding.toggleDownloadMode.check(R.id.btnModeStandard)
+            PrefsManager.DownloadMode.NORMAL -> binding.toggleDownloadMode.check(R.id.btnModeStandard)
         }
         val fastConns = prefs.downloadFastMaxConnections.coerceIn(1, 30)
         binding.seekMaxConnections.progress = fastConns - 1
@@ -234,7 +234,7 @@ class DownloadSettingsActivity : AppCompatActivity() {
         binding.toggleDownloadMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked || isBindingState) return@addOnButtonCheckedListener
             val mode = when (checkedId) {
-                R.id.btnModeStandard -> PrefsManager.DownloadMode.STANDARD
+                R.id.btnModeStandard -> PrefsManager.DownloadMode.NORMAL
                 else -> PrefsManager.DownloadMode.FAST
             }
             prefs.downloadMode = mode

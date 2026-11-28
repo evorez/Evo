@@ -1740,7 +1740,7 @@ class BrowserActivity : AppCompatActivity() {
                 reconcileFullscreenForActiveTab(animated = false)
                 updateBarVisibilityForActiveTab()
                 if (wasInline) {
-                    updateGroupTabStripVisibility()
+                    renderGroupTabStrip()
                 }
                 flushPendingPostVideoUiRefresh()
             }
