@@ -133,6 +133,7 @@ object FastDownloadEngine {
     private const val MIN_SEGMENT_BYTES = 256L * 1024L
     private const val BUFFER_SIZE = 256 * 1024
     private const val HOST_CACHE_TTL_MS = 30L * 60L * 1000L
+    private const val ORPHAN_PART_TTL_MS = 7L * 24L * 60L * 60L * 1000L
 
     private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val schedulerLock = Any()
@@ -153,6 +154,7 @@ object FastDownloadEngine {
 
     @Volatile private var loadedFromPrefs = false
     @Volatile private var networkCallbackRegistered = false
+    private val startupCleanupScheduled = AtomicBoolean(false)
 
     fun detectCategory(fileName: String, mimeType: String): FileCategory {
         val lowerName = fileName.lowercase(Locale.US)
@@ -195,6 +197,38 @@ object FastDownloadEngine {
 
     fun notifySettingsChanged(context: Context) {
         scheduleNext(context.applicationContext)
+    }
+
+    fun scheduleStartupCacheCleanup(context: Context) {
+        if (!startupCleanupScheduled.compareAndSet(false, true)) return
+        val appContext = context.applicationContext
+        dbScope.launch {
+            try {
+                ensureLoaded(appContext)
+                val loadedIds = itemsMap.keys.toHashSet()
+                val cutoffMs = System.currentTimeMillis() - ORPHAN_PART_TTL_MS
+                listOf(
+                    File(appContext.cacheDir, "fast_downloads"),
+                    File(appContext.cacheDir, "blob_dl")
+                ).forEach { dir ->
+                    if (!dir.exists() || !dir.isDirectory) return@forEach
+                    dir.listFiles()?.forEach { file ->
+                        if (!file.isFile) return@forEach
+                        val name = file.name
+                        val id = when {
+                            name.endsWith(".meta.tmp") -> name.removeSuffix(".meta.tmp")
+                            name.endsWith(".part") -> name.removeSuffix(".part")
+                            name.endsWith(".meta") -> name.removeSuffix(".meta")
+                            else -> file.nameWithoutExtension
+                        }
+                        if (id !in loadedIds && file.lastModified() in 1L until cutoffMs) {
+                            file.delete()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun clearIncognitoDownloads(context: Context) {

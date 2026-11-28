@@ -16,5 +16,6 @@ class EvoApplication : Application() {
         prefs.runStartupMigrations(this)
         prefs.applyTheme()
         SecureDnsEngine.init(this)
+        FastDownloadEngine.scheduleStartupCacheCleanup(this)
     }
 }
