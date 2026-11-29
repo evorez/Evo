@@ -17,6 +17,7 @@ import com.evo.evorez.FastDownloadEngine
 import com.evo.evorez.PrefsManager
 import com.evo.evorez.R
 import com.evo.evorez.net.SecureDnsEngine
+import com.evo.evorez.profiles.ProfileManager
 import org.json.JSONObject
 import java.io.BufferedOutputStream
 import java.io.File
@@ -50,9 +51,10 @@ object EvoDownloadHandler {
         context: Context,
         webView: WebView,
         isIncognitoProvider: () -> Boolean = { false },
+        profileIdProvider: () -> String = { ProfileManager.getActiveProfileId(context) },
         onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
     ): BlobDownloadBridge {
-        val bridge = BlobDownloadBridge(context.applicationContext, isIncognitoProvider, onDownloadStarted)
+        val bridge = BlobDownloadBridge(context.applicationContext, isIncognitoProvider, profileIdProvider, onDownloadStarted)
         webView.addJavascriptInterface(bridge, "__evoBlobBridge")
         return bridge
     }
@@ -65,11 +67,12 @@ object EvoDownloadHandler {
         contentDisposition: String?,
         mimeType: String?,
         isIncognito: Boolean = false,
-        profileId: String = "default",
+        profileId: String = ProfileManager.getActiveProfileId(context),
         onExternalScheme: ((rawUrl: String) -> Boolean)? = null,
         onDuplicatePrompt: ((DownloadFilenameResolver.DuplicateMatch, PendingDownloadRequest) -> Unit)? = null,
         onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
     ) {
+        val cleanProfileId = ProfileManager.sanitizeProfileId(profileId)
         val rawUrl = url?.trim().orEmpty()
         if (rawUrl.isEmpty()) return
 
@@ -100,6 +103,7 @@ object EvoDownloadHandler {
                     fallbackName = fileName,
                     fallbackMime = resolvedMime,
                     isIncognito = isIncognito,
+                    profileId = cleanProfileId,
                     onDownloadStarted = onDownloadStarted
                 )
             }
@@ -113,7 +117,7 @@ object EvoDownloadHandler {
                 val ua = userAgent?.takeIf { it.isNotBlank() } ?: "Mozilla/5.0"
                 val appContext = context.applicationContext
                 val cookieSnapshot = try {
-                    CookieManager.getInstance().getCookie(rawUrl).orEmpty()
+                    ProfileManager.getCookieManager(cleanProfileId).getCookie(rawUrl).orEmpty()
                 } catch (_: Exception) {
                     ""
                 }
@@ -152,7 +156,7 @@ object EvoDownloadHandler {
                         userAgent = ua,
                         referer = referer,
                         isIncognito = isIncognito,
-                        profileId = profileId,
+                        profileId = cleanProfileId,
                         cookieSnapshot = cookieSnapshot
                     )
                     dispatchWithDuplicateCheck(appContext, request, onDuplicatePrompt, onDownloadStarted)
@@ -197,6 +201,7 @@ object EvoDownloadHandler {
                     userAgent = request.userAgent,
                     fileName = chosenName,
                     mimeType = request.mimeType,
+                    profileId = request.profileId,
                     onDownloadStarted = onDownloadStarted
                 )
             }
@@ -204,7 +209,7 @@ object EvoDownloadHandler {
     }
 
     fun buildRenamedCandidate(context: Context, fileName: String): String {
-        val items = FastDownloadEngine.getItems(context)
+        val items = FastDownloadEngine.getAllItems(context)
         return DownloadFilenameResolver.buildNextAvailableFileName(context, fileName, items, items)
     }
 
@@ -215,7 +220,7 @@ object EvoDownloadHandler {
         onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
     ) {
         val prefs = PrefsManager(appContext)
-        val items = FastDownloadEngine.getItems(appContext)
+        val items = FastDownloadEngine.getAllItems(appContext)
         val dup = DownloadFilenameResolver.findDuplicateCandidate(appContext, request.fileName, items, items)
         if (dup == null) {
             enqueueConfirmed(appContext, request, null, onDownloadStarted)
@@ -310,6 +315,7 @@ object EvoDownloadHandler {
         userAgent: String,
         fileName: String,
         mimeType: String,
+        profileId: String = ProfileManager.DEFAULT_PROFILE_ID,
         onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
     ) {
         try {
@@ -317,7 +323,7 @@ object EvoDownloadHandler {
                 setMimeType(mimeType)
                 setTitle(fileName)
                 addRequestHeader("User-Agent", userAgent)
-                CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() }?.let { cookies ->
+                ProfileManager.getCookieManager(profileId).getCookie(url)?.takeIf { it.isNotBlank() }?.let { cookies ->
                     addRequestHeader("Cookie", cookies)
                 }
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -369,6 +375,7 @@ object EvoDownloadHandler {
         fallbackName: String,
         fallbackMime: String,
         isIncognito: Boolean,
+        profileId: String,
         onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
     ) {
         ioExecutor.execute {
@@ -399,7 +406,8 @@ object EvoDownloadHandler {
                     mimeType = parsedMime,
                     totalBytes = bytes.size.toLong(),
                     userAgent = "Evo-DataUri",
-                    isIncognito = isIncognito
+                    isIncognito = isIncognito,
+                    profileId = profileId
                 )
                 downloadId = item.id
                 mainHandler.post { onDownloadStarted(item.id, finalName) }
@@ -504,6 +512,7 @@ object EvoDownloadHandler {
     class BlobDownloadBridge(
         private val appContext: Context,
         private val isIncognitoProvider: () -> Boolean,
+        private val profileIdProvider: () -> String,
         private val onDownloadStarted: (downloadId: String?, fileName: String) -> Unit
     ) {
         private class StreamSession(
@@ -540,7 +549,8 @@ object EvoDownloadHandler {
                     mimeType = safeMime,
                     totalBytes = totalBytes,
                     userAgent = "Evo-Blob",
-                    isIncognito = isIncognitoProvider()
+                    isIncognito = isIncognitoProvider(),
+                    profileId = profileIdProvider()
                 )
                 val dir = File(appContext.cacheDir, "blob_dl").apply { mkdirs() }
                 val tempFile = File(dir, "${item.id}.part")

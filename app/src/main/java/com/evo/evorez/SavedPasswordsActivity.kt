@@ -33,6 +33,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivitySavedPasswordsBinding
+import com.evo.evorez.profiles.ProfileManager
 import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.ui.FontManager
@@ -43,8 +44,16 @@ import java.util.Locale
 
 class SavedPasswordsActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_PROFILE_ID = "extra_profile_id"
+    }
+
     private lateinit var binding: ActivitySavedPasswordsBinding
     private lateinit var prefs: PrefsManager
+    private val profileId: String by lazy {
+        intent.getStringExtra(EXTRA_PROFILE_ID)?.takeIf { it.isNotBlank() }
+            ?: ProfileManager.getActiveProfileId(this)
+    }
     private var isUnlocked = false
     private var isPromptShowing = false
     private val revealedIds = HashSet<String>()
@@ -182,7 +191,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
                 .setTitle("Delete all saved passwords?")
                 .setMessage("This permanently removes all ${allCredentials.size} saved login(s) from Evo's encrypted vault.")
                 .setPositiveButton("Delete All") { _, _ ->
-                    PasswordVault.deleteAllCredentials(this)
+                    PasswordVault.deleteAllCredentials(this, profileId)
                     revealedIds.clear()
                     reloadVaultData()
                     Toast.makeText(this, "All saved passwords deleted", Toast.LENGTH_SHORT).show()
@@ -305,8 +314,8 @@ class SavedPasswordsActivity : AppCompatActivity() {
     }
 
     private fun reloadVaultData() {
-        allCredentials = PasswordVault.getAllCredentials(this)
-        val neverCount = PasswordVault.getNeverSavedDomains(this).size
+        allCredentials = PasswordVault.getAllCredentials(this, profileId)
+        val neverCount = PasswordVault.getNeverSavedDomains(this, profileId).size
         binding.tvNeverSavedCount.text = when (neverCount) {
             0 -> "None excluded"
             1 -> "1 excluded site"
@@ -409,7 +418,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
                             else "Remove this saved password?"
                         )
                         .setPositiveButton("Delete") { _, _ ->
-                            PasswordVault.deleteCredential(this@SavedPasswordsActivity, item.id)
+                            PasswordVault.deleteCredential(this@SavedPasswordsActivity, item.id, profileId)
                             revealedIds.remove(item.id)
                             reloadVaultData()
                         }
@@ -550,7 +559,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
     }
 
     private fun showNeverSavedSitesDialog() {
-        val domains = PasswordVault.getNeverSavedDomains(this).toList()
+        val domains = PasswordVault.getNeverSavedDomains(this, profileId).toList()
         if (domains.isEmpty()) {
             Toast.makeText(this, "No excluded sites", Toast.LENGTH_SHORT).show()
             return
@@ -559,12 +568,12 @@ class SavedPasswordsActivity : AppCompatActivity() {
             .setTitle("Never-saved sites")
             .setItems(domains.toTypedArray()) { _, which ->
                 val target = domains[which]
-                PasswordVault.removeNeverSavedDomain(this, target)
+                PasswordVault.removeNeverSavedDomain(this, target, profileId)
                 reloadVaultData()
                 Toast.makeText(this, "Re-enabled save prompt for $target", Toast.LENGTH_SHORT).show()
             }
             .setPositiveButton("Clear All") { _, _ ->
-                PasswordVault.clearNeverSavedDomains(this)
+                PasswordVault.clearNeverSavedDomains(this, profileId)
                 reloadVaultData()
                 Toast.makeText(this, "Cleared all excluded sites", Toast.LENGTH_SHORT).show()
             }

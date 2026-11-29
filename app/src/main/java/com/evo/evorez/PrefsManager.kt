@@ -171,7 +171,8 @@ class PrefsManager(context: Context) {
         SITE_SETTINGS,
         SECURE_DNS,
         CUSTOMIZE_START_PAGE,
-        THEME_TOGGLE
+        THEME_TOGGLE,
+        PROFILES
     }
 
     enum class GlassMode {
@@ -262,8 +263,29 @@ class PrefsManager(context: Context) {
         )
     }
 
+    private val appContext: Context = context.applicationContext
+
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("evo_prefs", Context.MODE_PRIVATE)
+        appContext.getSharedPreferences("evo_prefs", Context.MODE_PRIVATE)
+
+    private fun profileDataPrefs(
+        profileId: String = com.evo.evorez.profiles.ProfileManager.getActiveProfileId(appContext)
+    ): SharedPreferences {
+        val clean = com.evo.evorez.profiles.ProfileManager.sanitizeProfileId(profileId)
+        return if (clean == com.evo.evorez.profiles.ProfileManager.DEFAULT_PROFILE_ID) {
+            prefs
+        } else {
+            appContext.getSharedPreferences("evo_profile_data_$clean", Context.MODE_PRIVATE)
+        }
+    }
+
+    fun getBrowserDownloadsJson(profileId: String): String {
+        return profileDataPrefs(profileId).getString(KEY_BROWSER_DOWNLOADS, "") ?: ""
+    }
+
+    fun setBrowserDownloadsJson(profileId: String, value: String) {
+        profileDataPrefs(profileId).edit().putString(KEY_BROWSER_DOWNLOADS, value).apply()
+    }
 
     var immersiveMode: Boolean
         get() = prefs.getBoolean(KEY_IMMERSIVE_MODE, true)
@@ -582,12 +604,12 @@ class PrefsManager(context: Context) {
     }
 
     var customShortcutsJson: String
-        get() = prefs.getString(KEY_CUSTOM_SHORTCUTS, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_CUSTOM_SHORTCUTS, value).apply()
+        get() = profileDataPrefs().getString(KEY_CUSTOM_SHORTCUTS, "") ?: ""
+        set(value) = profileDataPrefs().edit().putString(KEY_CUSTOM_SHORTCUTS, value).apply()
 
     var browserDownloadsJson: String
-        get() = prefs.getString(KEY_BROWSER_DOWNLOADS, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_BROWSER_DOWNLOADS, value).apply()
+        get() = profileDataPrefs().getString(KEY_BROWSER_DOWNLOADS, "") ?: ""
+        set(value) = profileDataPrefs().edit().putString(KEY_BROWSER_DOWNLOADS, value).apply()
 
     var downloadMode: DownloadMode
         get() {
@@ -1230,8 +1252,8 @@ class PrefsManager(context: Context) {
         }
 
     var dismissedFrequentHosts: Set<String>
-        get() = prefs.getStringSet(KEY_HOME_DISMISSED_FREQUENT, emptySet()) ?: emptySet()
-        set(value) = prefs.edit().putStringSet(KEY_HOME_DISMISSED_FREQUENT, value).apply()
+        get() = profileDataPrefs().getStringSet(KEY_HOME_DISMISSED_FREQUENT, emptySet()) ?: emptySet()
+        set(value) = profileDataPrefs().edit().putStringSet(KEY_HOME_DISMISSED_FREQUENT, value).apply()
 
     fun dismissFrequentHost(hostKey: String) {
         val cleaned = hostKey.trim().lowercase(Locale.US)
@@ -1306,43 +1328,47 @@ class PrefsManager(context: Context) {
 
     fun isSiteShieldsEnabled(host: String?): Boolean {
         if (host.isNullOrBlank()) return adBlockEnabled
-        val disabled = prefs.getStringSet(KEY_DISABLED_SHIELD_HOSTS, emptySet()) ?: emptySet()
+        val disabled = profileDataPrefs().getStringSet(KEY_DISABLED_SHIELD_HOSTS, emptySet()) ?: emptySet()
         return adBlockEnabled && !disabled.contains(host.lowercase())
     }
 
     fun setSiteShieldsEnabled(host: String, enabled: Boolean) {
-        val current = (prefs.getStringSet(KEY_DISABLED_SHIELD_HOSTS, emptySet()) ?: emptySet()).toMutableSet()
+        val sp = profileDataPrefs()
+        val current = (sp.getStringSet(KEY_DISABLED_SHIELD_HOSTS, emptySet()) ?: emptySet()).toMutableSet()
         val lower = host.lowercase(Locale.US)
         if (enabled) {
             current.remove(lower)
         } else {
             current.add(lower)
         }
-        prefs.edit().putStringSet(KEY_DISABLED_SHIELD_HOSTS, current).apply()
+        sp.edit().putStringSet(KEY_DISABLED_SHIELD_HOSTS, current).apply()
     }
 
-    fun clearAllSitePermissionOverrides() {
-        prefs.edit()
+    fun clearAllSitePermissionOverrides(
+        profileId: String = com.evo.evorez.profiles.ProfileManager.getActiveProfileId(appContext)
+    ) {
+        profileDataPrefs(profileId).edit()
             .remove(KEY_DISABLED_SHIELD_HOSTS)
             .remove(KEY_AUTO_FS_EXCLUDED_HOSTS)
             .apply()
     }
 
     var keepSignedInEnabled: Boolean
-        get() = prefs.getBoolean(KEY_KEEP_SIGNED_IN_ENABLED, true)
-        set(value) = prefs.edit().putBoolean(KEY_KEEP_SIGNED_IN_ENABLED, value).apply()
+        get() = profileDataPrefs().getBoolean(KEY_KEEP_SIGNED_IN_ENABLED, true)
+        set(value) = profileDataPrefs().edit().putBoolean(KEY_KEEP_SIGNED_IN_ENABLED, value).apply()
 
     var keepSignedInHosts: Set<String>
         get() {
-            if (!prefs.getBoolean(KEY_KEEP_SIGNED_IN_HOSTS_INIT, false)) {
+            val sp = profileDataPrefs()
+            if (!sp.getBoolean(KEY_KEEP_SIGNED_IN_HOSTS_INIT, false)) {
                 return DEFAULT_KEEP_SIGNED_IN_HOSTS
             }
-            val raw = prefs.getStringSet(KEY_KEEP_SIGNED_IN_HOSTS, emptySet()) ?: emptySet()
+            val raw = sp.getStringSet(KEY_KEEP_SIGNED_IN_HOSTS, emptySet()) ?: emptySet()
             return raw.mapNotNull { normalizeHostRule(it) }.toSet()
         }
         set(value) {
             val cleaned = value.mapNotNull { normalizeHostRule(it) }.toSet()
-            prefs.edit()
+            profileDataPrefs().edit()
                 .putStringSet(KEY_KEEP_SIGNED_IN_HOSTS, cleaned)
                 .putBoolean(KEY_KEEP_SIGNED_IN_HOSTS_INIT, true)
                 .apply()
@@ -1477,12 +1503,12 @@ class PrefsManager(context: Context) {
 
     var autoFullscreenExcludedHosts: Set<String>
         get() {
-            val raw = prefs.getStringSet(KEY_AUTO_FS_EXCLUDED_HOSTS, emptySet()) ?: emptySet()
+            val raw = profileDataPrefs().getStringSet(KEY_AUTO_FS_EXCLUDED_HOSTS, emptySet()) ?: emptySet()
             return raw.mapNotNull { normalizeHostRule(it) }.toSet()
         }
         set(value) {
             val cleaned = value.mapNotNull { normalizeHostRule(it) }.toSet()
-            prefs.edit().putStringSet(KEY_AUTO_FS_EXCLUDED_HOSTS, cleaned).apply()
+            profileDataPrefs().edit().putStringSet(KEY_AUTO_FS_EXCLUDED_HOSTS, cleaned).apply()
         }
 
     fun setAutoFullscreenSiteExcluded(host: String, excluded: Boolean) {
@@ -1509,12 +1535,12 @@ class PrefsManager(context: Context) {
 
     var persistentFullscreenDomains: Set<String>
         get() {
-            val raw = prefs.getStringSet(KEY_PERSISTENT_FULLSCREEN_DOMAINS, emptySet()) ?: emptySet()
+            val raw = profileDataPrefs().getStringSet(KEY_PERSISTENT_FULLSCREEN_DOMAINS, emptySet()) ?: emptySet()
             return raw.mapNotNull { normalizeFullscreenDomain(it) }.toSet()
         }
         set(value) {
             val cleaned = value.mapNotNull { normalizeFullscreenDomain(it) }.toSet()
-            prefs.edit().putStringSet(KEY_PERSISTENT_FULLSCREEN_DOMAINS, cleaned).apply()
+            profileDataPrefs().edit().putStringSet(KEY_PERSISTENT_FULLSCREEN_DOMAINS, cleaned).apply()
         }
 
     fun addFullscreenDomain(hostOrUrl: String?): Boolean {
@@ -1633,6 +1659,7 @@ class PrefsManager(context: Context) {
         )
 
         val DEFAULT_SHEET_TOOLS_ITEMS: List<SheetTileId> = listOf(
+            SheetTileId.PROFILES,
             SheetTileId.BOOKMARKS,
             SheetTileId.HISTORY,
             SheetTileId.DOWNLOADS,

@@ -5,11 +5,13 @@ import android.content.SharedPreferences
 import android.net.Uri
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.evo.evorez.profiles.ProfileManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.GeneralSecurityException
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Android Keystore-backed encrypted credential store for Evo's built-in Password Manager.
@@ -39,24 +41,44 @@ object PasswordVault {
         INVALID
     }
 
-    @Volatile
-    private var cachedPrefs: SharedPreferences? = null
+    private val cachedPrefsMap = ConcurrentHashMap<String, SharedPreferences>()
     private val vaultLock = Any()
 
-    private fun getEncryptedPrefs(context: Context): SharedPreferences? {
-        cachedPrefs?.let { return it }
+    fun prefsNameForProfile(profileId: String): String {
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        return if (clean == ProfileManager.DEFAULT_PROFILE_ID) {
+            PREFS_FILE_NAME
+        } else {
+            "${PREFS_FILE_NAME}_$clean"
+        }
+    }
+
+    fun deleteForProfile(context: Context, profileId: String) {
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val prefsName = prefsNameForProfile(clean)
         synchronized(vaultLock) {
-            cachedPrefs?.let { return it }
+            cachedPrefsMap.remove(prefsName)
+            runCatching { context.applicationContext.deleteSharedPreferences(prefsName) }
+        }
+    }
+
+    private fun getEncryptedPrefs(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ): SharedPreferences? {
+        val prefsName = prefsNameForProfile(profileId)
+        cachedPrefsMap[prefsName]?.let { return it }
+        synchronized(vaultLock) {
+            cachedPrefsMap[prefsName]?.let { return it }
             val appCtx = context.applicationContext
             return try {
-                createEncryptedPrefs(appCtx).also { cachedPrefs = it }
+                createEncryptedPrefs(appCtx, prefsName).also { cachedPrefsMap[prefsName] = it }
             } catch (_: GeneralSecurityException) {
-                // Only reset unreadable encrypted keystore blob if MasterKey was invalidated.
                 runCatching {
-                    appCtx.deleteSharedPreferences(PREFS_FILE_NAME)
+                    appCtx.deleteSharedPreferences(prefsName)
                 }
                 runCatching {
-                    createEncryptedPrefs(appCtx).also { cachedPrefs = it }
+                    createEncryptedPrefs(appCtx, prefsName).also { cachedPrefsMap[prefsName] = it }
                 }.getOrNull()
             } catch (_: Exception) {
                 null
@@ -64,13 +86,13 @@ object PasswordVault {
         }
     }
 
-    private fun createEncryptedPrefs(appCtx: Context): SharedPreferences {
+    private fun createEncryptedPrefs(appCtx: Context, prefsName: String): SharedPreferences {
         val masterKey = MasterKey.Builder(appCtx)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
         return EncryptedSharedPreferences.create(
             appCtx,
-            PREFS_FILE_NAME,
+            prefsName,
             masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
@@ -110,17 +132,24 @@ object PasswordVault {
         return a == b || a.endsWith(".$b") || b.endsWith(".$a")
     }
 
-    fun getAllCredentials(context: Context): List<SavedCredential> {
+    fun getAllCredentials(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ): List<SavedCredential> {
         synchronized(vaultLock) {
-            return readListLocked(context).sortedByDescending { it.updatedAt }
+            return readListLocked(context, profileId).sortedByDescending { it.updatedAt }
         }
     }
 
-    fun getCredentialsForHost(context: Context, urlOrHost: String?): List<SavedCredential> {
+    fun getCredentialsForHost(
+        context: Context,
+        urlOrHost: String?,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ): List<SavedCredential> {
         val host = normalizeDomain(urlOrHost)
         if (host.isEmpty()) return emptyList()
         synchronized(vaultLock) {
-            return readListLocked(context)
+            return readListLocked(context, profileId)
                 .filter { domainsMatch(it.domain, host) }
                 .sortedWith(
                     compareByDescending<SavedCredential> { it.domain == host }
@@ -133,7 +162,8 @@ object PasswordVault {
         context: Context,
         pageUrl: String,
         username: String,
-        password: String
+        password: String,
+        profileId: String = ProfileManager.getActiveProfileId(context)
     ): SaveOutcome {
         if (!isWebHttpUrl(pageUrl) || password.isEmpty()) return SaveOutcome.INVALID
         val domain = normalizeDomain(pageUrl)
@@ -141,7 +171,7 @@ object PasswordVault {
         val cleanUser = username.trim()
         val now = System.currentTimeMillis()
         synchronized(vaultLock) {
-            val list = readListLocked(context).toMutableList()
+            val list = readListLocked(context, profileId).toMutableList()
             val idx = list.indexOfFirst {
                 domainsMatch(it.domain, domain) && it.username.equals(cleanUser, ignoreCase = true)
             }
@@ -157,7 +187,7 @@ object PasswordVault {
                     password = password,
                     updatedAt = now
                 )
-                writeListLocked(context, list)
+                writeListLocked(context, list, profileId)
                 return SaveOutcome.UPDATED
             }
             list.add(
@@ -171,7 +201,7 @@ object PasswordVault {
                     updatedAt = now
                 )
             )
-            writeListLocked(context, list)
+            writeListLocked(context, list, profileId)
             return SaveOutcome.ADDED
         }
     }
@@ -180,13 +210,14 @@ object PasswordVault {
         context: Context,
         urlOrHost: String?,
         username: String,
-        password: String
+        password: String,
+        profileId: String = ProfileManager.getActiveProfileId(context)
     ): Boolean {
         val domain = normalizeDomain(urlOrHost)
         if (domain.isEmpty() || password.isEmpty()) return false
         val cleanUser = username.trim()
         synchronized(vaultLock) {
-            return readListLocked(context).any {
+            return readListLocked(context, profileId).any {
                 domainsMatch(it.domain, domain) &&
                     it.username.equals(cleanUser, ignoreCase = true) &&
                     it.password == password
@@ -194,72 +225,97 @@ object PasswordVault {
         }
     }
 
-    fun deleteCredential(context: Context, id: String) {
+    fun deleteCredential(
+        context: Context,
+        id: String,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ) {
         synchronized(vaultLock) {
-            val updated = readListLocked(context).filterNot { it.id == id }
-            writeListLocked(context, updated)
+            val updated = readListLocked(context, profileId).filterNot { it.id == id }
+            writeListLocked(context, updated, profileId)
         }
     }
 
-    fun deleteAllCredentials(context: Context) {
+    fun deleteAllCredentials(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ) {
         synchronized(vaultLock) {
-            writeListLocked(context, emptyList())
+            writeListLocked(context, emptyList(), profileId)
         }
     }
 
-    fun isDomainNeverSaved(context: Context, urlOrHost: String?): Boolean {
+    fun isDomainNeverSaved(
+        context: Context,
+        urlOrHost: String?,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ): Boolean {
         val domain = normalizeDomain(urlOrHost)
         if (domain.isEmpty()) return false
         synchronized(vaultLock) {
-            return getNeverSavedDomainsLocked(context).any { domainsMatch(it, domain) }
+            return getNeverSavedDomainsLocked(context, profileId).any { domainsMatch(it, domain) }
         }
     }
 
-    fun markDomainNeverSaved(context: Context, urlOrHost: String?) {
+    fun markDomainNeverSaved(
+        context: Context,
+        urlOrHost: String?,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ) {
         val domain = normalizeDomain(urlOrHost)
         if (domain.isEmpty()) return
         synchronized(vaultLock) {
-            val prefs = getEncryptedPrefs(context) ?: return
-            val updated = getNeverSavedDomainsLocked(context).toMutableSet()
+            val prefs = getEncryptedPrefs(context, profileId) ?: return
+            val updated = getNeverSavedDomainsLocked(context, profileId).toMutableSet()
             updated.add(domain)
             prefs.edit().putStringSet(KEY_NEVER_DOMAINS, updated).apply()
         }
     }
 
-    fun getNeverSavedDomains(context: Context): Set<String> {
+    fun getNeverSavedDomains(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ): Set<String> {
         synchronized(vaultLock) {
-            return getNeverSavedDomainsLocked(context).toSortedSet()
+            return getNeverSavedDomainsLocked(context, profileId).toSortedSet()
         }
     }
 
-    fun removeNeverSavedDomain(context: Context, domain: String) {
+    fun removeNeverSavedDomain(
+        context: Context,
+        domain: String,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ) {
         val clean = normalizeDomain(domain)
         if (clean.isEmpty()) return
         synchronized(vaultLock) {
-            val prefs = getEncryptedPrefs(context) ?: return
-            val updated = getNeverSavedDomainsLocked(context).toMutableSet()
+            val prefs = getEncryptedPrefs(context, profileId) ?: return
+            val updated = getNeverSavedDomainsLocked(context, profileId).toMutableSet()
             updated.remove(clean)
             prefs.edit().putStringSet(KEY_NEVER_DOMAINS, updated).apply()
         }
     }
 
-    fun clearNeverSavedDomains(context: Context) {
+    fun clearNeverSavedDomains(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ) {
         synchronized(vaultLock) {
-            val prefs = getEncryptedPrefs(context) ?: return
+            val prefs = getEncryptedPrefs(context, profileId) ?: return
             prefs.edit().remove(KEY_NEVER_DOMAINS).apply()
         }
     }
 
-    private fun getNeverSavedDomainsLocked(context: Context): Set<String> {
-        val prefs = getEncryptedPrefs(context) ?: return emptySet()
+    private fun getNeverSavedDomainsLocked(context: Context, profileId: String): Set<String> {
+        val prefs = getEncryptedPrefs(context, profileId) ?: return emptySet()
         return prefs.getStringSet(KEY_NEVER_DOMAINS, emptySet())
             ?.mapNotNull { normalizeDomain(it).takeIf { d -> d.isNotEmpty() } }
             ?.toSet()
             ?: emptySet()
     }
 
-    private fun readListLocked(context: Context): List<SavedCredential> {
-        val prefs = getEncryptedPrefs(context) ?: return emptyList()
+    private fun readListLocked(context: Context, profileId: String): List<SavedCredential> {
+        val prefs = getEncryptedPrefs(context, profileId) ?: return emptyList()
         val raw = prefs.getString(KEY_CREDENTIALS_JSON, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
@@ -288,8 +344,8 @@ object PasswordVault {
         }
     }
 
-    private fun writeListLocked(context: Context, list: List<SavedCredential>) {
-        val prefs = getEncryptedPrefs(context) ?: return
+    private fun writeListLocked(context: Context, list: List<SavedCredential>, profileId: String) {
+        val prefs = getEncryptedPrefs(context, profileId) ?: return
         val arr = JSONArray()
         for (item in list) {
             arr.put(

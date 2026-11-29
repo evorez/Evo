@@ -82,6 +82,7 @@ import com.evo.evorez.media.MediaDebugLogger
 import com.evo.evorez.media.MediaNotificationHelper
 import com.evo.evorez.media.MediaPlaybackCoordinator
 import com.evo.evorez.net.SecureDnsEngine
+import com.evo.evorez.profiles.ProfileManager
 import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.AddressBarMorphController
 import com.evo.evorez.ui.FontManager
@@ -110,8 +111,11 @@ import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -151,6 +155,7 @@ import com.evo.evorez.browser.SiteShortcutHelper
 import com.evo.evorez.data.db.BookmarkEntity
 import com.evo.evorez.data.db.HistoryEntity
 import com.evo.evorez.databinding.ActivityBrowserBinding
+import com.evo.evorez.databinding.LayoutProfileSheetBinding
 import com.evo.evorez.downloads.ApkInstallHelper
 import com.evo.evorez.downloads.DownloadFilenameResolver
 import com.evo.evorez.downloads.DownloadNotificationHelper
@@ -188,6 +193,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private data class BrowserTab(
         val id: String = UUID.randomUUID().toString(),
+        val profileId: String = ProfileManager.DEFAULT_PROFILE_ID,
         var webView: WebView? = null,
         var isHome: Boolean = true,
         val isIncognito: Boolean = false,
@@ -493,6 +499,9 @@ class BrowserActivity : AppCompatActivity() {
     private var sheetMainAdapter: SheetTileGridAdapter? = null
     private var sheetToolsAdapter: SheetTileGridAdapter? = null
     private var sheetDragController: SheetTileDragController? = null
+    private var activeProfileId: String = ProfileManager.DEFAULT_PROFILE_ID
+    private var profileSheetBinding: LayoutProfileSheetBinding? = null
+    private var profileSheetAdapter: ProfileSheetAdapter? = null
     private val surfacePrefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
         when (key) {
@@ -667,7 +676,7 @@ class BrowserActivity : AppCompatActivity() {
     private val downloadsListener: () -> Unit = {
         runOnUiThread {
             if (!isFinishing && !isDestroyed) {
-                binding.punchHoleDownloadIndicator.syncFromEngine(FastDownloadEngine.getItems(this))
+                binding.punchHoleDownloadIndicator.syncFromEngine(FastDownloadEngine.getAllItems(this))
                 if (managerMode == ManagerMode.DOWNLOADS && binding.managerOverlay.visibility == View.VISIBLE) {
                     renderManagerContent()
                 }
@@ -852,9 +861,10 @@ class BrowserActivity : AppCompatActivity() {
                 val realUrl = ownerTab.webView?.url ?: ownerTab.savedUrl
                 if (!PasswordVault.isWebHttpUrl(realUrl)) return@post
                 val domain = PasswordVault.normalizeDomain(realUrl)
-                if (domain.isEmpty() || PasswordVault.isDomainNeverSaved(this@BrowserActivity, domain)) return@post
-                if (PasswordVault.hasExactCredential(this@BrowserActivity, domain, user, pass)) return@post
-                val alreadyHasAccount = PasswordVault.getCredentialsForHost(this@BrowserActivity, domain)
+                val pid = ownerTab.profileId
+                if (domain.isEmpty() || PasswordVault.isDomainNeverSaved(this@BrowserActivity, domain, pid)) return@post
+                if (PasswordVault.hasExactCredential(this@BrowserActivity, domain, user, pass, pid)) return@post
+                val alreadyHasAccount = PasswordVault.getCredentialsForHost(this@BrowserActivity, domain, pid)
                     .any { it.username.equals(user, ignoreCase = true) }
                 showSavePasswordBanner(
                     pageUrl = realUrl,
@@ -875,7 +885,7 @@ class BrowserActivity : AppCompatActivity() {
                 mainHandler.removeCallbacks(hideAutofillBarRunnable)
                 val realUrl = ownerTab.webView?.url ?: ownerTab.savedUrl
                 if (!PasswordVault.isWebHttpUrl(realUrl)) return@post
-                val matches = PasswordVault.getCredentialsForHost(this@BrowserActivity, realUrl)
+                val matches = PasswordVault.getCredentialsForHost(this@BrowserActivity, realUrl, ownerTab.profileId)
                 if (matches.isEmpty()) {
                     hideAutofillBar()
                 } else {
@@ -1218,6 +1228,8 @@ class BrowserActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         FontManager.installFactory(this)
         prefs = PrefsManager(this)
+        activeProfileId = ProfileManager.getActiveProfileId(this)
+        viewModel.switchProfile(activeProfileId)
         tabBarDockController = TabBarDockController(initialDocked = prefs.isTabBarDocked)
         prefs.applyTheme()
         prefs.registerListener(surfacePrefListener)
@@ -1741,7 +1753,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
-        CookieManager.getInstance().flush()
+        runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
     }
 
     private fun isFullscreenVideoActive(): Boolean {
@@ -2183,6 +2195,7 @@ class BrowserActivity : AppCompatActivity() {
         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) return false
         if (binding.toolsFolderOverlay.visibility == View.VISIBLE) return false
         if (binding.dnsSheetOverlay.visibility == View.VISIBLE) return false
+        if (profileSheetBinding?.root?.visibility == View.VISIBLE) return false
         if (binding.blurFindInPageBar.visibility == View.VISIBLE) return false
         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) return false
         if (binding.customModalOverlay.visibility == View.VISIBLE) return false
@@ -2198,6 +2211,7 @@ class BrowserActivity : AppCompatActivity() {
         if (isOmniboxEditing || isToolbarOrSheetTouchActive) return false
         if (binding.toolsFolderOverlay.visibility == View.VISIBLE) return false
         if (binding.dnsSheetOverlay.visibility == View.VISIBLE) return false
+        if (profileSheetBinding?.root?.visibility == View.VISIBLE) return false
         if (binding.externalRedirectSheetOverlay.visibility == View.VISIBLE) return false
         if (binding.blurSuggestionsCard.visibility == View.VISIBLE) return false
         if (isSiteFullscreen && isImmersiveBarExplicitlyExpanded) {
@@ -2237,6 +2251,7 @@ class BrowserActivity : AppCompatActivity() {
             isTouchInsideView(binding.bottomSheetMenuOverlay, rawX, rawY) ||
             isTouchInsideView(binding.toolsFolderOverlay, rawX, rawY) ||
             isTouchInsideView(binding.dnsSheetOverlay, rawX, rawY) ||
+            (profileSheetBinding?.root?.let { isTouchInsideView(it, rawX, rawY) } == true) ||
             isTouchInsideView(binding.externalRedirectSheetOverlay, rawX, rawY) ||
             isTouchInsideView(binding.shieldsOverlay, rawX, rawY) ||
             isTouchInsideView(binding.managerOverlay, rawX, rawY) ||
@@ -4895,48 +4910,57 @@ class BrowserActivity : AppCompatActivity() {
 
         var hasAvatar = false
         if (headerMode == PrefsManager.HomeHeaderMode.PROFILE) {
-            val avatarPath = prefs.homeProfileAvatarPath
-            val avatarKey = "$avatarPath|${prefs.homeProfileAvatarVersion}"
-            val avatarBmp = if (avatarPath.isNotBlank() && avatarPath.startsWith("/") && File(avatarPath).exists()) {
-                val existing = cachedAvatarBitmap
-                if (cachedAvatarKey == avatarKey && existing != null && !existing.isRecycled) {
-                    existing
-                } else {
-                    try {
-                        BitmapFactory.decodeFile(avatarPath)?.also {
-                            cachedAvatarKey = avatarKey
-                            cachedAvatarBitmap = it
+            val currentProfile = ProfileManager.getProfileById(this, activeProfileId)
+            if (currentProfile != null && !currentProfile.isDefault) {
+                val pBmp = ProfileManager.createAvatarBitmap(this, currentProfile, (88 * density).toInt())
+                binding.ivHomeProfileAvatar.imageTintList = null
+                binding.ivHomeProfileAvatar.setImageBitmap(pBmp)
+                binding.ivHomeProfileAvatar.visibility = View.VISIBLE
+                hasAvatar = true
+            } else {
+                val avatarPath = prefs.homeProfileAvatarPath
+                val avatarKey = "$avatarPath|${prefs.homeProfileAvatarVersion}"
+                val avatarBmp = if (avatarPath.isNotBlank() && avatarPath.startsWith("/") && File(avatarPath).exists()) {
+                    val existing = cachedAvatarBitmap
+                    if (cachedAvatarKey == avatarKey && existing != null && !existing.isRecycled) {
+                        existing
+                    } else {
+                        try {
+                            BitmapFactory.decodeFile(avatarPath)?.also {
+                                cachedAvatarKey = avatarKey
+                                cachedAvatarBitmap = it
+                            }
+                        } catch (oom: OutOfMemoryError) {
+                            LocalDebugLog.record(this, "Avatar.decode", oom)
+                            null
+                        } catch (e: Exception) {
+                            LocalDebugLog.record(this, "Avatar.decode", e)
+                            null
                         }
-                    } catch (oom: OutOfMemoryError) {
-                        LocalDebugLog.record(this, "Avatar.decode", oom)
-                        null
-                    } catch (e: Exception) {
-                        LocalDebugLog.record(this, "Avatar.decode", e)
-                        null
                     }
+                } else {
+                    cachedAvatarKey = null
+                    cachedAvatarBitmap = null
+                    null
                 }
-            } else {
-                cachedAvatarKey = null
-                cachedAvatarBitmap = null
-                null
-            }
-            if (avatarBmp != null) {
-                binding.ivHomeProfileAvatar.imageTintList = null
-                binding.ivHomeProfileAvatar.setImageBitmap(avatarBmp)
-                binding.ivHomeProfileAvatar.visibility = View.VISIBLE
-                hasAvatar = true
-            } else if (prefs.hasProfileConfigured()) {
-                val initialsBmp = makeProfileInitialsBitmap(
-                    prefs.homeProfileName.ifBlank { "E" },
-                    accent,
-                    (88 * density).toInt()
-                )
-                binding.ivHomeProfileAvatar.imageTintList = null
-                binding.ivHomeProfileAvatar.setImageBitmap(initialsBmp)
-                binding.ivHomeProfileAvatar.visibility = View.VISIBLE
-                hasAvatar = true
-            } else {
-                binding.ivHomeProfileAvatar.visibility = View.GONE
+                if (avatarBmp != null) {
+                    binding.ivHomeProfileAvatar.imageTintList = null
+                    binding.ivHomeProfileAvatar.setImageBitmap(avatarBmp)
+                    binding.ivHomeProfileAvatar.visibility = View.VISIBLE
+                    hasAvatar = true
+                } else if (prefs.hasProfileConfigured()) {
+                    val initialsBmp = makeProfileInitialsBitmap(
+                        prefs.homeProfileName.ifBlank { "E" },
+                        accent,
+                        (88 * density).toInt()
+                    )
+                    binding.ivHomeProfileAvatar.imageTintList = null
+                    binding.ivHomeProfileAvatar.setImageBitmap(initialsBmp)
+                    binding.ivHomeProfileAvatar.visibility = View.VISIBLE
+                    hasAvatar = true
+                } else {
+                    binding.ivHomeProfileAvatar.visibility = View.GONE
+                }
             }
         } else {
             binding.ivHomeProfileAvatar.visibility = View.GONE
@@ -4979,7 +5003,12 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvHomeTechTitle.text = prefs.homeCustomTitle.ifBlank { getString(R.string.browser_home_title) }
 
         val showProfileMeta = headerMode == PrefsManager.HomeHeaderMode.PROFILE
-        val profileName = prefs.homeProfileName
+        val activeProfileObj = ProfileManager.getProfileById(this, activeProfileId)
+        val profileName = if (activeProfileObj != null && !activeProfileObj.isDefault) {
+            activeProfileObj.name
+        } else {
+            prefs.homeProfileName
+        }
         if (showProfileMeta && prefs.homeProfileGreetingEnabled && (profileName.isNotBlank() || !showTitle)) {
             binding.tvHomeProfileGreeting.text = resolveStartPageGreetingText(
                 binding.tvHomeProfileGreeting,
@@ -5157,7 +5186,12 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun resolveStartPageGreetingText(tv: TextView, isIncognito: Boolean): String {
         if (isIncognito) return buildTimeGreeting("")
-        val name = prefs.homeProfileName.trim()
+        val activeProfileObj = ProfileManager.getProfileById(this, activeProfileId)
+        val name = if (activeProfileObj != null && !activeProfileObj.isDefault) {
+            activeProfileObj.name.trim()
+        } else {
+            prefs.homeProfileName.trim()
+        }
         return if (name.isNotBlank()) {
             buildTimeGreeting(name)
         } else {
@@ -5400,7 +5434,7 @@ class BrowserActivity : AppCompatActivity() {
                 textZoom = prefs.fontSizePercent
                 blockNetworkImage = prefs.dataSaverEnabled
             }
-            CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !block3p)
+            ProfileManager.getCookieManager(tab.profileId).setAcceptThirdPartyCookies(wv, !block3p)
         }
     }
 
@@ -5659,14 +5693,9 @@ class BrowserActivity : AppCompatActivity() {
         mainHandler.postDelayed(persistTabsRunnable, delayMs)
     }
 
-    private fun persistTabsNow() {
-        mainHandler.removeCallbacks(persistTabsRunnable)
-        if (!isTabSessionReady) return
+    private fun buildCurrentTabSaveSnapshot(): TabSessionStore.TabSaveSnapshot? {
         val nonIncognito = tabs.filter { !it.isIncognito }
-        if (nonIncognito.isEmpty()) {
-            TabSessionStore.clearSessionAsync(this)
-            return
-        }
+        if (nonIncognito.isEmpty()) return null
         val nonIncognitoIds = nonIncognito.map { it.id }.toHashSet()
         val currentActive = activeTab()
         val savedActiveIdx = if (currentActive != null && !currentActive.isIncognito) {
@@ -5719,18 +5748,26 @@ class BrowserActivity : AppCompatActivity() {
                 )
             }
         }
-        TabSessionStore.saveSnapshotAsync(
-            this,
-            TabSessionStore.TabSaveSnapshot(
-                activeIndex = savedActiveIdx,
-                entries = entries,
-                groups = persistedGroups
-            )
+        return TabSessionStore.TabSaveSnapshot(
+            activeIndex = savedActiveIdx,
+            entries = entries,
+            groups = persistedGroups
         )
     }
 
+    private fun persistTabsNow() {
+        mainHandler.removeCallbacks(persistTabsRunnable)
+        if (!isTabSessionReady) return
+        val snapshot = buildCurrentTabSaveSnapshot()
+        if (snapshot == null) {
+            TabSessionStore.clearSessionAsync(this, activeProfileId)
+            return
+        }
+        TabSessionStore.saveSnapshotAsync(this, snapshot, activeProfileId)
+    }
+
     private fun restoreTabsFromDisk(): Boolean {
-        val saved = TabSessionStore.loadSession(this) ?: return false
+        val saved = TabSessionStore.loadSession(this, activeProfileId) ?: return false
         if (saved.tabs.isEmpty()) return false
 
         val createdById = LinkedHashMap<String, BrowserTab>(saved.tabs.size)
@@ -5743,6 +5780,7 @@ class BrowserActivity : AppCompatActivity() {
             }
             val tab = BrowserTab(
                 id = rec.id,
+                profileId = activeProfileId,
                 webView = null,
                 isHome = rec.isHome,
                 isIncognito = false,
@@ -5800,7 +5838,7 @@ class BrowserActivity : AppCompatActivity() {
             val shouldRestoreState = tab.pendingStateRestore
             tab.pendingStateRestore = false
             val restored = if (shouldRestoreState) {
-                val bundle = TabSessionStore.readTabStateBundle(this, tab.id)
+                val bundle = TabSessionStore.readTabStateBundle(this, tab.id, tab.profileId)
                 if (bundle != null) {
                     val list = try { wv.restoreState(bundle) } catch (_: Throwable) { null }
                     list != null && list.size > 0
@@ -5990,6 +6028,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         val validGroup = resolvedGroupId?.let { id -> tabGroups.firstOrNull { it.id == id } }
         val tabRef = BrowserTab(
+            profileId = activeProfileId,
             webView = null,
             isHome = isHome,
             isIncognito = isIncognito,
@@ -6010,6 +6049,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun attachWebViewToTab(tabRef: BrowserTab): WebView {
         val isIncognito = tabRef.isIncognito
         val wv = WebView(this)
+        ProfileManager.bindWebViewToProfile(wv, tabRef.profileId)
         wv.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
@@ -6018,7 +6058,7 @@ class BrowserActivity : AppCompatActivity() {
         wv.isFocusableInTouchMode = true
         tabRef.webView = wv
 
-        val cm = CookieManager.getInstance()
+        val cm = ProfileManager.getCookieManager(tabRef.profileId)
         cm.setAcceptCookie(true)
         val block3p = prefs.cookiePolicy == PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY ||
             prefs.adBlockBlockThirdPartyCookies
@@ -6088,7 +6128,8 @@ class BrowserActivity : AppCompatActivity() {
         EvoDownloadHandler.attachBlobBridge(
             context = this,
             webView = wv,
-            isIncognitoProvider = { tabRef.isIncognito }
+            isIncognitoProvider = { tabRef.isIncognito },
+            profileIdProvider = { tabRef.profileId }
         ) { dlId, fileName ->
             maybeShowIncognitoDownloadNotice(tabRef.isIncognito)
             binding.punchHoleDownloadIndicator.onDownloadStarted(dlId, fileName)
@@ -6106,6 +6147,7 @@ class BrowserActivity : AppCompatActivity() {
                 contentDisposition = contentDisposition,
                 mimeType = mimeType,
                 isIncognito = tabRef.isIncognito,
+                profileId = tabRef.profileId,
                 onExternalScheme = { raw ->
                     val parsed = try { Uri.parse(raw) } catch (_: Exception) { null }
                     val scheme = parsed?.scheme?.lowercase(Locale.US).orEmpty()
@@ -6319,7 +6361,7 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
                 captureTabThumbnail(tabRef)
-                CookieManager.getInstance().flush()
+                runCatching { ProfileManager.getCookieManager(tabRef.profileId).flush() }
                 schedulePersistTabs()
             }
 
@@ -7624,6 +7666,7 @@ class BrowserActivity : AppCompatActivity() {
             }
 
         val dupTab = BrowserTab(
+            profileId = sourceTab.profileId,
             webView = null,
             isHome = sourceTab.isHome,
             isIncognito = sourceTab.isIncognito,
@@ -10393,7 +10436,7 @@ class BrowserActivity : AppCompatActivity() {
             removed.webView = null
             removeTabFromGroup(removed)
         }
-        CookieManager.getInstance().flush()
+        runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
         FastDownloadEngine.clearIncognitoDownloads(this)
         incognitoDownloadNoticeShownInSession = false
         MediaPlaybackCoordinator.onIncognitoClosed(this)
@@ -10425,11 +10468,11 @@ class BrowserActivity : AppCompatActivity() {
             }
             tab.webView = null
         }
-        CookieManager.getInstance().flush()
+        runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
         FastDownloadEngine.clearIncognitoDownloads(this)
         incognitoDownloadNoticeShownInSession = false
         MediaPlaybackCoordinator.stopAndClose(this)
-        TabSessionStore.clearSessionAsync(this)
+        TabSessionStore.clearSessionAsync(this, activeProfileId)
         openNewTab(null, switchTo = true, isIncognito = false)
         Toast.makeText(this, "Closed all tabs", Toast.LENGTH_SHORT).show()
     }
@@ -10637,9 +10680,19 @@ class BrowserActivity : AppCompatActivity() {
         prefs.customShortcutsJson = arr.toString()
     }
 
-    private fun faviconFileForHost(host: String): File {
-        val dir = File(filesDir, "favicons")
+    private fun faviconDirForProfile(profileId: String = activeProfileId): File {
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val dir = if (clean == ProfileManager.DEFAULT_PROFILE_ID) {
+            File(filesDir, "favicons")
+        } else {
+            File(File(File(filesDir, "profiles"), clean), "favicons")
+        }
         if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    private fun faviconFileForHost(host: String): File {
+        val dir = faviconDirForProfile(activeProfileId)
         return File(dir, "${host.lowercase(Locale.US).hashCode()}.png")
     }
 
@@ -11237,7 +11290,8 @@ class BrowserActivity : AppCompatActivity() {
                         webViews = tabs.mapNotNull { it.webView },
                         viewModel = viewModel,
                         prefs = prefs,
-                        selection = sel
+                        selection = sel,
+                        profileId = activeProfileId
                     ) { clearedLabels ->
                         runOnUiThread {
                             if (sel.history) {
@@ -11840,6 +11894,12 @@ class BrowserActivity : AppCompatActivity() {
                 isToggle = true,
                 isChecked = isDarkUi()
             )
+            PrefsManager.SheetTileId.PROFILES -> SheetTileSpec(
+                id = id,
+                title = "Profiles",
+                iconRes = R.drawable.ic_profiles,
+                fixedTint = ProfileManager.getProfileById(this, activeProfileId)?.colorInt ?: activeAccentColor()
+            )
         }
     }
 
@@ -11997,7 +12057,10 @@ class BrowserActivity : AppCompatActivity() {
             PrefsManager.SheetTileId.SAVED_PASSWORDS -> {
                 closeToolsFolderOverlay(immediate = true)
                 closeBottomSheetMenu(immediate = true)
-                startActivity(Intent(this, SavedPasswordsActivity::class.java))
+                startActivity(
+                    Intent(this, SavedPasswordsActivity::class.java)
+                        .putExtra(SavedPasswordsActivity.EXTRA_PROFILE_ID, activeProfileId)
+                )
             }
             PrefsManager.SheetTileId.SITE_SETTINGS -> {
                 closeToolsFolderOverlay(immediate = true)
@@ -12027,6 +12090,11 @@ class BrowserActivity : AppCompatActivity() {
                 renderGroupTabStrip()
                 renderHomeShortcuts()
                 renderFrequentlyVisited()
+            }
+            PrefsManager.SheetTileId.PROFILES -> {
+                closeToolsFolderOverlay(immediate = true)
+                closeBottomSheetMenu(immediate = true)
+                openProfileSheet()
             }
         }
     }
@@ -12551,7 +12619,7 @@ class BrowserActivity : AppCompatActivity() {
                 if (!host.isNullOrBlank() && !isHome) {
                     footer.addView(makeModalButton("Clear Site Data", danger, danger) {
                         closeCustomModal()
-                        ClearBrowsingDataHelper.clearSiteData(prefs, host, currentUrl)
+                        ClearBrowsingDataHelper.clearSiteData(prefs, host, currentUrl, activeProfileId)
                         activeWebView()?.reload()
                         Toast.makeText(this, "Cleared site data for $host", Toast.LENGTH_SHORT).show()
                     })
@@ -13348,7 +13416,8 @@ class BrowserActivity : AppCompatActivity() {
                                     mimeType = media.mimeType,
                                     userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa,
                                     referer = tab?.savedUrl.orEmpty(),
-                                    isIncognito = tab?.isIncognito == true
+                                    isIncognito = tab?.isIncognito == true,
+                                    profileId = tab?.profileId ?: activeProfileId
                                 )
                                 binding.punchHoleDownloadIndicator.onDownloadStarted(item.id, item.fileName)
                             },
@@ -13361,7 +13430,8 @@ class BrowserActivity : AppCompatActivity() {
                                     mimeType = media.mimeType,
                                     userAgent = activeWebView()?.settings?.userAgentString ?: defaultSystemUa,
                                     referer = tab?.savedUrl.orEmpty(),
-                                    isIncognito = tab?.isIncognito == true
+                                    isIncognito = tab?.isIncognito == true,
+                                    profileId = tab?.profileId ?: activeProfileId
                                 )
                                 binding.punchHoleDownloadIndicator.onDownloadStarted(item.id, item.fileName)
                             }
@@ -13704,7 +13774,7 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         if (closedIncognito) {
-            CookieManager.getInstance().flush()
+            runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
             if (tabs.none { it.isIncognito }) {
                 FastDownloadEngine.clearIncognitoDownloads(this)
                 incognitoDownloadNoticeShownInSession = false
@@ -14333,7 +14403,7 @@ class BrowserActivity : AppCompatActivity() {
             if (removed.isIncognito) closedIncognito = true
         }
         if (closedIncognito) {
-            CookieManager.getInstance().flush()
+            runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
             if (tabs.none { it.isIncognito }) {
                 FastDownloadEngine.clearIncognitoDownloads(this)
                 incognitoDownloadNoticeShownInSession = false
@@ -14787,7 +14857,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.btnShieldsClearSiteData.setOnClickListener {
             val tab = activeTab() ?: return@setOnClickListener
             val host = tab.currentHost ?: return@setOnClickListener
-            ClearBrowsingDataHelper.clearSiteData(prefs, host, tab.webView?.url ?: tab.savedUrl)
+            ClearBrowsingDataHelper.clearSiteData(prefs, host, tab.webView?.url ?: tab.savedUrl, tab.profileId)
             shieldsDirtyReload = true
             closeShieldsPanel()
             Toast.makeText(
@@ -14870,7 +14940,7 @@ class BrowserActivity : AppCompatActivity() {
             prefs.adBlockBlockThirdPartyCookies = isChecked
             tabs.forEach { tab ->
                 tab.webView?.let { wv ->
-                    CookieManager.getInstance()
+                    ProfileManager.getCookieManager(tab.profileId)
                         .setAcceptThirdPartyCookies(wv, !prefs.adBlockBlockThirdPartyCookies)
                 }
             }
@@ -15995,12 +16065,14 @@ class BrowserActivity : AppCompatActivity() {
             restorePendingClosedTab()
         }
         binding.btnPasswordSaveConfirm.setOnClickListener {
-            if (pendingSaveUrl.isNotBlank() && pendingSavePassword.isNotEmpty() && activeTab()?.isIncognito != true) {
+            val curTab = activeTab()
+            if (pendingSaveUrl.isNotBlank() && pendingSavePassword.isNotEmpty() && curTab?.isIncognito != true) {
                 val outcome = PasswordVault.saveOrUpdateCredential(
                     context = this,
                     pageUrl = pendingSaveUrl,
                     username = pendingSaveUsername,
-                    password = pendingSavePassword
+                    password = pendingSavePassword,
+                    profileId = curTab?.profileId ?: activeProfileId
                 )
                 if (outcome == PasswordVault.SaveOutcome.ADDED || outcome == PasswordVault.SaveOutcome.UPDATED) {
                     Toast.makeText(
@@ -16014,7 +16086,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         binding.btnPasswordNeverSite.setOnClickListener {
             if (pendingSaveDomain.isNotBlank()) {
-                PasswordVault.markDomainNeverSaved(this, pendingSaveDomain)
+                PasswordVault.markDomainNeverSaved(this, pendingSaveDomain, activeTab()?.profileId ?: activeProfileId)
                 Toast.makeText(this, "Won't save passwords for $pendingSaveDomain", Toast.LENGTH_SHORT).show()
             }
             hideSavePasswordBanner()
@@ -16423,6 +16495,738 @@ class BrowserActivity : AppCompatActivity() {
                 binding.blurDnsSheetCard.translationY = 0f
             }
             .start()
+    }
+
+    private inner class ProfileSheetAdapter(
+        private val onRowTap: (ProfileManager.BrowserProfile) -> Unit,
+        private val onRowMenuTap: (View, ProfileManager.BrowserProfile) -> Unit
+    ) : RecyclerView.Adapter<ProfileSheetAdapter.VH>() {
+
+        private var items: List<ProfileManager.BrowserProfile> = emptyList()
+        private var currentActiveId: String = ProfileManager.DEFAULT_PROFILE_ID
+        private var dark: Boolean = true
+        private var accent: Int = Color.parseColor("#0A84FF")
+
+        inner class VH(val row: LinearLayout) : RecyclerView.ViewHolder(row) {
+            val avatar: ImageView = ImageView(row.context)
+            val nameTv: TextView = TextView(row.context)
+            val subTv: TextView = TextView(row.context)
+            val tickIv: ImageView = ImageView(row.context)
+            val moreBtn: ImageButton = ImageButton(row.context)
+        }
+
+        fun submit(
+            list: List<ProfileManager.BrowserProfile>,
+            activeId: String,
+            isDark: Boolean,
+            accentColor: Int
+        ) {
+            items = list
+            currentActiveId = activeId
+            dark = isDark
+            accent = accentColor
+            notifyDataSetChanged()
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val ctx = parent.context
+            val density = ctx.resources.displayMetrics.density
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = (6 * density).toInt()
+                }
+                setPadding(
+                    (12 * density).toInt(),
+                    (9 * density).toInt(),
+                    (8 * density).toInt(),
+                    (9 * density).toInt()
+                )
+                isClickable = true
+                isFocusable = true
+            }
+            val vh = VH(row)
+            val avatarDim = (36 * density).toInt()
+            vh.avatar.layoutParams = LinearLayout.LayoutParams(avatarDim, avatarDim)
+            val textCol = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = (12 * density).toInt()
+                    marginEnd = (8 * density).toInt()
+                }
+            }
+            vh.nameTv.apply {
+                textSize = 14.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                FontManager.applyTextStyle(this, ctx, weight = 600)
+            }
+            vh.subTv.apply {
+                textSize = 11.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                FontManager.applyTextStyle(this, ctx, weight = 400)
+            }
+            textCol.addView(vh.nameTv)
+            textCol.addView(vh.subTv)
+
+            val tickDim = (18 * density).toInt()
+            vh.tickIv.apply {
+                layoutParams = LinearLayout.LayoutParams(tickDim, tickDim).apply {
+                    marginEnd = (4 * density).toInt()
+                }
+                setImageResource(R.drawable.ic_check)
+                contentDescription = "Active"
+            }
+
+            val moreDim = (34 * density).toInt()
+            vh.moreBtn.apply {
+                layoutParams = LinearLayout.LayoutParams(moreDim, moreDim)
+                setImageResource(R.drawable.ic_more_vert)
+                setBackgroundColor(Color.TRANSPARENT)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding((7 * density).toInt(), (7 * density).toInt(), (7 * density).toInt(), (7 * density).toInt())
+                contentDescription = "Profile options"
+            }
+
+            row.addView(vh.avatar)
+            row.addView(textCol)
+            row.addView(vh.tickIv)
+            row.addView(vh.moreBtn)
+            return vh
+        }
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val profile = items[position]
+            val isActive = profile.id == currentActiveId
+            val density = holder.row.resources.displayMetrics.density
+            val primary = if (dark) Color.WHITE else Color.parseColor("#1C1C1E")
+            val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#5C5C60")
+
+            holder.row.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = 14f * density
+                if (isActive) {
+                    setColor(ColorUtils.setAlphaComponent(accent, if (dark) 44 else 28))
+                    setStroke((1 * density).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(accent, 140))
+                } else {
+                    setColor(if (dark) Color.argb(26, 255, 255, 255) else Color.argb(14, 0, 0, 0))
+                }
+            }
+
+            val avatarSize = (36 * density).toInt().coerceAtLeast(24)
+            holder.avatar.setImageBitmap(ProfileManager.createAvatarBitmap(holder.row.context, profile, avatarSize))
+            holder.nameTv.text = profile.name
+            holder.nameTv.setTextColor(primary)
+
+            holder.subTv.text = when {
+                isActive -> "Active • Tabs open: ${tabs.size}"
+                profile.isDefault -> "Default profile"
+                else -> "Tap to switch"
+            }
+            holder.subTv.setTextColor(secondary)
+
+            holder.tickIv.visibility = if (isActive) View.VISIBLE else View.GONE
+            holder.tickIv.imageTintList = ColorStateList.valueOf(accent)
+            holder.moreBtn.imageTintList = ColorStateList.valueOf(secondary)
+
+            holder.row.setOnClickListener { onRowTap(profile) }
+            holder.moreBtn.setOnClickListener { onRowMenuTap(holder.moreBtn, profile) }
+        }
+    }
+
+    private fun ensureProfileSheetBinding(): LayoutProfileSheetBinding {
+        profileSheetBinding?.let { return it }
+        val sheet = LayoutProfileSheetBinding.inflate(layoutInflater, binding.root, true)
+        sheet.root.setOnClickListener {
+            closeProfileSheet()
+        }
+        sheet.profileSheetContent.setOnClickListener { }
+        sheet.btnProfileSheetClose.setOnClickListener {
+            closeProfileSheet()
+        }
+        sheet.btnNewProfile.setOnClickListener {
+            if (!ProfileManager.isMultiProfileSupported()) {
+                Toast.makeText(
+                    this,
+                    "Profile isolation is not supported by this device's WebView",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@setOnClickListener
+            }
+            showCreateProfileModal()
+        }
+        profileSheetBinding = sheet
+        return sheet
+    }
+
+    private fun openProfileSheet() {
+        val sheet = ensureProfileSheetBinding()
+        val isIncognito = activeTab()?.isIncognito == true
+        val dark = isDarkUi()
+        val accentColor = activeAccentColor()
+        val sheetStyle = prefs.menuSheetStyle
+        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle == PrefsManager.SurfaceStyle.BLUR
+        val effectiveStyle = if (allowLiveBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
+        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+
+        EvoGlassHelper.applyFrostedBackdropSurface(
+            view = sheet.blurProfileSheetCard,
+            backdropSource = binding.browserBackdropSource,
+            style = effectiveStyle,
+            isDark = dark,
+            isIncognito = isIncognito,
+            opaqueSurfaceColor = opaqueColor,
+            blurRadiusDp = 30f,
+            topCornerRadiusDp = 28f,
+            bottomCornerRadiusDp = 0f,
+            borderMode = FrostedBackdropView.BorderMode.TOP_AND_SIDES,
+            accentTintColor = accentTint
+        )
+        EvoGlassHelper.applySoftShadow(sheet.blurProfileSheetCard, 8f)
+
+        val primary = if (dark) Color.WHITE else Color.parseColor("#1C1C1E")
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#5C5C60")
+        sheet.tvProfileSheetTitle.setTextColor(primary)
+        FontManager.applyTextStyle(sheet.tvProfileSheetTitle, this, weight = 700)
+        sheet.ivProfileSheetIcon.imageTintList = ColorStateList.valueOf(accentColor)
+        sheet.btnProfileSheetClose.imageTintList = ColorStateList.valueOf(secondary)
+        sheet.tvProfileUnsupportedBanner.setTextColor(secondary)
+        FontManager.applyTextStyle(sheet.tvProfileUnsupportedBanner, this, weight = 400)
+
+        val supported = ProfileManager.isMultiProfileSupported()
+        sheet.tvProfileUnsupportedBanner.visibility = if (supported) View.GONE else View.VISIBLE
+
+        val density = resources.displayMetrics.density
+        val btnFg = ProfileManager.contrastForegroundFor(accentColor)
+        sheet.btnNewProfile.setTextColor(btnFg)
+        FontManager.applyTextStyle(sheet.btnNewProfile, this, weight = 700)
+        sheet.btnNewProfile.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 18f * density
+            setColor(accentColor)
+        }
+        sheet.btnNewProfile.isEnabled = supported
+        sheet.btnNewProfile.alpha = if (supported) 1f else 0.45f
+
+        if (profileSheetAdapter == null) {
+            sheet.rvProfilesList.layoutManager = LinearLayoutManager(this)
+            profileSheetAdapter = ProfileSheetAdapter(
+                onRowTap = { profile ->
+                    closeProfileSheet()
+                    requestSwitchProfile(profile.id)
+                },
+                onRowMenuTap = { anchor, profile ->
+                    showProfileRowOptionsMenu(anchor, profile)
+                }
+            )
+            sheet.rvProfilesList.adapter = profileSheetAdapter
+        }
+
+        renderProfileSheetRows()
+
+        sheet.root.alpha = 0f
+        sheet.root.visibility = View.VISIBLE
+        sheet.root.bringToFront()
+        sheet.blurProfileSheetCard.translationY = 80f * density
+        sheet.root.animate().alpha(1f).setDuration(160L).start()
+        sheet.blurProfileSheetCard.animate()
+            .translationY(0f)
+            .setDuration(200L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun renderProfileSheetRows() {
+        val sheet = profileSheetBinding ?: return
+        val dark = isDarkUi()
+        val accentColor = activeAccentColor()
+        val profiles = ProfileManager.getProfiles(this)
+        profileSheetAdapter?.submit(profiles, activeProfileId, dark, accentColor)
+
+        val density = resources.displayMetrics.density
+        val maxHeightPx = (resources.displayMetrics.heightPixels * 0.48f).toInt().coerceAtLeast((220 * density).toInt())
+        val desiredPx = (profiles.size * 62 * density + 4 * density).toInt()
+        (sheet.rvProfilesList.layoutParams)?.let { lp ->
+            lp.height = desiredPx.coerceAtMost(maxHeightPx)
+            sheet.rvProfilesList.layoutParams = lp
+        }
+    }
+
+    private fun closeProfileSheet() {
+        val sheet = profileSheetBinding ?: return
+        if (sheet.root.visibility != View.VISIBLE) return
+        hideKeyboard()
+        sheet.root.animate().cancel()
+        sheet.blurProfileSheetCard.animate().cancel()
+        sheet.root.animate()
+            .alpha(0f)
+            .setDuration(140L)
+            .withEndAction {
+                sheet.root.visibility = View.GONE
+                sheet.root.alpha = 1f
+                sheet.blurProfileSheetCard.translationY = 0f
+            }
+            .start()
+    }
+
+    private fun showProfileRowOptionsMenu(anchor: View, profile: ProfileManager.BrowserProfile) {
+        val popup = PopupMenu(this, anchor)
+        popup.menu.add(0, 1, 0, "Rename")
+        popup.menu.add(0, 2, 1, "Change icon")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> {
+                    showRenameProfileModal(profile)
+                    true
+                }
+                2 -> {
+                    showEditProfileAppearanceModal(profile)
+                    true
+                }
+                else -> false
+            }
+        }
+        popup.show()
+    }
+
+    private fun showCreateProfileModal() {
+        val dark = isDarkUi()
+        val primary = if (dark) Color.WHITE else Color.parseColor("#1C1C1E")
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#5C5C60")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        var selectedColor = ProfileManager.PALETTE_HEX.first()
+        var selectedEmoji = ""
+        lateinit var etName: EditText
+        val colorViews = mutableListOf<Pair<String, View>>()
+        val emojiViews = mutableListOf<Pair<String, TextView>>()
+
+        fun refreshSwatches() {
+            colorViews.forEach { (hex, v) ->
+                val c = Color.parseColor(hex)
+                v.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(c)
+                    if (hex == selectedColor) {
+                        setStroke((3 * density).toInt(), primary)
+                    } else {
+                        setStroke((1 * density).toInt(), Color.argb(60, 128, 128, 128))
+                    }
+                }
+            }
+            emojiViews.forEach { (em, tv) ->
+                val selected = em == selectedEmoji
+                tv.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 10f * density
+                    setColor(
+                        if (selected) ColorUtils.setAlphaComponent(accent, 48)
+                        else if (dark) Color.argb(28, 255, 255, 255)
+                        else Color.argb(16, 0, 0, 0)
+                    )
+                    if (selected) {
+                        setStroke((1.5f * density).toInt().coerceAtLeast(1), accent)
+                    }
+                }
+            }
+        }
+
+        showStyledModal(
+            title = "New profile",
+            buildBody = { body ->
+                etName = EditText(this).apply {
+                    hint = "Profile name"
+                    setTextColor(primary)
+                    setHintTextColor(secondary)
+                    textSize = 15f
+                    setSingleLine(true)
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
+                }
+                body.addView(etName)
+
+                body.addView(TextView(this).apply {
+                    text = "Colour"
+                    textSize = 12.5f
+                    setTextColor(secondary)
+                    setPadding(0, (12 * density).toInt(), 0, (6 * density).toInt())
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 600)
+                })
+                val colorRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val swatchDim = (28 * density).toInt()
+                ProfileManager.PALETTE_HEX.forEach { hex ->
+                    val swatch = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(swatchDim, swatchDim).apply {
+                            marginEnd = (8 * density).toInt()
+                        }
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            selectedColor = hex
+                            refreshSwatches()
+                        }
+                    }
+                    colorViews.add(hex to swatch)
+                    colorRow.addView(swatch)
+                }
+                body.addView(colorRow)
+
+                body.addView(TextView(this).apply {
+                    text = "Icon (optional emoji)"
+                    textSize = 12.5f
+                    setTextColor(secondary)
+                    setPadding(0, (12 * density).toInt(), 0, (6 * density).toInt())
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 600)
+                })
+                val emojiScroll = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                }
+                val emojiRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                ProfileManager.PRESET_EMOJIS.forEach { em ->
+                    val chip = TextView(this).apply {
+                        text = if (em.isEmpty()) "A" else em
+                        textSize = 15f
+                        gravity = Gravity.CENTER
+                        setTextColor(primary)
+                        layoutParams = LinearLayout.LayoutParams((36 * density).toInt(), (36 * density).toInt()).apply {
+                            marginEnd = (6 * density).toInt()
+                        }
+                        isClickable = true
+                        isFocusable = true
+                        FontManager.applyTextStyle(this, this@BrowserActivity, weight = 600)
+                        setOnClickListener {
+                            selectedEmoji = em
+                            refreshSwatches()
+                        }
+                    }
+                    emojiViews.add(em to chip)
+                    emojiRow.addView(chip)
+                }
+                emojiScroll.addView(emojiRow)
+                body.addView(emojiScroll)
+                refreshSwatches()
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Create", accent, accent) {
+                    val rawName = etName.text?.toString()?.trim().orEmpty()
+                    if (rawName.isEmpty()) {
+                        Toast.makeText(this, "Enter a profile name", Toast.LENGTH_SHORT).show()
+                        return@makeModalButton
+                    }
+                    val created = ProfileManager.createProfile(this, rawName, selectedEmoji, selectedColor)
+                    closeCustomModal()
+                    if (created != null) {
+                        if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
+                            renderProfileSheetRows()
+                        }
+                        closeProfileSheet()
+                        requestSwitchProfile(created.id)
+                    } else {
+                        Toast.makeText(
+                            this,
+                            "Profile isolation is not supported by this device's WebView",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                })
+            }
+        )
+    }
+
+    private fun showRenameProfileModal(profile: ProfileManager.BrowserProfile) {
+        val dark = isDarkUi()
+        val primary = if (dark) Color.WHITE else Color.parseColor("#1C1C1E")
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#5C5C60")
+        val accent = activeAccentColor()
+        lateinit var etName: EditText
+
+        showStyledModal(
+            title = "Rename profile",
+            buildBody = { body ->
+                etName = EditText(this).apply {
+                    setText(profile.name)
+                    setSelection(profile.name.length)
+                    setTextColor(primary)
+                    setHintTextColor(secondary)
+                    textSize = 15f
+                    setSingleLine(true)
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
+                }
+                body.addView(etName)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Save", accent, accent) {
+                    val newName = etName.text?.toString()?.trim().orEmpty()
+                    if (newName.isEmpty()) {
+                        Toast.makeText(this, "Enter a profile name", Toast.LENGTH_SHORT).show()
+                        return@makeModalButton
+                    }
+                    ProfileManager.renameProfile(this, profile.id, newName)
+                    closeCustomModal()
+                    if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
+                        renderProfileSheetRows()
+                    }
+                    if (profile.id == activeProfileId) {
+                        applyHomepageCustomization()
+                    }
+                })
+            }
+        )
+    }
+
+    private fun showEditProfileAppearanceModal(profile: ProfileManager.BrowserProfile) {
+        val dark = isDarkUi()
+        val primary = if (dark) Color.WHITE else Color.parseColor("#1C1C1E")
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#5C5C60")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        var selectedColor = profile.colorHex
+        var selectedEmoji = profile.emoji
+        val colorViews = mutableListOf<Pair<String, View>>()
+        val emojiViews = mutableListOf<Pair<String, TextView>>()
+
+        fun refreshSwatches() {
+            colorViews.forEach { (hex, v) ->
+                val c = Color.parseColor(hex)
+                v.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(c)
+                    if (hex == selectedColor) {
+                        setStroke((3 * density).toInt(), primary)
+                    } else {
+                        setStroke((1 * density).toInt(), Color.argb(60, 128, 128, 128))
+                    }
+                }
+            }
+            emojiViews.forEach { (em, tv) ->
+                val selected = em == selectedEmoji
+                tv.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 10f * density
+                    setColor(
+                        if (selected) ColorUtils.setAlphaComponent(accent, 48)
+                        else if (dark) Color.argb(28, 255, 255, 255)
+                        else Color.argb(16, 0, 0, 0)
+                    )
+                    if (selected) {
+                        setStroke((1.5f * density).toInt().coerceAtLeast(1), accent)
+                    }
+                }
+            }
+        }
+
+        showStyledModal(
+            title = "Change icon",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "Colour"
+                    textSize = 12.5f
+                    setTextColor(secondary)
+                    setPadding(0, (4 * density).toInt(), 0, (6 * density).toInt())
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 600)
+                })
+                val colorRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val swatchDim = (28 * density).toInt()
+                ProfileManager.PALETTE_HEX.forEach { hex ->
+                    val swatch = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(swatchDim, swatchDim).apply {
+                            marginEnd = (8 * density).toInt()
+                        }
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            selectedColor = hex
+                            refreshSwatches()
+                        }
+                    }
+                    colorViews.add(hex to swatch)
+                    colorRow.addView(swatch)
+                }
+                body.addView(colorRow)
+
+                body.addView(TextView(this).apply {
+                    text = "Icon (optional emoji)"
+                    textSize = 12.5f
+                    setTextColor(secondary)
+                    setPadding(0, (12 * density).toInt(), 0, (6 * density).toInt())
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 600)
+                })
+                val emojiScroll = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                }
+                val emojiRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                ProfileManager.PRESET_EMOJIS.forEach { em ->
+                    val chip = TextView(this).apply {
+                        text = if (em.isEmpty()) profile.name.firstOrNull()?.uppercaseChar()?.toString() ?: "A" else em
+                        textSize = 15f
+                        gravity = Gravity.CENTER
+                        setTextColor(primary)
+                        layoutParams = LinearLayout.LayoutParams((36 * density).toInt(), (36 * density).toInt()).apply {
+                            marginEnd = (6 * density).toInt()
+                        }
+                        isClickable = true
+                        isFocusable = true
+                        FontManager.applyTextStyle(this, this@BrowserActivity, weight = 600)
+                        setOnClickListener {
+                            selectedEmoji = em
+                            refreshSwatches()
+                        }
+                    }
+                    emojiViews.add(em to chip)
+                    emojiRow.addView(chip)
+                }
+                emojiScroll.addView(emojiRow)
+                body.addView(emojiScroll)
+                refreshSwatches()
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Save", accent, accent) {
+                    ProfileManager.updateProfileAppearance(this, profile.id, selectedEmoji, selectedColor)
+                    closeCustomModal()
+                    if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
+                        renderProfileSheetRows()
+                    }
+                    if (profile.id == activeProfileId) {
+                        applyHomepageCustomization()
+                    }
+                })
+            }
+        )
+    }
+
+    private fun requestSwitchProfile(targetProfileId: String) {
+        val cleanTarget = ProfileManager.sanitizeProfileId(targetProfileId)
+        if (cleanTarget == activeProfileId) return
+        if (tabs.any { it.isIncognito }) {
+            val dark = isDarkUi()
+            val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#5C5C60")
+            val accent = activeAccentColor()
+            showStyledModal(
+                title = "Incognito tabs will be closed",
+                buildBody = { body ->
+                    body.addView(TextView(this).apply {
+                        text = "Switching profiles closes all active Private tabs."
+                        textSize = 13.5f
+                        setTextColor(secondary)
+                        FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
+                    })
+                },
+                buildFooter = { footer ->
+                    footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                    footer.addView(makeModalButton("Continue", accent, accent) {
+                        closeCustomModal()
+                        performProfileSwitch(cleanTarget)
+                    })
+                }
+            )
+            return
+        }
+        performProfileSwitch(cleanTarget)
+    }
+
+    private fun performProfileSwitch(targetProfileId: String) {
+        val prevProfileId = activeProfileId
+        val cleanTarget = ProfileManager.sanitizeProfileId(targetProfileId)
+        if (cleanTarget == prevProfileId) return
+
+        mainHandler.removeCallbacks(persistTabsRunnable)
+        val snapshot = buildCurrentTabSaveSnapshot()
+        if (snapshot == null) {
+            TabSessionStore.clearSessionBlocking(this, prevProfileId)
+        } else {
+            TabSessionStore.saveSnapshotBlocking(this, snapshot, prevProfileId)
+        }
+
+        runCatching { ProfileManager.getCookieManager(prevProfileId).flush() }
+        MediaPlaybackCoordinator.stopAndClose(this)
+        exitFullscreenVideo()
+        hideSavePasswordBanner()
+        hideAutofillBar()
+        closeFindInPageBarIfOpen()
+
+        val oldTabs = tabs.toList()
+        tabs.clear()
+        tabGroups.clear()
+        pendingClosedTab = null
+        lastActiveNormalTabId = null
+        activeTabIndex = 0
+        for (tab in oldTabs) {
+            tab.thumbnail?.recycle()
+            tab.thumbnail = null
+            tab.favicon?.recycle()
+            tab.favicon = null
+            tab.webView?.let { wv ->
+                runCatching { wv.stopLoading() }
+                runCatching { wv.onPause() }
+                binding.webContainer.removeView(wv)
+                if (tab.isIncognito) {
+                    runCatching { wv.clearHistory() }
+                    runCatching { wv.clearFormData() }
+                    runCatching { wv.clearCache(true) }
+                }
+                runCatching { wv.loadUrl("about:blank") }
+                runCatching { wv.removeAllViews() }
+                runCatching { wv.destroy() }
+            }
+            tab.webView = null
+        }
+        FastDownloadEngine.clearIncognitoDownloads(this)
+        incognitoDownloadNoticeShownInSession = false
+
+        ProfileManager.setActiveProfileId(this, cleanTarget)
+        activeProfileId = ProfileManager.getActiveProfileId(this)
+        viewModel.switchProfile(activeProfileId)
+
+        val restored = restoreTabsFromDisk()
+        if (!restored || tabs.isEmpty()) {
+            openNewTab(null, switchTo = true, openAsWebPage = false)
+        }
+
+        updateTabCount()
+        renderGroupTabStrip()
+        applyHomepageCustomization()
+        renderHomeShortcuts()
+        renderFrequentlyVisited()
+        if (binding.managerOverlay.visibility == View.VISIBLE) {
+            renderManagerChips()
+            renderManagerContent()
+        }
+        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+            openTabSwitcher()
+        }
+        if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
+            renderProfileSheetRows()
+        }
+        ProfileManager.logSafe("switched from=$prevProfileId to=$activeProfileId tabs=${tabs.size}")
+    }
+
+    private fun closeFindInPageBarIfOpen() {
+        if (binding.blurFindInPageBar.visibility == View.VISIBLE) {
+            binding.blurFindInPageBar.visibility = View.GONE
+            activeWebView()?.clearMatches()
+        }
     }
 
     private fun getGenericBrowserPackages(): Set<String> {
@@ -16873,6 +17677,10 @@ class BrowserActivity : AppCompatActivity() {
             closeDnsQuickSwitcherSheet()
             return true
         }
+        if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
+            closeProfileSheet()
+            return true
+        }
         // 1. Exit fullscreen video, close open overlays/menus/sheets, find-in-page, or web fullscreen
         if (isFullscreenVideoActive()) {
             exitFullscreenVideo()
@@ -17000,7 +17808,8 @@ class BrowserActivity : AppCompatActivity() {
             ClearBrowsingDataHelper.executeClearOnExit(
                 context = this,
                 webViews = tabs.mapNotNull { it.webView },
-                prefs = prefs
+                prefs = prefs,
+                profileId = activeProfileId
             )
         }
         exitFullscreenVideo()

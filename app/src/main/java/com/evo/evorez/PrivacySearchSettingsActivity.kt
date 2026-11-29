@@ -1,10 +1,12 @@
 package com.evo.evorez
 
 import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
@@ -15,6 +17,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivityPrivacySearchSettingsBinding
 import com.evo.evorez.net.SecureDnsEngine
+import com.evo.evorez.profiles.ProfileManager
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.ui.FontManager
 import com.google.android.material.button.MaterialButton
@@ -365,6 +368,18 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
 
         binding.rowSavedPasswords.setOnClickListener {
             startActivity(android.content.Intent(this, SavedPasswordsActivity::class.java))
+        }
+
+        val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        binding.dividerProfileSelfTest.visibility = if (isDebuggable) View.VISIBLE else View.GONE
+        binding.rowProfileIsolationSelfTest.visibility = if (isDebuggable) View.VISIBLE else View.GONE
+        binding.rowProfileIsolationSelfTest.setOnClickListener {
+            val result = ProfileManager.runIsolationSelfTest(this)
+            val builder = MaterialAlertDialogBuilder(this)
+                .setTitle("Profile isolation self-test: ${if (result.passed) "PASS" else "FAIL"}")
+                .setMessage(result.summary)
+                .setPositiveButton(android.R.string.ok, null)
+            activeDialog = FontManager.showStyled(builder, this, "PrivacySearchSettingsActivity.ProfileSelfTest")
         }
     }
 }

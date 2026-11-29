@@ -9,21 +9,38 @@ import com.evo.evorez.PrefsManager
 import com.evo.evorez.browser.BrowserExtrasHelper
 import com.evo.evorez.data.BookmarkHtmlHelper
 import com.evo.evorez.data.db.BookmarkEntity
+import com.evo.evorez.data.db.BrowserDao
 import com.evo.evorez.data.db.BrowserDatabase
 import com.evo.evorez.data.db.HistoryEntity
+import com.evo.evorez.profiles.ProfileManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val dao = BrowserDatabase.getInstance(application).browserDao()
     private val prefs = PrefsManager(application)
+    private val activeProfileIdFlow = MutableStateFlow(ProfileManager.getActiveProfileId(application))
+
+    private fun currentDao(): BrowserDao {
+        return BrowserDatabase.getInstance(getApplication(), activeProfileIdFlow.value).browserDao()
+    }
+
+    fun switchProfile(profileId: String) {
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        if (activeProfileIdFlow.value != clean) {
+            activeProfileIdFlow.value = clean
+        }
+    }
 
     data class UrlSuggestion(
         val text: String,
@@ -31,23 +48,29 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val source: String
     )
 
-    val bookmarks: StateFlow<List<BookmarkEntity>> = dao.observeBookmarks()
+    val bookmarks: StateFlow<List<BookmarkEntity>> = activeProfileIdFlow
+        .flatMapLatest { pid -> BrowserDatabase.getInstance(getApplication(), pid).browserDao().observeBookmarks() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val bookmarkFolders: StateFlow<List<String>> = dao.observeBookmarkFolders()
+    val bookmarkFolders: StateFlow<List<String>> = activeProfileIdFlow
+        .flatMapLatest { pid -> BrowserDatabase.getInstance(getApplication(), pid).browserDao().observeBookmarkFolders() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val history: StateFlow<List<HistoryEntity>> = dao.observeHistory()
+    val history: StateFlow<List<HistoryEntity>> = activeProfileIdFlow
+        .flatMapLatest { pid -> BrowserDatabase.getInstance(getApplication(), pid).browserDao().observeHistory() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val frequentlyVisited: StateFlow<List<HistoryEntity>> = dao.observeFrequentlyVisited()
+    val frequentlyVisited: StateFlow<List<HistoryEntity>> = activeProfileIdFlow
+        .flatMapLatest { pid -> BrowserDatabase.getInstance(getApplication(), pid).browserDao().observeFrequentlyVisited() }
         .map { rows -> dedupeFrequentlyVisited(rows) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun recordVisit(title: String, url: String, isIncognito: Boolean) {
         if (isIncognito || url.isBlank() || url.startsWith("about:")) return
         val normalizedUrl = normalizeVisitedUrl(url)
+        val pid = activeProfileIdFlow.value
         viewModelScope.launch(Dispatchers.IO) {
+            val dao = BrowserDatabase.getInstance(getApplication(), pid).browserDao()
             val existing = dao.getHistoryByUrl(normalizedUrl)
                 ?: dao.getHistoryByUrl("$normalizedUrl/")
                 ?: dao.getHistoryByUrl(url)
@@ -152,6 +175,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveBookmark(title: String, url: String, folder: String = "General") {
         if (url.isBlank()) return
+        val dao = currentDao()
         viewModelScope.launch(Dispatchers.IO) {
             dao.upsertBookmark(
                 BookmarkEntity(
@@ -164,44 +188,50 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun removeBookmark(id: Long) {
+        val dao = currentDao()
         viewModelScope.launch(Dispatchers.IO) {
             dao.deleteBookmarkById(id)
         }
     }
 
     fun removeBookmarkByUrl(url: String) {
+        val dao = currentDao()
         viewModelScope.launch(Dispatchers.IO) {
             dao.deleteBookmarkByUrl(url)
         }
     }
 
     suspend fun isBookmarked(url: String): Boolean = withContext(Dispatchers.IO) {
-        dao.getBookmarkByUrl(url) != null
+        currentDao().getBookmarkByUrl(url) != null
     }
 
     fun deleteHistoryItem(id: Long) {
+        val dao = currentDao()
         viewModelScope.launch(Dispatchers.IO) {
             dao.deleteHistoryById(id)
         }
     }
 
     fun clearAllHistory() {
+        val dao = currentDao()
         viewModelScope.launch(Dispatchers.IO) {
             dao.clearAllHistory()
         }
     }
 
     fun clearHistorySince(cutoffMs: Long) {
+        val dao = currentDao()
         viewModelScope.launch(Dispatchers.IO) {
             dao.deleteHistorySince(cutoffMs)
         }
     }
 
     suspend fun exportBookmarksHtml(): String = withContext(Dispatchers.IO) {
-        BookmarkHtmlHelper.exportToNetscapeHtml(dao.getAllBookmarks())
+        BookmarkHtmlHelper.exportToNetscapeHtml(currentDao().getAllBookmarks())
     }
 
     fun importBookmarksHtml(html: String, onDone: (Int) -> Unit) {
+        val dao = currentDao()
         viewModelScope.launch(Dispatchers.IO) {
             val parsed = BookmarkHtmlHelper.parseNetscapeHtml(html)
             parsed.forEach { dao.upsertBookmark(it) }
@@ -215,6 +245,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val q = query.trim()
         if (q.length < 2) return@withContext emptyList()
 
+        val dao = currentDao()
         val result = mutableListOf<UrlSuggestion>()
         val seen = HashSet<String>()
 

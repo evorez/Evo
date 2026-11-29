@@ -25,6 +25,7 @@ import com.evo.evorez.downloads.DownloadNotificationHelper
 import com.evo.evorez.downloads.DownloadPerfLogger
 import com.evo.evorez.downloads.DownloadWorker
 import com.evo.evorez.net.SecureDnsEngine
+import com.evo.evorez.profiles.ProfileManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,7 +89,7 @@ object FastDownloadEngine {
         val userAgent: String,
         val referer: String = "",
         val isIncognito: Boolean = false,
-        val profileId: String = "default",
+        val profileId: String = ProfileManager.DEFAULT_PROFILE_ID,
         val cookieSnapshot: String = "",
         val etag: String = "",
         val lastModified: String = "",
@@ -188,7 +189,18 @@ object FastDownloadEngine {
         listeners.forEach { it.invoke() }
     }
 
-    fun getItems(context: Context): List<DownloadItem> {
+    fun getItems(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ): List<DownloadItem> {
+        ensureLoaded(context)
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        return itemsMap.values
+            .filter { it.profileId == clean }
+            .sortedByDescending { it.createdAt }
+    }
+
+    fun getAllItems(context: Context): List<DownloadItem> {
         ensureLoaded(context)
         return itemsMap.values.sortedByDescending { it.createdAt }
     }
@@ -249,15 +261,22 @@ object FastDownloadEngine {
         scheduleNext(context.applicationContext)
     }
 
-    fun clearHistoryOnly(context: Context) {
+    fun clearHistoryOnly(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ) {
         ensureLoaded(context)
+        val clean = ProfileManager.sanitizeProfileId(profileId)
         val keysToRemove = itemsMap.values
-            .filter { it.status == Status.COMPLETED || it.status == Status.FAILED || it.status == Status.CANCELED }
+            .filter {
+                it.profileId == clean &&
+                    (it.status == Status.COMPLETED || it.status == Status.FAILED || it.status == Status.CANCELED)
+            }
             .map { it.id }
         keysToRemove.forEach { id ->
             itemsMap.remove(id)
             stagedApkFileFor(context, id).delete()
-            deleteRecordFromRoom(context, id)
+            deleteRecordFromRoom(context, id, clean)
         }
         persist(context)
         notifyListeners()
@@ -265,9 +284,9 @@ object FastDownloadEngine {
 
     fun removeFromHistoryOnly(context: Context, id: String) {
         ensureLoaded(context)
-        itemsMap.remove(id)
+        val removed = itemsMap.remove(id)
         stagedApkFileFor(context, id).delete()
-        deleteRecordFromRoom(context, id)
+        deleteRecordFromRoom(context, id, removed?.profileId ?: ProfileManager.getActiveProfileId(context))
         persist(context)
         notifyListeners()
     }
@@ -280,7 +299,7 @@ object FastDownloadEngine {
         metaFileFor(context, id).delete()
         stagedApkFileFor(context, id).delete()
         itemsMap.remove(id)
-        deleteRecordFromRoom(context, id)
+        deleteRecordFromRoom(context, id, item.profileId)
         persist(context)
         notifyListeners()
         return deleted
@@ -300,8 +319,8 @@ object FastDownloadEngine {
         waitingForNetworkIds.remove(id)
         tempFileFor(context, id).delete()
         metaFileFor(context, id).delete()
-        itemsMap.remove(id)
-        deleteRecordFromRoom(context, id)
+        val removed = itemsMap.remove(id)
+        deleteRecordFromRoom(context, id, removed?.profileId ?: ProfileManager.getActiveProfileId(context))
         DownloadNotificationHelper.cancelNotification(context, id)
         persist(context)
         notifyListeners()
@@ -330,10 +349,11 @@ object FastDownloadEngine {
         userAgent: String,
         referer: String = "",
         isIncognito: Boolean = false,
-        profileId: String = "default",
+        profileId: String = ProfileManager.getActiveProfileId(context),
         cookieSnapshot: String = ""
     ): DownloadItem {
         ensureLoaded(context)
+        val cleanProfileId = ProfileManager.sanitizeProfileId(profileId)
         val appContext = context.applicationContext
         val safeName = DownloadFilenameResolver.sanitizeFileName(fileName)
         val id = "dl_${System.currentTimeMillis()}_${(1000..9999).random()}"
@@ -346,7 +366,7 @@ object FastDownloadEngine {
             userAgent = userAgent,
             referer = referer,
             isIncognito = isIncognito,
-            profileId = profileId,
+            profileId = cleanProfileId,
             cookieSnapshot = cookieSnapshot,
             category = category,
             status = Status.QUEUED
@@ -558,7 +578,8 @@ object FastDownloadEngine {
         referer: String = "",
         cookieSnapshot: String = "",
         rangeHeader: String? = null,
-        ifRange: String? = null
+        ifRange: String? = null,
+        profileId: String = ProfileManager.DEFAULT_PROFILE_ID
     ): HttpURLConnection {
         var currentUrl = url
         var redirects = 0
@@ -581,7 +602,7 @@ object FastDownloadEngine {
                 }
                 val cookies = cookieSnapshot.ifBlank {
                     try {
-                        CookieManager.getInstance().getCookie(currentUrl).orEmpty()
+                        ProfileManager.getCookieManager(profileId).getCookie(currentUrl).orEmpty()
                     } catch (_: Exception) {
                         ""
                     }
@@ -615,7 +636,8 @@ object FastDownloadEngine {
         url: String,
         userAgent: String,
         referer: String,
-        cookieSnapshot: String
+        cookieSnapshot: String,
+        profileId: String = ProfileManager.DEFAULT_PROFILE_ID
     ): ProbeResult {
         var conn: HttpURLConnection? = null
         try {
@@ -625,7 +647,8 @@ object FastDownloadEngine {
                 userAgent = userAgent,
                 referer = referer,
                 cookieSnapshot = cookieSnapshot,
-                rangeHeader = "bytes=0-63"
+                rangeHeader = "bytes=0-63",
+                profileId = profileId
             )
             val finalUrl = conn.url.toString()
             val code = conn.responseCode
@@ -818,7 +841,8 @@ object FastDownloadEngine {
                     url = initial.url,
                     userAgent = initial.userAgent,
                     referer = initial.referer,
-                    cookieSnapshot = initial.cookieSnapshot
+                    cookieSnapshot = initial.cookieSnapshot,
+                    profileId = initial.profileId
                 )
                 probeDurationMs = System.currentTimeMillis() - tProbeStart
 
@@ -1025,6 +1049,7 @@ object FastDownloadEngine {
                                             seg = seg,
                                             counter = downloadedCounter,
                                             control = control,
+                                            profileId = workingItem.profileId,
                                             onThrottle = { code ->
                                                 val alreadySingle = activeWorkerCap.get() <= 1
                                                 stepDownConcurrency(code)
@@ -1098,7 +1123,8 @@ object FastDownloadEngine {
                         destFile = tempFile,
                         supportsRangeResume = probe.supportsRanges,
                         counter = downloadedCounter,
-                        control = control
+                        control = control,
+                        profileId = workingItem.profileId
                     )
                 }
             } finally {
@@ -1308,6 +1334,7 @@ object FastDownloadEngine {
         seg: SegmentState,
         counter: AtomicLong,
         control: ActiveControl,
+        profileId: String = ProfileManager.DEFAULT_PROFILE_ID,
         onThrottle: (Int) -> Boolean
     ) {
         var segRetries = 0
@@ -1319,7 +1346,8 @@ object FastDownloadEngine {
                 referer = referer,
                 cookieSnapshot = cookieSnapshot,
                 rangeHeader = "bytes=${seg.current}-${seg.end}",
-                ifRange = ifRange
+                ifRange = ifRange,
+                profileId = profileId
             )
             try {
                 val code = conn.responseCode
@@ -1406,7 +1434,8 @@ object FastDownloadEngine {
         destFile: File,
         supportsRangeResume: Boolean,
         counter: AtomicLong,
-        control: ActiveControl
+        control: ActiveControl,
+        profileId: String = ProfileManager.DEFAULT_PROFILE_ID
     ) {
         val existingOffset = if (supportsRangeResume && destFile.exists()) destFile.length() else 0L
         if (existingOffset > 0L) {
@@ -1419,7 +1448,8 @@ object FastDownloadEngine {
             userAgent = userAgent,
             referer = referer,
             cookieSnapshot = cookieSnapshot,
-            rangeHeader = rangeHdr
+            rangeHeader = rangeHdr,
+            profileId = profileId
         )
         try {
             val code = conn.responseCode
@@ -1586,9 +1616,11 @@ object FastDownloadEngine {
         mimeType: String,
         totalBytes: Long = -1L,
         userAgent: String = "Evo-Blob",
-        isIncognito: Boolean = false
+        isIncognito: Boolean = false,
+        profileId: String = ProfileManager.getActiveProfileId(context)
     ): DownloadItem {
         ensureLoaded(context)
+        val cleanProfileId = ProfileManager.sanitizeProfileId(profileId)
         val safeName = DownloadFilenameResolver.sanitizeFileName(fileName)
         val id = "dl_ext_${System.currentTimeMillis()}_${(1000..9999).random()}"
         val item = DownloadItem(
@@ -1598,6 +1630,7 @@ object FastDownloadEngine {
             mimeType = mimeType,
             userAgent = userAgent,
             isIncognito = isIncognito,
+            profileId = cleanProfileId,
             category = detectCategory(safeName, mimeType),
             totalBytes = totalBytes,
             downloadedBytes = 0L,
@@ -1773,7 +1806,7 @@ object FastDownloadEngine {
         if (item.isIncognito) return
         dbScope.launch {
             try {
-                BrowserDatabase.getInstance(context).browserDao().upsertDownload(
+                BrowserDatabase.getInstance(context, item.profileId).browserDao().upsertDownload(
                     DownloadEntity(
                         id = item.id,
                         url = item.url,
@@ -1796,12 +1829,84 @@ object FastDownloadEngine {
         }
     }
 
-    private fun deleteRecordFromRoom(context: Context, id: String) {
+    private fun deleteRecordFromRoom(
+        context: Context,
+        id: String,
+        profileId: String = ProfileManager.DEFAULT_PROFILE_ID
+    ) {
         dbScope.launch {
             try {
-                BrowserDatabase.getInstance(context).browserDao().deleteDownloadById(id)
+                BrowserDatabase.getInstance(context, profileId).browserDao().deleteDownloadById(id)
             } catch (_: Exception) {
             }
+        }
+    }
+
+    fun removeProfileItemsFromMemory(context: Context, profileId: String, deleteFiles: Boolean = false) {
+        ensureLoaded(context)
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val matching = itemsMap.values.filter { it.profileId == clean }.toList()
+        matching.forEach { item ->
+            controlsMap[item.id]?.canceled?.set(true)
+            controlsMap[item.id]?.future?.cancel(true)
+            waitingForNetworkIds.remove(item.id)
+            if (deleteFiles && item.contentUri.isNotBlank()) {
+                deletePhysicalFile(context, item.contentUri)
+            }
+            tempFileFor(context, item.id).delete()
+            metaFileFor(context, item.id).delete()
+            stagedApkFileFor(context, item.id).delete()
+            itemsMap.remove(item.id)
+            DownloadNotificationHelper.cancelNotification(context, item.id)
+        }
+        persist(context)
+        notifyListeners()
+    }
+
+    private fun parseDownloadsJson(raw: String, fallbackProfileId: String) {
+        if (raw.isBlank()) return
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id")
+                val url = obj.optString("url")
+                val name = obj.optString("name")
+                if (id.isBlank() || name.isBlank()) continue
+                val statusStr = obj.optString("status", Status.FAILED.name)
+                val parsedStatus = try {
+                    val s = Status.valueOf(statusStr)
+                    if (s == Status.DOWNLOADING || s == Status.PROBING || s == Status.QUEUED) {
+                        Status.PAUSED
+                    } else {
+                        s
+                    }
+                } catch (_: Exception) {
+                    Status.COMPLETED
+                }
+                val mime = obj.optString("mime", "application/octet-stream")
+                val pid = ProfileManager.sanitizeProfileId(
+                    obj.optString("profileId", fallbackProfileId).ifBlank { fallbackProfileId }
+                )
+                itemsMap[id] = DownloadItem(
+                    id = id,
+                    url = url,
+                    fileName = name,
+                    mimeType = mime,
+                    userAgent = obj.optString("ua", ""),
+                    referer = obj.optString("ref", ""),
+                    profileId = pid,
+                    sha256 = obj.optString("sha256", ""),
+                    category = detectCategory(name, mime),
+                    totalBytes = obj.optLong("total", -1L),
+                    downloadedBytes = obj.optLong("downloaded", 0L),
+                    threadsUsed = obj.optInt("threads", 1),
+                    status = parsedStatus,
+                    contentUri = obj.optString("uri", ""),
+                    createdAt = obj.optLong("ts", System.currentTimeMillis())
+                )
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -1810,46 +1915,10 @@ object FastDownloadEngine {
         synchronized(this) {
             if (loadedFromPrefs) return
             val prefs = PrefsManager(context)
-            val raw = prefs.browserDownloadsJson
-            if (raw.isNotBlank()) {
-                try {
-                    val arr = JSONArray(raw)
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val id = obj.optString("id")
-                        val url = obj.optString("url")
-                        val name = obj.optString("name")
-                        if (id.isBlank() || name.isBlank()) continue
-                        val statusStr = obj.optString("status", Status.FAILED.name)
-                        val parsedStatus = try {
-                            val s = Status.valueOf(statusStr)
-                            if (s == Status.DOWNLOADING || s == Status.PROBING || s == Status.QUEUED) {
-                                Status.PAUSED
-                            } else {
-                                s
-                            }
-                        } catch (_: Exception) {
-                            Status.COMPLETED
-                        }
-                        val mime = obj.optString("mime", "application/octet-stream")
-                        itemsMap[id] = DownloadItem(
-                            id = id,
-                            url = url,
-                            fileName = name,
-                            mimeType = mime,
-                            userAgent = obj.optString("ua", ""),
-                            referer = obj.optString("ref", ""),
-                            sha256 = obj.optString("sha256", ""),
-                            category = detectCategory(name, mime),
-                            totalBytes = obj.optLong("total", -1L),
-                            downloadedBytes = obj.optLong("downloaded", 0L),
-                            threadsUsed = obj.optInt("threads", 1),
-                            status = parsedStatus,
-                            contentUri = obj.optString("uri", ""),
-                            createdAt = obj.optLong("ts", System.currentTimeMillis())
-                        )
-                    }
-                } catch (_: Exception) {
+            parseDownloadsJson(prefs.getBrowserDownloadsJson(ProfileManager.DEFAULT_PROFILE_ID), ProfileManager.DEFAULT_PROFILE_ID)
+            for (p in ProfileManager.getProfiles(context)) {
+                if (!p.isDefault) {
+                    parseDownloadsJson(prefs.getBrowserDownloadsJson(p.id), p.id)
                 }
             }
             loadedFromPrefs = true
@@ -1858,12 +1927,24 @@ object FastDownloadEngine {
 
     private fun persist(context: Context) {
         val prefs = PrefsManager(context)
-        val arr = JSONArray()
-        itemsMap.values
+        val byProfile = itemsMap.values
             .filter { !it.isIncognito }
-            .sortedByDescending { it.createdAt }
-            .take(80)
-            .forEach { item ->
+            .groupBy { ProfileManager.sanitizeProfileId(it.profileId) }
+        val profileIds = LinkedHashSet<String>().apply {
+            add(ProfileManager.DEFAULT_PROFILE_ID)
+            ProfileManager.getProfiles(context).forEach { add(it.id) }
+            addAll(byProfile.keys)
+        }
+        for (pid in profileIds) {
+            val list = byProfile[pid].orEmpty()
+                .sortedByDescending { it.createdAt }
+                .take(80)
+            if (list.isEmpty()) {
+                prefs.setBrowserDownloadsJson(pid, "")
+                continue
+            }
+            val arr = JSONArray()
+            list.forEach { item ->
                 arr.put(
                     JSONObject().apply {
                         put("id", item.id)
@@ -1872,6 +1953,7 @@ object FastDownloadEngine {
                         put("mime", item.mimeType)
                         put("ua", item.userAgent)
                         put("ref", item.referer)
+                        put("profileId", item.profileId)
                         put("sha256", item.sha256)
                         put("total", item.totalBytes)
                         put("downloaded", item.downloadedBytes)
@@ -1882,6 +1964,7 @@ object FastDownloadEngine {
                     }
                 )
             }
-        prefs.browserDownloadsJson = arr.toString()
+            prefs.setBrowserDownloadsJson(pid, arr.toString())
+        }
     }
 }

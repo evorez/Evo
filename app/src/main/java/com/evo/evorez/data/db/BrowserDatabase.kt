@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.evo.evorez.profiles.ProfileManager
+import java.util.concurrent.ConcurrentHashMap
 
 @Database(
     entities = [BookmarkEntity::class, HistoryEntity::class, DownloadEntity::class],
@@ -14,19 +16,40 @@ abstract class BrowserDatabase : RoomDatabase() {
     abstract fun browserDao(): BrowserDao
 
     companion object {
-        @Volatile
-        private var instance: BrowserDatabase? = null
+        private val instances = ConcurrentHashMap<String, BrowserDatabase>()
 
-        fun getInstance(context: Context): BrowserDatabase {
-            return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
+        fun dbNameForProfile(profileId: String): String {
+            val clean = ProfileManager.sanitizeProfileId(profileId)
+            return if (clean == ProfileManager.DEFAULT_PROFILE_ID) {
+                "evo_browser.db"
+            } else {
+                "evo_browser_$clean.db"
+            }
+        }
+
+        fun getInstance(
+            context: Context,
+            profileId: String = ProfileManager.getActiveProfileId(context)
+        ): BrowserDatabase {
+            val cleanId = ProfileManager.sanitizeProfileId(profileId)
+            instances[cleanId]?.let { return it }
+            return synchronized(this) {
+                instances[cleanId] ?: Room.databaseBuilder(
                     context.applicationContext,
                     BrowserDatabase::class.java,
-                    "evo_browser.db"
+                    dbNameForProfile(cleanId)
                 )
-                    .fallbackToDestructiveMigration()
                     .build()
-                    .also { instance = it }
+                    .also { instances[cleanId] = it }
+            }
+        }
+
+        fun closeForProfile(profileId: String) {
+            val cleanId = ProfileManager.sanitizeProfileId(profileId)
+            synchronized(this) {
+                instances.remove(cleanId)?.let { db ->
+                    runCatching { db.close() }
+                }
             }
         }
     }

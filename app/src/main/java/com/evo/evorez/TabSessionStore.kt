@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Parcel
 import android.webkit.WebView
+import com.evo.evorez.profiles.ProfileManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -66,17 +67,27 @@ object TabSessionStore {
         val groups: List<SavedGroupRecord> = emptyList()
     )
 
-    private fun sessionDir(context: Context): File {
-        return File(context.applicationContext.filesDir, DIR_NAME)
+    fun sessionDirForProfile(context: Context, profileId: String): File {
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val filesDir = context.applicationContext.filesDir
+        return if (clean == ProfileManager.DEFAULT_PROFILE_ID) {
+            File(filesDir, DIR_NAME)
+        } else {
+            File(File(File(filesDir, "profiles"), clean), DIR_NAME)
+        }
     }
 
-    private fun sessionFile(context: Context): File {
-        return File(sessionDir(context), SESSION_FILE)
+    private fun sessionDir(context: Context, profileId: String): File {
+        return sessionDirForProfile(context, profileId)
     }
 
-    private fun stateFile(context: Context, tabId: String): File {
+    private fun sessionFile(context: Context, profileId: String): File {
+        return File(sessionDir(context, profileId), SESSION_FILE)
+    }
+
+    private fun stateFile(context: Context, profileId: String, tabId: String): File {
         val safeId = tabId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return File(sessionDir(context), "tab_$safeId.state")
+        return File(sessionDir(context, profileId), "tab_$safeId.state")
     }
 
     fun sanitizeRestorableUrl(raw: String?): String {
@@ -117,8 +128,12 @@ object TabSessionStore {
         }
     }
 
-    fun readTabStateBundle(context: Context, tabId: String): Bundle? {
-        val file = stateFile(context, tabId)
+    fun readTabStateBundle(
+        context: Context,
+        tabId: String,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ): Bundle? {
+        val file = stateFile(context, profileId, tabId)
         if (!file.exists() || !file.isFile) return null
         val len = file.length()
         if (len <= 0L || len > MAX_TAB_STATE_BYTES) return null
@@ -142,22 +157,57 @@ object TabSessionStore {
         }
     }
 
-    fun saveSnapshotAsync(context: Context, snapshot: TabSaveSnapshot) {
+    fun saveSnapshotAsync(
+        context: Context,
+        snapshot: TabSaveSnapshot,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ) {
         val appCtx = context.applicationContext
+        val clean = ProfileManager.sanitizeProfileId(profileId)
         ioExecutor.execute {
-            writeSnapshotSync(appCtx, snapshot)
+            writeSnapshotSync(appCtx, clean, snapshot)
         }
     }
 
-    fun clearSessionAsync(context: Context) {
+    fun saveSnapshotBlocking(
+        context: Context,
+        snapshot: TabSaveSnapshot,
+        profileId: String
+    ) {
         val appCtx = context.applicationContext
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val future = ioExecutor.submit {
+            writeSnapshotSync(appCtx, clean, snapshot)
+        }
+        runCatching { future.get() }
+    }
+
+    fun clearSessionAsync(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ) {
+        val appCtx = context.applicationContext
+        val clean = ProfileManager.sanitizeProfileId(profileId)
         ioExecutor.execute {
-            deleteAllFilesSync(appCtx)
+            deleteAllFilesSync(appCtx, clean)
         }
     }
 
-    fun loadSession(context: Context): SavedTabSession? {
-        val file = sessionFile(context)
+    fun clearSessionBlocking(context: Context, profileId: String) {
+        val appCtx = context.applicationContext
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val future = ioExecutor.submit {
+            deleteAllFilesSync(appCtx, clean)
+        }
+        runCatching { future.get() }
+    }
+
+    fun loadSession(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ): SavedTabSession? {
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val file = sessionFile(context, clean)
         if (!file.exists() || !file.isFile) return null
         return try {
             val raw = file.readText(Charsets.UTF_8)
@@ -183,7 +233,7 @@ object TabSessionStore {
                     null
                 }
                 val hasState = !isHome && obj.optBoolean("hasState", false) &&
-                    stateFile(context, id).let { it.exists() && it.length() in 1..MAX_TAB_STATE_BYTES }
+                    stateFile(context, clean, id).let { it.exists() && it.length() in 1..MAX_TAB_STATE_BYTES }
                 parsed.add(
                     SavedTabRecord(
                         id = id,
@@ -262,12 +312,12 @@ object TabSessionStore {
         }
     }
 
-    private fun writeSnapshotSync(context: Context, snapshot: TabSaveSnapshot) {
+    private fun writeSnapshotSync(context: Context, profileId: String, snapshot: TabSaveSnapshot) {
         if (snapshot.entries.isEmpty()) {
-            deleteAllFilesSync(context)
+            deleteAllFilesSync(context, profileId)
             return
         }
-        val dir = sessionDir(context)
+        val dir = sessionDir(context, profileId)
         if (!dir.exists() && !dir.mkdirs()) return
 
         val cappedEntries = if (snapshot.entries.size > MAX_RESTORED_TABS) {
@@ -285,7 +335,7 @@ object TabSessionStore {
         val jsonTabs = JSONArray()
 
         for (entry in entries) {
-            val sFile = stateFile(context, entry.id)
+            val sFile = stateFile(context, profileId, entry.id)
             var hasState = false
             if (!entry.isHome) {
                 if (entry.marshalledState != null) {
@@ -348,11 +398,11 @@ object TabSessionStore {
             put("tabs", jsonTabs)
             put("groups", jsonGroups)
         }
-        atomicWriteBytes(sessionFile(context), root.toString().toByteArray(Charsets.UTF_8))
+        atomicWriteBytes(sessionFile(context, profileId), root.toString().toByteArray(Charsets.UTF_8))
     }
 
-    private fun deleteAllFilesSync(context: Context) {
-        val dir = sessionDir(context)
+    private fun deleteAllFilesSync(context: Context, profileId: String) {
+        val dir = sessionDir(context, profileId)
         if (!dir.exists()) return
         dir.listFiles()?.forEach { child ->
             runCatching { child.delete() }
