@@ -302,8 +302,7 @@
     <string name="pref_minimize_pip_title">Picture-in-Picture on minimize (screen on)</string>
     <string name="pref_minimize_pip_desc">Automatically pop playing video into System PiP when leaving Evo while the screen is on.</string>
     <string name="pref_media_honest_note">What works / what does not: Standard HTML5 audio and video players stay active, and Play/Pause + Close appear in the notification. Some sites (such as YouTube mobile web) pause themselves when hidden, and Prev/Next buttons are omitted unless a page exposes playlist controls.</string>
-    <string name="pref_surface_look_title">Liquid Glass look</string>
-    <string name="pref_surface_look_desc">Classic keeps Evo\'s solid and tinted surfaces. Liquid Glass uses translucent frosted capsules with specular rims and verified text contrast.</string>
-    <string name="surface_look_classic">Classic</string>
-    <string name="surface_look_liquid_glass">Liquid Glass</string>
+    <string name="pref_surface_look_title">Liquid Glass</string>
+    <string name="pref_surface_look_desc">Full bend effect needs Android 13+. Android 8-12 gets frosted glass without the bend.</string>
+    <string name="pref_surface_look_degraded">Reduced because Lite Mode / Battery Saver is on.</string>
 </resources>

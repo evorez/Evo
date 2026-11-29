@@ -279,7 +279,6 @@ class SetupActivity : AppCompatActivity() {
         listOf<MaterialButtonToggleGroup>(
             binding.toggleAccentTheme,
             binding.toggleTheme,
-            binding.toggleSurfaceLook,
             binding.toggleMenuSheetStyle,
             binding.toggleSearchBarStyle,
             binding.toggleGlassTint,
@@ -300,6 +299,8 @@ class SetupActivity : AppCompatActivity() {
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(btnBg, Color.argb(90, 142, 142, 147))
         )
+        binding.switchLiquidGlass.thumbTintList = switchThumbTint
+        binding.switchLiquidGlass.trackTintList = switchTrackTint
         updateSurfaceOptionVisibility()
 
         EvoGlassHelper.applyBrandLogoSurface(binding.ivSetupBrand, isDark = isNight)
@@ -439,9 +440,20 @@ class SetupActivity : AppCompatActivity() {
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
         binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
         binding.switchLiteMode.isChecked = prefs.liteModeEnabled
+        binding.switchLiquidGlass.isChecked =
+            prefs.surfaceLook == PrefsManager.SurfaceLook.LIQUID_GLASS
+        binding.switchLiquidGlass.isEnabled = true
+        updateLiquidGlassSupportText()
         updateSurfaceOptionVisibility()
         applyVisualTheme()
         isBindingState = false
+    }
+
+    private fun updateLiquidGlassSupportText() {
+        val allowed = com.evo.evorez.ui.EvoGlassHelper.isBlurAllowed(this, prefs)
+        binding.tvSurfaceLookDesc.setText(
+            if (allowed) R.string.pref_surface_look_desc else R.string.pref_surface_look_degraded
+        )
     }
 
     private fun updatePrivacySearchSummary() {
@@ -549,10 +561,10 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.ThemeMode.DARK -> binding.toggleTheme.check(R.id.btnThemeDark)
             PrefsManager.ThemeMode.LIGHT -> binding.toggleTheme.check(R.id.btnThemeLight)
         }
-        when (prefs.surfaceLook) {
-            PrefsManager.SurfaceLook.LIQUID_GLASS -> binding.toggleSurfaceLook.check(R.id.btnSurfaceLookLiquidGlass)
-            PrefsManager.SurfaceLook.CLASSIC -> binding.toggleSurfaceLook.check(R.id.btnSurfaceLookClassic)
-        }
+        binding.switchLiquidGlass.isChecked =
+            prefs.surfaceLook == PrefsManager.SurfaceLook.LIQUID_GLASS
+        binding.switchLiquidGlass.isEnabled = true
+        updateLiquidGlassSupportText()
 
         updatePrivacySearchSummary()
         updateDownloadsSummary()
@@ -643,12 +655,14 @@ class SetupActivity : AppCompatActivity() {
             applyVisualTheme()
         }
 
-        binding.toggleSurfaceLook.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.surfaceLook = when (checkedId) {
-                R.id.btnSurfaceLookLiquidGlass -> PrefsManager.SurfaceLook.LIQUID_GLASS
-                else -> PrefsManager.SurfaceLook.CLASSIC
+        binding.switchLiquidGlass.setOnCheckedChangeListener { _, isChecked ->
+            if (isBindingState) return@setOnCheckedChangeListener
+            prefs.surfaceLook = if (isChecked) {
+                PrefsManager.SurfaceLook.LIQUID_GLASS
+            } else {
+                PrefsManager.SurfaceLook.CLASSIC
             }
+            updateLiquidGlassSupportText()
             applyVisualTheme()
         }
 
@@ -774,6 +788,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchLiteMode.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.liteModeEnabled = isChecked
+                updateLiquidGlassSupportText()
                 applyVisualTheme()
             }
         }
