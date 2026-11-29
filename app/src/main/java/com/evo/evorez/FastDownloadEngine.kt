@@ -868,7 +868,9 @@ object FastDownloadEngine {
             val total = probe.totalBytes
             if (total > 0L) {
                 val freeBytes = try {
-                    StatFs(tempFile.parentFile!!.absolutePath).availableBytes
+                    tempFile.parentFile?.let { parent ->
+                        StatFs(parent.absolutePath).availableBytes
+                    } ?: Long.MAX_VALUE
                 } catch (_: Exception) {
                     Long.MAX_VALUE
                 }
@@ -1065,6 +1067,13 @@ object FastDownloadEngine {
                                         fatalError.set(true)
                                         firstFailure.compareAndSet(null, pde)
                                         break
+                                    } catch (oom: OutOfMemoryError) {
+                                        fatalError.set(true)
+                                        firstFailure.compareAndSet(
+                                            null,
+                                            PermanentDownloadException("Out of memory during download")
+                                        )
+                                        break
                                     } catch (e: Exception) {
                                         if (seg.current <= seg.end) {
                                             queue.add(seg)
@@ -1252,6 +1261,20 @@ object FastDownloadEngine {
             DownloadNotificationHelper.showFailed(context, failedItem)
             notifyListeners()
             return
+        } catch (oom: OutOfMemoryError) {
+            if (control.canceled.get() || control.paused.get()) return
+            val cur = itemsMap[id] ?: initial
+            val failedItem = cur.copy(
+                status = Status.FAILED,
+                speedBytesPerSec = 0L,
+                errorMessage = "Out of memory during download"
+            )
+            itemsMap[id] = failedItem
+            persist(context)
+            syncToRoom(context, failedItem)
+            DownloadNotificationHelper.showFailed(context, failedItem)
+            notifyListeners()
+            return
         } catch (e: Exception) {
             if (control.canceled.get() || control.paused.get()) return
             val cur = itemsMap[id] ?: initial
@@ -1394,6 +1417,8 @@ object FastDownloadEngine {
                 throw rue
             } catch (pde: PermanentDownloadException) {
                 throw pde
+            } catch (oom: OutOfMemoryError) {
+                throw PermanentDownloadException("Out of memory during download")
             } catch (ioe: IOException) {
                 if (ioe.message?.contains("ENOSPC", ignoreCase = true) == true ||
                     ioe.message?.contains("No space", ignoreCase = true) == true

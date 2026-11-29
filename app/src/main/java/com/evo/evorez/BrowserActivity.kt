@@ -381,6 +381,7 @@ class BrowserActivity : AppCompatActivity() {
     private var pipSessionActive: Boolean = false
     private var isInlinePipSession: Boolean = false
     private var pipControlsPlaying: Boolean = true
+    private var isProfileSwitching: Boolean = false
     private var pendingPostVideoUiRefresh: Boolean = false
     private var pendingVideoExitRestore: Boolean = false
     private val finishVideoExitFallbackRunnable = Runnable {
@@ -5803,8 +5804,12 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun restoreTabsFromDisk(): Boolean {
-        val saved = TabSessionStore.loadSession(this, activeProfileId) ?: return false
-        if (saved.tabs.isEmpty()) return false
+        val saved = TabSessionStore.loadSession(this, activeProfileId)
+        return applySavedTabSession(saved)
+    }
+
+    private fun applySavedTabSession(saved: TabSessionStore.SavedTabSession?): Boolean {
+        if (saved == null || saved.tabs.isEmpty()) return false
 
         val createdById = LinkedHashMap<String, BrowserTab>(saved.tabs.size)
         val restored = mutableListOf<BrowserTab>()
@@ -7381,10 +7386,27 @@ class BrowserActivity : AppCompatActivity() {
             }
             return false
         }
+        val wasMiniplayer = isInAppMiniplayerActive
+        fun restorePrePipUi() {
+            if (wasMiniplayer && customVideoView != null) {
+                dockVideoIntoInAppMiniplayer()
+            } else {
+                binding.browserFrameWrapper.visibility = View.VISIBLE
+                if (customVideoView != null) {
+                    binding.fullscreenVideoContainer.visibility = View.VISIBLE
+                    binding.btnVideoPip.visibility = if (isPipSupported() || prefs.popupVideoMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) {
+                        View.VISIBLE
+                    } else {
+                        View.GONE
+                    }
+                    binding.btnVideoPip.bringToFront()
+                }
+            }
+        }
         return try {
             isInlinePipSession = false
             // Isolate ONLY the active video view inside fullscreenVideoContainer before entering PiP
-            if (isInAppMiniplayerActive) {
+            if (wasMiniplayer) {
                 isInAppMiniplayerActive = false
                 (videoView.parent as? ViewGroup)?.removeView(videoView)
                 binding.inAppMiniPlayerHost.removeAllViews()
@@ -7401,7 +7423,6 @@ class BrowserActivity : AppCompatActivity() {
             binding.videoGestureHud.visibility = View.GONE
             binding.btnVideoPip.visibility = View.GONE
             binding.bottomSheetMenuOverlay.visibility = View.GONE
-            binding.browserFrameWrapper.visibility = View.GONE
             binding.fullscreenVideoContainer.visibility = View.VISIBLE
             binding.fullscreenVideoContainer.bringToFront()
 
@@ -7417,10 +7438,19 @@ class BrowserActivity : AppCompatActivity() {
                 if (it.hasAnyMedia()) it.isPlaying else true
             }
             val params = buildPipParams(computePipAspectRatio(), sourceRect, isPlaying)
-            enterPictureInPictureMode(params)
+            val entered = enterPictureInPictureMode(params)
+            if (entered) {
+                binding.browserFrameWrapper.visibility = View.GONE
+            } else {
+                restorePrePipUi()
+                if (showUnsupportedToast && !isFinishing && !isDestroyed) {
+                    Toast.makeText(this, "Could not start Picture-in-Picture", Toast.LENGTH_SHORT).show()
+                }
+            }
+            entered
         } catch (_: Exception) {
-            binding.browserFrameWrapper.visibility = View.VISIBLE
-            if (showUnsupportedToast) {
+            restorePrePipUi()
+            if (showUnsupportedToast && !isFinishing && !isDestroyed) {
                 Toast.makeText(this, "Could not start Picture-in-Picture", Toast.LENGTH_SHORT).show()
             }
             false
@@ -7453,7 +7483,7 @@ class BrowserActivity : AppCompatActivity() {
                 Toast.makeText(this, "Tap the video fullscreen button first for Pop-up Video", Toast.LENGTH_SHORT).show()
             } else {
                 mainHandler.postDelayed({
-                    if (pendingPopupModeAfterFullscreen != null && customVideoView == null) {
+                    if (!isFinishing && !isDestroyed && pendingPopupModeAfterFullscreen != null && customVideoView == null) {
                         pendingPopupModeAfterFullscreen = null
                         Toast.makeText(this, "Tap the video fullscreen button first for Pop-up Video", Toast.LENGTH_SHORT).show()
                     }
@@ -17327,79 +17357,101 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun performProfileSwitch(targetProfileId: String) {
+        if (isProfileSwitching) return
         val prevProfileId = activeProfileId
         val cleanTarget = ProfileManager.sanitizeProfileId(targetProfileId)
         if (cleanTarget == prevProfileId) return
 
+        isProfileSwitching = true
         mainHandler.removeCallbacks(persistTabsRunnable)
         val snapshot = buildCurrentTabSaveSnapshot()
-        if (snapshot == null) {
-            TabSessionStore.clearSessionBlocking(this, prevProfileId)
-        } else {
-            TabSessionStore.saveSnapshotBlocking(this, snapshot, prevProfileId)
-        }
 
-        runCatching { ProfileManager.getCookieManager(prevProfileId).flush() }
-        MediaPlaybackCoordinator.stopAndClose(this)
-        exitFullscreenVideo()
-        hideSavePasswordBanner()
-        hideAutofillBar()
-        closeFindInPageBarIfOpen()
-
-        val oldTabs = tabs.toList()
-        tabs.clear()
-        tabGroups.clear()
-        pendingClosedTab = null
-        lastActiveNormalTabId = null
-        activeTabIndex = 0
-        for (tab in oldTabs) {
-            tab.thumbnail?.recycle()
-            tab.thumbnail = null
-            tab.favicon?.recycle()
-            tab.favicon = null
-            tab.webView?.let { wv ->
-                runCatching { wv.stopLoading() }
-                runCatching { wv.onPause() }
-                binding.webContainer.removeView(wv)
-                if (tab.isIncognito) {
-                    runCatching { wv.clearHistory() }
-                    runCatching { wv.clearFormData() }
-                    runCatching { wv.clearCache(true) }
+        lifecycleScope.launch {
+            try {
+                // 1. Persist outgoing profile session off the main thread
+                withContext(Dispatchers.IO) {
+                    if (snapshot == null) {
+                        TabSessionStore.clearSessionBlocking(this@BrowserActivity, prevProfileId)
+                    } else {
+                        TabSessionStore.saveSnapshotBlocking(this@BrowserActivity, snapshot, prevProfileId)
+                    }
                 }
-                runCatching { wv.loadUrl("about:blank") }
-                runCatching { wv.removeAllViews() }
-                runCatching { wv.destroy() }
+                if (isFinishing || isDestroyed) return@launch
+
+                // 2. Stop media & dispose outgoing tabs/WebViews cleanly on main thread
+                runCatching { ProfileManager.getCookieManager(prevProfileId).flush() }
+                MediaPlaybackCoordinator.stopAndClose(this@BrowserActivity, reason = "profile_switch")
+                exitFullscreenVideo()
+                hideSavePasswordBanner()
+                hideAutofillBar()
+                closeFindInPageBarIfOpen()
+
+                val oldTabs = tabs.toList()
+                tabs.clear()
+                tabGroups.clear()
+                pendingClosedTab = null
+                lastActiveNormalTabId = null
+                activeTabIndex = 0
+                for (tab in oldTabs) {
+                    tab.thumbnail?.recycle()
+                    tab.thumbnail = null
+                    tab.favicon?.recycle()
+                    tab.favicon = null
+                    tab.webView?.let { wv ->
+                        runCatching { VideoJsBridge.detachFromWebView(wv) }
+                        runCatching { wv.stopLoading() }
+                        runCatching { wv.onPause() }
+                        binding.webContainer.removeView(wv)
+                        if (tab.isIncognito) {
+                            runCatching { wv.clearHistory() }
+                            runCatching { wv.clearFormData() }
+                            runCatching { wv.clearCache(true) }
+                        }
+                        runCatching { wv.loadUrl("about:blank") }
+                        runCatching { wv.removeAllViews() }
+                        runCatching { wv.destroy() }
+                    }
+                    tab.webView = null
+                }
+                FastDownloadEngine.clearIncognitoDownloads(this@BrowserActivity)
+                incognitoDownloadNoticeShownInSession = false
+
+                ProfileManager.setActiveProfileId(this@BrowserActivity, cleanTarget)
+                activeProfileId = ProfileManager.getActiveProfileId(this@BrowserActivity)
+                viewModel.switchProfile(activeProfileId)
+
+                // 3. Load incoming profile session off the main thread
+                val saved = withContext(Dispatchers.IO) {
+                    TabSessionStore.loadSession(this@BrowserActivity, activeProfileId)
+                }
+                if (isFinishing || isDestroyed) return@launch
+
+                // 4. Apply restored tabs & update UI on main thread
+                val restored = applySavedTabSession(saved)
+                if (!restored || tabs.isEmpty()) {
+                    openNewTab(null, switchTo = true, openAsWebPage = false)
+                }
+
+                updateTabCount()
+                renderGroupTabStrip()
+                applyHomepageCustomization()
+                renderHomeShortcuts()
+                renderFrequentlyVisited()
+                if (binding.managerOverlay.visibility == View.VISIBLE) {
+                    renderManagerChips()
+                    renderManagerContent()
+                }
+                if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+                    openTabSwitcher()
+                }
+                if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
+                    renderProfileSheetRows()
+                }
+                ProfileManager.logSafe("switched from=$prevProfileId to=$activeProfileId tabs=${tabs.size}")
+            } finally {
+                isProfileSwitching = false
             }
-            tab.webView = null
         }
-        FastDownloadEngine.clearIncognitoDownloads(this)
-        incognitoDownloadNoticeShownInSession = false
-
-        ProfileManager.setActiveProfileId(this, cleanTarget)
-        activeProfileId = ProfileManager.getActiveProfileId(this)
-        viewModel.switchProfile(activeProfileId)
-
-        val restored = restoreTabsFromDisk()
-        if (!restored || tabs.isEmpty()) {
-            openNewTab(null, switchTo = true, openAsWebPage = false)
-        }
-
-        updateTabCount()
-        renderGroupTabStrip()
-        applyHomepageCustomization()
-        renderHomeShortcuts()
-        renderFrequentlyVisited()
-        if (binding.managerOverlay.visibility == View.VISIBLE) {
-            renderManagerChips()
-            renderManagerContent()
-        }
-        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
-            openTabSwitcher()
-        }
-        if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
-            renderProfileSheetRows()
-        }
-        ProfileManager.logSafe("switched from=$prevProfileId to=$activeProfileId tabs=${tabs.size}")
     }
 
     private fun closeFindInPageBarIfOpen() {

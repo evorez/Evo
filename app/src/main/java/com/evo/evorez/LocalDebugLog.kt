@@ -182,7 +182,7 @@ object LocalDebugLog {
         }
     }
 
-    private fun sanitize(raw: String): String {
+    internal fun sanitize(raw: String): String {
         if (raw.isBlank()) return ""
         var s = raw
         s = URI_SCHEME_REGEX.replace(s) { m -> "${m.groupValues[1]}://<redacted>" }

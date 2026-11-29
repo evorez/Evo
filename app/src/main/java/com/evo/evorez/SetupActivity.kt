@@ -77,7 +77,9 @@ class SetupActivity : AppCompatActivity() {
     ) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
-            when (val result = FontManager.importCustomFont(this@SetupActivity, uri)) {
+            val result = FontManager.importCustomFont(this@SetupActivity, uri)
+            if (isFinishing || isDestroyed) return@launch
+            when (result) {
                 is FontManager.ImportResult.Success -> {
                     Toast.makeText(
                         this@SetupActivity,
@@ -709,8 +711,20 @@ class SetupActivity : AppCompatActivity() {
             Toast.makeText(this, "Debug log copied (${LocalDebugLog.count(this)} entries)", Toast.LENGTH_SHORT).show()
         }
 
+        binding.btnCopyLastCrash.setOnClickListener {
+            val report = CrashLogger.readLastCrashReport(this)
+            if (report.isNullOrBlank()) {
+                Toast.makeText(this, "No fatal crashes recorded", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Evo Crash Report", report))
+            Toast.makeText(this, "Last crash copied", Toast.LENGTH_SHORT).show()
+        }
+
         binding.btnClearDebugLog.setOnClickListener {
             LocalDebugLog.clear(this)
+            CrashLogger.clear(this)
             updateAboutDebugLogUi()
             Toast.makeText(this, "Local debug log cleared", Toast.LENGTH_SHORT).show()
         }
@@ -745,6 +759,7 @@ class SetupActivity : AppCompatActivity() {
 
     private fun updateAboutDebugLogUi() {
         val count = LocalDebugLog.count(this)
+        val lastCrash = CrashLogger.getLastCrashSummary(this)
         val cleanVersion = EvoUpdateChecker.cleanVersionName(this)
         binding.tvAboutVersion.text = "Version $cleanVersion"
         binding.tvAboutPackageName.text = "com.evo.evorez"
@@ -753,7 +768,13 @@ class SetupActivity : AppCompatActivity() {
         } else {
             "Local error log · $count caught exception${if (count == 1) "" else "s"} (last 50)"
         }
-        binding.btnClearDebugLog.isEnabled = count > 0
+        binding.tvLastCrashStatus.text = if (lastCrash == null) {
+            "No fatal crashes recorded"
+        } else {
+            "Last crash: ${lastCrash.formattedUtcTime} ${lastCrash.exceptionSimpleName}"
+        }
+        binding.btnCopyLastCrash.isEnabled = lastCrash != null
+        binding.btnClearDebugLog.isEnabled = count > 0 || lastCrash != null
     }
 
     private fun updatePageZoomSummary() {

@@ -9,6 +9,7 @@ import com.evo.evorez.profiles.ProfileManager
 class EvoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        CrashLogger.install(this)
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             WebView.setWebContentsDebuggingEnabled(true)
         }

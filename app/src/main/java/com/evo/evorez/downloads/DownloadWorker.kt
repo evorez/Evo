@@ -28,7 +28,7 @@ class DownloadWorker(
         promoteToForeground(1)
         var lastCount = 1
         while (isActive) {
-            val items = FastDownloadEngine.getItems(applicationContext)
+            val items = FastDownloadEngine.getAllItems(applicationContext)
             val activeCount = items.count {
                 it.status == FastDownloadEngine.Status.QUEUED ||
                     it.status == FastDownloadEngine.Status.PROBING ||
