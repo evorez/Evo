@@ -428,19 +428,14 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         val barFill = when {
             !isGlass -> if (isNight) Color.parseColor("#181A20") else Color.parseColor("#FFFFFF")
             useAccentTint -> Color.argb(
-                if (isNight) 172 else 196,
+                64,
                 Color.red(accentColor),
                 Color.green(accentColor),
                 Color.blue(accentColor)
             )
-            glassPalette != null -> Color.argb(
-                if (isNight) 84 else 68,
-                Color.red(glassPalette.liveTintColor),
-                Color.green(glassPalette.liveTintColor),
-                Color.blue(glassPalette.liveTintColor)
-            )
-            isNight -> Color.argb(176, 22, 24, 30)
-            else -> Color.argb(206, 252, 253, 255)
+            glassPalette != null -> glassPalette.liveTintColor
+            isNight -> Color.argb(64, 22, 24, 30)
+            else -> Color.argb(64, 255, 255, 255)
         }
         val barStroke = if (isGlass && !useAccentTint && glassPalette != null) {
             glassPalette.specularTopColor
@@ -539,10 +534,9 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
     private fun updateGlassBarDesc() {
         val supported = EvoGlassHelper.canUseBarBackdropBlur(this)
-        val wantsBlur = prefs.glassBarMode == PrefsManager.GlassBarMode.BLUR ||
-            prefs.glassBarMode == PrefsManager.GlassBarMode.LIQUID_GLASS
+        val wantsGlass = prefs.glassBarMode == PrefsManager.GlassBarMode.LIQUID_GLASS
         binding.tvGlassBarDesc.setText(
-            if (wantsBlur && !supported) {
+            if (wantsGlass && !supported) {
                 R.string.pref_glass_bar_fallback_desc
             } else {
                 R.string.pref_glass_bar_desc
@@ -569,19 +563,12 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.TOP -> binding.toggleBarLayout.check(R.id.btnBarTop)
         }
 
-        if (prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.OPAQUE) {
-            binding.toggleGlassBarMode.check(R.id.btnGlassOff)
-        } else if (prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS ||
-            prefs.glassBarMode == PrefsManager.GlassBarMode.LIQUID_GLASS
+        if (prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.OPAQUE ||
+            prefs.glassBarMode == PrefsManager.GlassBarMode.OFF
         ) {
-            binding.toggleGlassBarMode.check(R.id.btnGlassLiquidGlass)
+            binding.toggleGlassBarMode.check(R.id.btnGlassOff)
         } else {
-            when (prefs.glassBarMode) {
-                PrefsManager.GlassBarMode.OFF -> binding.toggleGlassBarMode.check(R.id.btnGlassBlur)
-                PrefsManager.GlassBarMode.FROSTED -> binding.toggleGlassBarMode.check(R.id.btnGlassFrosted)
-                PrefsManager.GlassBarMode.BLUR -> binding.toggleGlassBarMode.check(R.id.btnGlassBlur)
-                PrefsManager.GlassBarMode.LIQUID_GLASS -> binding.toggleGlassBarMode.check(R.id.btnGlassLiquidGlass)
-            }
+            binding.toggleGlassBarMode.check(R.id.btnGlassLiquidGlass)
         }
         updateGlassBarDesc()
 
@@ -608,7 +595,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         when (prefs.tabBarStyle) {
             PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleTabBarStyle.check(R.id.btnTabBarStyleOpaque)
             PrefsManager.SurfaceStyle.LIQUID_GLASS -> binding.toggleTabBarStyle.check(R.id.btnTabBarStyleLiquidGlass)
-            PrefsManager.SurfaceStyle.BLUR -> binding.toggleTabBarStyle.check(R.id.btnTabBarStyleBlur)
         }
         when (prefs.tabBarProgressStyle) {
             PrefsManager.TabBarProgressStyle.RAINBOW -> binding.toggleTabBarProgressStyle.check(R.id.btnTabProgressRainbow)
@@ -641,17 +627,9 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                     prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.OPAQUE
                     prefs.glassBarMode = PrefsManager.GlassBarMode.OFF
                 }
-                R.id.btnGlassBlur -> {
-                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.BLUR
-                    prefs.glassBarMode = PrefsManager.GlassBarMode.BLUR
-                }
-                R.id.btnGlassLiquidGlass -> {
+                else -> {
                     prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.LIQUID_GLASS
                     prefs.glassBarMode = PrefsManager.GlassBarMode.LIQUID_GLASS
-                }
-                else -> {
-                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.BLUR
-                    prefs.glassBarMode = PrefsManager.GlassBarMode.FROSTED
                 }
             }
             updateGlassBarDesc()
@@ -724,8 +702,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
             prefs.tabBarStyle = when (checkedId) {
                 R.id.btnTabBarStyleOpaque -> PrefsManager.SurfaceStyle.OPAQUE
-                R.id.btnTabBarStyleLiquidGlass -> PrefsManager.SurfaceStyle.LIQUID_GLASS
-                else -> PrefsManager.SurfaceStyle.BLUR
+                else -> PrefsManager.SurfaceStyle.LIQUID_GLASS
             }
         }
 

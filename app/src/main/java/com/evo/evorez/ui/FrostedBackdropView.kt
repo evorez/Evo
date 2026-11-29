@@ -140,7 +140,7 @@ class FrostedBackdropView @JvmOverloads constructor(
                 val g = Color.green(tintColor) / 255f
                 val b = Color.blue(tintColor) / 255f
                 shader.setFloatUniform("uTint", r, g, b, a)
-                shader.setFloatUniform("uRimSpecAlpha", if (isDark) 0.24f else 0.36f)
+                shader.setFloatUniform("uRimSpecAlpha", if (isDark) 0.30f else 0.44f)
                 val liquidFx = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
                 val chained = RenderEffect.createChainEffect(liquidFx, blurSatFx)
                 cachedLiquidEffect = chained
@@ -650,13 +650,13 @@ class FrostedBackdropView @JvmOverloads constructor(
                 lastTrackedY = offsetY.toInt()
 
                 val effectiveBlurDp = if (liquidGlassEnabled) {
-                    maxOf(blurRadiusDp * 1.32f, 36f)
+                    maxOf(blurRadiusDp * 1.38f, 40f)
                 } else {
                     blurRadiusDp
                 }
                 val radiusPx = (effectiveBlurDp * density).coerceIn(1f, 160f)
                 val effectiveSaturation = if (liquidGlassEnabled) {
-                    maxOf(saturationBoost, 1.92f)
+                    maxOf(saturationBoost, 2.05f)
                 } else {
                     saturationBoost
                 }
@@ -689,7 +689,7 @@ class FrostedBackdropView @JvmOverloads constructor(
                     maxH = (src.height - 1).toFloat(),
                     bezelPx = refractionBezelDp * density,
                     refractPx = refractionStrengthDp * density,
-                    dispersionPx = 2.2f * density,
+                    dispersionPx = 2.8f * density,
                     tintColor = tintOverlayColor,
                     isDark = isDarkTheme
                 )

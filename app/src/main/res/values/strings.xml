@@ -39,11 +39,9 @@
     <string name="pref_glossy_blur_desc">Apply live backdrop blur to menus and popups on Android 12+.</string>
     <string name="pref_glass_bar_title">Glass bar</string>
     <string name="glass_bar_off">Off</string>
-    <string name="glass_bar_frosted">Frosted</string>
-    <string name="glass_bar_blur">Blur</string>
     <string name="glass_bar_liquid_glass">Liquid Glass</string>
-    <string name="pref_glass_bar_desc">Frosted works on all Android versions. Blur (Experimental) uses Android 12+ live backdrop blur and auto-switches to Frosted on video pages.</string>
-    <string name="pref_glass_bar_fallback_desc">Blur requires Android 12+ (non-low-RAM) — automatically using Frosted on this device.</string>
+    <string name="pref_glass_bar_desc">Liquid Glass renders translucent optical refraction over the page behind the bar (Android 13+ curved lens refraction; solid opaque in Off).</string>
+    <string name="pref_glass_bar_fallback_desc">Full optical Liquid Glass requires Android 12+ (non-low-RAM) — automatically using translucent fallback on this device.</string>
     <string name="pref_toolbar_layout_title">Position &amp; Layout</string>
     <string name="layout_compact">1-Row Bottom</string>
     <string name="layout_bottom">2-Row Bottom</string>
@@ -172,19 +170,17 @@
     <string name="sheet_tools_title">Tools</string>
     <string name="sheet_tools_drag_out_hint">Drag items to reorder or drag outside to move to main menu.</string>
 
-    <string name="surface_style_blur">Blur</string>
     <string name="surface_style_liquid_glass">Liquid Glass</string>
     <string name="surface_style_opaque">Opaque</string>
     <string name="pref_menu_sheet_surface_title">Menu sheet background</string>
     <string name="pref_search_bar_surface_title">Bottom search bar</string>
     <string name="pref_tab_switcher_bg_title">Tab Switcher Background</string>
-    <string name="tab_switcher_bg_blur">Blur</string>
     <string name="tab_switcher_bg_liquid_glass">Liquid Glass</string>
     <string name="tab_switcher_bg_opaque">Opaque</string>
     <string name="tab_switcher_bg_accent">Accent</string>
     <string name="move_address_bar_to_top">Move Address Bar to Top</string>
     <string name="move_address_bar_to_bottom">Move Address Bar to Bottom</string>
-    <string name="pref_surface_style_desc">Blur renders frosted glass over the page behind it (higher-alpha tint on Android 11 and below). Opaque uses a solid theme surface with zero transparency.</string>
+    <string name="pref_surface_style_desc">Liquid Glass renders translucent optical glass over the page behind it (solid fallback on Android 11 and below). Opaque uses a solid theme surface with zero transparency.</string>
     <string name="pref_auto_minimize_idle_title">Auto-minimize toolbar</string>
     <string name="pref_auto_minimize_idle_desc">Collapse back to pill after 4 seconds of inactivity</string>
     <string name="pref_tab_bar_position_title">Tab bar position</string>
@@ -196,10 +192,9 @@
     <string name="tab_bar_pos_right_rail">Right Vertical Rail</string>
     <string name="pref_tab_bar_position_desc">Snap the grouped tab bar to Top, Bottom, Left, or Right — or long-press + in the tab bar to drag it directly.</string>
     <string name="pref_tab_bar_bg_title">Tab bar background</string>
-    <string name="tab_bar_bg_blur">Blur</string>
     <string name="tab_bar_bg_liquid_glass">Liquid Glass</string>
     <string name="tab_bar_bg_opaque">Opaque</string>
-    <string name="pref_tab_bar_bg_desc">Use frosted liquid glass blur or a solid opaque surface for the group tab strip.</string>
+    <string name="pref_tab_bar_bg_desc">Use optical Liquid Glass or a solid opaque surface for the group tab strip.</string>
     <string name="pref_tab_loading_color_title">Tab loading color</string>
     <string name="tab_loading_accent">Accent</string>
     <string name="tab_loading_rainbow">Rainbow</string>

@@ -762,28 +762,33 @@ object EvoGlassHelper {
         val effectiveMode = when {
             liteMode -> PrefsManager.GlassBarMode.OFF
             mode == PrefsManager.GlassBarMode.OFF -> PrefsManager.GlassBarMode.OFF
-            (mode == PrefsManager.GlassBarMode.BLUR || mode == PrefsManager.GlassBarMode.LIQUID_GLASS) &&
-                allowLiveBlur && blurAllowed -> PrefsManager.GlassBarMode.BLUR
-            else -> PrefsManager.GlassBarMode.FROSTED
+            allowLiveBlur && blurAllowed -> PrefsManager.GlassBarMode.LIQUID_GLASS
+            else -> PrefsManager.GlassBarMode.LIQUID_GLASS
         }
 
         when (effectiveMode) {
-            PrefsManager.GlassBarMode.BLUR,
             PrefsManager.GlassBarMode.LIQUID_GLASS -> {
-                val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
-                if (!alreadySetup) {
-                    val facade = blurView.setupWith(target, 2f, false)
-                        .setBlurRadius(12f)
-                        .setBlurAutoUpdate(true)
-                    if (windowBackground != null) {
-                        facade.setFrameClearDrawable(windowBackground)
+                if (allowLiveBlur && blurAllowed) {
+                    val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
+                    if (!alreadySetup) {
+                        val facade = blurView.setupWith(target, 2f, false)
+                            .setBlurRadius(25f)
+                            .setBlurAutoUpdate(true)
+                        if (windowBackground != null) {
+                            facade.setFrameClearDrawable(windowBackground)
+                        }
+                        blurView.setTag(R.id.tag_blur_initialized, true)
                     }
-                    blurView.setTag(R.id.tag_blur_initialized, true)
+                    blurView.setBlurAutoUpdate(true)
+                    blurView.setBlurEnabled(true)
+                    blurView.setBlurRadius(25f)
+                    blurView.setOverlayColor(Color.TRANSPARENT)
+                } else {
+                    if (blurView.getTag(R.id.tag_blur_initialized) == true) {
+                        blurView.setBlurAutoUpdate(false)
+                    }
+                    blurView.setBlurEnabled(false)
                 }
-                blurView.setBlurAutoUpdate(true)
-                blurView.setBlurEnabled(true)
-                blurView.setBlurRadius(12f)
-                blurView.setOverlayColor(Color.TRANSPARENT)
                 blurView.background = makeLiquidGlassDrawable(
                     context = context,
                     isDark = isDark,
@@ -791,24 +796,7 @@ object EvoGlassHelper {
                     isIncognito = isIncognito,
                     accentColor = accentColor,
                     isAccentSideButton = isAccentSideButton,
-                    isLiveBlur = true,
-                    topCornerDp = topCornerDp,
-                    bottomCornerDp = bottomCornerDp
-                )
-            }
-            PrefsManager.GlassBarMode.FROSTED -> {
-                if (blurView.getTag(R.id.tag_blur_initialized) == true) {
-                    blurView.setBlurAutoUpdate(false)
-                }
-                blurView.setBlurEnabled(false)
-                blurView.background = makeLiquidGlassDrawable(
-                    context = context,
-                    isDark = isDark,
-                    cornerDp = cornerDp,
-                    isIncognito = isIncognito,
-                    accentColor = accentColor,
-                    isAccentSideButton = isAccentSideButton,
-                    isLiveBlur = false,
+                    isLiveBlur = allowLiveBlur && blurAllowed,
                     topCornerDp = topCornerDp,
                     bottomCornerDp = bottomCornerDp
                 )
@@ -884,25 +872,26 @@ object EvoGlassHelper {
         val effectiveMode = when {
             liteMode -> PrefsManager.GlassBarMode.OFF
             mode == PrefsManager.GlassBarMode.OFF -> PrefsManager.GlassBarMode.OFF
-            (mode == PrefsManager.GlassBarMode.BLUR || mode == PrefsManager.GlassBarMode.LIQUID_GLASS) &&
-                allowLiveBlur && blurAllowed -> PrefsManager.GlassBarMode.BLUR
-            else -> PrefsManager.GlassBarMode.FROSTED
+            else -> PrefsManager.GlassBarMode.LIQUID_GLASS
         }
+        val useLive = effectiveMode == PrefsManager.GlassBarMode.LIQUID_GLASS && allowLiveBlur && blurAllowed
 
         val density = context.resources.displayMetrics.density
         val fillColor = when (effectiveMode) {
-            PrefsManager.GlassBarMode.BLUR,
-            PrefsManager.GlassBarMode.LIQUID_GLASS -> when {
-                isIncognito && !isDark -> Color.argb(156, 240, 238, 250)
-                isIncognito -> Color.argb(148, 28, 22, 42)
-                isDark -> Color.argb(150, 22, 22, 26)
-                else -> Color.argb(156, 246, 248, 252)
-            }
-            PrefsManager.GlassBarMode.FROSTED -> when {
-                isIncognito && !isDark -> Color.argb(222, 242, 240, 250)
-                isIncognito -> Color.argb(214, 26, 20, 40)
-                isDark -> Color.argb(214, 24, 24, 28)
-                else -> Color.argb(222, 248, 250, 253)
+            PrefsManager.GlassBarMode.LIQUID_GLASS -> if (useLive) {
+                when {
+                    isIncognito && !isDark -> Color.argb(64, 240, 238, 250)
+                    isIncognito -> Color.argb(64, 28, 22, 42)
+                    isDark -> Color.argb(64, 22, 22, 26)
+                    else -> Color.argb(64, 246, 248, 252)
+                }
+            } else {
+                when {
+                    isIncognito && !isDark -> Color.argb(222, 242, 240, 250)
+                    isIncognito -> Color.argb(214, 26, 20, 40)
+                    isDark -> Color.argb(214, 24, 24, 28)
+                    else -> Color.argb(222, 248, 250, 253)
+                }
             }
             PrefsManager.GlassBarMode.OFF -> when {
                 isIncognito && !isDark -> Color.parseColor("#ECEAF4")
@@ -917,11 +906,11 @@ object EvoGlassHelper {
             Color.argb(if (effectiveMode == PrefsManager.GlassBarMode.OFF) 28 else 36, 0, 0, 0)
         }
 
-        if (effectiveMode == PrefsManager.GlassBarMode.BLUR) {
+        if (useLive) {
             val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
             if (!alreadySetup) {
                 val facade = blurView.setupWith(target, 2f, false)
-                    .setBlurRadius(12f)
+                    .setBlurRadius(25f)
                     .setBlurAutoUpdate(true)
                 if (windowBackground != null) {
                     facade.setFrameClearDrawable(windowBackground)
@@ -930,7 +919,7 @@ object EvoGlassHelper {
             }
             blurView.setBlurAutoUpdate(true)
             blurView.setBlurEnabled(true)
-            blurView.setBlurRadius(12f)
+            blurView.setBlurRadius(25f)
             blurView.setOverlayColor(Color.TRANSPARENT)
         } else {
             if (blurView.getTag(R.id.tag_blur_initialized) == true) {
@@ -949,14 +938,12 @@ object EvoGlassHelper {
                     topCornerDp = topCornerDp,
                     bottomCornerDp = bottomCornerDp
                 )
-                PrefsManager.GlassBarMode.BLUR,
-                PrefsManager.GlassBarMode.LIQUID_GLASS,
-                PrefsManager.GlassBarMode.FROSTED -> makeLiquidGlassDrawable(
+                PrefsManager.GlassBarMode.LIQUID_GLASS -> makeLiquidGlassDrawable(
                     context = context,
                     isDark = isDark,
                     cornerDp = maxOf(topCornerDp, bottomCornerDp),
                     isIncognito = isIncognito,
-                    isLiveBlur = effectiveMode == PrefsManager.GlassBarMode.BLUR,
+                    isLiveBlur = useLive,
                     topCornerDp = topCornerDp,
                     bottomCornerDp = bottomCornerDp
                 )
