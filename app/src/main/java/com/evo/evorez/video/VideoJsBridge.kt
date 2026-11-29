@@ -639,7 +639,7 @@ object VideoJsBridge {
             try {
                 webView.evaluateJavascript(js) {
                     if (onResult != null) {
-                        queryPlaybackState(webView) { st -> onResult(st.isPlaying) }
+                        queryPlaybackState(webView) { playing, _, _ -> onResult(playing) }
                     }
                 }
             } catch (_: Throwable) {
