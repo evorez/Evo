@@ -8672,20 +8672,40 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             if (dark) Color.parseColor("#26FFFFFF") else Color.parseColor("#1A000000")
         }
-        binding.groupTabStripBar.configureSurface(
-            source = if (useBlurTabBar) binding.browserBackdropSource else null,
-            blurMode = canLiveBlur,
-            blurRadiusDp = 22f,
-            saturationBoost = 1.4f,
-            tintOverlayColor = tintColor,
-            fallbackFillColor = fallbackColor,
-            windowClearColor = clearColor,
-            borderColor = borderColor,
-            borderWidthDp = 0.5f,
-            borderMode = FrostedBackdropView.BorderMode.ALL,
-            topCornerDp = cornerDp,
-            bottomCornerDp = cornerDp
-        )
+        if (EvoThemeTokens.isLiquidGlass(prefs)) {
+            val tabBarStyle = if (prefs.tabBarStyle == PrefsManager.SurfaceStyle.BLUR && !prefs.liteModeEnabled) {
+                PrefsManager.SurfaceStyle.BLUR
+            } else {
+                PrefsManager.SurfaceStyle.OPAQUE
+            }
+            applyLiquidGlassFrostedSurface(
+                view = binding.groupTabStripBar,
+                backdropSource = binding.browserBackdropSource,
+                style = tabBarStyle,
+                isDark = dark,
+                isIncognito = active.isIncognito,
+                opaqueSurfaceColor = opaqueSurfaceColorForTheme(dark, active.isIncognito),
+                blurRadiusDp = 22f,
+                topCornerRadiusDp = cornerDp,
+                bottomCornerRadiusDp = cornerDp,
+                borderMode = FrostedBackdropView.BorderMode.ALL
+            )
+        } else {
+            binding.groupTabStripBar.configureSurface(
+                source = if (useBlurTabBar) binding.browserBackdropSource else null,
+                blurMode = canLiveBlur,
+                blurRadiusDp = 22f,
+                saturationBoost = 1.4f,
+                tintOverlayColor = tintColor,
+                fallbackFillColor = fallbackColor,
+                windowClearColor = clearColor,
+                borderColor = borderColor,
+                borderWidthDp = 0.5f,
+                borderMode = FrostedBackdropView.BorderMode.ALL,
+                topCornerDp = cornerDp,
+                bottomCornerDp = cornerDp
+            )
+        }
 
         binding.groupTabStripScroll.visibility = if (isVertical) View.GONE else View.VISIBLE
         binding.groupTabStripVerticalScroll.visibility = if (isVertical) View.VISIBLE else View.GONE
@@ -15851,8 +15871,13 @@ class BrowserActivity : AppCompatActivity() {
             val density = resources.displayMetrics.density
             val dark = isDarkUi()
             val accent = if (sourceTab.isIncognito) privateAccentColor(dark) else activeAccentColor()
-            val textColor = if (dark) Color.WHITE else Color.parseColor("#111114")
-            val secondaryColor = if (dark) Color.parseColor("#D4D4DC") else Color.parseColor("#4A4A55")
+            val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) {
+                liquidGlassPalette(dark, sourceTab.isIncognito)
+            } else {
+                null
+            }
+            val textColor = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.parseColor("#111114")
+            val secondaryColor = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#D4D4DC") else Color.parseColor("#4A4A55")
 
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -15862,15 +15887,19 @@ class BrowserActivity : AppCompatActivity() {
                     (8 * density).toInt(),
                     (6 * density).toInt()
                 )
-                background = EvoGlassHelper.makeGlassSurface(
-                    context = this@BrowserActivity,
-                    isDark = dark,
-                    cornerDp = 18f,
-                    accentColor = accent,
-                    borderAlpha = 110,
-                    isIncognito = sourceTab.isIncognito,
-                    fillOverride = if (dark) Color.argb(244, 24, 24, 30) else Color.argb(248, 249, 249, 252)
-                )
+                background = if (glassPalette != null) {
+                    makeLiquidGlassCardDrawable(dark, sourceTab.isIncognito, 18f)
+                } else {
+                    EvoGlassHelper.makeGlassSurface(
+                        context = this@BrowserActivity,
+                        isDark = dark,
+                        cornerDp = 18f,
+                        accentColor = accent,
+                        borderAlpha = 110,
+                        isIncognito = sourceTab.isIncognito,
+                        fillOverride = if (dark) Color.argb(244, 24, 24, 30) else Color.argb(248, 249, 249, 252)
+                    )
+                }
                 elevation = 14f * density
             }
 
