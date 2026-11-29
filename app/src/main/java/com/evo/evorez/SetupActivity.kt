@@ -744,7 +744,6 @@ class SetupActivity : AppCompatActivity() {
         binding.switchLiteMode.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.liteModeEnabled = isChecked
-                updateLiquidGlassSupportText()
                 applyVisualTheme()
             }
         }
