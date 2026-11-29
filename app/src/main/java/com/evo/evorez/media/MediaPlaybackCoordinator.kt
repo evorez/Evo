@@ -115,6 +115,13 @@ object MediaPlaybackCoordinator {
                 "state_transition",
                 "fromPlaying=${prevSnap.isPlaying},toPlaying=${state.isPlaying},isVideo=${state.hasVideo},tsMs=${SystemClock.elapsedRealtime()}"
             )
+            if (prevSnap.isPlaying && !state.isPlaying) {
+                MediaDebugLogger.logPause(
+                    appContext,
+                    MediaPauseReason.JS_PAUSE,
+                    "tabIdMatch=${prevSnap.tabId == tabId},tsMs=${SystemClock.elapsedRealtime()}"
+                )
+            }
         }
         val toggleBefore = pendingToggleBeforePlaying
         if (toggleBefore != null && state.isPlaying != toggleBefore) {
@@ -148,7 +155,7 @@ object MediaPlaybackCoordinator {
         val appContext = context.applicationContext
         val wv = activeWebViewRef?.get()
         if (wv == null) {
-            stopAndClose(appContext, reason = source)
+            stopAndClose(appContext, reason = MediaPauseReason.SERVICE_STOP, detail = "source=$source")
             return
         }
         pausedByTransientFocusLoss = false
@@ -160,7 +167,7 @@ object MediaPlaybackCoordinator {
             "toggle_play_pause",
             "source=$source,before=$beforePlaying,tsMs=${SystemClock.elapsedRealtime()}"
         )
-        VideoJsBridge.togglePlayPause(wv)
+        VideoJsBridge.togglePlayPause(wv, caller = "MediaPlaybackCoordinator.$source")
     }
 
     fun play(context: Context) {
@@ -174,7 +181,12 @@ object MediaPlaybackCoordinator {
         VideoJsBridge.play(wv)
     }
 
-    fun pause(context: Context, fromTransientFocusLoss: Boolean = false, reason: String = "unknown") {
+    fun pause(
+        context: Context,
+        fromTransientFocusLoss: Boolean = false,
+        reason: MediaPauseReason = MediaPauseReason.USER,
+        detail: String = ""
+    ) {
         val appContext = context.applicationContext
         val wv = activeWebViewRef?.get() ?: return
         if (fromTransientFocusLoss) {
@@ -184,12 +196,12 @@ object MediaPlaybackCoordinator {
         } else {
             pausedByTransientFocusLoss = false
         }
-        MediaDebugLogger.log(
+        MediaDebugLogger.logPause(
             appContext,
-            "pause",
-            "reason=$reason,transient=$fromTransientFocusLoss,wasPlaying=${currentSnapshot.isPlaying},tsMs=${SystemClock.elapsedRealtime()}"
+            reason,
+            "transient=$fromTransientFocusLoss,wasPlaying=${currentSnapshot.isPlaying},tsMs=${SystemClock.elapsedRealtime()}${if (detail.isBlank()) "" else ",$detail"}"
         )
-        VideoJsBridge.pauseAll(wv)
+        VideoJsBridge.pauseAll(wv, caller = "MediaPlaybackCoordinator.pause.${reason.name}")
         currentSnapshot = currentSnapshot.copy(isPlaying = false)
         onPlaybackStateMirrored?.invoke(currentSnapshot)
         if (serviceStarted) {
@@ -211,15 +223,19 @@ object MediaPlaybackCoordinator {
         VideoJsBridge.setVolumeMultiplier(wv, if (ducked) 0.25f else 1.0f)
     }
 
-    fun stopAndClose(context: Context, reason: String = "unknown") {
+    fun stopAndClose(
+        context: Context,
+        reason: MediaPauseReason = MediaPauseReason.SERVICE_STOP,
+        detail: String = ""
+    ) {
         val appContext = context.applicationContext
         val wasPlaying = currentSnapshot.isPlaying
         val hadActive = activeTabId.isNotBlank() || serviceStarted
         if (hadActive || wasPlaying) {
-            MediaDebugLogger.log(
+            MediaDebugLogger.logPause(
                 appContext,
-                "pause",
-                "reason=$reason,stopAndClose=true,wasPlaying=$wasPlaying,tsMs=${SystemClock.elapsedRealtime()}"
+                reason,
+                "stopAndClose=true,wasPlaying=$wasPlaying,tsMs=${SystemClock.elapsedRealtime()}${if (detail.isBlank()) "" else ",$detail"}"
             )
         }
         pausedByTransientFocusLoss = false
@@ -227,7 +243,7 @@ object MediaPlaybackCoordinator {
         pendingToggleSource = null
         activeWebViewRef?.get()?.let { wv ->
             VideoJsBridge.setVolumeMultiplier(wv, 1.0f)
-            VideoJsBridge.pauseAll(wv)
+            VideoJsBridge.pauseAll(wv, caller = "MediaPlaybackCoordinator.stopAndClose.${reason.name}")
         }
         activeTabId = ""
         activeWebViewRef = null
@@ -238,13 +254,13 @@ object MediaPlaybackCoordinator {
 
     fun onTabClosed(context: Context, tabId: String) {
         if (tabId == activeTabId) {
-            stopAndClose(context, reason = "tab_closed")
+            stopAndClose(context, reason = MediaPauseReason.USER, detail = "tab_closed")
         }
     }
 
     fun onIncognitoClosed(context: Context) {
         if (currentSnapshot.isIncognito) {
-            stopAndClose(context, reason = "incognito_closed")
+            stopAndClose(context, reason = MediaPauseReason.USER, detail = "incognito_closed")
         }
     }
 

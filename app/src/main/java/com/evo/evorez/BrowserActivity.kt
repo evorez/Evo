@@ -1826,13 +1826,16 @@ class BrowserActivity : AppCompatActivity() {
                 }
             } else {
                 val targetWv = customVideoOwnerTab?.webView ?: activeWebView()
-                MediaDebugLogger.log(
+                MediaDebugLogger.logPause(
                     applicationContext,
-                    "pause",
-                    "reason=onStop,inlinePip=$wasInlinePip"
+                    com.evo.evorez.media.MediaPauseReason.ON_STOP_GUARD,
+                    "inlinePip=$wasInlinePip"
                 )
-                VideoJsBridge.pauseAll(targetWv)
-                MediaPlaybackCoordinator.stopAndClose(this, reason = "onStop")
+                VideoJsBridge.pauseAll(targetWv, caller = "BrowserActivity.onStop")
+                MediaPlaybackCoordinator.stopAndClose(
+                    this,
+                    reason = com.evo.evorez.media.MediaPauseReason.ON_STOP_GUARD
+                )
                 if (customVideoView != null) {
                     exitFullscreenVideo()
                 }
@@ -7341,8 +7344,12 @@ class BrowserActivity : AppCompatActivity() {
                 enterVideoPictureInPicture(showUnsupportedToast = true)
             }
             binding.btnMiniPlayerClose.setOnClickListener {
-                MediaDebugLogger.log(applicationContext, "pause", "reason=pip_miniplayer_close")
-                VideoJsBridge.pauseAll(customVideoOwnerTab?.webView)
+                MediaDebugLogger.logPause(
+                    applicationContext,
+                    com.evo.evorez.media.MediaPauseReason.USER,
+                    "pip_miniplayer_close"
+                )
+                VideoJsBridge.pauseAll(customVideoOwnerTab?.webView, caller = "BrowserActivity.miniPlayerClose")
                 exitFullscreenVideo()
             }
         }

@@ -40,7 +40,7 @@ class MediaPlaybackService : Service() {
         val elapsedIdle = SystemClock.elapsedRealtime() - idlePauseStartedElapsedMs
         if (!snap.isPlaying && idlePauseStartedElapsedMs > 0L && elapsedIdle >= IDLE_TIMEOUT_MS) {
             MediaDebugLogger.log(applicationContext, "idle_timer_fired", "elapsedMs=$elapsedIdle")
-            MediaPlaybackCoordinator.stopAndClose(applicationContext, reason = "idle")
+            MediaPlaybackCoordinator.stopAndClose(applicationContext, reason = MediaPauseReason.IDLE_TIMER)
         }
     }
 
@@ -51,7 +51,8 @@ class MediaPlaybackService : Service() {
                 MediaPlaybackCoordinator.pause(
                     applicationContext,
                     fromTransientFocusLoss = false,
-                    reason = "noisy"
+                    reason = MediaPauseReason.FOCUS_LOSS,
+                    detail = "becoming_noisy"
                 )
             }
         }
@@ -74,7 +75,7 @@ class MediaPlaybackService : Service() {
         MediaDebugLogger.log(
             applicationContext,
             "audio_focus_change",
-            "code=$focusChange($focusLabel),sinceReqMs=$sinceReqMs,hasFocus=$hasAudioFocus"
+            "code=$focusChange($focusLabel),sinceReqMs=$sinceReqMs,hasFocus=$hasAudioFocus,tsMs=$nowMs"
         )
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
@@ -82,7 +83,7 @@ class MediaPlaybackService : Service() {
                     MediaDebugLogger.log(
                         applicationContext,
                         "audio_focus_self_collision",
-                        "ignored_loss_within_window_ms=$sinceReqMs"
+                        "ignored_loss_within_window_ms=$sinceReqMs,tsMs=$nowMs"
                     )
                     return@OnAudioFocusChangeListener
                 }
@@ -90,14 +91,14 @@ class MediaPlaybackService : Service() {
                 MediaPlaybackCoordinator.pause(
                     applicationContext,
                     fromTransientFocusLoss = false,
-                    reason = "focus_loss"
+                    reason = MediaPauseReason.FOCUS_LOSS
                 )
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 MediaPlaybackCoordinator.pause(
                     applicationContext,
                     fromTransientFocusLoss = true,
-                    reason = "focus_loss_transient"
+                    reason = MediaPauseReason.FOCUS_TRANSIENT
                 )
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
@@ -125,12 +126,16 @@ class MediaPlaybackService : Service() {
                     MediaPlaybackCoordinator.pause(
                         applicationContext,
                         fromTransientFocusLoss = false,
-                        reason = "user_toggle"
+                        reason = MediaPauseReason.USER
                     )
                 }
 
                 override fun onStop() {
-                    MediaPlaybackCoordinator.stopAndClose(applicationContext, reason = "user_toggle")
+                    MediaPlaybackCoordinator.stopAndClose(
+                        applicationContext,
+                        reason = MediaPauseReason.SERVICE_STOP,
+                        detail = "media_session_stop"
+                    )
                 }
             })
             isActive = true
@@ -204,7 +209,11 @@ class MediaPlaybackService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         MediaDebugLogger.log(applicationContext, "service_on_task_removed")
         releaseWakeLock("task_removed")
-        MediaPlaybackCoordinator.stopAndClose(applicationContext, reason = "onStop")
+        MediaPlaybackCoordinator.stopAndClose(
+            applicationContext,
+            reason = MediaPauseReason.SERVICE_STOP,
+            detail = "task_removed"
+        )
         stopSelfSafely()
         super.onTaskRemoved(rootIntent)
     }

@@ -10,6 +10,7 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.evo.evorez.LocalDebugLog
+import com.evo.evorez.media.MediaDebugLogger
 import org.json.JSONObject
 import java.util.Collections
 import java.util.WeakHashMap
@@ -321,6 +322,7 @@ object VideoJsBridge {
                 if (!el) return;
                 bindMedia(el);
                 try {
+                    var deferredPost = false;
                     if (action === 'play') {
                         var p = el.play();
                         if (p && typeof p.catch === 'function') p.catch(function() {});
@@ -332,8 +334,34 @@ object VideoJsBridge {
                         });
                     } else if (action === 'toggle') {
                         if (el.paused || el.ended) {
+                            deferredPost = true;
+                            var finishToggle = function() {
+                                postState(true, cmd.reqId || null);
+                            };
                             var pr = el.play();
-                            if (pr && typeof pr.catch === 'function') pr.catch(function() {});
+                            if (pr && typeof pr.then === 'function') {
+                                pr.then(function() {
+                                    if (el.readyState > 0) {
+                                        finishToggle();
+                                    } else {
+                                        var settled = false;
+                                        var onReady = function() {
+                                            if (settled) return;
+                                            settled = true;
+                                            el.removeEventListener('loadedmetadata', onReady);
+                                            el.removeEventListener('canplay', onReady);
+                                            finishToggle();
+                                        };
+                                        el.addEventListener('loadedmetadata', onReady);
+                                        el.addEventListener('canplay', onReady);
+                                        setTimeout(onReady, 800);
+                                    }
+                                }, function() {
+                                    finishToggle();
+                                });
+                            } else {
+                                finishToggle();
+                            }
                         } else {
                             el.pause();
                         }
@@ -347,7 +375,9 @@ object VideoJsBridge {
                             el.currentTime = el.duration * pct;
                         }
                     }
-                    postState(true, cmd.reqId || null);
+                    if (!deferredPost) {
+                        postState(true, cmd.reqId || null);
+                    }
                 } catch (_) {}
             };
 
@@ -538,8 +568,9 @@ object VideoJsBridge {
         }
     }
 
-    fun pauseAll(webView: WebView?) {
+    fun pauseAll(webView: WebView?, caller: String = "unknown") {
         if (webView == null) return
+        MediaDebugLogger.logBridgeCall(webView.context, "pauseAll", caller)
         val session = sessions[webView]
         dispatchFrameCommand(session, JSONObject().put("action", "pauseAll"))
         runMainFrameJs(webView, "document.querySelectorAll('video, audio').forEach(function(m){ try{ m.pause(); }catch(_){} });")
@@ -568,8 +599,13 @@ object VideoJsBridge {
         )
     }
 
-    fun togglePlayPause(webView: WebView?) {
+    fun togglePlayPause(
+        webView: WebView?,
+        caller: String = "unknown",
+        onResult: ((Boolean) -> Unit)? = null
+    ) {
         if (webView == null) return
+        MediaDebugLogger.logBridgeCall(webView.context, "togglePlayPause", caller)
         val session = sessions[webView]
         val activeFrame = selectBestFrame(session)
         if (activeFrame != null && activeFrame.lastState.hasAnyMedia()) {
@@ -584,20 +620,28 @@ object VideoJsBridge {
         val js = """
             (function() {
                 var el = $ACTIVE_MEDIA_JS;
-                if (!el) return false;
+                if (!el) return;
                 if (el.paused || el.ended) {
                     var p = el.play();
-                    if (p && p.catch) p.catch(function(){});
-                    return true;
+                    if (p && typeof p.then === 'function') {
+                        p.then(function() {
+                            if (el.readyState > 0) {
+                                try { window.dispatchEvent(new Event('evoMediaSync')); } catch (_) {}
+                            }
+                        }, function() {});
+                    }
                 } else {
                     el.pause();
-                    return false;
                 }
             })();
         """.trimIndent()
         mainHandler.post {
             try {
-                webView.evaluateJavascript(js, null)
+                webView.evaluateJavascript(js) {
+                    if (onResult != null) {
+                        queryState(webView, onResult)
+                    }
+                }
             } catch (_: Throwable) {
             }
         }

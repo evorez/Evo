@@ -6,6 +6,17 @@ import android.os.SystemClock
 import android.util.Log
 import java.util.ArrayDeque
 
+enum class MediaPauseReason {
+    FOCUS_LOSS,
+    FOCUS_TRANSIENT,
+    ON_STOP_GUARD,
+    IDLE_TIMER,
+    JS_PAUSE,
+    USER,
+    PIP_ENTER,
+    SERVICE_STOP
+}
+
 /**
  * Debug-build-only telemetry for Evo background media playback & PiP.
  * Never logs page titles, URLs, hosts, or favicons (safe for Incognito).
@@ -31,6 +42,16 @@ object MediaDebugLogger {
             events.addLast(line)
         }
         Log.d(TAG, line)
+    }
+
+    fun logPause(context: Context, reason: MediaPauseReason, detail: String = "") {
+        val extra = if (detail.isBlank()) "" else ",$detail"
+        log(context, "pause_trigger", "reason=${reason.name}$extra")
+    }
+
+    fun logBridgeCall(context: Context?, fn: String, caller: String) {
+        val app = context?.applicationContext ?: return
+        log(app, "bridge_call", "fn=$fn,caller=$caller")
     }
 
     fun dumpRecent(): List<String> {
