@@ -323,8 +323,10 @@ class StartPageSettingsActivity : AppCompatActivity() {
     private fun applyVisualTheme() {
         val isNight = isNightUi()
         val bg = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
-        val primaryText = if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
+        val density = resources.displayMetrics.density
+        val primaryText = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
+        val secondaryText = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
         val btnBg = accentColorInt()
 
@@ -342,7 +344,11 @@ class StartPageSettingsActivity : AppCompatActivity() {
             binding.cardHomeSections,
             binding.cardHomeBackground
         ).forEach { card ->
-            card.background = EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
+            card.background = if (glassPalette != null) {
+                EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f)
+            } else {
+                EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
+            }
         }
 
         EvoGlassHelper.applyTextAndIconTheme(
@@ -424,8 +430,9 @@ class StartPageSettingsActivity : AppCompatActivity() {
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                 val item = sectionItems[position]
                 val isNight = isNightUi()
-                val primary = if (isNight) Color.WHITE else Color.BLACK
-                val secondary = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+                val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this@StartPageSettingsActivity, prefs, isNight) else null
+                val primary = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
+                val secondary = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
                 val row = holder.itemView as LinearLayout
                 val tvDrag = row.findViewById<TextView>(android.R.id.icon1)
                 val tvLabel = row.findViewById<TextView>(android.R.id.text1)
@@ -846,8 +853,13 @@ class StartPageSettingsActivity : AppCompatActivity() {
         val accent = accentColorInt()
         val bgMode = prefs.homeBackgroundMode
         val previewDark = computePreviewHomeIsDark(isNight = isNight, accentColor = accent)
-        val primary = if (previewDark) Color.WHITE else Color.parseColor("#111114")
-        val secondary = if (previewDark) Color.parseColor("#E5E5EA") else Color.parseColor("#55555E")
+        val previewGlassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) {
+            EvoThemeTokens.glassSurface(this, prefs, previewDark)
+        } else {
+            null
+        }
+        val primary = previewGlassPalette?.primaryTextColor ?: if (previewDark) Color.WHITE else Color.parseColor("#111114")
+        val secondary = previewGlassPalette?.secondaryTextColor ?: if (previewDark) Color.parseColor("#E5E5EA") else Color.parseColor("#55555E")
 
         val baseBg = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
         val borderColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(28, 0, 0, 0)
@@ -1048,9 +1060,13 @@ class StartPageSettingsActivity : AppCompatActivity() {
         binding.previewHeaderRow.visibility = if (showHeaderRow) View.VISIBLE else View.GONE
 
         // 3. Search pill & chips
-        binding.previewSearchPill.background = EvoGlassHelper.makeStartPageGlassSurface(
-            context = this, isDark = previewDark, cornerDp = 14f, accentColor = accent
-        )
+        binding.previewSearchPill.background = if (previewGlassPalette != null) {
+            EvoThemeTokens.makeGlassDrawable(previewGlassPalette, density, 14f)
+        } else {
+            EvoGlassHelper.makeStartPageGlassSurface(
+                context = this, isDark = previewDark, cornerDp = 14f, accentColor = accent
+            )
+        }
         binding.previewSearchIcon.imageTintList = ColorStateList.valueOf(secondary)
         binding.previewSearchHint.setTextColor(secondary)
 
@@ -1060,19 +1076,31 @@ class StartPageSettingsActivity : AppCompatActivity() {
         binding.previewYoutubeChip.visibility = if (ytVisible) View.VISIBLE else View.GONE
         binding.previewDnsChip.visibility = if (dnsVisible) View.VISIBLE else View.GONE
         binding.previewYoutubeChip.setTextColor(secondary)
-        binding.previewYoutubeChip.background = EvoGlassHelper.makeGlassSurface(
-            context = this, isDark = previewDark, cornerDp = 10f, accentColor = secondary, borderAlpha = 34
-        )
+        binding.previewYoutubeChip.background = if (previewGlassPalette != null) {
+            EvoThemeTokens.makeGlassDrawable(previewGlassPalette, density, 10f)
+        } else {
+            EvoGlassHelper.makeGlassSurface(
+                context = this, isDark = previewDark, cornerDp = 10f, accentColor = secondary, borderAlpha = 34
+            )
+        }
         val dnsActive = prefs.activeSecureDnsEndpoint() != null
         binding.previewDnsChip.text = "DNS: ${prefs.activeSecureDnsShortName()}"
         binding.previewDnsChip.setTextColor(if (dnsActive) accent else secondary)
-        binding.previewDnsChip.background = EvoGlassHelper.makeGlassSurface(
-            context = this,
-            isDark = previewDark,
-            cornerDp = 10f,
-            accentColor = if (dnsActive) accent else secondary,
-            borderAlpha = if (dnsActive) 150 else 34
-        )
+        binding.previewDnsChip.background = if (previewGlassPalette != null) {
+            EvoThemeTokens.makeGlassDrawable(previewGlassPalette, density, 10f).apply {
+                if (dnsActive) {
+                    setStroke((1.2f * density).toInt().coerceAtLeast(1), accent)
+                }
+            }
+        } else {
+            EvoGlassHelper.makeGlassSurface(
+                context = this,
+                isDark = previewDark,
+                cornerDp = 10f,
+                accentColor = if (dnsActive) accent else secondary,
+                borderAlpha = if (dnsActive) 150 else 34
+            )
+        }
         (binding.previewDnsChip.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
             lp.marginStart = if (ytVisible) (6 * density).toInt() else 0
             binding.previewDnsChip.layoutParams = lp
@@ -1111,12 +1139,16 @@ class StartPageSettingsActivity : AppCompatActivity() {
                     textSize = 9.5f
                     FontManager.applyTextStyle(this, this@StartPageSettingsActivity, weight = 700)
                     setTextColor(accent)
-                    background = EvoGlassHelper.makeGlassSurface(
-                        context = this@StartPageSettingsActivity,
-                        isDark = previewDark,
-                        cornerDp = 8f,
-                        accentColor = accent
-                    )
+                    background = if (previewGlassPalette != null) {
+                        EvoThemeTokens.makeGlassDrawable(previewGlassPalette, density, 8f)
+                    } else {
+                        EvoGlassHelper.makeGlassSurface(
+                            context = this@StartPageSettingsActivity,
+                            isDark = previewDark,
+                            cornerDp = 8f,
+                            accentColor = accent
+                        )
+                    }
                 }
                 tile.addView(iconBox)
                 if (showLabels) {
@@ -1140,9 +1172,13 @@ class StartPageSettingsActivity : AppCompatActivity() {
         // 5. Privacy Report + Quick Buttons + Frequently Visited
         val privacyEnabled = prefs.isHomeSectionEnabled(PrefsManager.HomeSectionId.PRIVACY_REPORT)
         binding.previewPrivacySection.visibility = if (privacyEnabled) View.VISIBLE else View.GONE
-        binding.previewPrivacySection.background = EvoGlassHelper.makeGlassSurface(
-            context = this, isDark = previewDark, cornerDp = 10f, accentColor = EvoGlassHelper.EMERALD_SECURITY
-        )
+        binding.previewPrivacySection.background = if (previewGlassPalette != null) {
+            EvoThemeTokens.makeGlassDrawable(previewGlassPalette, density, 10f)
+        } else {
+            EvoGlassHelper.makeGlassSurface(
+                context = this, isDark = previewDark, cornerDp = 10f, accentColor = EvoGlassHelper.EMERALD_SECURITY
+            )
+        }
         binding.previewPrivacyIcon.imageTintList = ColorStateList.valueOf(EvoGlassHelper.EMERALD_SECURITY)
         binding.previewPrivacyText.setTextColor(primary)
 
@@ -1150,9 +1186,13 @@ class StartPageSettingsActivity : AppCompatActivity() {
         binding.previewQuickSection.visibility = if (quickEnabled) View.VISIBLE else View.GONE
         listOf(binding.previewQuickBookmarks, binding.previewQuickHistory, binding.previewQuickDownloads).forEach { btn ->
             btn.setTextColor(accent)
-            btn.background = EvoGlassHelper.makeGlassSurface(
-                context = this, isDark = previewDark, cornerDp = 10f, accentColor = accent
-            )
+            btn.background = if (previewGlassPalette != null) {
+                EvoThemeTokens.makeGlassDrawable(previewGlassPalette, density, 10f)
+            } else {
+                EvoGlassHelper.makeGlassSurface(
+                    context = this, isDark = previewDark, cornerDp = 10f, accentColor = accent
+                )
+            }
         }
 
         val freqContainer = binding.previewFrequentSection
@@ -1180,13 +1220,17 @@ class StartPageSettingsActivity : AppCompatActivity() {
                     textSize = 7.5f
                     maxLines = 1
                     setTextColor(secondary)
-                    background = EvoGlassHelper.makeGlassSurface(
-                        context = this@StartPageSettingsActivity,
-                        isDark = previewDark,
-                        cornerDp = 8f,
-                        accentColor = secondary,
-                        borderAlpha = 30
-                    )
+                    background = if (previewGlassPalette != null) {
+                        EvoThemeTokens.makeGlassDrawable(previewGlassPalette, density, 8f)
+                    } else {
+                        EvoGlassHelper.makeGlassSurface(
+                            context = this@StartPageSettingsActivity,
+                            isDark = previewDark,
+                            cornerDp = 8f,
+                            accentColor = secondary,
+                            borderAlpha = 30
+                        )
+                    }
                 })
             }
             freqContainer.addView(row)

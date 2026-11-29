@@ -135,9 +135,11 @@ class SavedPasswordsActivity : AppCompatActivity() {
     private fun applyVisualTheme() {
         val isNight = isNightUi()
         val accent = activeAccentColor(isNight)
+        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
+        val density = resources.displayMetrics.density
         val bgColor = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
-        val primaryText = if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val primaryText = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
+        val secondaryText = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
 
         binding.savedPasswordsRoot.setBackgroundColor(bgColor)
@@ -146,9 +148,9 @@ class SavedPasswordsActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = !isNight
         }
 
-        binding.cardBiometricGate.background = EvoGlassHelper.makeGlassSurface(this, isNight, 22f, accent)
-        binding.cardVaultControls.background = EvoGlassHelper.makeGlassSurface(this, isNight, 22f, accent)
-        binding.searchPasswordsBar.background = EvoGlassHelper.makeGlassSurface(this, isNight, 16f, accent)
+        binding.cardBiometricGate.background = if (glassPalette != null) EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f) else EvoGlassHelper.makeGlassSurface(this, isNight, 22f, accent)
+        binding.cardVaultControls.background = if (glassPalette != null) EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f) else EvoGlassHelper.makeGlassSurface(this, isNight, 22f, accent)
+        binding.searchPasswordsBar.background = if (glassPalette != null) EvoThemeTokens.makeGlassDrawable(glassPalette, density, 16f) else EvoGlassHelper.makeGlassSurface(this, isNight, 16f, accent)
 
         EvoGlassHelper.applyTextAndIconTheme(
             root = binding.savedPasswordsChrome,
@@ -343,8 +345,9 @@ class SavedPasswordsActivity : AppCompatActivity() {
 
         val isNight = isNightUi()
         val accent = activeAccentColor(isNight)
-        val primary = if (isNight) Color.WHITE else Color.BLACK
-        val secondary = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
+        val primary = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
+        val secondary = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val danger = Color.parseColor("#FF453A")
         val density = resources.displayMetrics.density
         val dateFormatter = DateFormat.getDateInstance(DateFormat.MEDIUM)
@@ -353,7 +356,11 @@ class SavedPasswordsActivity : AppCompatActivity() {
             val revealed = item.id in revealedIds
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = EvoGlassHelper.makeGlassSurface(this@SavedPasswordsActivity, isNight, 18f, accent)
+                background = if (glassPalette != null) {
+                    EvoThemeTokens.makeGlassDrawable(glassPalette, density, 18f)
+                } else {
+                    EvoGlassHelper.makeGlassSurface(this@SavedPasswordsActivity, isNight, 18f, accent)
+                }
                 setPadding(
                     (16 * density).toInt(),
                     (14 * density).toInt(),

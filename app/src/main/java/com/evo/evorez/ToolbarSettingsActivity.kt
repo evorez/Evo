@@ -111,10 +111,12 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             }
         }
         val bg = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
-        val primaryText = if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
+        val primaryText = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
+        val secondaryText = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
         val accent = prefs.accentTheme
+        val density = resources.displayMetrics.density
 
         window.decorView.setBackgroundColor(bg)
         binding.toolbarSettingsRoot.setBackgroundColor(bg)
@@ -123,21 +125,16 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = !isNight
         }
 
-        binding.toolbarPreviewCard.cardToolbarLivePreview.background = EvoGlassHelper.makeGlassSurface(
-            context = this,
-            isDark = isNight,
-            cornerDp = 22f
-        )
-        binding.cardToolbarLayoutStyle.background = EvoGlassHelper.makeGlassSurface(
-            context = this,
-            isDark = isNight,
-            cornerDp = 22f
-        )
-        binding.cardToolbarScrollBehavior.background = EvoGlassHelper.makeGlassSurface(
-            context = this,
-            isDark = isNight,
-            cornerDp = 22f
-        )
+        val makeCardBg: () -> GradientDrawable = {
+            if (glassPalette != null) {
+                EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f)
+            } else {
+                EvoGlassHelper.makeGlassSurface(context = this, isDark = isNight, cornerDp = 22f) as GradientDrawable
+            }
+        }
+        binding.toolbarPreviewCard.cardToolbarLivePreview.background = makeCardBg()
+        binding.cardToolbarLayoutStyle.background = makeCardBg()
+        binding.cardToolbarScrollBehavior.background = makeCardBg()
 
         EvoGlassHelper.applyTextAndIconTheme(
             root = binding.toolbarSettingsContentColumn,
@@ -426,6 +423,8 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
         preview.previewToolbarContainer.layoutParams = lp
 
+        val isLiquidGlass = EvoThemeTokens.isLiquidGlass(prefs)
+        val glassPalette = if (isLiquidGlass) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
         val barFill = when {
             !isGlass -> if (isNight) Color.parseColor("#181A20") else Color.parseColor("#FFFFFF")
             useAccentTint -> Color.argb(
@@ -434,10 +433,17 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 Color.green(accentColor),
                 Color.blue(accentColor)
             )
+            glassPalette != null -> glassPalette.scrimColor
             isNight -> Color.argb(176, 22, 24, 30)
             else -> Color.argb(206, 252, 253, 255)
         }
-        val barStroke = if (isNight) Color.parseColor("#20FFFFFF") else Color.argb(46, 0, 0, 0)
+        val barStroke = if (isGlass && !useAccentTint && glassPalette != null) {
+            glassPalette.rimColor
+        } else if (isNight) {
+            Color.parseColor("#20FFFFFF")
+        } else {
+            Color.argb(46, 0, 0, 0)
+        }
         val previewSurface = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             if (isDock) {
@@ -451,7 +457,12 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 cornerRadius = if (isTwoRow) 24f * density else 999f
             }
             setColor(barFill)
-            setStroke((1f * density).roundToInt().coerceAtLeast(1), barStroke)
+            setStroke(
+                ((if (isGlass && !useAccentTint && glassPalette != null) glassPalette.rimWidthDp else 1f) * density)
+                    .roundToInt()
+                    .coerceAtLeast(1),
+                barStroke
+            )
         }
         preview.previewToolbarSurface.background = previewSurface
         preview.previewToolbarSurface.clipToOutline = true
@@ -474,7 +485,12 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             }
         }
 
-        val barTextColor = if (isNight || useAccentTint) Color.WHITE else Color.parseColor("#1C1C1E")
+        val barTextColor = when {
+            useAccentTint -> Color.WHITE
+            isGlass && glassPalette != null -> glassPalette.primaryTextColor
+            isNight -> Color.WHITE
+            else -> Color.parseColor("#1C1C1E")
+        }
         val chipBgColor = if (isNight || useAccentTint) Color.argb(26, 255, 255, 255) else Color.argb(16, 0, 0, 0)
         listOf(
             preview.previewTabsChipBg,

@@ -3623,6 +3623,13 @@ class BrowserActivity : AppCompatActivity() {
         accentColor: Int? = null,
         fillColor: Int? = null
     ): Drawable {
+        if (fillColor == null && EvoThemeTokens.isLiquidGlass(prefs)) {
+            return makeLiquidGlassCardDrawable(
+                dark = dark,
+                isIncognito = activeTab()?.isIncognito == true,
+                cornerDp = cornerDp
+            )
+        }
         return EvoGlassHelper.makeStartPageGlassSurface(
             context = this,
             isDark = dark,
@@ -3836,8 +3843,9 @@ class BrowserActivity : AppCompatActivity() {
         binding.findInPageBar.setBackgroundColor(Color.TRANSPARENT)
         binding.urlSuggestionsCard.setBackgroundColor(Color.TRANSPARENT)
 
-        val homePrimaryText = if (homeDark) Color.WHITE else Color.BLACK
-        val homeSecondaryText = if (homeDark) Color.parseColor("#E5E5EA") else Color.parseColor("#1C1C1E")
+        val homeGlassPalette = if (isLiquidGlass) liquidGlassPalette(homeDark, isIncognito) else null
+        val homePrimaryText = homeGlassPalette?.primaryTextColor ?: if (homeDark) Color.WHITE else Color.BLACK
+        val homeSecondaryText = homeGlassPalette?.secondaryTextColor ?: if (homeDark) Color.parseColor("#E5E5EA") else Color.parseColor("#1C1C1E")
         val homeDividerColor = if (homeDark) Color.argb(56, 255, 255, 255) else dividerColor
         val homeSectionHeaderColor = if (homeDark) Color.WHITE else Color.BLACK
 
@@ -4095,21 +4103,21 @@ class BrowserActivity : AppCompatActivity() {
         }
         EvoGlassHelper.applySoftShadow(binding.tabSortPopupCard, 4f)
 
-        binding.btnShieldsCustomRules.background = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnShieldsAddToHome.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnShieldsCustomRules.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnShieldsAddToHome.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnShieldsClearSiteData.background = makeGlassCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 110)
         binding.btnShieldsUpdateLists.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 20f, 110)
-        binding.btnTabsAddNormal.background = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnTabsAddIncognito.background = makeGlassCardDrawable(dark, privateAccentColor(dark), 20f, 110)
-        binding.btnTabsCountPill.background = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnTabsDone.background = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnTabsSelect.background = makeGlassCardDrawable(dark, accentColor, 16f)
-        binding.btnTabsSelectAll.background = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnTabsGroupSelected.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsAddNormal.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsAddIncognito.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, true, 20f) else makeGlassCardDrawable(dark, privateAccentColor(dark), 20f, 110)
+        binding.btnTabsCountPill.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsDone.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsSelect.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 16f) else makeGlassCardDrawable(dark, accentColor, 16f)
+        binding.btnTabsSelectAll.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsGroupSelected.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnTabsCloseSelected.background = makeGlassCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 120)
-        binding.btnCopyPageSource.background = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnManagerAction1.background = makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnManagerAction2.background = makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnCopyPageSource.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnManagerAction1.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnManagerAction2.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
 
         val switchThumbTint = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
@@ -11110,8 +11118,10 @@ class BrowserActivity : AppCompatActivity() {
         val dark = computeHomeIsDark()
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
-        val primary = if (dark) Color.WHITE else Color.BLACK
-        val secondary = if (dark) Color.parseColor("#98989D") else Color.parseColor("#8E8E93")
+        val isIncognito = activeTab()?.isIncognito == true
+        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
+        val primary = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
+        val secondary = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#98989D") else Color.parseColor("#8E8E93")
         val dividerCol = if (dark) Color.parseColor("#30FFFFFF") else Color.parseColor("#15000000")
 
         container.background = makeStartPageGlassDrawable(dark, 18f)
@@ -11274,8 +11284,13 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val labelColor = if (homeDark) Color.WHITE else Color.BLACK
-        val mutedIconColor = if (homeDark) Color.WHITE else Color.BLACK
+        val homePalette = if (EvoThemeTokens.isLiquidGlass(prefs)) {
+            liquidGlassPalette(homeDark, activeTab()?.isIncognito == true)
+        } else {
+            null
+        }
+        val labelColor = homePalette?.primaryTextColor ?: if (homeDark) Color.WHITE else Color.BLACK
+        val mutedIconColor = labelColor
 
         if (item.isAddButton) {
             tileBinding.ivFavoriteAddPlus.visibility = View.VISIBLE
@@ -14370,27 +14385,46 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val dark = isDarkUi()
+        val isIncognito = activeTab()?.isIncognito == true || tabSwitcherFilterIncognito
+        val isLiquidGlass = EvoThemeTokens.isLiquidGlass(prefs)
+        val glassPalette = if (isLiquidGlass) liquidGlassPalette(dark, isIncognito) else null
         val accent = activeAccentColor()
         val privatePurple = privateAccentColor(dark)
-        val primaryText = if (dark) Color.WHITE else Color.BLACK
-        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val primaryText = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
+        val secondaryText = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         updateTabSwitcherProfilePill(dark, primaryText)
 
         binding.btnTabFilterNormal.text = "${getString(R.string.browser_tabs_group_normal)} ($normalCount)"
         binding.btnTabFilterPrivate.text = "${getString(R.string.browser_tabs_group_private)} ($privateCount)"
-        binding.btnTabFilterNormal.background = makeGlassCardDrawable(
-            dark = dark,
-            accentColor = accent,
-            cornerDp = 17f,
-            borderAlpha = if (!tabSwitcherFilterIncognito) 160 else 28
-        )
+        binding.btnTabFilterNormal.background = if (isLiquidGlass) {
+            EvoThemeTokens.makeGlassDrawable(liquidGlassPalette(dark, false), resources.displayMetrics.density, 17f).apply {
+                if (!tabSwitcherFilterIncognito) {
+                    setStroke((1.5f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1), accent)
+                }
+            }
+        } else {
+            makeGlassCardDrawable(
+                dark = dark,
+                accentColor = accent,
+                cornerDp = 17f,
+                borderAlpha = if (!tabSwitcherFilterIncognito) 160 else 28
+            )
+        }
         binding.btnTabFilterNormal.setTextColor(if (!tabSwitcherFilterIncognito) accent else secondaryText)
-        binding.btnTabFilterPrivate.background = makeGlassCardDrawable(
-            dark = dark,
-            accentColor = privatePurple,
-            cornerDp = 17f,
-            borderAlpha = if (tabSwitcherFilterIncognito) 160 else 28
-        )
+        binding.btnTabFilterPrivate.background = if (isLiquidGlass) {
+            EvoThemeTokens.makeGlassDrawable(liquidGlassPalette(dark, true), resources.displayMetrics.density, 17f).apply {
+                if (tabSwitcherFilterIncognito) {
+                    setStroke((1.5f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1), privatePurple)
+                }
+            }
+        } else {
+            makeGlassCardDrawable(
+                dark = dark,
+                accentColor = privatePurple,
+                cornerDp = 17f,
+                borderAlpha = if (tabSwitcherFilterIncognito) 160 else 28
+            )
+        }
         binding.btnTabFilterPrivate.setTextColor(if (tabSwitcherFilterIncognito) privatePurple else secondaryText)
 
         val density = resources.displayMetrics.density
@@ -14535,12 +14569,16 @@ class BrowserActivity : AppCompatActivity() {
                 (8 * density).toInt(),
                 (8 * density).toInt()
             )
-            background = makeGlassCardDrawable(
-                dark = dark,
-                accentColor = group.color,
-                cornerDp = 16f,
-                borderAlpha = 110
-            )
+            background = if (EvoThemeTokens.isLiquidGlass(prefs)) {
+                makeLiquidGlassCardDrawable(dark, tabSwitcherFilterIncognito || activeTab()?.isIncognito == true, 16f)
+            } else {
+                makeGlassCardDrawable(
+                    dark = dark,
+                    accentColor = group.color,
+                    cornerDp = 16f,
+                    borderAlpha = 110
+                )
+            }
             setOnClickListener {
                 group.isCollapsed = !group.isCollapsed
                 schedulePersistTabs()
@@ -14880,18 +14918,28 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val cardBg = EvoGlassHelper.makeGlassSurface(
-            context = this,
-            isDark = dark,
-            cornerDp = 22f,
-            accentColor = cardColor,
-            borderAlpha = when {
-                isSelected -> 235
-                isActive -> 200
-                else -> -1
-            },
-            isIncognito = tab.isIncognito
-        )
+        val isLiquidGlass = EvoThemeTokens.isLiquidGlass(prefs)
+        val glassPalette = if (isLiquidGlass) liquidGlassPalette(dark, tab.isIncognito) else null
+        val cardBg = if (glassPalette != null) {
+            EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f).apply {
+                if (isSelected || isActive) {
+                    setStroke((1.5f * density).roundToInt().coerceAtLeast(1), cardColor)
+                }
+            }
+        } else {
+            EvoGlassHelper.makeGlassSurface(
+                context = this,
+                isDark = dark,
+                cornerDp = 22f,
+                accentColor = cardColor,
+                borderAlpha = when {
+                    isSelected -> 235
+                    isActive -> 200
+                    else -> -1
+                },
+                isIncognito = tab.isIncognito
+            )
+        }
 
         val previewCard = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -14961,8 +15009,8 @@ class BrowserActivity : AppCompatActivity() {
             previewCard.addView(badge)
         }
 
-        val primaryText = if (dark) Color.WHITE else Color.BLACK
-        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val primaryText = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
+        val secondaryText = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         if (isTabSelectionMode) {
             val checkCircle = FrameLayout(this).apply {
                 val sz = (24 * density).toInt()
@@ -17134,10 +17182,11 @@ class BrowserActivity : AppCompatActivity() {
             tag = "keep"
             isClickable = true
             isFocusable = true
-            setPadding((8 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
+            minimumHeight = (30 * density).toInt()
+            setPadding((8 * density).toInt(), (5 * density).toInt(), (10 * density).toInt(), (5 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                (30 * density).toInt()
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 marginEnd = (6 * density).toInt()
             }
@@ -17154,7 +17203,7 @@ class BrowserActivity : AppCompatActivity() {
             tag = "keep"
         }
         val label = TextView(this).apply {
-            maxWidth = (110 * density).toInt()
+            maxWidth = (128 * density).toInt()
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             textSize = 12f
@@ -17186,12 +17235,24 @@ class BrowserActivity : AppCompatActivity() {
         tabSwitcherProfileAvatar?.setImageBitmap(ProfileManager.createAvatarBitmap(this, profile, avatarSize))
         tabSwitcherProfileLabel?.text = profile.name
         tabSwitcherProfileLabel?.setTextColor(primaryText)
-        pill.background = makeGlassCardDrawable(
-            dark = dark,
-            accentColor = profile.colorInt,
-            cornerDp = 15f,
-            borderAlpha = if (profile.isDefault) 48 else 145
-        )
+        pill.background = if (EvoThemeTokens.isLiquidGlass(prefs)) {
+            EvoThemeTokens.makeGlassDrawable(
+                liquidGlassPalette(dark, activeTab()?.isIncognito == true || tabSwitcherFilterIncognito),
+                density,
+                15f
+            ).apply {
+                if (!profile.isDefault) {
+                    setStroke((1.2f * density).roundToInt().coerceAtLeast(1), profile.colorInt)
+                }
+            }
+        } else {
+            makeGlassCardDrawable(
+                dark = dark,
+                accentColor = profile.colorInt,
+                cornerDp = 15f,
+                borderAlpha = if (profile.isDefault) 48 else 145
+            )
+        }
     }
 
     private fun showCreateProfileModal() {

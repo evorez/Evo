@@ -202,10 +202,12 @@ class SetupActivity : AppCompatActivity() {
         val blurEnabled = EvoGlassHelper.canUseRealBlur(this, prefs)
         val accent = prefs.accentTheme
         val isNight = isNightUi()
+        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
+        val density = resources.displayMetrics.density
 
         val bgColor = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
-        val primaryText = if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E")
+        val primaryText = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
+        val secondaryText = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E")
         val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
 
         binding.setupRoot.setBackgroundColor(bgColor)
@@ -214,18 +216,17 @@ class SetupActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = !isNight
         }
 
-        binding.cardAppearance.background = EvoGlassHelper.makeGlassSurface(
-            this, isNight, 22f
-        )
-        binding.cardBehavior.background = EvoGlassHelper.makeGlassSurface(
-            this, isNight, 22f
-        )
-        binding.cardBrowserCustom.background = EvoGlassHelper.makeGlassSurface(
-            this, isNight, 22f
-        )
-        binding.cardAbout.background = EvoGlassHelper.makeGlassSurface(
-            this, isNight, 22f
-        )
+        val makeSetupCardBg: () -> android.graphics.drawable.Drawable = {
+            if (glassPalette != null) {
+                EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f)
+            } else {
+                EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
+            }
+        }
+        binding.cardAppearance.background = makeSetupCardBg()
+        binding.cardBehavior.background = makeSetupCardBg()
+        binding.cardBrowserCustom.background = makeSetupCardBg()
+        binding.cardAbout.background = makeSetupCardBg()
         EvoGlassHelper.applyBlurSurface(
             blurView = binding.floatingBottomDock,
             target = binding.setupBlurTarget,
@@ -235,6 +236,23 @@ class SetupActivity : AppCompatActivity() {
             blurEnabled = blurEnabled,
             shadowDp = 3f
         )
+        if (glassPalette != null) {
+            if (blurEnabled && glassPalette.blurAllowed) {
+                binding.floatingBottomDock.setOverlayColor(glassPalette.scrimColor)
+                binding.floatingBottomDock.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 28f * density
+                    setColor(Color.TRANSPARENT)
+                    setStroke(
+                        (glassPalette.rimWidthDp * density).toInt().coerceAtLeast(1),
+                        glassPalette.rimColor
+                    )
+                }
+            } else {
+                binding.floatingBottomDock.setOverlayColor(Color.TRANSPARENT)
+                binding.floatingBottomDock.background = EvoThemeTokens.makeGlassDrawable(glassPalette, density, 28f)
+            }
+        }
 
         EvoGlassHelper.applyTextAndIconTheme(
             root = binding.setupContentColumn,
@@ -299,8 +317,9 @@ class SetupActivity : AppCompatActivity() {
     private fun applyAppFontUiState(applyTree: Boolean) {
         val isNight = isNightUi()
         val accent = prefs.accentTheme
-        val primaryText = if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
+        val primaryText = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
+        val secondaryText = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val dividerColor = if (isNight) Color.argb(38, 255, 255, 255) else Color.argb(26, 0, 0, 0)
         val accentColor = EvoThemeTokens.accentColor(accent, isNight, adaptiveDarkShift = false)
 

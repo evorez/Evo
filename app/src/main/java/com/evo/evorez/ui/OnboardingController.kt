@@ -324,6 +324,7 @@ class OnboardingController(
             Color.argb(70, 17, 17, 20)
         )
 
+        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(activity, prefs, p.isDarkBackground) else null
         fun styleChoiceCard(
             card: View,
             titleView: android.widget.TextView,
@@ -335,17 +336,25 @@ class OnboardingController(
             val isSelected = selectedPalette == palette
             card.isSelected = isSelected
             card.contentDescription = if (isSelected) "$label, selected" else label
-            card.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 18f * density
-                setColor(if (isSelected) p.cardSelectedBg else p.cardBg)
-                setStroke(
-                    ((if (isSelected) 2f else 1f) * density).toInt().coerceAtLeast(1),
-                    if (isSelected) p.cardSelectedBorder else p.cardBorder
-                )
+            card.background = if (glassPalette != null) {
+                EvoThemeTokens.makeGlassDrawable(glassPalette, density, 18f).apply {
+                    if (isSelected) {
+                        setStroke((2f * density).toInt().coerceAtLeast(1), p.cardSelectedBorder)
+                    }
+                }
+            } else {
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 18f * density
+                    setColor(if (isSelected) p.cardSelectedBg else p.cardBg)
+                    setStroke(
+                        ((if (isSelected) 2f else 1f) * density).toInt().coerceAtLeast(1),
+                        if (isSelected) p.cardSelectedBorder else p.cardBorder
+                    )
+                }
             }
-            titleView.setTextColor(p.primaryText)
-            descView.setTextColor(p.secondaryText)
+            titleView.setTextColor(glassPalette?.primaryTextColor ?: p.primaryText)
+            descView.setTextColor(glassPalette?.secondaryTextColor ?: p.secondaryText)
             badgeView.visibility = if (isSelected) View.VISIBLE else View.GONE
             if (isSelected) {
                 badgeView.setTextColor(p.ctaFg)
@@ -386,17 +395,23 @@ class OnboardingController(
     private fun bindNamePage(vb: PageOnboardingNameBinding) {
         val p = selectedPalette
         val density = activity.resources.displayMetrics.density
+        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(activity, prefs, p.isDarkBackground) else null
         vb.tvNameTitle.setTextColor(p.primaryText)
         vb.tvNameSubtitle.setTextColor(p.secondaryText)
-        vb.etOnboardingName.setTextColor(p.primaryText)
+        vb.etOnboardingName.setTextColor(glassPalette?.primaryTextColor ?: p.primaryText)
         vb.etOnboardingName.setHintTextColor(
-            Color.argb(150, Color.red(p.secondaryText), Color.green(p.secondaryText), Color.blue(p.secondaryText))
+            glassPalette?.secondaryTextColor
+                ?: Color.argb(150, Color.red(p.secondaryText), Color.green(p.secondaryText), Color.blue(p.secondaryText))
         )
-        vb.etOnboardingName.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 16f * density
-            setColor(p.inputBg)
-            setStroke((1f * density).toInt().coerceAtLeast(1), p.cardBorder)
+        vb.etOnboardingName.background = if (glassPalette != null) {
+            EvoThemeTokens.makeGlassDrawable(glassPalette, density, 16f)
+        } else {
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 16f * density
+                setColor(p.inputBg)
+                setStroke((1f * density).toInt().coerceAtLeast(1), p.cardBorder)
+            }
         }
         vb.btnNameNext.backgroundTintList = ColorStateList.valueOf(p.ctaBg)
         vb.btnNameNext.setTextColor(p.ctaFg)
@@ -406,17 +421,22 @@ class OnboardingController(
     private fun bindDefaultBrowserPage(vb: PageOnboardingDefaultBrowserBinding) {
         val p = selectedPalette
         val density = activity.resources.displayMetrics.density
+        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(activity, prefs, p.isDarkBackground) else null
         val isDefault = DefaultBrowserHelper.isDefaultBrowser(activity)
 
         styleRoundedMark(vb.ivDefaultBrowserMark, 10f)
         vb.tvDefaultBrowserTitle.setTextColor(p.primaryText)
         vb.tvDefaultBrowserSubtitle.setTextColor(p.secondaryText)
-        vb.tvDefaultBrowserCardNote.setTextColor(p.primaryText)
-        vb.cardDefaultBrowserNote.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 18f * density
-            setColor(p.cardBg)
-            setStroke((1f * density).toInt().coerceAtLeast(1), p.cardBorder)
+        vb.tvDefaultBrowserCardNote.setTextColor(glassPalette?.primaryTextColor ?: p.primaryText)
+        vb.cardDefaultBrowserNote.background = if (glassPalette != null) {
+            EvoThemeTokens.makeGlassDrawable(glassPalette, density, 18f)
+        } else {
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 18f * density
+                setColor(p.cardBg)
+                setStroke((1f * density).toInt().coerceAtLeast(1), p.cardBorder)
+            }
         }
 
         vb.btnDefaultBrowserPrimary.backgroundTintList = ColorStateList.valueOf(p.ctaBg)
