@@ -3770,11 +3770,16 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             baseLiveTint
         }
+        val effectiveBlurDp = when {
+            !canHardwareBlur -> blurRadiusDp
+            isSheetSurface -> maxOf(blurRadiusDp, 24f)
+            else -> 12f
+        }
         view.configureSurface(
             source = if (canHardwareBlur) backdropSource else null,
             blurMode = canHardwareBlur,
-            blurRadiusDp = if (canHardwareBlur) maxOf(blurRadiusDp, if (isSheetSurface) 44f else 42f) else blurRadiusDp,
-            saturationBoost = 2.05f,
+            blurRadiusDp = effectiveBlurDp,
+            saturationBoost = if (isSheetSurface) 2.0f else 2.15f,
             tintOverlayColor = if (useOpaqueFallback) Color.TRANSPARENT else liveTint,
             fallbackFillColor = fallbackFill,
             windowClearColor = windowClear,
@@ -3784,9 +3789,11 @@ class BrowserActivity : AppCompatActivity() {
             topCornerDp = topCornerRadiusDp,
             bottomCornerDp = bottomCornerRadiusDp,
             liquidGlassEnabled = canHardwareBlur,
-            refractionBezelDp = if (isSheetSurface) 26f else 22f,
-            refractionStrengthDp = if (isSheetSurface) 21f else 19f,
+            refractionBezelDp = if (isSheetSurface) 24f else 15f,
+            refractionStrengthDp = if (isSheetSurface) 21f else 24f,
+            dispersionDp = if (isSheetSurface) 2.8f else 3.2f,
             isDarkTheme = isDark,
+            isSheetGlass = isSheetSurface,
             specularTopColor = palette.specularTopColor,
             specularBottomColor = palette.specularBottomColor,
             innerDepthRimColor = palette.innerDepthRimColor
@@ -8700,6 +8707,7 @@ class BrowserActivity : AppCompatActivity() {
             } else {
                 PrefsManager.SurfaceStyle.OPAQUE
             }
+            binding.groupTabStripBar.background = null
             applyLiquidGlassFrostedSurface(
                 view = binding.groupTabStripBar,
                 backdropSource = binding.browserBackdropSource,
@@ -8707,7 +8715,7 @@ class BrowserActivity : AppCompatActivity() {
                 isDark = dark,
                 isIncognito = active.isIncognito,
                 opaqueSurfaceColor = opaqueSurfaceColorForTheme(dark, active.isIncognito),
-                blurRadiusDp = 22f,
+                blurRadiusDp = 12f,
                 topCornerRadiusDp = cornerDp,
                 bottomCornerRadiusDp = cornerDp,
                 borderMode = FrostedBackdropView.BorderMode.ALL,

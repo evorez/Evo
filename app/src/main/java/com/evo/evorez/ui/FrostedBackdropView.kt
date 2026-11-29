@@ -68,6 +68,7 @@ class FrostedBackdropView @JvmOverloads constructor(
         private var lastDispPx = -1f
         private var lastTintColor = 0
         private var lastIsDark = false
+        private var lastIsSheet = false
 
         fun ensureBlurSatEffect(radiusPx: Float, saturation: Float): RenderEffect {
             val existing = cachedBlurSatEffect
@@ -101,7 +102,8 @@ class FrostedBackdropView @JvmOverloads constructor(
             refractPx: Float,
             dispersionPx: Float,
             tintColor: Int,
-            isDark: Boolean
+            isDark: Boolean,
+            isSheet: Boolean
         ): Pair<RenderEffect, Boolean> {
             val blurSatFx = ensureBlurSatEffect(radiusPx, saturation)
             if (!liquidGlass || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || liquidShaderFailed) {
@@ -121,7 +123,8 @@ class FrostedBackdropView @JvmOverloads constructor(
                 refractPx == lastRefractPx &&
                 dispersionPx == lastDispPx &&
                 tintColor == lastTintColor &&
-                isDark == lastIsDark
+                isDark == lastIsDark &&
+                isSheet == lastIsSheet
             ) {
                 return existingLiquid to true
             }
@@ -140,7 +143,8 @@ class FrostedBackdropView @JvmOverloads constructor(
                 val g = Color.green(tintColor) / 255f
                 val b = Color.blue(tintColor) / 255f
                 shader.setFloatUniform("uTint", r, g, b, a)
-                shader.setFloatUniform("uRimSpecAlpha", if (isDark) 0.30f else 0.44f)
+                shader.setFloatUniform("uRimSpecAlpha", if (isDark) 0.34f else 0.48f)
+                shader.setFloatUniform("uCoreSoftenPx", if (isSheet) 0f else radiusPx * 0.42f)
                 val liquidFx = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
                 val chained = RenderEffect.createChainEffect(liquidFx, blurSatFx)
                 cachedLiquidEffect = chained
@@ -157,6 +161,7 @@ class FrostedBackdropView @JvmOverloads constructor(
                 lastDispPx = dispersionPx
                 lastTintColor = tintColor
                 lastIsDark = isDark
+                lastIsSheet = isSheet
                 chained to true
             } catch (_: Throwable) {
                 liquidShaderFailed = true
@@ -176,6 +181,7 @@ class FrostedBackdropView @JvmOverloads constructor(
                 uniform float uIsDark;
                 uniform float4 uTint;
                 uniform float uRimSpecAlpha;
+                uniform float uCoreSoftenPx;
 
                 float sdRoundedBox(float2 p, float2 halfSize, float2 topBottomR) {
                     float r = (p.y < 0.0) ? topBottomR.x : topBottomR.y;
@@ -207,11 +213,14 @@ class FrostedBackdropView @JvmOverloads constructor(
 
                     float bezel = min(max(uBezelWidth, 1.0), min(halfSize.x, halfSize.y) * 0.78);
                     float t = clamp(1.0 - depth / bezel, 0.0, 1.0);
-                    float bend = t * t * (1.5 - 0.5 * t);
+                    float bend = pow(t, 1.55);
 
+                    // Convex Apple Liquid Glass optics:
+                    // - Outer meniscus pulls external shapes smoothly inward around curved edges (+n)
+                    // - Capsule dome magnifies & curves lines crossing straight edges (-normP)
                     float2 normP = p / max(halfSize, float2(1.0));
-                    float2 domeOffset = -normP * (uRefractStrength * 0.24);
-                    float2 edgeOffset = -n * (uRefractStrength * bend);
+                    float2 domeOffset = -normP * (uRefractStrength * (0.14 + 0.30 * bend));
+                    float2 edgeOffset = n * (uRefractStrength * bend);
                     float2 dispOffset = n * (uDispersion * bend);
 
                     float2 baseCoord = clamp(fragCoord + domeOffset + edgeOffset, float2(0.0), uMaxBounds);
@@ -223,20 +232,33 @@ class FrostedBackdropView @JvmOverloads constructor(
                     half4 cB = backdrop.eval(bCoord);
                     half3 refracted = half3(cR.r, cG.g, cB.b);
 
+                    // Gentle 4-tap core softening inside the pill interior while keeping rim bending sharp
+                    float coreMask = smoothstep(0.55, 0.05, t);
+                    if (uCoreSoftenPx > 0.5 && coreMask > 0.02) {
+                        float s = uCoreSoftenPx * coreMask;
+                        half3 avgCore = (
+                            backdrop.eval(clamp(baseCoord + float2(s, s), float2(0.0), uMaxBounds)).rgb +
+                            backdrop.eval(clamp(baseCoord + float2(-s, s), float2(0.0), uMaxBounds)).rgb +
+                            backdrop.eval(clamp(baseCoord + float2(s, -s), float2(0.0), uMaxBounds)).rgb +
+                            backdrop.eval(clamp(baseCoord + float2(-s, -s), float2(0.0), uMaxBounds)).rgb
+                        ) * half(0.25);
+                        refracted = mix(refracted, avgCore, half(0.55 * coreMask));
+                    }
+
                     float outerShade = smoothstep(0.0, bezel * 0.34, depth);
                     float edgeContrast = mix(uIsDark > 0.5 ? 0.84 : 0.93, 1.0, outerShade);
                     refracted *= half(edgeContrast);
 
                     half3 glassColor = mix(refracted, half3(uTint.rgb), half(uTint.a));
 
-                    float rimMask = pow(t, 2.6);
+                    float rimMask = pow(t, 2.5);
                     float topLight = clamp((-n.y * 0.72 - n.x * 0.38) * 0.5 + 0.5, 0.0, 1.0);
-                    float bottomBounce = clamp((n.y * 0.85 + n.x * 0.20) * 0.5 + 0.5, 0.0, 1.0) * 0.48;
-                    float specular = rimMask * (pow(topLight, 1.6) + bottomBounce) * uRimSpecAlpha;
+                    float bottomBounce = clamp((n.y * 0.85 + n.x * 0.20) * 0.5 + 0.5, 0.0, 1.0) * 0.52;
+                    float specular = rimMask * (pow(topLight, 1.5) + bottomBounce) * uRimSpecAlpha;
                     glassColor += half3(specular);
 
                     float upperSheen = clamp(1.0 - (p.y + halfSize.y) / max(rectSize.y * 0.56, 1.0), 0.0, 1.0);
-                    glassColor += half3(upperSheen * upperSheen * (uIsDark > 0.5 ? 0.05 : 0.07));
+                    glassColor += half3(upperSheen * upperSheen * (uIsDark > 0.5 ? 0.055 : 0.08));
 
                     return half4(clamp(glassColor, half3(0.0), half3(1.0)), half(1.0));
                 }
@@ -263,7 +285,9 @@ class FrostedBackdropView @JvmOverloads constructor(
     private var liquidGlassEnabled = false
     private var refractionBezelDp = 18f
     private var refractionStrengthDp = 14f
+    private var dispersionDp = 2.8f
     private var isDarkTheme = false
+    private var isSheetGlass = false
     private var specularTopColor = Color.TRANSPARENT
     private var specularBottomColor = Color.TRANSPARENT
     private var innerDepthRimColor = Color.TRANSPARENT
@@ -343,7 +367,9 @@ class FrostedBackdropView @JvmOverloads constructor(
         liquidGlassEnabled: Boolean = false,
         refractionBezelDp: Float = 18f,
         refractionStrengthDp: Float = 14f,
+        dispersionDp: Float = 2.8f,
         isDarkTheme: Boolean = false,
+        isSheetGlass: Boolean = false,
         specularTopColor: Int = Color.TRANSPARENT,
         specularBottomColor: Int = Color.TRANSPARENT,
         innerDepthRimColor: Int = Color.TRANSPARENT
@@ -367,7 +393,9 @@ class FrostedBackdropView @JvmOverloads constructor(
         this.liquidGlassEnabled = liquidGlassEnabled
         this.refractionBezelDp = refractionBezelDp
         this.refractionStrengthDp = refractionStrengthDp
+        this.dispersionDp = dispersionDp
         this.isDarkTheme = isDarkTheme
+        this.isSheetGlass = isSheetGlass
         this.specularTopColor = specularTopColor
         this.specularBottomColor = specularBottomColor
         this.innerDepthRimColor = innerDepthRimColor
@@ -649,14 +677,10 @@ class FrostedBackdropView @JvmOverloads constructor(
                 lastTrackedX = offsetX.toInt()
                 lastTrackedY = offsetY.toInt()
 
-                val effectiveBlurDp = if (liquidGlassEnabled) {
-                    maxOf(blurRadiusDp * 1.38f, 40f)
-                } else {
-                    blurRadiusDp
-                }
+                val effectiveBlurDp = blurRadiusDp
                 val radiusPx = (effectiveBlurDp * density).coerceIn(1f, 160f)
                 val effectiveSaturation = if (liquidGlassEnabled) {
-                    maxOf(saturationBoost, 2.05f)
+                    maxOf(saturationBoost, 2.15f)
                 } else {
                     saturationBoost
                 }
@@ -689,9 +713,10 @@ class FrostedBackdropView @JvmOverloads constructor(
                     maxH = (src.height - 1).toFloat(),
                     bezelPx = refractionBezelDp * density,
                     refractPx = refractionStrengthDp * density,
-                    dispersionPx = 2.8f * density,
+                    dispersionPx = dispersionDp * density,
                     tintColor = tintOverlayColor,
-                    isDark = isDarkTheme
+                    isDark = isDarkTheme,
+                    isSheet = isSheetGlass
                 )
 
                 val bNode = renderer.blurNode
