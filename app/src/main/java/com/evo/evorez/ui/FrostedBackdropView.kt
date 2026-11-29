@@ -5,12 +5,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
+import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import android.util.AttributeSet
@@ -44,12 +46,31 @@ class FrostedBackdropView @JvmOverloads constructor(
     @RequiresApi(Build.VERSION_CODES.S)
     private class Api31Renderer {
         val blurNode = RenderNode("EvoFrostedSurface")
-        var cachedEffect: RenderEffect? = null
+        var cachedBlurSatEffect: RenderEffect? = null
+        var cachedLiquidEffect: RenderEffect? = null
+        var lastAppliedEffect: RenderEffect? = null
+
         var lastRadiusPx: Float = -1f
         var lastSaturation: Float = -1f
 
-        fun ensureEffect(radiusPx: Float, saturation: Float): RenderEffect {
-            val existing = cachedEffect
+        private var liquidShader: Any? = null
+        private var liquidShaderFailed = false
+        private var lastRectL = Float.NaN
+        private var lastRectT = Float.NaN
+        private var lastRectR = Float.NaN
+        private var lastRectB = Float.NaN
+        private var lastTopR = -1f
+        private var lastBottomR = -1f
+        private var lastMaxW = -1f
+        private var lastMaxH = -1f
+        private var lastBezelPx = -1f
+        private var lastRefractPx = -1f
+        private var lastDispPx = -1f
+        private var lastTintColor = 0
+        private var lastIsDark = false
+
+        fun ensureBlurSatEffect(radiusPx: Float, saturation: Float): RenderEffect {
+            val existing = cachedBlurSatEffect
             if (existing != null && radiusPx == lastRadiusPx && saturation == lastSaturation) {
                 return existing
             }
@@ -57,10 +78,169 @@ class FrostedBackdropView @JvmOverloads constructor(
             val cm = ColorMatrix().apply { setSaturation(saturation) }
             val satFx = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(cm))
             val chained = RenderEffect.createChainEffect(blurFx, satFx)
-            cachedEffect = chained
+            cachedBlurSatEffect = chained
+            cachedLiquidEffect = null
             lastRadiusPx = radiusPx
             lastSaturation = saturation
             return chained
+        }
+
+        fun ensureEffect(
+            radiusPx: Float,
+            saturation: Float,
+            liquidGlass: Boolean,
+            rectL: Float,
+            rectT: Float,
+            rectR: Float,
+            rectB: Float,
+            topCornerPx: Float,
+            bottomCornerPx: Float,
+            maxW: Float,
+            maxH: Float,
+            bezelPx: Float,
+            refractPx: Float,
+            dispersionPx: Float,
+            tintColor: Int,
+            isDark: Boolean
+        ): Pair<RenderEffect, Boolean> {
+            val blurSatFx = ensureBlurSatEffect(radiusPx, saturation)
+            if (!liquidGlass || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || liquidShaderFailed) {
+                return blurSatFx to false
+            }
+            val existingLiquid = cachedLiquidEffect
+            if (existingLiquid != null &&
+                rectL == lastRectL &&
+                rectT == lastRectT &&
+                rectR == lastRectR &&
+                rectB == lastRectB &&
+                topCornerPx == lastTopR &&
+                bottomCornerPx == lastBottomR &&
+                maxW == lastMaxW &&
+                maxH == lastMaxH &&
+                bezelPx == lastBezelPx &&
+                refractPx == lastRefractPx &&
+                dispersionPx == lastDispPx &&
+                tintColor == lastTintColor &&
+                isDark == lastIsDark
+            ) {
+                return existingLiquid to true
+            }
+            return try {
+                val shader = (liquidShader as? RuntimeShader)
+                    ?: RuntimeShader(LIQUID_GLASS_AGSL).also { liquidShader = it }
+                shader.setFloatUniform("uRect", rectL, rectT, rectR, rectB)
+                shader.setFloatUniform("uMaxBounds", maxW.coerceAtLeast(1f), maxH.coerceAtLeast(1f))
+                shader.setFloatUniform("uCornerRadii", topCornerPx, bottomCornerPx)
+                shader.setFloatUniform("uBezelWidth", bezelPx)
+                shader.setFloatUniform("uRefractStrength", refractPx)
+                shader.setFloatUniform("uDispersion", dispersionPx)
+                shader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
+                val a = Color.alpha(tintColor) / 255f
+                val r = Color.red(tintColor) / 255f
+                val g = Color.green(tintColor) / 255f
+                val b = Color.blue(tintColor) / 255f
+                shader.setFloatUniform("uTint", r, g, b, a)
+                shader.setFloatUniform("uRimSpecAlpha", if (isDark) 0.24f else 0.36f)
+                val liquidFx = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
+                val chained = RenderEffect.createChainEffect(liquidFx, blurSatFx)
+                cachedLiquidEffect = chained
+                lastRectL = rectL
+                lastRectT = rectT
+                lastRectR = rectR
+                lastRectB = rectB
+                lastTopR = topCornerPx
+                lastBottomR = bottomCornerPx
+                lastMaxW = maxW
+                lastMaxH = maxH
+                lastBezelPx = bezelPx
+                lastRefractPx = refractPx
+                lastDispPx = dispersionPx
+                lastTintColor = tintColor
+                lastIsDark = isDark
+                chained to true
+            } catch (_: Throwable) {
+                liquidShaderFailed = true
+                blurSatFx to false
+            }
+        }
+
+        companion object {
+            private const val LIQUID_GLASS_AGSL = """
+                uniform shader backdrop;
+                uniform float4 uRect;
+                uniform float2 uMaxBounds;
+                uniform float2 uCornerRadii;
+                uniform float uBezelWidth;
+                uniform float uRefractStrength;
+                uniform float uDispersion;
+                uniform float uIsDark;
+                uniform float4 uTint;
+                uniform float uRimSpecAlpha;
+
+                float sdRoundedBox(float2 p, float2 halfSize, float2 topBottomR) {
+                    float r = (p.y < 0.0) ? topBottomR.x : topBottomR.y;
+                    r = min(r, min(halfSize.x, halfSize.y));
+                    float2 q = abs(p) - (halfSize - float2(r));
+                    return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+                }
+
+                half4 main(float2 fragCoord) {
+                    float2 rectSize = max(uRect.zw - uRect.xy, float2(2.0));
+                    float2 center = 0.5 * (uRect.xy + uRect.zw);
+                    float2 halfSize = 0.5 * rectSize;
+                    float2 p = fragCoord - center;
+
+                    float sd = sdRoundedBox(p, halfSize, uCornerRadii);
+                    if (sd > 2.0) {
+                        return half4(backdrop.eval(clamp(fragCoord, float2(0.0), uMaxBounds)));
+                    }
+
+                    float depth = max(-sd, 0.0);
+                    float eps = 1.5;
+                    float dx = sdRoundedBox(p + float2(eps, 0.0), halfSize, uCornerRadii)
+                             - sdRoundedBox(p - float2(eps, 0.0), halfSize, uCornerRadii);
+                    float dy = sdRoundedBox(p + float2(0.0, eps), halfSize, uCornerRadii)
+                             - sdRoundedBox(p - float2(0.0, eps), halfSize, uCornerRadii);
+                    float2 grad = float2(dx, dy);
+                    float gLen = length(grad);
+                    float2 n = (gLen > 0.0001) ? (grad / gLen) : float2(0.0, -1.0);
+
+                    float bezel = min(max(uBezelWidth, 1.0), min(halfSize.x, halfSize.y) * 0.78);
+                    float t = clamp(1.0 - depth / bezel, 0.0, 1.0);
+                    float bend = t * t * (1.5 - 0.5 * t);
+
+                    float2 normP = p / max(halfSize, float2(1.0));
+                    float2 domeOffset = -normP * (uRefractStrength * 0.24);
+                    float2 edgeOffset = -n * (uRefractStrength * bend);
+                    float2 dispOffset = n * (uDispersion * bend);
+
+                    float2 baseCoord = clamp(fragCoord + domeOffset + edgeOffset, float2(0.0), uMaxBounds);
+                    float2 rCoord = clamp(baseCoord + dispOffset, float2(0.0), uMaxBounds);
+                    float2 bCoord = clamp(baseCoord - dispOffset, float2(0.0), uMaxBounds);
+
+                    half4 cR = backdrop.eval(rCoord);
+                    half4 cG = backdrop.eval(baseCoord);
+                    half4 cB = backdrop.eval(bCoord);
+                    half3 refracted = half3(cR.r, cG.g, cB.b);
+
+                    float outerShade = smoothstep(0.0, bezel * 0.34, depth);
+                    float edgeContrast = mix(uIsDark > 0.5 ? 0.84 : 0.93, 1.0, outerShade);
+                    refracted *= half(edgeContrast);
+
+                    half3 glassColor = mix(refracted, half3(uTint.rgb), half(uTint.a));
+
+                    float rimMask = pow(t, 2.6);
+                    float topLight = clamp((-n.y * 0.72 - n.x * 0.38) * 0.5 + 0.5, 0.0, 1.0);
+                    float bottomBounce = clamp((n.y * 0.85 + n.x * 0.20) * 0.5 + 0.5, 0.0, 1.0) * 0.48;
+                    float specular = rimMask * (pow(topLight, 1.6) + bottomBounce) * uRimSpecAlpha;
+                    glassColor += half3(specular);
+
+                    float upperSheen = clamp(1.0 - (p.y + halfSize.y) / max(rectSize.y * 0.56, 1.0), 0.0, 1.0);
+                    glassColor += half3(upperSheen * upperSheen * (uIsDark > 0.5 ? 0.05 : 0.07));
+
+                    return half4(clamp(glassColor, half3(0.0), half3(1.0)), half(1.0));
+                }
+            """
         }
     }
 
@@ -80,6 +260,19 @@ class FrostedBackdropView @JvmOverloads constructor(
     private var borderMode = BorderMode.ALL
     private var topCornerDp = 24f
     private var bottomCornerDp = 24f
+    private var liquidGlassEnabled = false
+    private var refractionBezelDp = 18f
+    private var refractionStrengthDp = 14f
+    private var isDarkTheme = false
+    private var specularTopColor = Color.TRANSPARENT
+    private var specularBottomColor = Color.TRANSPARENT
+    private var innerDepthRimColor = Color.TRANSPARENT
+    private var cachedRimGradTop = Float.NaN
+    private var cachedRimGradBottom = Float.NaN
+    private var cachedRimSpecTop = 0
+    private var cachedRimSpecMid = 0
+    private var cachedRimSpecBot = 0
+    private var cachedRimShader: LinearGradient? = null
 
     private val srcLoc = IntArray(2)
     private val selfLoc = IntArray(2)
@@ -146,7 +339,14 @@ class FrostedBackdropView @JvmOverloads constructor(
         borderWidthDp: Float = 1f,
         borderMode: BorderMode = BorderMode.ALL,
         topCornerDp: Float = 24f,
-        bottomCornerDp: Float = 24f
+        bottomCornerDp: Float = 24f,
+        liquidGlassEnabled: Boolean = false,
+        refractionBezelDp: Float = 18f,
+        refractionStrengthDp: Float = 14f,
+        isDarkTheme: Boolean = false,
+        specularTopColor: Int = Color.TRANSPARENT,
+        specularBottomColor: Int = Color.TRANSPARENT,
+        innerDepthRimColor: Int = Color.TRANSPARENT
     ) {
         val oldSource = this.sourceLayout
         if (oldSource != null && oldSource !== source) {
@@ -164,6 +364,14 @@ class FrostedBackdropView @JvmOverloads constructor(
         this.borderMode = borderMode
         this.topCornerDp = topCornerDp
         this.bottomCornerDp = bottomCornerDp
+        this.liquidGlassEnabled = liquidGlassEnabled
+        this.refractionBezelDp = refractionBezelDp
+        this.refractionStrengthDp = refractionStrengthDp
+        this.isDarkTheme = isDarkTheme
+        this.specularTopColor = specularTopColor
+        this.specularBottomColor = specularBottomColor
+        this.innerDepthRimColor = innerDepthRimColor
+        this.cachedRimGradTop = Float.NaN
         progressDrawable.setCornerRadiiDp(topCornerDp, bottomCornerDp)
 
         if (source != null && blurMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -441,8 +649,50 @@ class FrostedBackdropView @JvmOverloads constructor(
                 lastTrackedX = offsetX.toInt()
                 lastTrackedY = offsetY.toInt()
 
-                val radiusPx = (blurRadiusDp * density).coerceIn(1f, 160f)
-                val effect = renderer.ensureEffect(radiusPx, saturationBoost)
+                val effectiveBlurDp = if (liquidGlassEnabled) {
+                    maxOf(blurRadiusDp * 1.32f, 36f)
+                } else {
+                    blurRadiusDp
+                }
+                val radiusPx = (effectiveBlurDp * density).coerceIn(1f, 160f)
+                val effectiveSaturation = if (liquidGlassEnabled) {
+                    maxOf(saturationBoost, 1.92f)
+                } else {
+                    saturationBoost
+                }
+                val maxR = minOf(activeRect.width() * 0.5f, activeRect.height() * 0.5f)
+                val effTopR = if (morphDrawBoundsActive) {
+                    morphCornerRadiusPx.coerceIn(0f, maxR)
+                } else if (topCornerDp >= 900f) {
+                    maxR
+                } else {
+                    (topCornerDp * density).coerceIn(0f, maxR)
+                }
+                val effBottomR = if (morphDrawBoundsActive) {
+                    morphCornerRadiusPx.coerceIn(0f, maxR)
+                } else if (bottomCornerDp >= 900f) {
+                    maxR
+                } else {
+                    (bottomCornerDp * density).coerceIn(0f, maxR)
+                }
+                val (effect, usedShaderTint) = renderer.ensureEffect(
+                    radiusPx = radiusPx,
+                    saturation = effectiveSaturation,
+                    liquidGlass = liquidGlassEnabled,
+                    rectL = offsetX + activeRect.left,
+                    rectT = offsetY + activeRect.top,
+                    rectR = offsetX + activeRect.right,
+                    rectB = offsetY + activeRect.bottom,
+                    topCornerPx = effTopR,
+                    bottomCornerPx = effBottomR,
+                    maxW = (src.width - 1).toFloat(),
+                    maxH = (src.height - 1).toFloat(),
+                    bezelPx = refractionBezelDp * density,
+                    refractPx = refractionStrengthDp * density,
+                    dispersionPx = 2.2f * density,
+                    tintColor = tintOverlayColor,
+                    isDark = isDarkTheme
+                )
 
                 val bNode = renderer.blurNode
                 if (blurAutoUpdateEnabled || !bNode.hasDisplayList()) {
@@ -458,16 +708,21 @@ class FrostedBackdropView @JvmOverloads constructor(
                     bNode.endRecording()
                     // Re-apply effect after position/translation updates so API 31 HWUI never caches stale offsets.
                     bNode.setRenderEffect(effect)
+                    renderer.lastAppliedEffect = effect
                 } else {
                     bNode.translationX = -offsetX
                     bNode.translationY = -offsetY
+                    if (effect !== renderer.lastAppliedEffect) {
+                        bNode.setRenderEffect(effect)
+                        renderer.lastAppliedEffect = effect
+                    }
                 }
 
                 canvas.save()
                 buildShapePath(activeRect, 0f, shapePath)
                 canvas.clipPath(shapePath)
                 canvas.drawRenderNode(bNode)
-                if (tintOverlayColor != Color.TRANSPARENT) {
+                if (!usedShaderTint && tintOverlayColor != Color.TRANSPARENT) {
                     fillPaint.color = tintOverlayColor
                     canvas.drawRect(activeRect, fillPaint)
                 }
@@ -520,16 +775,42 @@ class FrostedBackdropView @JvmOverloads constructor(
 
         if (borderMode != BorderMode.NONE && borderColor != Color.TRANSPARENT) {
             val density = resources.displayMetrics.density
-            val strokePx = (borderWidthDp * density).coerceAtLeast(1f)
+            val strokePx = ((if (liquidGlassEnabled) maxOf(borderWidthDp, 1.05f) else borderWidthDp) * density)
+                .coerceAtLeast(1f)
             val half = strokePx * 0.5f
+            val useGradientRim = liquidGlassEnabled && specularTopColor != Color.TRANSPARENT
+            if (useGradientRim) {
+                if (cachedRimGradTop != activeTop ||
+                    cachedRimGradBottom != activeBottom ||
+                    cachedRimSpecTop != specularTopColor ||
+                    cachedRimSpecMid != borderColor ||
+                    cachedRimSpecBot != specularBottomColor ||
+                    cachedRimShader == null
+                ) {
+                    cachedRimGradTop = activeTop
+                    cachedRimGradBottom = activeBottom
+                    cachedRimSpecTop = specularTopColor
+                    cachedRimSpecMid = borderColor
+                    cachedRimSpecBot = specularBottomColor
+                    cachedRimShader = LinearGradient(
+                        0f, activeTop, 0f, activeBottom,
+                        intArrayOf(specularTopColor, borderColor, specularBottomColor),
+                        floatArrayOf(0f, 0.48f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                borderPaint.shader = cachedRimShader
+            } else {
+                borderPaint.shader = null
+            }
 
             when (borderMode) {
                 BorderMode.TOP_EDGE_ONLY -> {
-                    fillPaint.color = borderColor
+                    fillPaint.color = if (useGradientRim) specularTopColor else borderColor
                     canvas.drawRect(activeLeft, activeTop, activeRight, activeTop + strokePx, fillPaint)
                 }
                 BorderMode.BOTTOM_EDGE_ONLY -> {
-                    fillPaint.color = borderColor
+                    fillPaint.color = if (useGradientRim) specularBottomColor else borderColor
                     canvas.drawRect(activeLeft, activeBottom - strokePx, activeRight, activeBottom, fillPaint)
                 }
                 BorderMode.TOP_AND_SIDES -> {
@@ -593,6 +874,23 @@ class FrostedBackdropView @JvmOverloads constructor(
                     canvas.drawPath(shapePath, borderPaint)
                 }
                 BorderMode.ALL -> {
+                    if (liquidGlassEnabled && innerDepthRimColor != Color.TRANSPARENT) {
+                        val depthInset = strokePx + 1.1f * density
+                        borderPaint.shader = null
+                        borderPaint.color = innerDepthRimColor
+                        borderPaint.strokeWidth = (0.9f * density).coerceAtLeast(1f)
+                        borderRect.set(
+                            activeLeft + depthInset,
+                            activeTop + depthInset,
+                            activeRight - depthInset,
+                            activeBottom - depthInset
+                        )
+                        buildShapePath(borderRect, depthInset, shapePath)
+                        canvas.drawPath(shapePath, borderPaint)
+                        if (useGradientRim) {
+                            borderPaint.shader = cachedRimShader
+                        }
+                    }
                     borderPaint.color = borderColor
                     borderPaint.strokeWidth = strokePx
                     borderRect.set(activeLeft + half, activeTop + half, activeRight - half, activeBottom - half)

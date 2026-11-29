@@ -481,15 +481,17 @@ object EvoGlassHelper {
         borderAlpha: Int = -1,
         shadowDp: Float = 3f,
         leftCornersOnly: Boolean = false,
-        topCornersOnly: Boolean = false
+        topCornersOnly: Boolean = false,
+        blurRadiusDp: Float = BLUR_RADIUS_DP
     ) {
         val context = blurView.context
         val effectiveBlurEnabled = blurEnabled && isBlurAllowed(context)
+        val clampedRadius = blurRadiusDp.coerceIn(4f, 25f)
         if (effectiveBlurEnabled) {
             val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
             if (!alreadySetup) {
                 val facade = blurView.setupWith(target)
-                    .setBlurRadius(BLUR_RADIUS_DP)
+                    .setBlurRadius(clampedRadius)
                     .setBlurAutoUpdate(true)
                 if (windowBackground != null) {
                     facade.setFrameClearDrawable(windowBackground)
@@ -498,7 +500,7 @@ object EvoGlassHelper {
             }
             blurView.setBlurEnabled(true)
             blurView.setBlurAutoUpdate(true)
-            blurView.setBlurRadius(BLUR_RADIUS_DP)
+            blurView.setBlurRadius(clampedRadius)
             blurView.setOverlayColor(overlayColor(isDark, isIncognito))
             blurView.background = makeBlurOutlineDrawable(
                 context = context,

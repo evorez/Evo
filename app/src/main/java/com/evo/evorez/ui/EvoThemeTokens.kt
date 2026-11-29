@@ -24,7 +24,12 @@ object EvoThemeTokens {
 
     data class GlassSurfacePalette(
         val scrimColor: Int,
+        val liveTintColor: Int,
+        val sheetLiveTintColor: Int,
         val rimColor: Int,
+        val specularTopColor: Int,
+        val specularBottomColor: Int,
+        val innerDepthRimColor: Int,
         val rimWidthDp: Float,
         val primaryTextColor: Int,
         val secondaryTextColor: Int,
@@ -62,13 +67,21 @@ object EvoThemeTokens {
     ): GlassSurfacePalette {
         val blurAllowed = EvoGlassHelper.isBlurAllowed(context, prefs)
         val rim = rimColor(isDark)
+        val specTop = if (isDark) Color.argb(118, 255, 255, 255) else Color.argb(222, 255, 255, 255)
+        val specBottom = if (isDark) Color.argb(62, 255, 255, 255) else Color.argb(145, 255, 255, 255)
+        val innerDepth = if (isDark) Color.argb(44, 0, 0, 0) else Color.argb(36, 130, 145, 175)
         return when {
             isIncognito && isDark -> GlassSurfacePalette(
                 scrimColor = Color.argb(
                     if (blurAllowed) DARK_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA,
                     0x1A, 0x14, 0x2A
                 ),
+                liveTintColor = Color.argb(74, 0x1D, 0x16, 0x30),
+                sheetLiveTintColor = Color.argb(138, 0x1C, 0x15, 0x2E),
                 rimColor = rim,
+                specularTopColor = specTop,
+                specularBottomColor = specBottom,
+                innerDepthRimColor = innerDepth,
                 rimWidthDp = RIM_WIDTH_DP,
                 primaryTextColor = Color.WHITE,
                 secondaryTextColor = Color.rgb(0xCE, 0xC6, 0xE0),
@@ -79,7 +92,12 @@ object EvoThemeTokens {
                     if (blurAllowed) LIGHT_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA,
                     0xEE, 0xEC, 0xF8
                 ),
+                liveTintColor = Color.argb(56, 0xEE, 0xEA, 0xFA),
+                sheetLiveTintColor = Color.argb(128, 0xEE, 0xEC, 0xF8),
                 rimColor = rim,
+                specularTopColor = specTop,
+                specularBottomColor = specBottom,
+                innerDepthRimColor = innerDepth,
                 rimWidthDp = RIM_WIDTH_DP,
                 primaryTextColor = Color.BLACK,
                 secondaryTextColor = Color.rgb(0x44, 0x42, 0x50),
@@ -91,7 +109,12 @@ object EvoThemeTokens {
                 } else {
                     Color.argb(FALLBACK_SCRIM_ALPHA, 0x1C, 0x1C, 0x1E)
                 },
+                liveTintColor = Color.argb(66, 0x16, 0x16, 0x1C),
+                sheetLiveTintColor = Color.argb(134, 0x18, 0x18, 0x1E),
                 rimColor = rim,
+                specularTopColor = specTop,
+                specularBottomColor = specBottom,
+                innerDepthRimColor = innerDepth,
                 rimWidthDp = RIM_WIDTH_DP,
                 primaryTextColor = Color.WHITE,
                 secondaryTextColor = Color.rgb(0xC7, 0xC7, 0xCC),
@@ -102,7 +125,12 @@ object EvoThemeTokens {
                     if (blurAllowed) BLUR_SCRIM_ALPHA else FALLBACK_SCRIM_ALPHA,
                     0xFF, 0xFF, 0xFF
                 ),
+                liveTintColor = Color.argb(46, 0xFF, 0xFF, 0xFF),
+                sheetLiveTintColor = Color.argb(118, 0xFC, 0xFC, 0xFF),
                 rimColor = rim,
+                specularTopColor = specTop,
+                specularBottomColor = specBottom,
+                innerDepthRimColor = innerDepth,
                 rimWidthDp = RIM_WIDTH_DP,
                 primaryTextColor = Color.BLACK,
                 secondaryTextColor = Color.rgb(0x48, 0x48, 0x4E),
@@ -120,6 +148,52 @@ object EvoThemeTokens {
         cornerRadius = cornerRadiusDp * density
         setColor(palette.scrimColor)
         setStroke((palette.rimWidthDp * density).roundToInt().coerceAtLeast(1), palette.rimColor)
+    }
+
+    fun makeOpticalRimOverlayDrawable(
+        palette: GlassSurfacePalette,
+        density: Float,
+        cornerRadiusDp: Float
+    ): android.graphics.drawable.Drawable {
+        val strokePx = (1.1f * density).roundToInt().coerceAtLeast(1)
+        return object : android.graphics.drawable.Drawable() {
+            private val rimPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = strokePx.toFloat()
+            }
+            private val rect = android.graphics.RectF()
+            private var cachedHeight = -1
+
+            override fun draw(canvas: android.graphics.Canvas) {
+                val b = bounds
+                if (b.width() <= 0 || b.height() <= 0) return
+                val half = strokePx * 0.5f
+                rect.set(b.left + half, b.top + half, b.right - half, b.bottom - half)
+                val maxR = minOf(rect.width(), rect.height()) * 0.5f
+                val r = if (cornerRadiusDp >= 900f) maxR else (cornerRadiusDp * density).coerceAtMost(maxR)
+                if (b.height() != cachedHeight || rimPaint.shader == null) {
+                    cachedHeight = b.height()
+                    rimPaint.shader = android.graphics.LinearGradient(
+                        0f, rect.top, 0f, rect.bottom,
+                        intArrayOf(palette.specularTopColor, palette.rimColor, palette.specularBottomColor),
+                        floatArrayOf(0f, 0.45f, 1f),
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRoundRect(rect, r, r, rimPaint)
+            }
+
+            override fun setAlpha(alpha: Int) {
+                rimPaint.alpha = alpha
+            }
+
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+                rimPaint.colorFilter = colorFilter
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+        }
     }
 
     /**

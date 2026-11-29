@@ -423,7 +423,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
         preview.previewToolbarContainer.layoutParams = lp
 
-        val isLiquidGlass = EvoThemeTokens.isLiquidGlass(prefs)
+        val isLiquidGlass = EvoThemeTokens.isLiquidGlassSearchBar(prefs)
         val glassPalette = if (isLiquidGlass) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
         val barFill = when {
             !isGlass -> if (isNight) Color.parseColor("#181A20") else Color.parseColor("#FFFFFF")
@@ -433,12 +433,17 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 Color.green(accentColor),
                 Color.blue(accentColor)
             )
-            glassPalette != null -> glassPalette.scrimColor
+            glassPalette != null -> Color.argb(
+                if (isNight) 84 else 68,
+                Color.red(glassPalette.liveTintColor),
+                Color.green(glassPalette.liveTintColor),
+                Color.blue(glassPalette.liveTintColor)
+            )
             isNight -> Color.argb(176, 22, 24, 30)
             else -> Color.argb(206, 252, 253, 255)
         }
         val barStroke = if (isGlass && !useAccentTint && glassPalette != null) {
-            glassPalette.rimColor
+            glassPalette.specularTopColor
         } else if (isNight) {
             Color.parseColor("#20FFFFFF")
         } else {
