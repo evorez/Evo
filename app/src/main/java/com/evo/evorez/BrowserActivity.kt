@@ -3646,7 +3646,7 @@ class BrowserActivity : AppCompatActivity() {
     ): Drawable = EvoThemeTokens.makeGlassDrawable(
         palette = liquidGlassPalette(dark, isIncognito),
         density = resources.displayMetrics.density,
-        cornerDp = cornerDp
+        cornerRadiusDp = cornerDp
     )
 
     private fun applyLiquidGlassBlurViewSurface(
