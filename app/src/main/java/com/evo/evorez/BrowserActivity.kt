@@ -1238,6 +1238,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         FontManager.installFactory(this)
+        DebugPerfMonitor.init(this)
         prefs = PrefsManager(this)
         val launchProfileExtra = intent?.getStringExtra(ProfileManager.EXTRA_PROFILE_ID)
         if (!launchProfileExtra.isNullOrBlank() &&
@@ -7519,7 +7520,7 @@ class BrowserActivity : AppCompatActivity() {
         wv: WebView,
         state: VideoJsBridge.PlaybackState
     ): Boolean {
-        if (!isPipSupported()) return false
+        if (isFinishing || isDestroyed || !isPipSupported()) return false
         return try {
             isInlinePipSession = true
             val ratio = if (state.videoWidth > 0 && state.videoHeight > 0) {
@@ -7557,15 +7558,16 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun enterVideoPictureInPicture(showUnsupportedToast: Boolean = true): Boolean {
+        if (isFinishing || isDestroyed) return false
         val videoView = customVideoView
         if (videoView == null) {
-            if (showUnsupportedToast) {
+            if (showUnsupportedToast && !isFinishing && !isDestroyed) {
                 Toast.makeText(this, "Tap the video fullscreen button first for PiP", Toast.LENGTH_SHORT).show()
             }
             return false
         }
         if (!isPipSupported()) {
-            if (showUnsupportedToast) {
+            if (showUnsupportedToast && !isFinishing && !isDestroyed) {
                 Toast.makeText(this, "Picture-in-Picture is not supported on this device", Toast.LENGTH_SHORT).show()
             }
             return false
@@ -18292,6 +18294,9 @@ class BrowserActivity : AppCompatActivity() {
         batterySaverLitePromptDialog = null
         FastDownloadEngine.removeListener(downloadsListener)
         prefs.unregisterListener(surfacePrefListener)
+        if (isFinishing) {
+            DebugPerfMonitor.unregister(this)
+        }
         cancelIdleAutoMinimize()
         addressBarMorphController.cancelAnimator()
         toolbarContrastController.cancel()

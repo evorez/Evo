@@ -78,7 +78,11 @@ class SetupActivity : AppCompatActivity() {
     ) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
-            val result = FontManager.importCustomFont(this@SetupActivity, uri)
+            val result = try {
+                FontManager.importCustomFont(this@SetupActivity, uri)
+            } catch (t: Throwable) {
+                FontManager.ImportResult.Failure(t.message ?: "Could not read selected font file")
+            }
             if (isFinishing || isDestroyed) return@launch
             when (result) {
                 is FontManager.ImportResult.Success -> {

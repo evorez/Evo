@@ -1013,11 +1013,12 @@ object FastDownloadEngine {
                     val fatalError = AtomicBoolean(false)
                     val firstFailure = AtomicReference<Throwable?>(null)
                     val workersRunning = AtomicInteger(0)
+                    val oomStepDowns = AtomicInteger(0)
                     val workerFutures = mutableListOf<Future<*>>()
                     val adaptiveEnabled = prefs.downloadAdaptiveFallback
 
-                    fun stepDownConcurrency(reasonCode: Int) {
-                        if (!adaptiveEnabled) return
+                    fun stepDownConcurrency(reasonCode: Int, forceOnOom: Boolean = false) {
+                        if (!adaptiveEnabled && !forceOnOom) return
                         while (true) {
                             val curCap = activeWorkerCap.get()
                             if (curCap <= 1) break
@@ -1080,6 +1081,17 @@ object FastDownloadEngine {
                                         firstFailure.compareAndSet(null, pde)
                                         break
                                     } catch (oom: OutOfMemoryError) {
+                                        val prevCap = activeWorkerCap.get()
+                                        stepDownConcurrency(0, forceOnOom = true)
+                                        val retryCount = oomStepDowns.incrementAndGet()
+                                        if ((prevCap > 1 || retryCount <= 2) && !control.canceled.get() && !control.paused.get()) {
+                                            if (seg.current <= seg.end) {
+                                                queue.add(seg)
+                                            }
+                                            runCatching { System.gc() }
+                                            runCatching { Thread.sleep(200L) }
+                                            continue
+                                        }
                                         fatalError.set(true)
                                         firstFailure.compareAndSet(
                                             null,

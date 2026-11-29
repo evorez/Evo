@@ -32,6 +32,8 @@ object DebugPerfMonitor {
     private val initialized = AtomicBoolean(false)
     @Volatile
     private var appContext: Context? = null
+    @Volatile
+    private var debugReceiver: BroadcastReceiver? = null
 
     @Volatile
     var activeHostHint: String = "-"
@@ -145,8 +147,17 @@ object DebugPerfMonitor {
                 }
             }
         }
-        ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        debugReceiver = receiver
+        ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         Log.i(TAG, "DebugPerfMonitor initialized (debuggable=true)")
+    }
+
+    fun unregister(context: Context) {
+        val receiver = debugReceiver ?: return
+        val app = appContext ?: context.applicationContext
+        debugReceiver = null
+        initialized.set(false)
+        runCatching { app.unregisterReceiver(receiver) }
     }
 
     fun recordWebViewIntercept(durationNs: Long, blocked: Boolean) {
