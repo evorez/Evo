@@ -31,7 +31,22 @@ object CrashLogger {
     @Volatile
     private var previousHandler: Thread.UncaughtExceptionHandler? = null
 
+    @Volatile
+    private var lastProfileId: String = "default"
+
+    @Volatile
+    private var lastTabCount: Int = 0
+
+    @Volatile
+    private var lastIncognitoActive: Boolean = false
+
     private val writeLock = Any()
+
+    fun updateBrowserState(profileId: String, tabCount: Int, incognitoActive: Boolean) {
+        lastProfileId = profileId.ifBlank { "default" }
+        lastTabCount = tabCount.coerceAtLeast(0)
+        lastIncognitoActive = incognitoActive
+    }
 
     data class CrashSummary(
         val file: File,
@@ -141,6 +156,7 @@ object CrashLogger {
                 appendLine("UTC: $utcTime")
                 appendLine("App: $versionName ($versionCode)")
                 appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) | ABI $primaryAbi")
+                appendLine("State: profileId=$lastProfileId tabCount=$lastTabCount incognito=$lastIncognitoActive")
                 appendLine("Thread: ${thread.name}")
                 appendLine("Exception: $excClass")
                 if (safeMsg.isNotBlank()) {

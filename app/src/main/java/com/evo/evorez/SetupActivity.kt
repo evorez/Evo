@@ -732,7 +732,7 @@ class SetupActivity : AppCompatActivity() {
         binding.btnCopyLastCrash.setOnClickListener {
             val report = CrashLogger.readLastCrashReport(this)
             if (report.isNullOrBlank()) {
-                Toast.makeText(this, "No fatal crashes recorded", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "No crash recorded", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -791,7 +791,7 @@ class SetupActivity : AppCompatActivity() {
         } else {
             "Last crash: ${lastCrash.formattedUtcTime} ${lastCrash.exceptionSimpleName}"
         }
-        binding.btnCopyLastCrash.isEnabled = lastCrash != null
+        binding.btnCopyLastCrash.isEnabled = true
         binding.btnClearDebugLog.isEnabled = count > 0 || lastCrash != null
     }
 

@@ -10729,6 +10729,11 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvCompactTabCount.text = countText
         binding.tvNavBarTabCount.text = countText
         binding.unifiedCapsuleContent.tvCapsuleTabCount.text = countText
+        CrashLogger.updateBrowserState(
+            profileId = activeProfileId,
+            tabCount = tabs.size,
+            incognitoActive = activeTab()?.isIncognito == true
+        )
     }
 
     private fun updateNavButtons() {
