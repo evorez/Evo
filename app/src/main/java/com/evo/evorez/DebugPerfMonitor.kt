@@ -114,6 +114,10 @@ object DebugPerfMonitor {
     private val swWindow = SampleWindow()
     private val jsBlockWindow = SampleWindow()
     private val jsCosmeticCalls = AtomicLong(0L)
+    private val pageAdBlockCalls = AtomicLong(0L)
+    private val pageAdBlockNs = AtomicLong(0L)
+    private val totalAdBlockCalls = AtomicLong(0L)
+    private val totalAdBlockNs = AtomicLong(0L)
     private val windowStartMs = AtomicLong(0L)
     private val lastAutoLogMs = AtomicLong(0L)
 
@@ -167,12 +171,42 @@ object DebugPerfMonitor {
         jsCosmeticCalls.incrementAndGet()
     }
 
+    fun recordAdBlockCheck(durationNs: Long) {
+        if (!isEnabled) return
+        pageAdBlockCalls.incrementAndGet()
+        pageAdBlockNs.addAndGet(durationNs.coerceAtLeast(0L))
+        totalAdBlockCalls.incrementAndGet()
+        totalAdBlockNs.addAndGet(durationNs.coerceAtLeast(0L))
+    }
+
+    fun onPageLoadStarted() {
+        if (!isEnabled) return
+        pageAdBlockCalls.set(0L)
+        pageAdBlockNs.set(0L)
+    }
+
+    fun onPageLoadFinished() {
+        if (!isEnabled) return
+        val calls = pageAdBlockCalls.get()
+        val totalMs = pageAdBlockNs.get() / 1_000_000.0
+        val (dlFiles, dlConns) = FastDownloadEngine.getDebugActiveCounts()
+        Log.i(
+            TAG,
+            "[pageLoad] adblockCalls=$calls adblockTotalMs=${"%.2f".format(totalMs)} " +
+                "dlActiveFiles=$dlFiles dlActiveConns=$dlConns host=$activeHostHint"
+        )
+    }
+
     fun reset() {
         if (!isEnabled) return
         wvWindow.reset()
         swWindow.reset()
         jsBlockWindow.reset()
         jsCosmeticCalls.set(0L)
+        pageAdBlockCalls.set(0L)
+        pageAdBlockNs.set(0L)
+        totalAdBlockCalls.set(0L)
+        totalAdBlockNs.set(0L)
         val now = SystemClock.elapsedRealtime()
         windowStartMs.set(now)
         lastAutoLogMs.set(now)
@@ -193,6 +227,11 @@ object DebugPerfMonitor {
         val sw = swWindow.snapshot()
         val js = jsBlockWindow.snapshot()
         val cosmeticChecks = jsCosmeticCalls.get()
+        val adCalls = pageAdBlockCalls.get()
+        val adMs = pageAdBlockNs.get() / 1_000_000.0
+        val totalAdCalls = totalAdBlockCalls.get()
+        val totalAdMs = totalAdBlockNs.get() / 1_000_000.0
+        val (dlFiles, dlConns) = FastDownloadEngine.getDebugActiveCounts()
         val elapsedSec = ((SystemClock.elapsedRealtime() - windowStartMs.get()).coerceAtLeast(1L)) / 1000.0
         val ctx = appContext
         val flags = if (ctx != null) {
@@ -209,6 +248,8 @@ object DebugPerfMonitor {
                 "wv(n=${wv.total} blk=${wv.blocked} avg=${wv.avgUs}us p95=${wv.p95Us}us max=${wv.maxUs}us) " +
                 "sw(n=${sw.total} blk=${sw.blocked} avg=${sw.avgUs}us p95=${sw.p95Us}us) " +
                 "jsBridge(n=${js.total} blk=${js.blocked} avg=${js.avgUs}us p95=${js.p95Us}us cosmeticChecks=$cosmeticChecks) " +
+                "adblock(pageCalls=$adCalls pageMs=${"%.2f".format(adMs)} totalCalls=$totalAdCalls totalMs=${"%.2f".format(totalAdMs)}) " +
+                "dl(activeFiles=$dlFiles activeConns=$dlConns) " +
                 "| $flags"
         )
     }

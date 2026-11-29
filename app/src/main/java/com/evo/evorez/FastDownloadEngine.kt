@@ -207,6 +207,18 @@ object FastDownloadEngine {
 
     fun isWaitingForNetwork(id: String): Boolean = waitingForNetworkIds.contains(id)
 
+    fun getDebugActiveCounts(): Pair<Int, Int> {
+        var files = 0
+        var conns = 0
+        for (item in itemsMap.values) {
+            if (item.status == Status.PROBING || item.status == Status.DOWNLOADING) {
+                files++
+                conns += item.threadsUsed.coerceAtLeast(1)
+            }
+        }
+        return files to conns
+    }
+
     fun notifySettingsChanged(context: Context) {
         scheduleNext(context.applicationContext)
     }

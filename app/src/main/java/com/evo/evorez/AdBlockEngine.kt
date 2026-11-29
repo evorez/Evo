@@ -849,6 +849,20 @@ object AdBlockEngine {
         prefs: PrefsManager,
         documentHost: String? = null
     ): Boolean {
+        val t0 = if (DebugPerfMonitor.isEnabled) System.nanoTime() else 0L
+        val result = shouldBlockRequestInternal(requestUrl, isMainFrame, prefs, documentHost)
+        if (DebugPerfMonitor.isEnabled) {
+            DebugPerfMonitor.recordAdBlockCheck(System.nanoTime() - t0)
+        }
+        return result
+    }
+
+    private fun shouldBlockRequestInternal(
+        requestUrl: String?,
+        isMainFrame: Boolean,
+        prefs: PrefsManager,
+        documentHost: String? = null
+    ): Boolean {
         if (!prefs.adBlockEnabled || requestUrl.isNullOrBlank()) return false
         if (!documentHost.isNullOrBlank() && !prefs.isSiteShieldsEnabled(documentHost)) return false
 

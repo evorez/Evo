@@ -6217,6 +6217,9 @@ class BrowserActivity : AppCompatActivity() {
 
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (DebugPerfMonitor.isEnabled && tabRef == activeTab()) {
+                    DebugPerfMonitor.onPageLoadStarted()
+                }
                 val previousHost = tabRef.currentHost
                 tabRef.hasSecurityError = false
                 if (!url.isNullOrBlank()) {
@@ -6331,6 +6334,9 @@ class BrowserActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 tabRef.isLoading = false
                 tabRef.loadProgress = 100
+                if (DebugPerfMonitor.isEnabled && tabRef == activeTab()) {
+                    DebugPerfMonitor.onPageLoadFinished()
+                }
                 view?.let { attachWebViewScrollAndTouchHandlers(it, tabRef) }
                 if (prefs.browserDesktopMode) {
                     applyDesktopViewportJs(view, desktopEnabled = true)
