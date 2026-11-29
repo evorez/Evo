@@ -41,6 +41,7 @@
     <string name="glass_bar_off">Off</string>
     <string name="glass_bar_frosted">Frosted</string>
     <string name="glass_bar_blur">Blur</string>
+    <string name="glass_bar_liquid_glass">Liquid Glass</string>
     <string name="pref_glass_bar_desc">Frosted works on all Android versions. Blur (Experimental) uses Android 12+ live backdrop blur and auto-switches to Frosted on video pages.</string>
     <string name="pref_glass_bar_fallback_desc">Blur requires Android 12+ (non-low-RAM) — automatically using Frosted on this device.</string>
     <string name="pref_toolbar_layout_title">Position &amp; Layout</string>
@@ -172,11 +173,13 @@
     <string name="sheet_tools_drag_out_hint">Drag items to reorder or drag outside to move to main menu.</string>
 
     <string name="surface_style_blur">Blur</string>
+    <string name="surface_style_liquid_glass">Liquid Glass</string>
     <string name="surface_style_opaque">Opaque</string>
     <string name="pref_menu_sheet_surface_title">Menu sheet background</string>
     <string name="pref_search_bar_surface_title">Bottom search bar</string>
     <string name="pref_tab_switcher_bg_title">Tab Switcher Background</string>
     <string name="tab_switcher_bg_blur">Blur</string>
+    <string name="tab_switcher_bg_liquid_glass">Liquid Glass</string>
     <string name="tab_switcher_bg_opaque">Opaque</string>
     <string name="tab_switcher_bg_accent">Accent</string>
     <string name="move_address_bar_to_top">Move Address Bar to Top</string>
@@ -194,6 +197,7 @@
     <string name="pref_tab_bar_position_desc">Snap the grouped tab bar to Top, Bottom, Left, or Right — or long-press + in the tab bar to drag it directly.</string>
     <string name="pref_tab_bar_bg_title">Tab bar background</string>
     <string name="tab_bar_bg_blur">Blur</string>
+    <string name="tab_bar_bg_liquid_glass">Liquid Glass</string>
     <string name="tab_bar_bg_opaque">Opaque</string>
     <string name="pref_tab_bar_bg_desc">Use frosted liquid glass blur or a solid opaque surface for the group tab strip.</string>
     <string name="pref_tab_loading_color_title">Tab loading color</string>

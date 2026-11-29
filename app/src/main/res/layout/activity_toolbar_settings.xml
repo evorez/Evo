@@ -170,11 +170,13 @@
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_weight="0.75"
                             android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:paddingHorizontal="4dp"
                             android:text="@string/glass_bar_off"
                             android:textAllCaps="false"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnGlassFrosted"
@@ -183,20 +185,37 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:paddingHorizontal="4dp"
                             android:text="@string/glass_bar_frosted"
                             android:textAllCaps="false"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnGlassBlur"
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_weight="0.8"
                             android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:paddingHorizontal="4dp"
                             android:text="@string/glass_bar_blur"
                             android:textAllCaps="false"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnGlassLiquidGlass"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1.35"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="@string/glass_bar_liquid_glass"
+                            android:textAllCaps="false"
+                            android:textSize="11sp" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <TextView
@@ -636,9 +655,24 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:paddingHorizontal="6dp"
                             android:text="@string/tab_bar_bg_blur"
                             android:textAllCaps="false"
-                            android:textSize="12sp" />
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTabBarStyleLiquidGlass"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1.25"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:paddingHorizontal="6dp"
+                            android:text="@string/tab_bar_bg_liquid_glass"
+                            android:textAllCaps="false"
+                            android:textSize="11.5sp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnTabBarStyleOpaque"
@@ -647,9 +681,11 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:paddingHorizontal="6dp"
                             android:text="@string/tab_bar_bg_opaque"
                             android:textAllCaps="false"
-                            android:textSize="12sp" />
+                            android:textSize="11.5sp" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <TextView

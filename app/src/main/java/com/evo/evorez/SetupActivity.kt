@@ -405,9 +405,28 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun updateSurfaceOptionVisibility() {
-        val anyBlur = prefs.menuSheetStyle == PrefsManager.SurfaceStyle.BLUR ||
-            prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR
+        val anyBlur = prefs.menuSheetStyle.isBlurLike() ||
+            prefs.bottomSearchBarStyle.isBlurLike()
         binding.rowGlassTint.visibility = if (anyBlur) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    private fun bindSurfaceToggles() {
+        when (prefs.menuSheetStyle) {
+            PrefsManager.SurfaceStyle.BLUR -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetBlur)
+            PrefsManager.SurfaceStyle.LIQUID_GLASS -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetLiquidGlass)
+            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetOpaque)
+        }
+        when (prefs.bottomSearchBarStyle) {
+            PrefsManager.SurfaceStyle.BLUR -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarBlur)
+            PrefsManager.SurfaceStyle.LIQUID_GLASS -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarLiquidGlass)
+            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarOpaque)
+        }
+        when (prefs.tabSwitcherBgStyle) {
+            PrefsManager.TabSwitcherBgStyle.BLUR -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherBlur)
+            PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherLiquidGlass)
+            PrefsManager.TabSwitcherBgStyle.OPAQUE -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherOpaque)
+            PrefsManager.TabSwitcherBgStyle.ACCENT -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherAccent)
+        }
     }
 
     override fun onResume() {
@@ -424,19 +443,7 @@ class SetupActivity : AppCompatActivity() {
         updateAboutDebugLogUi()
         applyAppFontUiState(applyTree = true)
         isBindingState = true
-        when (prefs.menuSheetStyle) {
-            PrefsManager.SurfaceStyle.BLUR -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetBlur)
-            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetOpaque)
-        }
-        when (prefs.bottomSearchBarStyle) {
-            PrefsManager.SurfaceStyle.BLUR -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarBlur)
-            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarOpaque)
-        }
-        when (prefs.tabSwitcherBgStyle) {
-            PrefsManager.TabSwitcherBgStyle.BLUR -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherBlur)
-            PrefsManager.TabSwitcherBgStyle.OPAQUE -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherOpaque)
-            PrefsManager.TabSwitcherBgStyle.ACCENT -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherAccent)
-        }
+        bindSurfaceToggles()
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
         binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
         binding.switchLiteMode.isChecked = prefs.liteModeEnabled
@@ -536,19 +543,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
         binding.switchBackgroundAudio.isChecked = prefs.backgroundAudioEnabled
         binding.switchMinimizeVideoPip.isChecked = prefs.minimizeVideoPipEnabled
-        when (prefs.menuSheetStyle) {
-            PrefsManager.SurfaceStyle.BLUR -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetBlur)
-            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetOpaque)
-        }
-        when (prefs.bottomSearchBarStyle) {
-            PrefsManager.SurfaceStyle.BLUR -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarBlur)
-            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarOpaque)
-        }
-        when (prefs.tabSwitcherBgStyle) {
-            PrefsManager.TabSwitcherBgStyle.BLUR -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherBlur)
-            PrefsManager.TabSwitcherBgStyle.OPAQUE -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherOpaque)
-            PrefsManager.TabSwitcherBgStyle.ACCENT -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherAccent)
-        }
+        bindSurfaceToggles()
         updateSurfaceOptionVisibility()
         when (prefs.glassTintMode) {
             PrefsManager.GlassTintMode.ACCENT -> binding.toggleGlassTint.check(R.id.btnGlassTintAccent)
@@ -649,6 +644,7 @@ class SetupActivity : AppCompatActivity() {
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
             prefs.menuSheetStyle = when (checkedId) {
                 R.id.btnMenuSheetOpaque -> PrefsManager.SurfaceStyle.OPAQUE
+                R.id.btnMenuSheetLiquidGlass -> PrefsManager.SurfaceStyle.LIQUID_GLASS
                 else -> PrefsManager.SurfaceStyle.BLUR
             }
             updateSurfaceOptionVisibility()
@@ -657,11 +653,39 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchLiquidGlass.setOnCheckedChangeListener { _, isChecked ->
             if (isBindingState) return@setOnCheckedChangeListener
-            prefs.surfaceLook = if (isChecked) {
-                PrefsManager.SurfaceLook.LIQUID_GLASS
+            if (isChecked) {
+                prefs.surfaceLook = PrefsManager.SurfaceLook.LIQUID_GLASS
+                if (prefs.menuSheetStyle != PrefsManager.SurfaceStyle.OPAQUE) {
+                    prefs.menuSheetStyle = PrefsManager.SurfaceStyle.LIQUID_GLASS
+                }
+                if (prefs.bottomSearchBarStyle != PrefsManager.SurfaceStyle.OPAQUE) {
+                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.LIQUID_GLASS
+                }
+                if (prefs.tabBarStyle != PrefsManager.SurfaceStyle.OPAQUE) {
+                    prefs.tabBarStyle = PrefsManager.SurfaceStyle.LIQUID_GLASS
+                }
+                if (prefs.tabSwitcherBgStyle == PrefsManager.TabSwitcherBgStyle.BLUR) {
+                    prefs.tabSwitcherBgStyle = PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS
+                }
             } else {
-                PrefsManager.SurfaceLook.CLASSIC
+                prefs.surfaceLook = PrefsManager.SurfaceLook.CLASSIC
+                if (prefs.menuSheetStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS) {
+                    prefs.menuSheetStyle = PrefsManager.SurfaceStyle.BLUR
+                }
+                if (prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS) {
+                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.BLUR
+                }
+                if (prefs.tabBarStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS) {
+                    prefs.tabBarStyle = PrefsManager.SurfaceStyle.BLUR
+                }
+                if (prefs.tabSwitcherBgStyle == PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS) {
+                    prefs.tabSwitcherBgStyle = PrefsManager.TabSwitcherBgStyle.BLUR
+                }
             }
+            isBindingState = true
+            bindSurfaceToggles()
+            isBindingState = false
+            updateSurfaceOptionVisibility()
             updateLiquidGlassSupportText()
             applyVisualTheme()
         }
@@ -670,6 +694,7 @@ class SetupActivity : AppCompatActivity() {
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
             prefs.bottomSearchBarStyle = when (checkedId) {
                 R.id.btnSearchBarOpaque -> PrefsManager.SurfaceStyle.OPAQUE
+                R.id.btnSearchBarLiquidGlass -> PrefsManager.SurfaceStyle.LIQUID_GLASS
                 else -> PrefsManager.SurfaceStyle.BLUR
             }
             updateSurfaceOptionVisibility()
@@ -690,6 +715,7 @@ class SetupActivity : AppCompatActivity() {
             prefs.tabSwitcherBgStyle = when (checkedId) {
                 R.id.btnTabSwitcherOpaque -> PrefsManager.TabSwitcherBgStyle.OPAQUE
                 R.id.btnTabSwitcherAccent -> PrefsManager.TabSwitcherBgStyle.ACCENT
+                R.id.btnTabSwitcherLiquidGlass -> PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS
                 else -> PrefsManager.TabSwitcherBgStyle.BLUR
             }
             applyVisualTheme()

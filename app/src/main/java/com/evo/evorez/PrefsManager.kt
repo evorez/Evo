@@ -120,12 +120,16 @@ class PrefsManager(context: Context) {
     enum class GlassBarMode {
         OFF,
         FROSTED,
-        BLUR
+        BLUR,
+        LIQUID_GLASS
     }
 
     enum class SurfaceStyle {
         BLUR,
-        OPAQUE
+        LIQUID_GLASS,
+        OPAQUE;
+
+        fun isBlurLike(): Boolean = this == BLUR || this == LIQUID_GLASS
     }
 
     enum class SurfaceLook {
@@ -147,6 +151,7 @@ class PrefsManager(context: Context) {
 
     enum class TabSwitcherBgStyle {
         BLUR,
+        LIQUID_GLASS,
         OPAQUE,
         ACCENT
     }
@@ -359,10 +364,11 @@ class PrefsManager(context: Context) {
             return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.BLUR
         }
         set(value) {
+            val blurLike = value.isBlurLike()
             prefs.edit()
                 .putString(KEY_MENU_SHEET_STYLE, value.name)
-                .putString(KEY_GLASS_MODE, if (value == SurfaceStyle.BLUR) GlassMode.STRONG.name else GlassMode.OFF.name)
-                .putBoolean(KEY_GLOSSY_BLUR, value == SurfaceStyle.BLUR)
+                .putString(KEY_GLASS_MODE, if (blurLike) GlassMode.STRONG.name else GlassMode.OFF.name)
+                .putBoolean(KEY_GLOSSY_BLUR, blurLike)
                 .apply()
         }
 
@@ -372,9 +378,14 @@ class PrefsManager(context: Context) {
             return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.BLUR
         }
         set(value) {
+            val mappedBarMode = when (value) {
+                SurfaceStyle.LIQUID_GLASS -> GlassBarMode.LIQUID_GLASS
+                SurfaceStyle.BLUR -> GlassBarMode.BLUR
+                SurfaceStyle.OPAQUE -> GlassBarMode.OFF
+            }
             prefs.edit()
                 .putString(KEY_BOTTOM_SEARCH_BAR_STYLE, value.name)
-                .putString(KEY_GLASS_BAR_MODE, if (value == SurfaceStyle.BLUR) GlassBarMode.BLUR.name else GlassBarMode.OFF.name)
+                .putString(KEY_GLASS_BAR_MODE, mappedBarMode.name)
                 .apply()
         }
 

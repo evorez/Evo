@@ -3715,9 +3715,13 @@ class BrowserActivity : AppCompatActivity() {
         topCornerRadiusDp: Float = 24f,
         bottomCornerRadiusDp: Float = 24f,
         borderMode: FrostedBackdropView.BorderMode = FrostedBackdropView.BorderMode.ALL,
-        accentTintColor: Int? = null
+        accentTintColor: Int? = null,
+        forceLiquidGlass: Boolean? = null
     ) {
-        if (!EvoThemeTokens.isLiquidGlass(prefs)) {
+        val useLiquidGlass = forceLiquidGlass ?: (
+            style == PrefsManager.SurfaceStyle.LIQUID_GLASS || EvoThemeTokens.isLiquidGlass(prefs)
+            )
+        if (!useLiquidGlass) {
             EvoGlassHelper.applyFrostedBackdropSurface(
                 view = view,
                 backdropSource = backdropSource,
@@ -3734,7 +3738,7 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         val palette = liquidGlassPalette(isDark, isIncognito)
-        val isBlurRequested = style == PrefsManager.SurfaceStyle.BLUR
+        val isBlurRequested = style.isBlurLike()
         val canHardwareBlur = isBlurRequested && palette.blurAllowed
         val solidOpaque = Color.argb(
             255,
@@ -3958,7 +3962,8 @@ class BrowserActivity : AppCompatActivity() {
             if (activeTab()?.isHome != false) glassBarSecondary else omniboxTextColor
         )
         val density = resources.displayMetrics.density
-        if (!isLiquidGlass && dark && prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR) {
+        val isSearchLiquidGlass = EvoThemeTokens.isLiquidGlassSearchBar(prefs)
+        if (!isSearchLiquidGlass && dark && prefs.bottomSearchBarStyle.isBlurLike()) {
             binding.etBrowserUrl.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
             binding.tvBrowserUrlDisplay.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
             binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
@@ -3983,8 +3988,8 @@ class BrowserActivity : AppCompatActivity() {
         binding.tvNavBarMenuLabel.setTextColor(primaryText)
         applyToolbarLayout()
         val activeThemeTab = activeTab()
-        val isGlassToolbar = !isLiquidGlass &&
-            prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR &&
+        val isGlassToolbar = !isSearchLiquidGlass &&
+            prefs.bottomSearchBarStyle.isBlurLike() &&
             activeThemeTab?.isIncognito != true
         toolbarContrastController.onTabSwitched(
             tabId = activeThemeTab?.id,
@@ -4316,8 +4321,13 @@ class BrowserActivity : AppCompatActivity() {
         homeSearchProgressDrawable?.setAccentColor(accentColor)
         val searchStyle = prefs.bottomSearchBarStyle
         val legacyMode = prefs.glassBarMode
-        val allowLiveBlur = shouldAllowLiveBarBlur() && searchStyle == PrefsManager.SurfaceStyle.BLUR
-        val effectiveStyle = if (allowLiveBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val allowLiveBlur = shouldAllowLiveBarBlur() && searchStyle.isBlurLike()
+        val useLiquidSearchBar = EvoThemeTokens.isLiquidGlassSearchBar(prefs)
+        val effectiveStyle = when {
+            !allowLiveBlur -> PrefsManager.SurfaceStyle.OPAQUE
+            useLiquidSearchBar -> PrefsManager.SurfaceStyle.LIQUID_GLASS
+            else -> PrefsManager.SurfaceStyle.BLUR
+        }
         val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
         val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
 
@@ -4357,7 +4367,8 @@ class BrowserActivity : AppCompatActivity() {
             topCornerRadiusDp = 17f,
             bottomCornerRadiusDp = 17f,
             borderMode = FrostedBackdropView.BorderMode.ALL,
-            accentTintColor = accentTint
+            accentTintColor = accentTint,
+            forceLiquidGlass = useLiquidSearchBar
         )
         EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, 0f)
 
@@ -4395,7 +4406,8 @@ class BrowserActivity : AppCompatActivity() {
                 topCornerRadiusDp = dockTopCornerDp,
                 bottomCornerRadiusDp = dockBottomCornerDp,
                 borderMode = dockBorderMode,
-                accentTintColor = accentTint
+                accentTintColor = accentTint,
+                forceLiquidGlass = useLiquidSearchBar
             )
             EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, 0f)
 
@@ -4442,7 +4454,8 @@ class BrowserActivity : AppCompatActivity() {
                 topCornerRadiusDp = 999f,
                 bottomCornerRadiusDp = 999f,
                 borderMode = FrostedBackdropView.BorderMode.ALL,
-                accentTintColor = accentTint
+                accentTintColor = accentTint,
+                forceLiquidGlass = useLiquidSearchBar
             )
             EvoGlassHelper.applySoftShadow(pill, 0f)
         }
@@ -6521,8 +6534,8 @@ class BrowserActivity : AppCompatActivity() {
                     isActiveTab = (tabRef == activeTab()),
                     isHome = tabRef.isHome,
                     isLightMode = !isDarkUi(),
-                    isGlassSurface = !EvoThemeTokens.isLiquidGlass(prefs) &&
-                        prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR &&
+                    isGlassSurface = !EvoThemeTokens.isLiquidGlassSearchBar(prefs) &&
+                        prefs.bottomSearchBarStyle.isBlurLike() &&
                         !tabRef.isIncognito
                 )
             }
@@ -6567,8 +6580,8 @@ class BrowserActivity : AppCompatActivity() {
                     isActiveTab = (tabRef == activeTab()),
                     isHome = tabRef.isHome,
                     isLightMode = !isDarkUi(),
-                    isGlassSurface = !EvoThemeTokens.isLiquidGlass(prefs) &&
-                        prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR &&
+                    isGlassSurface = !EvoThemeTokens.isLiquidGlassSearchBar(prefs) &&
+                        prefs.bottomSearchBarStyle.isBlurLike() &&
                         !tabRef.isIncognito
                 )
                 if (prefs.isSiteShieldsEnabled(tabRef.currentHost)) {
@@ -8098,8 +8111,8 @@ class BrowserActivity : AppCompatActivity() {
             webView = tab.webView,
             isHome = true,
             isLightMode = !isDarkUi(),
-            isGlassSurface = !EvoThemeTokens.isLiquidGlass(prefs) &&
-                prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.BLUR &&
+            isGlassSurface = !EvoThemeTokens.isLiquidGlassSearchBar(prefs) &&
+                prefs.bottomSearchBarStyle.isBlurLike() &&
                 !tab.isIncognito
         )
         updateOmniboxSecurityIcon()
@@ -8655,8 +8668,9 @@ class BrowserActivity : AppCompatActivity() {
         val primaryText = if (dark) Color.WHITE else Color.parseColor("#111114")
         val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E")
         val cornerDp = if (isVertical) 24f else 21f
-        val useBlurTabBar = !prefs.liteModeEnabled && prefs.tabBarStyle == PrefsManager.SurfaceStyle.BLUR
+        val useBlurTabBar = !prefs.liteModeEnabled && prefs.tabBarStyle.isBlurLike()
         val canLiveBlur = useBlurTabBar && EvoGlassHelper.isBlurAllowed(this, prefs)
+        val useLiquidTabBar = EvoThemeTokens.isLiquidGlassTabBar(prefs)
         val progressStyle = prefs.tabBarProgressStyle
 
         val tintColor = if (dark) Color.parseColor("#331E1E24") else Color.parseColor("#33F2F2F7")
@@ -8672,9 +8686,9 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             if (dark) Color.parseColor("#26FFFFFF") else Color.parseColor("#1A000000")
         }
-        if (EvoThemeTokens.isLiquidGlass(prefs)) {
-            val tabBarStyle = if (prefs.tabBarStyle == PrefsManager.SurfaceStyle.BLUR && !prefs.liteModeEnabled) {
-                PrefsManager.SurfaceStyle.BLUR
+        if (useLiquidTabBar) {
+            val tabBarStyle = if (prefs.tabBarStyle.isBlurLike() && !prefs.liteModeEnabled) {
+                prefs.tabBarStyle
             } else {
                 PrefsManager.SurfaceStyle.OPAQUE
             }
@@ -8688,7 +8702,8 @@ class BrowserActivity : AppCompatActivity() {
                 blurRadiusDp = 22f,
                 topCornerRadiusDp = cornerDp,
                 bottomCornerRadiusDp = cornerDp,
-                borderMode = FrostedBackdropView.BorderMode.ALL
+                borderMode = FrostedBackdropView.BorderMode.ALL,
+                forceLiquidGlass = true
             )
         } else {
             binding.groupTabStripBar.configureSurface(
@@ -12588,9 +12603,14 @@ class BrowserActivity : AppCompatActivity() {
         accentColor: Int
     ) {
         val style = prefs.menuSheetStyle
-        val allowSheetBlur = style == PrefsManager.SurfaceStyle.BLUR &&
+        val allowSheetBlur = style.isBlurLike() &&
             !isFullscreenVideoActive()
-        val effectiveStyle = if (allowSheetBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val useLiquidMenu = EvoThemeTokens.isLiquidGlassMenuSheets(prefs)
+        val effectiveStyle = when {
+            !allowSheetBlur -> PrefsManager.SurfaceStyle.OPAQUE
+            useLiquidMenu -> PrefsManager.SurfaceStyle.LIQUID_GLASS
+            else -> PrefsManager.SurfaceStyle.BLUR
+        }
         val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito)
         val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
 
@@ -12606,7 +12626,8 @@ class BrowserActivity : AppCompatActivity() {
             topCornerRadiusDp = 28f,
             bottomCornerRadiusDp = 0f,
             borderMode = FrostedBackdropView.BorderMode.TOP_AND_SIDES,
-            accentTintColor = accentTint
+            accentTintColor = accentTint,
+            forceLiquidGlass = useLiquidMenu
         )
         EvoGlassHelper.applySoftShadow(binding.blurBottomSheetMenu, 10f)
     }
@@ -12617,9 +12638,14 @@ class BrowserActivity : AppCompatActivity() {
         accentColor: Int
     ) {
         val style = prefs.menuSheetStyle
-        val allowSheetBlur = style == PrefsManager.SurfaceStyle.BLUR &&
+        val allowSheetBlur = style.isBlurLike() &&
             !isFullscreenVideoActive()
-        val effectiveStyle = if (allowSheetBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val useLiquidMenu = EvoThemeTokens.isLiquidGlassMenuSheets(prefs)
+        val effectiveStyle = when {
+            !allowSheetBlur -> PrefsManager.SurfaceStyle.OPAQUE
+            useLiquidMenu -> PrefsManager.SurfaceStyle.LIQUID_GLASS
+            else -> PrefsManager.SurfaceStyle.BLUR
+        }
         val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito)
         val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
 
@@ -12635,7 +12661,8 @@ class BrowserActivity : AppCompatActivity() {
             topCornerRadiusDp = 24f,
             bottomCornerRadiusDp = 24f,
             borderMode = FrostedBackdropView.BorderMode.ALL,
-            accentTintColor = accentTint
+            accentTintColor = accentTint,
+            forceLiquidGlass = useLiquidMenu
         )
         EvoGlassHelper.applySoftShadow(binding.blurToolsFolderCard, 12f)
     }
@@ -14342,6 +14369,28 @@ class BrowserActivity : AppCompatActivity() {
                         if (isDark) Color.argb(66, 8, 8, 12) else Color.argb(38, 245, 245, 250)
                     )
                 }
+            }
+            PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS -> {
+                val palette = liquidGlassPalette(isDark, isIncognito)
+                val canBlur = palette.blurAllowed && !isFullscreenVideoActive()
+                EvoGlassHelper.applyBlurSurface(
+                    blurView = binding.tabSwitcherOverlay,
+                    target = binding.browserBlurTarget,
+                    windowBackground = winBg,
+                    isDark = isDark,
+                    cornerDp = 0f,
+                    blurEnabled = canBlur,
+                    isIncognito = isIncognito,
+                    borderAlpha = 0,
+                    shadowDp = 0f
+                )
+                binding.tabSwitcherScrim.setBackgroundColor(
+                    if (canBlur) {
+                        ColorUtils.setAlphaComponent(palette.scrimColor, if (isDark) 136 else 110)
+                    } else {
+                        palette.scrimColor
+                    }
+                )
             }
             PrefsManager.TabSwitcherBgStyle.OPAQUE -> {
                 binding.tabSwitcherOverlay.setBlurAutoUpdate(false)
@@ -16813,8 +16862,13 @@ class BrowserActivity : AppCompatActivity() {
         val dark = isDarkUi()
         val accentColor = activeAccentColor()
         val sheetStyle = prefs.menuSheetStyle
-        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle == PrefsManager.SurfaceStyle.BLUR
-        val effectiveStyle = if (allowLiveBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle.isBlurLike()
+        val useLiquidMenu = EvoThemeTokens.isLiquidGlassMenuSheets(prefs)
+        val effectiveStyle = when {
+            !allowLiveBlur -> PrefsManager.SurfaceStyle.OPAQUE
+            useLiquidMenu -> PrefsManager.SurfaceStyle.LIQUID_GLASS
+            else -> PrefsManager.SurfaceStyle.BLUR
+        }
         val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
         val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
 
@@ -16829,7 +16883,8 @@ class BrowserActivity : AppCompatActivity() {
             topCornerRadiusDp = 28f,
             bottomCornerRadiusDp = 0f,
             borderMode = FrostedBackdropView.BorderMode.TOP_AND_SIDES,
-            accentTintColor = accentTint
+            accentTintColor = accentTint,
+            forceLiquidGlass = useLiquidMenu
         )
         EvoGlassHelper.applySoftShadow(binding.blurDnsSheetCard, 8f)
         binding.ivDnsSheetShield.imageTintList = ColorStateList.valueOf(accentColor)
@@ -17046,8 +17101,13 @@ class BrowserActivity : AppCompatActivity() {
         val dark = isDarkUi()
         val accentColor = activeAccentColor()
         val sheetStyle = prefs.menuSheetStyle
-        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle == PrefsManager.SurfaceStyle.BLUR
-        val effectiveStyle = if (allowLiveBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle.isBlurLike()
+        val useLiquidMenu = EvoThemeTokens.isLiquidGlassMenuSheets(prefs)
+        val effectiveStyle = when {
+            !allowLiveBlur -> PrefsManager.SurfaceStyle.OPAQUE
+            useLiquidMenu -> PrefsManager.SurfaceStyle.LIQUID_GLASS
+            else -> PrefsManager.SurfaceStyle.BLUR
+        }
         val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
         val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
 
@@ -17062,7 +17122,8 @@ class BrowserActivity : AppCompatActivity() {
             topCornerRadiusDp = 28f,
             bottomCornerRadiusDp = 0f,
             borderMode = FrostedBackdropView.BorderMode.TOP_AND_SIDES,
-            accentTintColor = accentTint
+            accentTintColor = accentTint,
+            forceLiquidGlass = useLiquidMenu
         )
         EvoGlassHelper.applySoftShadow(sheet.blurProfileSheetCard, 8f)
 
@@ -17986,8 +18047,13 @@ class BrowserActivity : AppCompatActivity() {
         val secondary = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val accentColor = activeAccentColor()
         val sheetStyle = prefs.menuSheetStyle
-        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle == PrefsManager.SurfaceStyle.BLUR
-        val effectiveStyle = if (allowLiveBlur) PrefsManager.SurfaceStyle.BLUR else PrefsManager.SurfaceStyle.OPAQUE
+        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle.isBlurLike()
+        val useLiquidMenu = EvoThemeTokens.isLiquidGlassMenuSheets(prefs)
+        val effectiveStyle = when {
+            !allowLiveBlur -> PrefsManager.SurfaceStyle.OPAQUE
+            useLiquidMenu -> PrefsManager.SurfaceStyle.LIQUID_GLASS
+            else -> PrefsManager.SurfaceStyle.BLUR
+        }
         val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
         val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
         val density = resources.displayMetrics.density
@@ -18003,7 +18069,8 @@ class BrowserActivity : AppCompatActivity() {
             topCornerRadiusDp = 26f,
             bottomCornerRadiusDp = 26f,
             borderMode = FrostedBackdropView.BorderMode.ALL,
-            accentTintColor = accentTint
+            accentTintColor = accentTint,
+            forceLiquidGlass = useLiquidMenu
         )
         EvoGlassHelper.applySoftShadow(binding.blurExternalRedirectCard, 10f)
 
