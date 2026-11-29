@@ -55,6 +55,10 @@ object SecureDnsEngine {
 
     private val IPV4_REGEX = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
     private val cache = ConcurrentHashMap<String, CacheEntry>()
+    private val dohLookupCount = AtomicLong(0L)
+    private val dohLookupNs = AtomicLong(0L)
+
+    fun getDebugDohStats(): Pair<Long, Long> = dohLookupCount.get() to dohLookupNs.get()
     private val proxyExecutor = Executors.newCachedThreadPool()
     private val proxyLifecycleLock = Any()
     private val directExecutor = Executor { runnable -> runnable.run() }
@@ -485,6 +489,7 @@ object SecureDnsEngine {
     }
 
     private fun queryDohWire(endpoint: String, host: String, qType: Int): WireQueryResult {
+        val t0 = System.nanoTime()
         val wireQuery = buildDnsQueryPacket(host, qType) ?: return WireQueryResult.Error
         val parsed = try {
             URL(endpoint)
@@ -493,15 +498,22 @@ object SecureDnsEngine {
         }
         val dohHost = parsed.host?.lowercase(Locale.US).orEmpty()
         val bootstrapList = BOOTSTRAP_IPS[dohHost]
-
-        if (!bootstrapList.isNullOrEmpty()) {
+        val result = if (!bootstrapList.isNullOrEmpty()) {
+            var resolved: WireQueryResult = WireQueryResult.Error
             for (ip in bootstrapList) {
                 val res = executeDohPost(parsed, connectHost = ip, sniHost = dohHost, wireQuery = wireQuery)
-                if (res !is WireQueryResult.Error) return res
+                if (res !is WireQueryResult.Error) {
+                    resolved = res
+                    break
+                }
             }
-            return WireQueryResult.Error
+            resolved
+        } else {
+            executeDohPost(parsed, connectHost = null, sniHost = dohHost, wireQuery = wireQuery)
         }
-        return executeDohPost(parsed, connectHost = null, sniHost = dohHost, wireQuery = wireQuery)
+        dohLookupCount.incrementAndGet()
+        dohLookupNs.addAndGet((System.nanoTime() - t0).coerceAtLeast(0L))
+        return result
     }
 
     private fun executeDohPost(

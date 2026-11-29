@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import java.util.Arrays
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -118,10 +119,33 @@ object DebugPerfMonitor {
     private val jsCosmeticCalls = AtomicLong(0L)
     private val pageAdBlockCalls = AtomicLong(0L)
     private val pageAdBlockNs = AtomicLong(0L)
+    private val pageAdBlockMaxNs = AtomicLong(0L)
+    private val pageInterceptCalls = AtomicLong(0L)
+    private val pageInterceptNs = AtomicLong(0L)
+    private val pageInterceptMaxNs = AtomicLong(0L)
+    private val pageBlockedCount = AtomicLong(0L)
     private val totalAdBlockCalls = AtomicLong(0L)
     private val totalAdBlockNs = AtomicLong(0L)
     private val windowStartMs = AtomicLong(0L)
     private val lastAutoLogMs = AtomicLong(0L)
+
+    @Volatile private var pageNavStartMs = 0L
+    @Volatile private var pageStartedMs = 0L
+    @Volatile private var pageFirstSubresourceMs = 0L
+    @Volatile private var pageCommitVisibleMs = 0L
+    @Volatile private var pageProgress80Ms = 0L
+    @Volatile private var pageHostHash = "-"
+    @Volatile private var pageHttpsUpgraded = false
+    @Volatile private var pageHttpsOnly = false
+    @Volatile private var pageDnsMode = "SYSTEM"
+    @Volatile private var pageCacheMode = "LOAD_DEFAULT"
+    @Volatile private var pageDohStartCount = 0L
+    @Volatile private var pageDohStartNs = 0L
+
+    fun hashHost(host: String?): String {
+        val clean = host?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: return "-"
+        return clean.hashCode().toUInt().toString(16).padStart(8, '0')
+    }
 
     fun init(context: Context) {
         val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -163,7 +187,18 @@ object DebugPerfMonitor {
     fun recordWebViewIntercept(durationNs: Long, blocked: Boolean) {
         if (!isEnabled) return
         wvWindow.record(durationNs, blocked)
+        pageInterceptCalls.incrementAndGet()
+        pageInterceptNs.addAndGet(durationNs.coerceAtLeast(0L))
+        updateAtomicMax(pageInterceptMaxNs, durationNs)
+        if (blocked) pageBlockedCount.incrementAndGet()
         maybeAutoLog()
+    }
+
+    private fun updateAtomicMax(target: AtomicLong, value: Long) {
+        while (true) {
+            val prev = target.get()
+            if (value <= prev || target.compareAndSet(prev, value)) break
+        }
     }
 
     fun recordSwIntercept(durationNs: Long, blocked: Boolean) {
@@ -184,28 +219,137 @@ object DebugPerfMonitor {
 
     fun recordAdBlockCheck(durationNs: Long) {
         if (!isEnabled) return
+        val clamped = durationNs.coerceAtLeast(0L)
         pageAdBlockCalls.incrementAndGet()
-        pageAdBlockNs.addAndGet(durationNs.coerceAtLeast(0L))
+        pageAdBlockNs.addAndGet(clamped)
+        updateAtomicMax(pageAdBlockMaxNs, clamped)
         totalAdBlockCalls.incrementAndGet()
-        totalAdBlockNs.addAndGet(durationNs.coerceAtLeast(0L))
+        totalAdBlockNs.addAndGet(clamped)
     }
 
-    fun onPageLoadStarted() {
+    fun onNavigationStart(
+        host: String?,
+        httpsUpgraded: Boolean,
+        httpsOnly: Boolean,
+        dnsMode: String,
+        cacheMode: String,
+        dohStats: Pair<Long, Long>
+    ) {
         if (!isEnabled) return
+        val now = SystemClock.elapsedRealtime()
+        pageNavStartMs = now
+        pageStartedMs = 0L
+        pageFirstSubresourceMs = 0L
+        pageCommitVisibleMs = 0L
+        pageProgress80Ms = 0L
+        pageHostHash = hashHost(host)
+        activeHostHint = pageHostHash
+        pageHttpsUpgraded = httpsUpgraded
+        pageHttpsOnly = httpsOnly
+        pageDnsMode = dnsMode
+        pageCacheMode = cacheMode
+        pageDohStartCount = dohStats.first
+        pageDohStartNs = dohStats.second
         pageAdBlockCalls.set(0L)
         pageAdBlockNs.set(0L)
+        pageAdBlockMaxNs.set(0L)
+        pageInterceptCalls.set(0L)
+        pageInterceptNs.set(0L)
+        pageInterceptMaxNs.set(0L)
+        pageBlockedCount.set(0L)
     }
 
-    fun onPageLoadFinished() {
+    fun onPageLoadStarted(
+        host: String? = null,
+        httpsOnly: Boolean = false,
+        dnsMode: String = pageDnsMode,
+        cacheMode: String = pageCacheMode,
+        dohStats: Pair<Long, Long>? = null
+    ) {
         if (!isEnabled) return
+        val now = SystemClock.elapsedRealtime()
+        if (pageNavStartMs == 0L || (now - pageNavStartMs) > 60_000L) {
+            pageNavStartMs = now
+            pageFirstSubresourceMs = 0L
+            pageCommitVisibleMs = 0L
+            pageProgress80Ms = 0L
+            pageHttpsUpgraded = false
+            pageAdBlockCalls.set(0L)
+            pageAdBlockNs.set(0L)
+            pageAdBlockMaxNs.set(0L)
+            pageInterceptCalls.set(0L)
+            pageInterceptNs.set(0L)
+            pageInterceptMaxNs.set(0L)
+            pageBlockedCount.set(0L)
+            if (dohStats != null) {
+                pageDohStartCount = dohStats.first
+                pageDohStartNs = dohStats.second
+            }
+        }
+        pageStartedMs = now
+        if (!host.isNullOrBlank()) {
+            pageHostHash = hashHost(host)
+            activeHostHint = pageHostHash
+        }
+        pageHttpsOnly = httpsOnly
+        pageDnsMode = dnsMode
+        pageCacheMode = cacheMode
+    }
+
+    fun onFirstSubresource() {
+        if (!isEnabled) return
+        if (pageFirstSubresourceMs == 0L) {
+            pageFirstSubresourceMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    fun onPageCommitVisible() {
+        if (!isEnabled) return
+        if (pageCommitVisibleMs == 0L) {
+            pageCommitVisibleMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    fun onProgressReached(progress: Int) {
+        if (!isEnabled) return
+        if (progress >= 80 && pageProgress80Ms == 0L) {
+            pageProgress80Ms = SystemClock.elapsedRealtime()
+        }
+    }
+
+    fun onPageLoadFinished(dohStats: Pair<Long, Long> = 0L to 0L) {
+        if (!isEnabled) return
+        val finishMs = SystemClock.elapsedRealtime()
+        val originMs = if (pageNavStartMs > 0L) pageNavStartMs else pageStartedMs
+        fun deltaOrNeg(ts: Long): Long = if (originMs > 0L && ts >= originMs) ts - originMs else -1L
+
         val calls = pageAdBlockCalls.get()
         val totalMs = pageAdBlockNs.get() / 1_000_000.0
+        val adMaxMs = pageAdBlockMaxNs.get() / 1_000_000.0
+        val iCalls = pageInterceptCalls.get()
+        val iTotalMs = pageInterceptNs.get() / 1_000_000.0
+        val iMaxMs = pageInterceptMaxNs.get() / 1_000_000.0
+        val blocked = pageBlockedCount.get()
+        val dohDeltaCount = (dohStats.first - pageDohStartCount).coerceAtLeast(0L)
+        val dohDeltaNs = (dohStats.second - pageDohStartNs).coerceAtLeast(0L)
+        val dohAvgMs = if (dohDeltaCount > 0L) (dohDeltaNs / dohDeltaCount) / 1_000_000.0 else 0.0
         val (dlFiles, dlConns) = FastDownloadEngine.getDebugActiveCounts()
+
         Log.i(
             TAG,
-            "[pageLoad] adblockCalls=$calls adblockTotalMs=${"%.2f".format(totalMs)} " +
-                "dlActiveFiles=$dlFiles dlActiveConns=$dlConns host=$activeHostHint"
+            "[timeline] hostHash=$pageHostHash " +
+                "navToStartMs=${deltaOrNeg(pageStartedMs)} " +
+                "navToFirstSubMs=${deltaOrNeg(pageFirstSubresourceMs)} " +
+                "navToCommitMs=${deltaOrNeg(pageCommitVisibleMs)} " +
+                "navToP80Ms=${deltaOrNeg(pageProgress80Ms)} " +
+                "navToFinishMs=${deltaOrNeg(finishMs)} " +
+                "interceptCalls=$iCalls interceptTotalMs=${"%.2f".format(iTotalMs)} interceptMaxMs=${"%.2f".format(iMaxMs)} " +
+                "adblockCalls=$calls adblockTotalMs=${"%.2f".format(totalMs)} adblockMaxMs=${"%.2f".format(adMaxMs)} blocked=$blocked " +
+                "dnsMode=$pageDnsMode dohLookups=$dohDeltaCount dohAvgMs=${"%.2f".format(dohAvgMs)} " +
+                "httpsUpgradeFired=$pageHttpsUpgraded httpsOnly=$pageHttpsOnly cacheMode=$pageCacheMode " +
+                "dlActiveFiles=$dlFiles dlActiveConns=$dlConns"
         )
+        pageNavStartMs = 0L
     }
 
     fun reset() {

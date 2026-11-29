@@ -1790,7 +1790,10 @@ class BrowserActivity : AppCompatActivity() {
         }
         cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
-        runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
+        val profileToFlush = activeProfileId
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { ProfileManager.getCookieManager(profileToFlush).flush() }
+        }
     }
 
     private fun isFullscreenVideoActive(): Boolean {
@@ -4331,7 +4334,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
         if (DebugPerfMonitor.isEnabled) {
-            DebugPerfMonitor.activeHostHint = activeTab()?.currentHost ?: "-"
+            DebugPerfMonitor.activeHostHint = DebugPerfMonitor.hashHost(activeTab()?.currentHost)
             DebugPerfMonitor.blurActiveHint = allowLiveBlur
             DebugPerfMonitor.barHiddenHint = isBarHiddenByScroll || (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
         }
@@ -6391,9 +6394,6 @@ class BrowserActivity : AppCompatActivity() {
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 if (tabRef.webView !== view) return
-                if (DebugPerfMonitor.isEnabled && tabRef == activeTab()) {
-                    DebugPerfMonitor.onPageLoadStarted()
-                }
                 val previousHost = tabRef.currentHost
                 tabRef.hasSecurityError = false
                 if (!url.isNullOrBlank()) {
@@ -6406,6 +6406,21 @@ class BrowserActivity : AppCompatActivity() {
                     } catch (_: Exception) {
                         null
                     }
+                }
+                if (DebugPerfMonitor.isEnabled && tabRef == activeTab()) {
+                    val modeName = when (view?.settings?.cacheMode) {
+                        WebSettings.LOAD_NO_CACHE -> "LOAD_NO_CACHE"
+                        WebSettings.LOAD_CACHE_ELSE_NETWORK -> "LOAD_CACHE_ELSE_NETWORK"
+                        WebSettings.LOAD_CACHE_ONLY -> "LOAD_CACHE_ONLY"
+                        else -> "LOAD_DEFAULT"
+                    }
+                    DebugPerfMonitor.onPageLoadStarted(
+                        host = newHost,
+                        httpsOnly = prefs.httpsOnlyMode,
+                        dnsMode = prefs.secureDnsProvider.name,
+                        cacheMode = modeName,
+                        dohStats = SecureDnsEngine.getDebugDohStats()
+                    )
                 }
                 tabRef.currentHost = newHost
                 if (favicon != null && !favicon.isRecycled) {
@@ -6486,6 +6501,9 @@ class BrowserActivity : AppCompatActivity() {
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
                 if (tabRef.webView !== view) return
+                if (DebugPerfMonitor.isEnabled && tabRef == activeTab()) {
+                    DebugPerfMonitor.onPageCommitVisible()
+                }
                 if (view == activeWebView() && !tabRef.isHome) {
                     reconcileFullscreenForActiveTab(urlOverride = url, animated = false)
                 }
@@ -6514,7 +6532,7 @@ class BrowserActivity : AppCompatActivity() {
                 tabRef.isLoading = false
                 tabRef.loadProgress = 100
                 if (DebugPerfMonitor.isEnabled && tabRef == activeTab()) {
-                    DebugPerfMonitor.onPageLoadFinished()
+                    DebugPerfMonitor.onPageLoadFinished(SecureDnsEngine.getDebugDohStats())
                 }
                 view?.let { attachWebViewScrollAndTouchHandlers(it, tabRef) }
                 if (prefs.browserDesktopMode) {
@@ -6589,7 +6607,10 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
                 captureTabThumbnail(tabRef)
-                runCatching { ProfileManager.getCookieManager(tabRef.profileId).flush() }
+                val profileIdToFlush = tabRef.profileId
+                lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching { ProfileManager.getCookieManager(profileIdToFlush).flush() }
+                }
                 schedulePersistTabs()
             }
 
@@ -6639,9 +6660,12 @@ class BrowserActivity : AppCompatActivity() {
                 view: WebView?,
                 request: WebResourceRequest?
             ): WebResourceResponse? {
+                val isMain = request?.isForMainFrame == true
+                if (DebugPerfMonitor.isEnabled && !isMain && tabRef == activeTab()) {
+                    DebugPerfMonitor.onFirstSubresource()
+                }
                 val t0 = if (DebugPerfMonitor.isEnabled) System.nanoTime() else 0L
                 val reqUrl = request?.url?.toString()
-                val isMain = request?.isForMainFrame == true
                 if (prefs.httpsOnlyMode && !isMain && reqUrl?.startsWith("http://", ignoreCase = true) == true) {
                     val reqHost = request.url?.host?.lowercase(Locale.US).orEmpty()
                     val docHost = tabRef.currentHost?.lowercase(Locale.US).orEmpty()
@@ -6786,6 +6810,9 @@ class BrowserActivity : AppCompatActivity() {
                 if (tabRef.webView !== view) return
                 tabRef.loadProgress = newProgress.coerceIn(0, 100)
                 tabRef.isLoading = newProgress < 100
+                if (DebugPerfMonitor.isEnabled && tabRef == activeTab()) {
+                    DebugPerfMonitor.onProgressReached(tabRef.loadProgress)
+                }
                 if (view == activeWebView()) {
                     binding.browserProgress.visibility = View.GONE
                     updatePillLoadingProgress(newProgress)
@@ -10908,6 +10935,25 @@ class BrowserActivity : AppCompatActivity() {
             homeSearchProgressDrawable?.setProgress(8)
         }
         leaveHomeOnTab(targetTab)
+        if (DebugPerfMonitor.isEnabled && targetTab == activeTab()) {
+            val navHost = try { Uri.parse(cleaned).host } catch (_: Exception) { null }
+            val upgraded = trimmed.startsWith("http://", ignoreCase = true) &&
+                cleaned.startsWith("https://", ignoreCase = true)
+            val cacheModeName = when (wv.settings.cacheMode) {
+                WebSettings.LOAD_NO_CACHE -> "LOAD_NO_CACHE"
+                WebSettings.LOAD_CACHE_ELSE_NETWORK -> "LOAD_CACHE_ELSE_NETWORK"
+                WebSettings.LOAD_CACHE_ONLY -> "LOAD_CACHE_ONLY"
+                else -> "LOAD_DEFAULT"
+            }
+            DebugPerfMonitor.onNavigationStart(
+                host = navHost,
+                httpsUpgraded = upgraded,
+                httpsOnly = prefs.httpsOnlyMode,
+                dnsMode = prefs.secureDnsProvider.name,
+                cacheMode = cacheModeName,
+                dohStats = SecureDnsEngine.getDebugDohStats()
+            )
+        }
         wv.loadUrl(cleaned)
     }
 
