@@ -25,6 +25,7 @@ import android.transition.AutoTransition
 import android.transition.TransitionManager
 import com.evo.evorez.databinding.ActivityToolbarSettingsBinding
 import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.FontManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -145,13 +146,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             dividerColor = dividerColor
         )
 
-        val btnBg = when (accent) {
-            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
-            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
-            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
-            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
-            PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
-        }
+        val btnBg = EvoThemeTokens.accentColor(accent, isNight, adaptiveDarkShift = false)
 
         val toggleBg = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
@@ -192,13 +187,8 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun activeAccentColorForUi(isNight: Boolean): Int = when (prefs.accentTheme) {
-        PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
-        PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
-        PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
-        PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
-        PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
-    }
+    private fun activeAccentColorForUi(isNight: Boolean): Int =
+        EvoThemeTokens.accentColor(prefs.accentTheme, isNight, adaptiveDarkShift = false)
 
     private fun updateBarStyleRadioCards(isNight: Boolean, accentColor: Int) {
         val density = resources.displayMetrics.density

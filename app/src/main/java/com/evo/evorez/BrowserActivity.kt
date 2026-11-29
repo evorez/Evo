@@ -164,6 +164,7 @@ import com.evo.evorez.downloads.DownloadFilenameResolver
 import com.evo.evorez.downloads.DownloadNotificationHelper
 import com.evo.evorez.downloads.EvoDownloadHandler
 import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.FrostedBackdropView
 import com.evo.evorez.ui.SheetTileDragController
 import com.evo.evorez.ui.SheetTileGridAdapter
@@ -581,6 +582,7 @@ class BrowserActivity : AppCompatActivity() {
             "glass_mode",
             PrefsManager.KEY_TAB_SWITCHER_BG,
             PrefsManager.KEY_LITE_MODE,
+            PrefsManager.KEY_SURFACE_LOOK,
             "accent_theme",
             "theme_mode" -> {
                 mainHandler.post {
@@ -3586,7 +3588,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun privateAccentColor(dark: Boolean = isDarkUi()): Int {
-        return Color.parseColor(if (dark) "#AF52DE" else "#7C3AED")
+        return EvoThemeTokens.privateAccentColor(dark)
     }
 
     private fun activeAccentColor(): Int {
@@ -3594,13 +3596,7 @@ class BrowserActivity : AppCompatActivity() {
         if (activeTab()?.isIncognito == true) {
             return privateAccentColor(dark)
         }
-        return when (prefs.accentTheme) {
-            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor(if (dark) "#0A84FF" else "#007AFF")
-            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor(if (dark) "#FF453A" else "#FF3B30")
-            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor(if (dark) "#30D158" else "#34C759")
-            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor(if (dark) "#BF5AF2" else "#AF52DE")
-            PrefsManager.AccentTheme.BLACK_WHITE -> Color.parseColor(if (dark) "#FFFFFF" else "#1C1C1E")
-        }
+        return EvoThemeTokens.accentColor(prefs.accentTheme, dark)
     }
 
     private fun makeGlassCardDrawable(

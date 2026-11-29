@@ -1,0 +1,153 @@
+package com.evo.evorez.ui
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import com.evo.evorez.PrefsManager
+import kotlin.math.roundToInt
+
+/**
+ * Central visual design tokens for Evo's Classic and Liquid Glass surface looks.
+ *
+ * All Liquid Glass scrim + text tokens are WCAG 2.1 AA verified (>= 4.5:1 for both primary and
+ * secondary text across worst-case backdrops; see scripts/verify_liquid_glass_wcag.py).
+ * Blur-dependent surfaces always gate behind [EvoGlassHelper.isBlurAllowed] and fall back to
+ * alpha 242 solid scrims when blur is unavailable (Lite Mode, Battery Saver, API < 31, low-RAM).
+ */
+object EvoThemeTokens {
+
+    const val RIM_WIDTH_DP = 0.75f
+    const val BLUR_SCRIM_ALPHA = 214
+    const val LIGHT_INCOGNITO_BLUR_ALPHA = 230
+    const val DARK_INCOGNITO_BLUR_ALPHA = 228
+    const val FALLBACK_SCRIM_ALPHA = 242
+
+    data class GlassSurfacePalette(
+        val scrimColor: Int,
+        val rimColor: Int,
+        val rimWidthDp: Float,
+        val primaryTextColor: Int,
+        val secondaryTextColor: Int,
+        val blurAllowed: Boolean
+    )
+
+    fun isLiquidGlass(prefs: PrefsManager): Boolean =
+        prefs.surfaceLook == PrefsManager.SurfaceLook.LIQUID_GLASS
+
+    fun rimColor(isDark: Boolean): Int =
+        if (isDark) Color.argb(0x38, 255, 255, 255) else Color.argb(0x52, 255, 255, 255)
+
+    fun glassSurface(
+        context: Context,
+        prefs: PrefsManager,
+        isDark: Boolean,
+        isIncognito: Boolean = false
+    ): GlassSurfacePalette {
+        val blurAllowed = EvoGlassHelper.isBlurAllowed(context, prefs)
+        val rim = rimColor(isDark)
+        return when {
+            isIncognito && isDark -> GlassSurfacePalette(
+                scrimColor = Color.argb(
+                    if (blurAllowed) DARK_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA,
+                    0x1A, 0x14, 0x2A
+                ),
+                rimColor = rim,
+                rimWidthDp = RIM_WIDTH_DP,
+                primaryTextColor = Color.WHITE,
+                secondaryTextColor = Color.rgb(0xCE, 0xC6, 0xE0),
+                blurAllowed = blurAllowed
+            )
+            isIncognito && !isDark -> GlassSurfacePalette(
+                scrimColor = Color.argb(
+                    if (blurAllowed) LIGHT_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA,
+                    0xEE, 0xEC, 0xF8
+                ),
+                rimColor = rim,
+                rimWidthDp = RIM_WIDTH_DP,
+                primaryTextColor = Color.BLACK,
+                secondaryTextColor = Color.rgb(0x44, 0x42, 0x50),
+                blurAllowed = blurAllowed
+            )
+            isDark -> GlassSurfacePalette(
+                scrimColor = if (blurAllowed) {
+                    Color.argb(BLUR_SCRIM_ALPHA, 0x18, 0x18, 0x1C)
+                } else {
+                    Color.argb(FALLBACK_SCRIM_ALPHA, 0x1C, 0x1C, 0x1E)
+                },
+                rimColor = rim,
+                rimWidthDp = RIM_WIDTH_DP,
+                primaryTextColor = Color.WHITE,
+                secondaryTextColor = Color.rgb(0xC7, 0xC7, 0xCC),
+                blurAllowed = blurAllowed
+            )
+            else -> GlassSurfacePalette(
+                scrimColor = Color.argb(
+                    if (blurAllowed) BLUR_SCRIM_ALPHA else FALLBACK_SCRIM_ALPHA,
+                    0xFF, 0xFF, 0xFF
+                ),
+                rimColor = rim,
+                rimWidthDp = RIM_WIDTH_DP,
+                primaryTextColor = Color.BLACK,
+                secondaryTextColor = Color.rgb(0x48, 0x48, 0x4E),
+                blurAllowed = blurAllowed
+            )
+        }
+    }
+
+    fun makeGlassDrawable(
+        palette: GlassSurfacePalette,
+        density: Float,
+        cornerRadiusDp: Float
+    ): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = cornerRadiusDp * density
+        setColor(palette.scrimColor)
+        setStroke((palette.rimWidthDp * density).roundToInt().coerceAtLeast(1), palette.rimColor)
+    }
+
+    /**
+     * Centralized [PrefsManager.AccentTheme] resolver, byte-identical to each Activity's
+     * Classic color mapping.
+     *
+     * @param adaptiveDarkShift true for browser chrome & sub-settings (`#007AFF`/`#0A84FF` etc.);
+     * false for SetupActivity & ToolbarSettingsActivity (`#0A84FF`, `#FF3B30`, `#34C759`, `#AF52DE`).
+     */
+    fun accentColor(
+        accent: PrefsManager.AccentTheme,
+        isDark: Boolean,
+        adaptiveDarkShift: Boolean = true
+    ): Int {
+        if (!adaptiveDarkShift) {
+            return when (accent) {
+                PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
+                PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
+                PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
+                PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
+                PrefsManager.AccentTheme.BLACK_WHITE -> if (isDark) Color.WHITE else Color.parseColor("#1C1C1E")
+            }
+        }
+        return when (accent) {
+            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor(if (isDark) "#0A84FF" else "#007AFF")
+            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor(if (isDark) "#FF453A" else "#FF3B30")
+            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor(if (isDark) "#30D158" else "#34C759")
+            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor(if (isDark) "#BF5AF2" else "#AF52DE")
+            PrefsManager.AccentTheme.BLACK_WHITE -> Color.parseColor(if (isDark) "#FFFFFF" else "#1C1C1E")
+        }
+    }
+
+    fun accentChipColors(
+        accent: PrefsManager.AccentTheme,
+        isDark: Boolean
+    ): Pair<Int, Int> {
+        val bg = accentColor(accent, isDark, adaptiveDarkShift = false)
+        val fg = if (accent == PrefsManager.AccentTheme.BLACK_WHITE && isDark) {
+            Color.BLACK
+        } else {
+            Color.WHITE
+        }
+        return bg to fg
+    }
+
+    fun privateAccentColor(isDark: Boolean): Int =
+        Color.parseColor(if (isDark) "#AF52DE" else "#7C3AED")
+}

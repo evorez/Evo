@@ -128,6 +128,11 @@ class PrefsManager(context: Context) {
         OPAQUE
     }
 
+    enum class SurfaceLook {
+        CLASSIC,
+        LIQUID_GLASS
+    }
+
     enum class TabBarPlacement {
         TOP_HORIZONTAL,
         BOTTOM_HORIZONTAL,
@@ -562,6 +567,13 @@ class PrefsManager(context: Context) {
             return ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
         }
         set(value) = prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
+
+    var surfaceLook: SurfaceLook
+        get() {
+            val raw = prefs.getString(KEY_SURFACE_LOOK, SurfaceLook.CLASSIC.name)
+            return SurfaceLook.entries.firstOrNull { it.name == raw } ?: SurfaceLook.CLASSIC
+        }
+        set(value) = prefs.edit().putString(KEY_SURFACE_LOOK, value.name).apply()
 
     var accentTheme: AccentTheme
         get() {
@@ -1690,6 +1702,7 @@ class PrefsManager(context: Context) {
         private const val KEY_BACKGROUND_AUDIO_ENABLED = "media_background_audio"
         private const val KEY_MINIMIZE_VIDEO_PIP_ENABLED = "media_minimize_video_pip"
         private const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_SURFACE_LOOK = "surface_look"
         private const val KEY_ACCENT_THEME = "accent_theme"
         private const val KEY_ADBLOCK_ENABLED = "adblock_enabled"
         private const val KEY_ADBLOCK_COSMETIC = "adblock_cosmetic"

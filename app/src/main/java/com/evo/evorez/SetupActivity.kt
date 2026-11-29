@@ -31,6 +31,7 @@ import com.evo.evorez.databinding.ActivitySetupBinding
 import com.evo.evorez.downloads.ApkInstallHelper
 import com.evo.evorez.downloads.EvoUpdateChecker
 import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.OnboardingController
 import com.google.android.material.button.MaterialButton
@@ -242,17 +243,7 @@ class SetupActivity : AppCompatActivity() {
             dividerColor = dividerColor
         )
 
-        val (btnBg, btnFg) = when (accent) {
-            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30") to Color.WHITE
-            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759") to Color.WHITE
-            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE") to Color.WHITE
-            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF") to Color.WHITE
-            PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) {
-                Color.WHITE to Color.BLACK
-            } else {
-                Color.parseColor("#1C1C1E") to Color.WHITE
-            }
-        }
+        val (btnBg, btnFg) = EvoThemeTokens.accentChipColors(accent, isNight)
 
         val toggleBg = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
@@ -266,6 +257,7 @@ class SetupActivity : AppCompatActivity() {
         listOf<MaterialButtonToggleGroup>(
             binding.toggleAccentTheme,
             binding.toggleTheme,
+            binding.toggleSurfaceLook,
             binding.toggleMenuSheetStyle,
             binding.toggleSearchBarStyle,
             binding.toggleGlassTint,
@@ -310,13 +302,7 @@ class SetupActivity : AppCompatActivity() {
         val primaryText = if (isNight) Color.WHITE else Color.BLACK
         val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val dividerColor = if (isNight) Color.argb(38, 255, 255, 255) else Color.argb(26, 0, 0, 0)
-        val accentColor = when (accent) {
-            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
-            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
-            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
-            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
-            PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
-        }
+        val accentColor = EvoThemeTokens.accentColor(accent, isNight, adaptiveDarkShift = false)
 
         val activeFont = prefs.appFont
         val customPath = prefs.customFontPath
@@ -540,6 +526,10 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.ThemeMode.DARK -> binding.toggleTheme.check(R.id.btnThemeDark)
             PrefsManager.ThemeMode.LIGHT -> binding.toggleTheme.check(R.id.btnThemeLight)
         }
+        when (prefs.surfaceLook) {
+            PrefsManager.SurfaceLook.LIQUID_GLASS -> binding.toggleSurfaceLook.check(R.id.btnSurfaceLookLiquidGlass)
+            PrefsManager.SurfaceLook.CLASSIC -> binding.toggleSurfaceLook.check(R.id.btnSurfaceLookClassic)
+        }
 
         updatePrivacySearchSummary()
         updateDownloadsSummary()
@@ -627,6 +617,15 @@ class SetupActivity : AppCompatActivity() {
                 else -> PrefsManager.SurfaceStyle.BLUR
             }
             updateSurfaceOptionVisibility()
+            applyVisualTheme()
+        }
+
+        binding.toggleSurfaceLook.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.surfaceLook = when (checkedId) {
+                R.id.btnSurfaceLookLiquidGlass -> PrefsManager.SurfaceLook.LIQUID_GLASS
+                else -> PrefsManager.SurfaceLook.CLASSIC
+            }
             applyVisualTheme()
         }
 
@@ -788,13 +787,7 @@ class SetupActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val primaryText = if (isNight) Color.WHITE else Color.BLACK
         val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
-        val accent = when (prefs.accentTheme) {
-            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
-            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
-            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
-            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
-            PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
-        }
+        val accent = EvoThemeTokens.accentColor(prefs.accentTheme, isNight, adaptiveDarkShift = false)
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

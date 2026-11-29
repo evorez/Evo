@@ -19,6 +19,7 @@ import com.evo.evorez.databinding.ActivityPrivacySearchSettingsBinding
 import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.profiles.ProfileManager
 import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.FontManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -108,13 +109,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
     }
 
     private fun activeAccentColor(isNight: Boolean): Int {
-        return when (prefs.accentTheme) {
-            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor(if (isNight) "#0A84FF" else "#007AFF")
-            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor(if (isNight) "#FF453A" else "#FF3B30")
-            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor(if (isNight) "#30D158" else "#34C759")
-            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor(if (isNight) "#BF5AF2" else "#AF52DE")
-            PrefsManager.AccentTheme.BLACK_WHITE -> Color.parseColor(if (isNight) "#FFFFFF" else "#1C1C1E")
-        }
+        return EvoThemeTokens.accentColor(prefs.accentTheme, isNight)
     }
 
     private fun applyVisualTheme() {
