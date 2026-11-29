@@ -155,6 +155,7 @@ import androidx.webkit.WebViewFeature
 import com.evo.evorez.adblock.AdBlockUpdateWorker
 import com.evo.evorez.browser.BrowserExtrasHelper
 import com.evo.evorez.browser.SiteShortcutHelper
+import com.evo.evorez.browser.TabCloseHelper
 import com.evo.evorez.data.db.BookmarkEntity
 import com.evo.evorez.data.db.HistoryEntity
 import com.evo.evorez.databinding.ActivityBrowserBinding
@@ -265,6 +266,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var viewModel: BrowserViewModel
     private var homeSearchProgressDrawable: PillProgressBorderDrawable? = null
     private val tabs = mutableListOf<BrowserTab>()
+    private val closingTabIds = HashSet<String>()
     private val tabGroups = mutableListOf<TabGroup>()
     private var activeTabIndex = 0
     private var lastActiveNormalTabId: String? = null
@@ -6384,6 +6386,7 @@ class BrowserActivity : AppCompatActivity() {
 
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (tabRef.webView !== view) return
                 if (DebugPerfMonitor.isEnabled && tabRef == activeTab()) {
                     DebugPerfMonitor.onPageLoadStarted()
                 }
@@ -6445,6 +6448,7 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                if (tabRef.webView !== view) return
                 if (!url.isNullOrBlank()) {
                     val sanitized = TabSessionStore.sanitizeRestorableUrl(url)
                     if (sanitized.isNotEmpty()) tabRef.savedUrl = sanitized
@@ -6477,6 +6481,7 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
+                if (tabRef.webView !== view) return
                 if (view == activeWebView() && !tabRef.isHome) {
                     reconcileFullscreenForActiveTab(urlOverride = url, animated = false)
                 }
@@ -6501,6 +6506,7 @@ class BrowserActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                if (tabRef.webView !== view) return
                 tabRef.isLoading = false
                 tabRef.loadProgress = 100
                 if (DebugPerfMonitor.isEnabled && tabRef == activeTab()) {
@@ -6742,6 +6748,7 @@ class BrowserActivity : AppCompatActivity() {
         wv.webChromeClient = object : WebChromeClient() {
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 super.onReceivedTitle(view, title)
+                if (tabRef.webView !== view) return
                 if (!title.isNullOrBlank()) {
                     tabRef.savedTitle = title
                     schedulePersistTabs()
@@ -6750,6 +6757,7 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
                 super.onReceivedIcon(view, icon)
+                if (tabRef.webView !== view) return
                 if (icon != null && !icon.isRecycled) {
                     val stored = try {
                         val cfg = icon.config
@@ -6771,6 +6779,7 @@ class BrowserActivity : AppCompatActivity() {
             }
 
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (tabRef.webView !== view) return
                 tabRef.loadProgress = newProgress.coerceIn(0, 100)
                 tabRef.isLoading = newProgress < 100
                 if (view == activeWebView()) {
@@ -6810,17 +6819,8 @@ class BrowserActivity : AppCompatActivity() {
             }
 
             override fun onCloseWindow(window: WebView?) {
-                val idx = tabs.indexOfFirst { it.webView == window }
-                if (idx >= 0) {
-                    val parent = tabs[idx].parentTab
-                    closeTab(idx)
-                    if (parent != null) {
-                        val parentIdx = tabs.indexOf(parent)
-                        if (parentIdx >= 0) {
-                            switchToTab(parentIdx)
-                        }
-                    }
-                }
+                val targetTab = tabs.firstOrNull { it.webView === window } ?: return
+                closeTabById(targetTab.id)
             }
 
             override fun onShowFileChooser(
@@ -8111,17 +8111,29 @@ class BrowserActivity : AppCompatActivity() {
         tab.thumbnail?.recycle()
         tab.thumbnail = null
         tab.favicon = null
-        tab.webView?.let { wv ->
+        val wv = tab.webView
+        tab.webView = null
+        if (wv != null) {
             VideoJsBridge.detachFromWebView(wv)
+            wv.webChromeClient = null
+            wv.webViewClient = WebViewClient()
+            wv.setDownloadListener(null)
+            wv.setOnTouchListener(null)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                wv.setOnScrollChangeListener(null)
+            }
+            wv.stopLoading()
+            wv.onPause()
             binding.webContainer.removeView(wv)
             if (tab.isIncognito) {
                 wv.clearHistory()
                 wv.clearFormData()
                 wv.clearCache(true)
             }
-            wv.destroy()
+            mainHandler.post {
+                runCatching { wv.destroy() }
+            }
         }
-        tab.webView = null
     }
 
     private fun updateGroupTabStripPosition(verticalMaxHeightPx: Int = 0) {
@@ -9852,9 +9864,8 @@ class BrowserActivity : AppCompatActivity() {
                     .setInterpolator(DecelerateInterpolator())
                     .withEndAction {
                         cleanupTabChipDragOverlay()
-                        val liveIdx = tabs.indexOfFirst { it.id == draggedTabId }
-                        if (liveIdx >= 0) {
-                            closeTab(liveIdx, allowUndo = true)
+                        if (tabs.any { it.id == draggedTabId }) {
+                            closeTabById(draggedTabId, allowUndo = true)
                         } else {
                             renderGroupTabStrip()
                         }
@@ -9862,9 +9873,8 @@ class BrowserActivity : AppCompatActivity() {
                     .start()
             } else {
                 cleanupTabChipDragOverlay()
-                val liveIdx = tabs.indexOfFirst { it.id == draggedTabId }
-                if (liveIdx >= 0) {
-                    closeTab(liveIdx, allowUndo = true)
+                if (tabs.any { it.id == draggedTabId }) {
+                    closeTabById(draggedTabId, allowUndo = true)
                 } else {
                     renderGroupTabStrip()
                 }
@@ -10301,6 +10311,7 @@ class BrowserActivity : AppCompatActivity() {
                 isFocusable = true
                 contentDescription = "Close tab"
                 setOnClickListener { view ->
+                    view.isEnabled = false
                     val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         HapticFeedbackConstants.CONFIRM
                     } else {
@@ -10308,10 +10319,7 @@ class BrowserActivity : AppCompatActivity() {
                     }
                     view.performHapticFeedback(haptic)
                     dismissGroupChipTrashPopup()
-                    val liveIdx = tabs.indexOfFirst { it.id == tab.id }
-                    if (liveIdx >= 0) {
-                        closeTab(liveIdx)
-                    }
+                    closeTabById(tab.id)
                 }
             }
 
@@ -10543,74 +10551,91 @@ class BrowserActivity : AppCompatActivity() {
         schedulePersistTabs()
     }
 
+    private fun closeTabById(tabId: String, allowUndo: Boolean = true) {
+        if (tabId in closingTabIds) return
+        val liveIndex = tabs.indexOfFirst { it.id == tabId }
+        if (liveIndex >= 0) {
+            closeTab(liveIndex, allowUndo)
+        }
+    }
+
     private fun closeTab(index: Int, allowUndo: Boolean = true) {
         if (index !in tabs.indices) return
-        if (allowUndo) {
-            // Single-tab undo policy: closing another tab finalizes/disposes any prior pending tab immediately.
-            finalizePendingClosedTab()
-        }
-        val wasActive = (index == activeTabIndex)
-        val currentActive = activeTab()
-        val prevGroupId = tabs[index].groupId
-        val prevGroup = prevGroupId?.let { gId -> tabGroups.firstOrNull { it.id == gId } }
-        val prevGroupSnapshot = prevGroup?.copy(tabIds = mutableListOf())
-        val prevGroupOrderIdx = prevGroup?.tabIds?.indexOf(tabs[index].id)?.coerceAtLeast(0) ?: 0
-
-        val removed = tabs.removeAt(index)
-        if (removed.id == lastActiveNormalTabId) {
-            lastActiveNormalTabId = tabs.firstOrNull { !it.isIncognito }?.id
-        }
-        toolbarContrastController.clearTabCache(removed.id)
-        if (removed == customVideoOwnerTab && customVideoView != null) {
-            exitFullscreenVideo()
-        }
-
-        if (allowUndo) {
-            MediaPlaybackCoordinator.onTabClosed(this, removed.id)
-            removed.webView?.let { wv ->
-                wv.onPause()
-                wv.visibility = View.INVISIBLE
-                wv.isClickable = false
-                wv.isFocusable = false
+        val targetId = tabs[index].id
+        if (!closingTabIds.add(targetId)) return
+        try {
+            if (allowUndo) {
+                // Single-tab undo policy: closing another tab finalizes/disposes any prior pending tab immediately.
+                finalizePendingClosedTab()
             }
-            removeTabFromGroup(removed)
-        } else {
-            disposeTabResources(removed)
-            removeTabFromGroup(removed)
-        }
+            val liveIndex = tabs.indexOfFirst { it.id == targetId }
+            if (liveIndex !in tabs.indices) return
+            val wasActive = (liveIndex == activeTabIndex)
+            val currentActive = activeTab()
+            val prevGroupId = tabs[liveIndex].groupId
+            val prevGroup = prevGroupId?.let { gId -> tabGroups.firstOrNull { it.id == gId } }
+            val prevGroupSnapshot = prevGroup?.copy(tabIds = mutableListOf())
+            val prevGroupOrderIdx = prevGroup?.tabIds?.indexOf(targetId)?.coerceAtLeast(0) ?: 0
 
-        var replacementId: String? = null
-        if (tabs.isEmpty()) {
-            openNewTab(null, switchTo = true, isIncognito = false)
-            replacementId = tabs.firstOrNull()?.id
-        } else {
-            val nextIndex = if (wasActive) {
-                val parentIdx = removed.parentTab?.let { tabs.indexOf(it) } ?: -1
-                if (parentIdx >= 0) parentIdx else index.coerceAtMost(tabs.lastIndex)
-            } else {
-                val keptIdx = currentActive?.let { tabs.indexOf(it) } ?: -1
-                if (keptIdx >= 0) keptIdx else activeTabIndex.coerceAtMost(tabs.lastIndex)
+            val removed = tabs.removeAt(liveIndex)
+            if (removed.id == lastActiveNormalTabId) {
+                lastActiveNormalTabId = tabs.firstOrNull { !it.isIncognito }?.id
             }
-            switchToTab(nextIndex)
-        }
+            toolbarContrastController.clearTabCache(removed.id)
+            if (removed == customVideoOwnerTab && customVideoView != null) {
+                exitFullscreenVideo()
+            }
 
-        if (allowUndo) {
-            pendingClosedTab = PendingClosedTab(
-                tab = removed,
-                originalIndex = index,
+            removeTabFromGroup(removed, notifyStrip = false)
+
+            var replacementId: String? = null
+            val nextIndex = TabCloseHelper.resolveNeighbourIndex(
+                remainingSize = tabs.size,
+                closedIndex = liveIndex,
                 wasActive = wasActive,
-                previousGroupId = prevGroupId,
-                previousGroupSnapshot = prevGroupSnapshot,
-                groupOrderIndex = prevGroupOrderIdx,
-                createdReplacementHomeTabId = replacementId
+                parentIndex = removed.parentTab?.let { tabs.indexOf(it) } ?: -1,
+                keptActiveIndex = currentActive?.let { tabs.indexOf(it) } ?: -1,
+                fallbackActiveIndex = activeTabIndex
             )
-            showUndoCloseTabBanner(removed)
-        } else {
-            if (tabs.none { it.isIncognito }) {
-                FastDownloadEngine.clearIncognitoDownloads(this)
-                incognitoDownloadNoticeShownInSession = false
+            if (nextIndex < 0) {
+                openNewTab(null, switchTo = true, isIncognito = false)
+                replacementId = tabs.firstOrNull()?.id
+            } else {
+                switchToTab(nextIndex)
             }
-            schedulePersistTabs()
+
+            if (allowUndo) {
+                MediaPlaybackCoordinator.onTabClosed(this, removed.id)
+                removed.webView?.let { wv ->
+                    wv.onPause()
+                    wv.visibility = View.INVISIBLE
+                    wv.isClickable = false
+                    wv.isFocusable = false
+                }
+            } else {
+                disposeTabResources(removed)
+            }
+
+            if (allowUndo) {
+                pendingClosedTab = PendingClosedTab(
+                    tab = removed,
+                    originalIndex = liveIndex,
+                    wasActive = wasActive,
+                    previousGroupId = prevGroupId,
+                    previousGroupSnapshot = prevGroupSnapshot,
+                    groupOrderIndex = prevGroupOrderIdx,
+                    createdReplacementHomeTabId = replacementId
+                )
+                showUndoCloseTabBanner(removed)
+            } else {
+                if (tabs.none { it.isIncognito }) {
+                    FastDownloadEngine.clearIncognitoDownloads(this)
+                    incognitoDownloadNoticeShownInSession = false
+                }
+                schedulePersistTabs()
+            }
+        } finally {
+            closingTabIds.remove(targetId)
         }
     }
 
@@ -10670,17 +10695,8 @@ class BrowserActivity : AppCompatActivity() {
         val incognitoIndices = tabs.indices.filter { tabs[it].isIncognito }.sortedDescending()
         for (idx in incognitoIndices) {
             val removed = tabs.removeAt(idx)
-            removed.thumbnail?.recycle()
-            removed.thumbnail = null
-            removed.webView?.let { wv ->
-                binding.webContainer.removeView(wv)
-                wv.clearHistory()
-                wv.clearFormData()
-                wv.clearCache(true)
-                wv.destroy()
-            }
-            removed.webView = null
-            removeTabFromGroup(removed)
+            removeTabFromGroup(removed, notifyStrip = false)
+            disposeTabResources(removed)
         }
         runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
         FastDownloadEngine.clearIncognitoDownloads(this)
@@ -10689,7 +10705,7 @@ class BrowserActivity : AppCompatActivity() {
         if (tabs.isEmpty()) {
             openNewTab(null, switchTo = true, isIncognito = false)
         } else {
-            switchToTab(activeTabIndex.coerceAtMost(tabs.lastIndex))
+            switchToTab(activeTabIndex.coerceIn(0, tabs.lastIndex))
         }
         schedulePersistTabs()
         Toast.makeText(this, "Closed Private session", Toast.LENGTH_SHORT).show()
@@ -10701,18 +10717,7 @@ class BrowserActivity : AppCompatActivity() {
         tabs.clear()
         tabGroups.clear()
         for (tab in all) {
-            tab.thumbnail?.recycle()
-            tab.thumbnail = null
-            tab.webView?.let { wv ->
-                binding.webContainer.removeView(wv)
-                if (tab.isIncognito) {
-                    wv.clearHistory()
-                    wv.clearFormData()
-                    wv.clearCache(true)
-                }
-                wv.destroy()
-            }
-            tab.webView = null
+            disposeTabResources(tab)
         }
         runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
         FastDownloadEngine.clearIncognitoDownloads(this)
@@ -11829,9 +11834,10 @@ class BrowserActivity : AppCompatActivity() {
                             touchHelper.startDrag(holder)
                             true
                         }
-                        row.findViewById<android.widget.ImageButton>(android.R.id.button1).setOnClickListener {
+                        row.findViewById<android.widget.ImageButton>(android.R.id.button1).setOnClickListener { btn ->
                             val pos = holder.bindingAdapterPosition
-                            if (pos in list.indices) {
+                            if (pos != RecyclerView.NO_POSITION && pos in list.indices) {
+                                btn.isEnabled = false
                                 list.removeAt(pos)
                                 notifyItemRemoved(pos)
                             }
@@ -14017,23 +14023,8 @@ class BrowserActivity : AppCompatActivity() {
         var closedIncognito = false
         for (idx in indicesToClose) {
             val removed = tabs.removeAt(idx)
-            if (removed == customVideoOwnerTab && customVideoView != null) {
-                exitFullscreenVideo()
-            }
-            removed.thumbnail?.recycle()
-            removed.thumbnail = null
-            removed.webView?.let { wv ->
-                binding.webContainer.removeView(wv)
-                if (removed.isIncognito) {
-                    wv.clearHistory()
-                    wv.clearFormData()
-                    wv.clearCache(true)
-                }
-                wv.destroy()
-            }
-            removed.webView = null
-            MediaPlaybackCoordinator.onTabClosed(this, removed.id)
-            removeTabFromGroup(removed)
+            removeTabFromGroup(removed, notifyStrip = false)
+            disposeTabResources(removed)
             if (removed.isIncognito) closedIncognito = true
         }
 
@@ -14672,23 +14663,8 @@ class BrowserActivity : AppCompatActivity() {
         var closedIncognito = false
         for (idx in indicesToClose) {
             val removed = tabs.removeAt(idx)
-            if (removed == customVideoOwnerTab && customVideoView != null) {
-                exitFullscreenVideo()
-            }
-            removed.thumbnail?.recycle()
-            removed.thumbnail = null
-            removed.webView?.let { wv ->
-                binding.webContainer.removeView(wv)
-                if (removed.isIncognito) {
-                    wv.clearHistory()
-                    wv.clearFormData()
-                    wv.clearCache(true)
-                }
-                wv.destroy()
-            }
-            removed.webView = null
-            MediaPlaybackCoordinator.onTabClosed(this, removed.id)
-            removeTabFromGroup(removed)
+            removeTabFromGroup(removed, notifyStrip = false)
+            disposeTabResources(removed)
             if (removed.isIncognito) closedIncognito = true
         }
         if (closedIncognito) {
@@ -15064,8 +15040,9 @@ class BrowserActivity : AppCompatActivity() {
                     cornerDp = 12f,
                     fillOverride = if (dark) Color.argb(185, 28, 28, 30) else Color.argb(200, 255, 255, 255)
                 )
-                setOnClickListener {
-                    closeTab(index)
+                setOnClickListener { closeBtn ->
+                    closeBtn.isEnabled = false
+                    closeTabById(tab.id)
                     renderTabCards()
                 }
             }
@@ -15701,12 +15678,9 @@ class BrowserActivity : AppCompatActivity() {
                 enterTabSelectionMode(initialTabId = tab.id)
             }
             addAction("Close Tab", R.drawable.ic_close, dangerColor, textOverride = dangerColor) {
-                val idx = tabs.indexOfFirst { it.id == tab.id }
-                if (idx >= 0) {
-                    closeTab(idx)
-                    if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
-                        renderTabCards()
-                    }
+                closeTabById(tab.id)
+                if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+                    renderTabCards()
                 }
             }
 
@@ -18241,7 +18215,7 @@ class BrowserActivity : AppCompatActivity() {
 
         // 3. If tab was opened from another tab, close it and return to parent tab
         if (!tab.isHome && tab.parentTab != null && tabs.contains(tab.parentTab)) {
-            closeTab(activeTabIndex)
+            closeTabById(tab.id)
             return true
         }
 
