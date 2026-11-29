@@ -16,7 +16,7 @@ class MediaActionReceiver : BroadcastReceiver() {
                 MediaPlaybackCoordinator.togglePlayPause(appContext, source = "pip")
             }
             ACTION_CLOSE -> {
-                MediaPlaybackCoordinator.stopAndClose(appContext, reason = "user_toggle")
+                MediaPlaybackCoordinator.stopAndClose(appContext, reason = MediaPauseReason.USER, detail = "notification_close")
             }
         }
     }

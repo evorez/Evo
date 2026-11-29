@@ -17694,7 +17694,11 @@ class BrowserActivity : AppCompatActivity() {
 
                 // 2. Stop media & dispose outgoing tabs/WebViews cleanly on main thread
                 runCatching { ProfileManager.getCookieManager(prevProfileId).flush() }
-                MediaPlaybackCoordinator.stopAndClose(this@BrowserActivity, reason = "profile_switch")
+                MediaPlaybackCoordinator.stopAndClose(
+                    this@BrowserActivity,
+                    reason = com.evo.evorez.media.MediaPauseReason.USER,
+                    detail = "profile_switch"
+                )
                 exitFullscreenVideo()
                 hideSavePasswordBanner()
                 hideAutofillBar()

@@ -265,7 +265,7 @@ object MediaPlaybackCoordinator {
     }
 
     fun onActivityFinishing(context: Context) {
-        stopAndClose(context, reason = "activity_finishing")
+        stopAndClose(context, reason = MediaPauseReason.SERVICE_STOP, detail = "activity_finishing")
     }
 
     internal fun markServiceStopped() {
