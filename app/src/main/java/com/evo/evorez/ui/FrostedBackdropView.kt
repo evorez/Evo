@@ -143,8 +143,8 @@ class FrostedBackdropView @JvmOverloads constructor(
                 val g = Color.green(tintColor) / 255f
                 val b = Color.blue(tintColor) / 255f
                 shader.setFloatUniform("uTint", r, g, b, a)
-                shader.setFloatUniform("uRimSpecAlpha", if (isDark) 0.34f else 0.48f)
-                shader.setFloatUniform("uCoreSoftenPx", if (isSheet) 0f else radiusPx * 0.42f)
+                shader.setFloatUniform("uRimSpecAlpha", if (isDark) 0.28f else 0.42f)
+                shader.setFloatUniform("uCoreSoftenPx", if (isSheet) 0f else radiusPx * 0.36f)
                 val liquidFx = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
                 val chained = RenderEffect.createChainEffect(liquidFx, blurSatFx)
                 cachedLiquidEffect = chained
@@ -211,19 +211,19 @@ class FrostedBackdropView @JvmOverloads constructor(
                     float gLen = length(grad);
                     float2 n = (gLen > 0.0001) ? (grad / gLen) : float2(0.0, -1.0);
 
-                    float bezel = min(max(uBezelWidth, 1.0), min(halfSize.x, halfSize.y) * 0.78);
+                    float bezel = min(max(uBezelWidth, 1.0), min(halfSize.x, halfSize.y) * 0.72);
                     float t = clamp(1.0 - depth / bezel, 0.0, 1.0);
-                    float bend = pow(t, 1.55);
+                    float lensSlope = sin(t * 1.5707963);
 
-                    // Convex Apple Liquid Glass optics:
-                    // - Outer meniscus pulls external shapes smoothly inward around curved edges (+n)
-                    // - Capsule dome magnifies & curves lines crossing straight edges (-normP)
+                    // Clean Apple App Store plano-convex lens refraction:
+                    // - Smooth inward edge bending (-n) stays strictly inside behind-glass pixels
+                    // - Gentle capsule dome magnification (-normP) curves lines across the whole pill
                     float2 normP = p / max(halfSize, float2(1.0));
-                    float2 domeOffset = -normP * (uRefractStrength * (0.14 + 0.30 * bend));
-                    float2 edgeOffset = n * (uRefractStrength * bend);
-                    float2 dispOffset = n * (uDispersion * bend);
+                    float2 edgeBend = -n * (uRefractStrength * lensSlope * 0.85);
+                    float2 domeMagnify = -normP * (uRefractStrength * 0.24 * (1.0 - t * 0.35));
+                    float2 dispOffset = -n * (uDispersion * pow(t, 2.2));
 
-                    float2 baseCoord = clamp(fragCoord + domeOffset + edgeOffset, float2(0.0), uMaxBounds);
+                    float2 baseCoord = clamp(fragCoord + edgeBend + domeMagnify, float2(0.0), uMaxBounds);
                     float2 rCoord = clamp(baseCoord + dispOffset, float2(0.0), uMaxBounds);
                     float2 bCoord = clamp(baseCoord - dispOffset, float2(0.0), uMaxBounds);
 
@@ -232,8 +232,8 @@ class FrostedBackdropView @JvmOverloads constructor(
                     half4 cB = backdrop.eval(bCoord);
                     half3 refracted = half3(cR.r, cG.g, cB.b);
 
-                    // Gentle 4-tap core softening inside the pill interior while keeping rim bending sharp
-                    float coreMask = smoothstep(0.55, 0.05, t);
+                    // Smooth interior softness while keeping curved rim refraction crisp
+                    float coreMask = smoothstep(0.65, 0.08, t);
                     if (uCoreSoftenPx > 0.5 && coreMask > 0.02) {
                         float s = uCoreSoftenPx * coreMask;
                         half3 avgCore = (
@@ -242,23 +242,24 @@ class FrostedBackdropView @JvmOverloads constructor(
                             backdrop.eval(clamp(baseCoord + float2(s, -s), float2(0.0), uMaxBounds)).rgb +
                             backdrop.eval(clamp(baseCoord + float2(-s, -s), float2(0.0), uMaxBounds)).rgb
                         ) * half(0.25);
-                        refracted = mix(refracted, avgCore, half(0.55 * coreMask));
+                        refracted = mix(refracted, avgCore, half(0.45 * coreMask));
                     }
 
-                    float outerShade = smoothstep(0.0, bezel * 0.34, depth);
-                    float edgeContrast = mix(uIsDark > 0.5 ? 0.84 : 0.93, 1.0, outerShade);
-                    refracted *= half(edgeContrast);
-
+                    // Translucent glass wash (25% tint)
                     half3 glassColor = mix(refracted, half3(uTint.rgb), half(uTint.a));
 
-                    float rimMask = pow(t, 2.5);
-                    float topLight = clamp((-n.y * 0.72 - n.x * 0.38) * 0.5 + 0.5, 0.0, 1.0);
-                    float bottomBounce = clamp((n.y * 0.85 + n.x * 0.20) * 0.5 + 0.5, 0.0, 1.0) * 0.52;
-                    float specular = rimMask * (pow(topLight, 1.5) + bottomBounce) * uRimSpecAlpha;
+                    // Luminous internal bezel thickness bounce + Apple diagonal specular caustics
+                    float innerBounce = pow(t, 1.45) * (1.0 - pow(t, 3.2));
+                    glassColor += half3(innerBounce * (uIsDark > 0.5 ? 0.055 : 0.085));
+
+                    float diagTopLeft = clamp(-n.x * 0.52 - n.y * 0.85, 0.0, 1.0);
+                    float diagBotRight = clamp(n.x * 0.52 + n.y * 0.85, 0.0, 1.0);
+                    float rimMask = pow(t, 3.0);
+                    float specular = rimMask * (pow(diagTopLeft, 1.45) + pow(diagBotRight, 1.8) * 0.62) * uRimSpecAlpha;
                     glassColor += half3(specular);
 
-                    float upperSheen = clamp(1.0 - (p.y + halfSize.y) / max(rectSize.y * 0.56, 1.0), 0.0, 1.0);
-                    glassColor += half3(upperSheen * upperSheen * (uIsDark > 0.5 ? 0.055 : 0.08));
+                    float upperSheen = clamp(1.0 - (p.y + halfSize.y) / max(rectSize.y * 0.48, 1.0), 0.0, 1.0);
+                    glassColor += half3(upperSheen * upperSheen * (uIsDark > 0.5 ? 0.04 : 0.065));
 
                     return half4(clamp(glassColor, half3(0.0), half3(1.0)), half(1.0));
                 }
@@ -291,6 +292,8 @@ class FrostedBackdropView @JvmOverloads constructor(
     private var specularTopColor = Color.TRANSPARENT
     private var specularBottomColor = Color.TRANSPARENT
     private var innerDepthRimColor = Color.TRANSPARENT
+    private var cachedRimGradLeft = Float.NaN
+    private var cachedRimGradRight = Float.NaN
     private var cachedRimGradTop = Float.NaN
     private var cachedRimGradBottom = Float.NaN
     private var cachedRimSpecTop = 0
@@ -399,6 +402,8 @@ class FrostedBackdropView @JvmOverloads constructor(
         this.specularTopColor = specularTopColor
         this.specularBottomColor = specularBottomColor
         this.innerDepthRimColor = innerDepthRimColor
+        this.cachedRimGradLeft = Float.NaN
+        this.cachedRimGradRight = Float.NaN
         this.cachedRimGradTop = Float.NaN
         progressDrawable.setCornerRadiiDp(topCornerDp, bottomCornerDp)
 
@@ -680,7 +685,7 @@ class FrostedBackdropView @JvmOverloads constructor(
                 val effectiveBlurDp = blurRadiusDp
                 val radiusPx = (effectiveBlurDp * density).coerceIn(1f, 160f)
                 val effectiveSaturation = if (liquidGlassEnabled) {
-                    maxOf(saturationBoost, 2.15f)
+                    maxOf(saturationBoost, 1.62f)
                 } else {
                     saturationBoost
                 }
@@ -800,27 +805,31 @@ class FrostedBackdropView @JvmOverloads constructor(
 
         if (borderMode != BorderMode.NONE && borderColor != Color.TRANSPARENT) {
             val density = resources.displayMetrics.density
-            val strokePx = ((if (liquidGlassEnabled) maxOf(borderWidthDp, 1.05f) else borderWidthDp) * density)
+            val strokePx = ((if (liquidGlassEnabled) maxOf(borderWidthDp, 0.85f) else borderWidthDp) * density)
                 .coerceAtLeast(1f)
             val half = strokePx * 0.5f
             val useGradientRim = liquidGlassEnabled && specularTopColor != Color.TRANSPARENT
             if (useGradientRim) {
-                if (cachedRimGradTop != activeTop ||
+                if (cachedRimGradLeft != activeLeft ||
+                    cachedRimGradRight != activeRight ||
+                    cachedRimGradTop != activeTop ||
                     cachedRimGradBottom != activeBottom ||
                     cachedRimSpecTop != specularTopColor ||
                     cachedRimSpecMid != borderColor ||
                     cachedRimSpecBot != specularBottomColor ||
                     cachedRimShader == null
                 ) {
+                    cachedRimGradLeft = activeLeft
+                    cachedRimGradRight = activeRight
                     cachedRimGradTop = activeTop
                     cachedRimGradBottom = activeBottom
                     cachedRimSpecTop = specularTopColor
                     cachedRimSpecMid = borderColor
                     cachedRimSpecBot = specularBottomColor
                     cachedRimShader = LinearGradient(
-                        0f, activeTop, 0f, activeBottom,
+                        activeLeft, activeTop, activeRight * 0.35f, activeBottom,
                         intArrayOf(specularTopColor, borderColor, specularBottomColor),
-                        floatArrayOf(0f, 0.48f, 1f),
+                        floatArrayOf(0f, 0.45f, 1f),
                         Shader.TileMode.CLAMP
                     )
                 }

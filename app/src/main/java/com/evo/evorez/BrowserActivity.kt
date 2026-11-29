@@ -2221,17 +2221,8 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun isHomepageTabBarInline(
-        placement: PrefsManager.TabBarPlacement = prefs.tabBarPlacement
-    ): Boolean {
-        if (!shouldHideOmniboxPillOnStartPage()) return false
-        if (prefs.barStyle != PrefsManager.BarStyle.FLOATING) return false
-        if (binding.evoToolbarContainer.visibility != View.VISIBLE) return false
-        val layoutMode = effectiveToolbarLayoutMode()
-        return (layoutMode == PrefsManager.BrowserBarLayout.COMPACT &&
-            placement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL) ||
-            (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
-                placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL)
-    }
+        @Suppress("UNUSED_PARAMETER") placement: PrefsManager.TabBarPlacement = prefs.tabBarPlacement
+    ): Boolean = false
 
     private fun canAutoHideActiveTab(): Boolean {
         if (!prefs.scrollMinimizeToolbar) return false
@@ -2701,14 +2692,11 @@ class BrowserActivity : AppCompatActivity() {
             if (!animate) {
                 addressBarMorphController.setExpanded(expanded = !hidden, animated = false)
                 renderGroupTabStrip()
+                updateGroupTabStripPosition()
             } else {
-                if (hidden && isGroupTabStripAttachedToToolbarEdge()) {
-                    if (binding.groupTabStripBar.visibility != View.GONE) {
-                        binding.groupTabStripBar.visibility = View.GONE
-                    }
-                    activeGroupChipView = null
-                }
                 addressBarMorphController.setExpanded(expanded = !hidden, animated = true)
+                renderGroupTabStrip()
+                updateGroupTabStripPosition()
             }
             if (hidden) {
                 cancelIdleAutoMinimize()
@@ -2752,8 +2740,10 @@ class BrowserActivity : AppCompatActivity() {
                 binding.evoToolbarContainer.visibility = View.GONE
                 suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
                 updateWebContainerBounds()
+                updateGroupTabStripPosition()
                 updateEdgeHandleVisibility()
             } else {
+                updateGroupTabStripPosition()
                 binding.evoToolbarContainer.visibility = View.VISIBLE
                 binding.evoToolbarContainer.animate()
                     .translationY(offscreenY)
@@ -2765,6 +2755,7 @@ class BrowserActivity : AppCompatActivity() {
                         binding.evoToolbarContainer.visibility = View.GONE
                         suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
                         updateWebContainerBounds()
+                        updateGroupTabStripPosition()
                         updateEdgeHandleVisibility()
                     }
                     .start()
@@ -2781,7 +2772,9 @@ class BrowserActivity : AppCompatActivity() {
                 binding.evoToolbarContainer.alpha = 1f
                 suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
                 updateWebContainerBounds()
+                updateGroupTabStripPosition()
             } else {
+                updateGroupTabStripPosition()
                 if (binding.evoToolbarContainer.translationY == 0f) {
                     binding.evoToolbarContainer.translationY = offscreenY
                 }
@@ -2801,6 +2794,7 @@ class BrowserActivity : AppCompatActivity() {
                         if (gen != barAnimGeneration) return@withEndAction
                         suppressScrollEventsUntilMs = SystemClock.uptimeMillis() + 260L
                         updateWebContainerBounds()
+                        updateGroupTabStripPosition()
                     }
                     .start()
             }
@@ -3772,26 +3766,26 @@ class BrowserActivity : AppCompatActivity() {
         }
         val effectiveBlurDp = when {
             !canHardwareBlur -> blurRadiusDp
-            isSheetSurface -> maxOf(blurRadiusDp, 24f)
-            else -> 12f
+            isSheetSurface -> maxOf(blurRadiusDp, 22f)
+            else -> 9.5f
         }
         view.configureSurface(
             source = if (canHardwareBlur) backdropSource else null,
             blurMode = canHardwareBlur,
             blurRadiusDp = effectiveBlurDp,
-            saturationBoost = if (isSheetSurface) 2.0f else 2.15f,
+            saturationBoost = if (isSheetSurface) 1.68f else 1.62f,
             tintOverlayColor = if (useOpaqueFallback) Color.TRANSPARENT else liveTint,
             fallbackFillColor = fallbackFill,
             windowClearColor = windowClear,
             borderColor = palette.rimColor,
-            borderWidthDp = 1.15f,
+            borderWidthDp = 0.85f,
             borderMode = borderMode,
             topCornerDp = topCornerRadiusDp,
             bottomCornerDp = bottomCornerRadiusDp,
             liquidGlassEnabled = canHardwareBlur,
-            refractionBezelDp = if (isSheetSurface) 24f else 15f,
-            refractionStrengthDp = if (isSheetSurface) 21f else 24f,
-            dispersionDp = if (isSheetSurface) 2.8f else 3.2f,
+            refractionBezelDp = if (isSheetSurface) 20f else 12f,
+            refractionStrengthDp = if (isSheetSurface) 14f else 11.5f,
+            dispersionDp = if (isSheetSurface) 1.6f else 1.65f,
             isDarkTheme = isDark,
             isSheetGlass = isSheetSurface,
             specularTopColor = palette.specularTopColor,
@@ -4475,7 +4469,7 @@ class BrowserActivity : AppCompatActivity() {
                 accentTintColor = accentTint,
                 forceLiquidGlass = useLiquidSearchBar
             )
-            EvoGlassHelper.applySoftShadow(pill, 0f)
+            EvoGlassHelper.applySoftShadow(pill, if (useLiquidSearchBar) 5f else 0f)
         }
     }
 
@@ -8247,19 +8241,21 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val horizontalH = (42 * density).toInt()
-        val inlineOnHomepage = isHomepageTabBarInline(placement)
-        val sideMarginH = if (inlineOnHomepage) {
-            maxOf(lastInsetLeftPx, lastInsetRightPx) + (72 * density).roundToInt()
+        val sideMarginH = maxOf(lastInsetLeftPx, lastInsetRightPx) + (16 * density).roundToInt()
+        val effectiveBarH = if (isBarHiddenByScroll && prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.MINIMIZE) {
+            if (layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) {
+                barH
+            } else {
+                AddressBarMorphController.minimalHeightPx(density)
+            }
         } else {
-            (16 * density).toInt()
+            barH
         }
+        val isToolbarActuallyVisible = binding.evoToolbarContainer.visibility == View.VISIBLE &&
+            !(isBarHiddenByScroll && prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.HIDE)
         if (placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL) {
-            val desiredTop = if (inlineOnHomepage) {
-                lastInsetTopPx + barVerticalGapPx(layoutMode)
-            } else if (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
-                binding.evoToolbarContainer.visibility == View.VISIBLE
-            ) {
-                lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + gap
+            val desiredTop = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && isToolbarActuallyVisible) {
+                lastInsetTopPx + barVerticalGapPx(layoutMode) + effectiveBarH + gap
             } else {
                 lastInsetTopPx + (10 * density).toInt()
             }
@@ -8281,12 +8277,8 @@ class BrowserActivity : AppCompatActivity() {
                 binding.groupTabStripBar.layoutParams = lp
             }
         } else {
-            val desiredBottom = if (inlineOnHomepage) {
-                bottomToolbarGapPx()
-            } else if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
-                binding.evoToolbarContainer.visibility == View.VISIBLE
-            ) {
-                bottomToolbarGapPx() + barH + gap
+            val desiredBottom = if (layoutMode != PrefsManager.BrowserBarLayout.TOP && isToolbarActuallyVisible) {
+                bottomToolbarGapPx() + effectiveBarH + gap
             } else {
                 lastSystemBottomPx + (12 * density).toInt()
             }
@@ -8593,17 +8585,11 @@ class BrowserActivity : AppCompatActivity() {
         val isVertical = placement == PrefsManager.TabBarPlacement.LEFT_VERTICAL ||
             placement == PrefsManager.TabBarPlacement.RIGHT_VERTICAL
         val layoutMode = effectiveToolbarLayoutMode()
-        val attachedToToolbarEdge =
-            (placement == PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL &&
-                layoutMode != PrefsManager.BrowserBarLayout.TOP) ||
-                (placement == PrefsManager.TabBarPlacement.TOP_HORIZONTAL &&
-                    layoutMode == PrefsManager.BrowserBarLayout.TOP)
         val shouldHide = active == null ||
             group == null ||
             isFullscreenVideoActive() ||
             isInPictureInPictureMode ||
             shouldHideBarForIme() ||
-            (attachedToToolbarEdge && (isBarHiddenByScroll || binding.evoToolbarContainer.visibility != View.VISIBLE)) ||
             binding.tabSwitcherOverlay.visibility == View.VISIBLE ||
             binding.bottomSheetMenuOverlay.visibility == View.VISIBLE ||
             binding.shieldsOverlay.visibility == View.VISIBLE ||
@@ -8715,12 +8701,13 @@ class BrowserActivity : AppCompatActivity() {
                 isDark = dark,
                 isIncognito = active.isIncognito,
                 opaqueSurfaceColor = opaqueSurfaceColorForTheme(dark, active.isIncognito),
-                blurRadiusDp = 12f,
+                blurRadiusDp = 9.5f,
                 topCornerRadiusDp = cornerDp,
                 bottomCornerRadiusDp = cornerDp,
                 borderMode = FrostedBackdropView.BorderMode.ALL,
                 forceLiquidGlass = true
             )
+            EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, 6f)
         } else {
             binding.groupTabStripBar.configureSurface(
                 source = if (useBlurTabBar) binding.browserBackdropSource else null,
@@ -9190,17 +9177,20 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val topMarginZone = if (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
-            binding.evoToolbarContainer.visibility == View.VISIBLE
-        ) {
-            lastInsetTopPx + barVerticalGapPx(layoutMode) + barH + gap
+        val effectiveBarH = if (isBarHiddenByScroll && prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.MINIMIZE) {
+            if (layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) barH else AddressBarMorphController.minimalHeightPx(density)
+        } else {
+            barH
+        }
+        val isToolbarActuallyVisible = binding.evoToolbarContainer.visibility == View.VISIBLE &&
+            !(isBarHiddenByScroll && prefs.scrollToolbarMode == PrefsManager.ScrollToolbarMode.HIDE)
+        val topMarginZone = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && isToolbarActuallyVisible) {
+            lastInsetTopPx + barVerticalGapPx(layoutMode) + effectiveBarH + gap
         } else {
             lastInsetTopPx + (10 * density).toInt()
         }
-        val bottomMarginZone = if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
-            binding.evoToolbarContainer.visibility == View.VISIBLE
-        ) {
-            bottomToolbarGapPx() + barH + gap
+        val bottomMarginZone = if (layoutMode != PrefsManager.BrowserBarLayout.TOP && isToolbarActuallyVisible) {
+            bottomToolbarGapPx() + effectiveBarH + gap
         } else {
             lastSystemBottomPx + (12 * density).toInt()
         }
