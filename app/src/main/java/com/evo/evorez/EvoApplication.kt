@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.webkit.WebView
 import com.evo.evorez.net.SecureDnsEngine
+import com.evo.evorez.profiles.ProfileManager
 
 class EvoApplication : Application() {
     override fun onCreate() {
@@ -11,6 +12,7 @@ class EvoApplication : Application() {
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             WebView.setWebContentsDebuggingEnabled(true)
         }
+        ProfileManager.prunePendingWebViewProfiles(this)
         DebugPerfMonitor.init(this)
         val prefs = PrefsManager(this)
         prefs.runStartupMigrations(this)

@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.evo.evorez.profiles.ProfileManager
 
 class LauncherActivity : AppCompatActivity() {
 
@@ -14,6 +15,23 @@ class LauncherActivity : AppCompatActivity() {
 
         val prefs = PrefsManager(this)
         when (intent?.action) {
+            ProfileManager.ACTION_OPEN_PROFILE -> {
+                if (!prefs.onboardingDone) {
+                    openOnboarding()
+                } else {
+                    val reqProfileId = intent?.getStringExtra(ProfileManager.EXTRA_PROFILE_ID)
+                    startActivity(
+                        Intent(this, BrowserActivity::class.java).apply {
+                            action = ProfileManager.ACTION_OPEN_PROFILE
+                            if (!reqProfileId.isNullOrBlank()) {
+                                putExtra(ProfileManager.EXTRA_PROFILE_ID, reqProfileId)
+                            }
+                            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                    )
+                    finish()
+                }
+            }
             ACTION_OPEN_SETTINGS -> openAppearance()
             ACTION_TOGGLE_THEME -> {
                 val isCurrentlyDark = when (prefs.themeMode) {

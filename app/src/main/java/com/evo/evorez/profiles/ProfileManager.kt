@@ -1,28 +1,37 @@
 package com.evo.evorez.profiles
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Build
 import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.WebStorage
 import android.webkit.WebView
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.drawable.IconCompat
 import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.evo.evorez.FastDownloadEngine
+import com.evo.evorez.LauncherActivity
 import com.evo.evorez.PrefsManager
 import com.evo.evorez.TabSessionStore
+import com.evo.evorez.browser.SiteShortcutHelper
 import com.evo.evorez.data.db.BrowserDatabase
 import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.FontManager
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.security.SecureRandom
 
 object ProfileManager {
@@ -31,9 +40,12 @@ object ProfileManager {
     const val DEFAULT_PROFILE_ID = "default"
     const val DEFAULT_PROFILE_NAME = "Default"
     const val DEFAULT_COLOR_HEX = "#0A66C2"
+    const val ACTION_OPEN_PROFILE = "com.evo.evorez.ACTION_OPEN_PROFILE"
+    const val EXTRA_PROFILE_ID = "extra_profile_id"
     private const val PREFS_FILE = "evo_profiles_v1"
     private const val KEY_PROFILES_JSON = "profiles_json"
     private const val KEY_ACTIVE_ID = "active_profile_id"
+    private const val KEY_PENDING_WEBVIEW_DELETES = "pending_webview_profile_deletes"
     private val ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789".toCharArray()
     private val rng = SecureRandom()
 
@@ -293,6 +305,135 @@ object ProfileManager {
         saveProfiles(context, list, commitSync = true)
         logSafe("updated appearance id=$profileId")
         return true
+    }
+
+    fun prunePendingWebViewProfiles(context: Context) {
+        val sp = prefs(context)
+        val pending = sp.getStringSet(KEY_PENDING_WEBVIEW_DELETES, null)?.toMutableSet() ?: return
+        if (pending.isEmpty()) return
+        if (!isMultiProfileSupported()) return
+        val remaining = mutableSetOf<String>()
+        try {
+            val store = ProfileStore.getInstance()
+            for (wvName in pending) {
+                if (wvName == Profile.DEFAULT_PROFILE_NAME) continue
+                try {
+                    store.deleteProfile(wvName)
+                    logSafe("pruned deferred WebView profile name=$wvName")
+                } catch (_: IllegalStateException) {
+                    remaining.add(wvName)
+                } catch (_: Throwable) {
+                }
+            }
+        } catch (_: Throwable) {
+            return
+        }
+        sp.edit().putStringSet(KEY_PENDING_WEBVIEW_DELETES, remaining).apply()
+    }
+
+    fun deleteProfileDataAndRegistry(context: Context, profileId: String): Boolean {
+        val clean = sanitizeProfileId(profileId)
+        if (clean == DEFAULT_PROFILE_ID) return false
+        val appCtx = context.applicationContext
+        val list = getProfiles(appCtx).toMutableList()
+        val target = list.firstOrNull { it.id == clean } ?: return false
+        val wvName = target.webViewProfileName
+
+        list.removeAll { it.id == clean }
+        saveProfiles(appCtx, list, commitSync = true)
+        if (getActiveProfileId(appCtx) == clean) {
+            setActiveProfileId(appCtx, DEFAULT_PROFILE_ID)
+        }
+
+        // Wipe Evo-managed per-profile data immediately.
+        runCatching { BrowserDatabase.closeForProfile(clean) }
+        runCatching { appCtx.deleteDatabase(BrowserDatabase.dbNameForProfile(clean)) }
+        runCatching { PasswordVault.deleteForProfile(appCtx, clean) }
+        runCatching { TabSessionStore.clearSessionBlocking(appCtx, clean) }
+        runCatching { PrefsManager(appCtx).clearProfileData(clean) }
+        runCatching { FastDownloadEngine.removeProfileItemsFromMemory(appCtx, clean) }
+        runCatching { File(appCtx.filesDir, "profiles/$clean").deleteRecursively() }
+        runCatching { ShortcutManagerCompat.removeDynamicShortcuts(appCtx, listOf("profile_$clean")) }
+
+        // Wipe Chromium WebView profile on disk if unloaded; otherwise wipe cookies/storage & defer disk removal.
+        if (isMultiProfileSupported()) {
+            var deletedNow = false
+            try {
+                ProfileStore.getInstance().deleteProfile(wvName)
+                deletedNow = true
+            } catch (_: IllegalStateException) {
+                deletedNow = false
+            } catch (_: Throwable) {
+                deletedNow = false
+            }
+            if (!deletedNow) {
+                runCatching {
+                    val cm = getCookieManager(clean)
+                    cm.removeAllCookies { runCatching { cm.flush() } }
+                }
+                runCatching { getWebStorage(clean).deleteAllData() }
+                runCatching { getGeolocationPermissions(clean).clearAll() }
+                val sp = prefs(appCtx)
+                val pending = (sp.getStringSet(KEY_PENDING_WEBVIEW_DELETES, emptySet()) ?: emptySet()).toMutableSet()
+                pending.add(wvName)
+                sp.edit().putStringSet(KEY_PENDING_WEBVIEW_DELETES, pending).commit()
+            }
+            logSafe("deleted id=$clean webViewDeletedNow=$deletedNow")
+        } else {
+            logSafe("deleted id=$clean multiSupported=false")
+        }
+        return true
+    }
+
+    fun syncDynamicProfileShortcuts(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
+        val appCtx = context.applicationContext
+        try {
+            val profiles = getProfiles(appCtx)
+            if (profiles.size <= 1) {
+                ShortcutManagerCompat.setDynamicShortcuts(appCtx, emptyList())
+                return
+            }
+            val maxTotal = ShortcutManagerCompat.getMaxShortcutCountPerActivity(appCtx).coerceAtLeast(3)
+            val staticCount = 3
+            val maxDynamic = (maxTotal - staticCount).coerceIn(1, 3)
+            val targets = profiles.filter { !it.isDefault }.take(maxDynamic)
+            val shortcuts = targets.map { profile ->
+                val intent = Intent(appCtx, LauncherActivity::class.java).apply {
+                    action = ACTION_OPEN_PROFILE
+                    putExtra(EXTRA_PROFILE_ID, profile.id)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                val bmp = createAvatarBitmap(appCtx, profile, 128)
+                ShortcutInfoCompat.Builder(appCtx, "profile_${profile.id}")
+                    .setShortLabel(profile.name.take(24))
+                    .setLongLabel("Open ${profile.name}")
+                    .setIcon(IconCompat.createWithBitmap(bmp))
+                    .setIntent(intent)
+                    .build()
+            }
+            ShortcutManagerCompat.setDynamicShortcuts(appCtx, shortcuts)
+        } catch (t: Throwable) {
+            logSafe("syncDynamicProfileShortcuts failed err=${t.javaClass.simpleName}")
+        }
+    }
+
+    fun requestPinProfileShortcut(context: Context, profile: BrowserProfile): Boolean {
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return false
+        val intent = Intent(context, LauncherActivity::class.java).apply {
+            action = ACTION_OPEN_PROFILE
+            putExtra(EXTRA_PROFILE_ID, profile.id)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val bmp = createAvatarBitmap(context, profile, 192)
+        val shortcut = ShortcutInfoCompat.Builder(context, "pin_profile_${profile.id}")
+            .setShortLabel(profile.name.take(24))
+            .setLongLabel("Evo · ${profile.name}")
+            .setIcon(IconCompat.createWithBitmap(bmp))
+            .setIntent(intent)
+            .build()
+        val cb = SiteShortcutHelper.createPinCallbackSender(context, ("pin_profile_${profile.id}").hashCode())
+        return ShortcutManagerCompat.requestPinShortcut(context, shortcut, cb.intentSender)
     }
 
     fun resolveWebViewProfile(profileId: String): Profile? {

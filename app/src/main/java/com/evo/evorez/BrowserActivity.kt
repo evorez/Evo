@@ -52,9 +52,12 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.text.Editable
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.format.DateUtils
+import android.text.style.ForegroundColorSpan
 import android.util.Patterns
 import android.util.Rational
 import android.util.TypedValue
@@ -502,6 +505,9 @@ class BrowserActivity : AppCompatActivity() {
     private var activeProfileId: String = ProfileManager.DEFAULT_PROFILE_ID
     private var profileSheetBinding: LayoutProfileSheetBinding? = null
     private var profileSheetAdapter: ProfileSheetAdapter? = null
+    private var tabSwitcherProfilePill: LinearLayout? = null
+    private var tabSwitcherProfileAvatar: ImageView? = null
+    private var tabSwitcherProfileLabel: TextView? = null
     private val surfacePrefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
         when (key) {
@@ -1228,8 +1234,14 @@ class BrowserActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         FontManager.installFactory(this)
         prefs = PrefsManager(this)
+        val launchProfileExtra = intent?.getStringExtra(ProfileManager.EXTRA_PROFILE_ID)
+        if (!launchProfileExtra.isNullOrBlank() &&
+            (intent?.action == ProfileManager.ACTION_OPEN_PROFILE || intent?.action == ACTION_OPEN_SHORTCUT_SITE) &&
+            ProfileManager.getProfileById(this, launchProfileExtra) != null
+        ) {
+            ProfileManager.setActiveProfileId(this, launchProfileExtra)
+        }
         activeProfileId = ProfileManager.getActiveProfileId(this)
-        viewModel.switchProfile(activeProfileId)
         tabBarDockController = TabBarDockController(initialDocked = prefs.isTabBarDocked)
         prefs.applyTheme()
         prefs.registerListener(surfacePrefListener)
@@ -1386,6 +1398,7 @@ class BrowserActivity : AppCompatActivity() {
         addressBarMorphController.notifyWingOrderChanged()
 
         viewModel = ViewModelProvider(this)[BrowserViewModel::class.java]
+        viewModel.switchProfile(activeProfileId)
         SecureDnsEngine.applyToWebView(this)
         AdBlockEngine.init(this)
         AdBlockUpdateWorker.scheduleWeekly(this)
@@ -1431,6 +1444,7 @@ class BrowserActivity : AppCompatActivity() {
 
         val restored = restoreTabsFromDisk()
         isTabSessionReady = true
+        ProfileManager.syncDynamicProfileShortcuts(this)
         if (!handleIncomingIntent(intent)) {
             val initialUrl = sanitizeExternalHttpUrl(intent.getStringExtra(EXTRA_URL))
             if (initialUrl != null) {
@@ -1510,7 +1524,24 @@ class BrowserActivity : AppCompatActivity() {
                     if (tabs.isEmpty()) openNewTab(null, switchTo = true)
                     return true
                 }
+                val targetProfile = incoming.getStringExtra(ProfileManager.EXTRA_PROFILE_ID)
+                if (!targetProfile.isNullOrBlank() &&
+                    ProfileManager.sanitizeProfileId(targetProfile) != activeProfileId &&
+                    ProfileManager.getProfileById(this, targetProfile) != null
+                ) {
+                    performProfileSwitch(targetProfile)
+                }
                 openUrlInNewTabCleanly(safeUrl)
+                true
+            }
+            ProfileManager.ACTION_OPEN_PROFILE -> {
+                val reqProfile = incoming.getStringExtra(ProfileManager.EXTRA_PROFILE_ID)
+                if (!reqProfile.isNullOrBlank() && ProfileManager.getProfileById(this, reqProfile) != null) {
+                    if (ProfileManager.sanitizeProfileId(reqProfile) != activeProfileId) {
+                        requestSwitchProfile(reqProfile)
+                    }
+                }
+                if (tabs.isEmpty()) openNewTab(null, switchTo = true)
                 true
             }
             ACTION_SHORTCUT_PIN_RESULT -> {
@@ -12834,7 +12865,7 @@ class BrowserActivity : AppCompatActivity() {
         label: String,
         adaptiveBitmap: Bitmap
     ) {
-        val baseId = SiteShortcutHelper.shortcutIdForUrl(safeUrl)
+        val baseId = SiteShortcutHelper.shortcutIdForUrl(safeUrl, activeProfileId)
         val existing = SiteShortcutHelper.findPinnedShortcut(this, baseId)
         if (existing == null) {
             pinSiteShortcutWithId(baseId, label, safeUrl, adaptiveBitmap, updateExisting = false)
@@ -12882,7 +12913,8 @@ class BrowserActivity : AppCompatActivity() {
             shortcutId = shortcutId,
             label = label,
             safeUrl = safeUrl,
-            adaptiveBitmap = adaptiveBitmap
+            adaptiveBitmap = adaptiveBitmap,
+            profileId = activeProfileId
         )
 
         if (updateExisting) {
@@ -13813,6 +13845,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun setupTabSwitcherOverlay() {
+        ensureTabSwitcherProfilePill()
         binding.btnTabsDone.setOnClickListener {
             exitTabSelectionMode(rerender = false)
             binding.tabSortPopupOverlay.visibility = View.GONE
@@ -14129,6 +14162,7 @@ class BrowserActivity : AppCompatActivity() {
         val privatePurple = privateAccentColor(dark)
         val primaryText = if (dark) Color.WHITE else Color.BLACK
         val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        updateTabSwitcherProfilePill(dark, primaryText)
 
         binding.btnTabFilterNormal.text = "${getString(R.string.browser_tabs_group_normal)} ($normalCount)"
         binding.btnTabFilterPrivate.text = "${getString(R.string.browser_tabs_group_private)} ($privateCount)"
@@ -16147,6 +16181,10 @@ class BrowserActivity : AppCompatActivity() {
             true
         }
 
+        binding.ivHomeProfileAvatar.setOnClickListener {
+            openProfileSheet()
+        }
+
         binding.btnHomePaste.setOnClickListener {
             val pasted = readClipboardTextOnUserTap()
             if (pasted.isNullOrBlank()) {
@@ -16781,6 +16819,20 @@ class BrowserActivity : AppCompatActivity() {
         val popup = PopupMenu(this, anchor)
         popup.menu.add(0, 1, 0, "Rename")
         popup.menu.add(0, 2, 1, "Change icon")
+        if (ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+            popup.menu.add(0, 3, 2, "Pin to Home screen")
+        }
+        if (!profile.isDefault) {
+            val deleteLabel = SpannableString("Delete profile").apply {
+                setSpan(
+                    ForegroundColorSpan(Color.parseColor("#FF3B30")),
+                    0,
+                    length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            popup.menu.add(0, 4, 3, deleteLabel)
+        }
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> {
@@ -16791,10 +16843,129 @@ class BrowserActivity : AppCompatActivity() {
                     showEditProfileAppearanceModal(profile)
                     true
                 }
+                3 -> {
+                    val requested = ProfileManager.requestPinProfileShortcut(this, profile)
+                    if (!requested) {
+                        Toast.makeText(this, R.string.pin_not_supported, Toast.LENGTH_SHORT).show()
+                    }
+                    true
+                }
+                4 -> {
+                    showDeleteProfileConfirmModal(profile)
+                    true
+                }
                 else -> false
             }
         }
         popup.show()
+    }
+
+    private fun showDeleteProfileConfirmModal(profile: ProfileManager.BrowserProfile) {
+        if (profile.isDefault) return
+        val dark = isDarkUi()
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#5C5C60")
+        val danger = Color.parseColor("#FF3B30")
+        showStyledModal(
+            title = "Delete ${profile.name}?",
+            buildBody = { body ->
+                body.addView(TextView(this).apply {
+                    text = "Deletes this profile's open tabs, cookies, site storage, bookmarks, history, saved passwords, and download history. Files saved in device storage are kept."
+                    textSize = 13.5f
+                    setTextColor(secondary)
+                    FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
+                })
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+                footer.addView(makeModalButton("Delete", danger, danger) {
+                    closeCustomModal()
+                    if (activeProfileId == profile.id) {
+                        performProfileSwitch(ProfileManager.DEFAULT_PROFILE_ID)
+                    }
+                    val deleted = ProfileManager.deleteProfileDataAndRegistry(this, profile.id)
+                    if (deleted) {
+                        ProfileManager.syncDynamicProfileShortcuts(this)
+                        if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
+                            renderProfileSheetRows()
+                        }
+                        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+                            renderTabCards()
+                        }
+                        Toast.makeText(this, "Deleted \"${profile.name}\"", Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
+        )
+    }
+
+    private fun ensureTabSwitcherProfilePill() {
+        if (tabSwitcherProfilePill != null) return
+        val headerRow = binding.tvTabSwitcherTitle.parent as? LinearLayout ?: return
+        val density = resources.displayMetrics.density
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            tag = "keep"
+            isClickable = true
+            isFocusable = true
+            setPadding((8 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                (30 * density).toInt()
+            ).apply {
+                marginEnd = (6 * density).toInt()
+            }
+            setOnClickListener {
+                openProfileSheet()
+            }
+        }
+        val avatar = ImageView(this).apply {
+            val sz = (18 * density).toInt()
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                marginEnd = (6 * density).toInt()
+            }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            tag = "keep"
+        }
+        val label = TextView(this).apply {
+            maxWidth = (110 * density).toInt()
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textSize = 12f
+            tag = "keep"
+            FontManager.applyTextStyle(this, this@BrowserActivity, weight = 600)
+        }
+        pill.addView(avatar)
+        pill.addView(label)
+        val titleIdx = headerRow.indexOfChild(binding.tvTabSwitcherTitle).coerceAtLeast(0)
+        headerRow.addView(pill, titleIdx + 1)
+        tabSwitcherProfilePill = pill
+        tabSwitcherProfileAvatar = avatar
+        tabSwitcherProfileLabel = label
+    }
+
+    private fun updateTabSwitcherProfilePill(dark: Boolean, primaryText: Int) {
+        val pill = tabSwitcherProfilePill ?: return
+        if (isTabSelectionMode) {
+            pill.visibility = View.GONE
+            return
+        }
+        val profile = ProfileManager.getProfileById(this, activeProfileId) ?: run {
+            pill.visibility = View.GONE
+            return
+        }
+        pill.visibility = View.VISIBLE
+        val density = resources.displayMetrics.density
+        val avatarSize = (18 * density).toInt().coerceAtLeast(18)
+        tabSwitcherProfileAvatar?.setImageBitmap(ProfileManager.createAvatarBitmap(this, profile, avatarSize))
+        tabSwitcherProfileLabel?.text = profile.name
+        tabSwitcherProfileLabel?.setTextColor(primaryText)
+        pill.background = makeGlassCardDrawable(
+            dark = dark,
+            accentColor = profile.colorInt,
+            cornerDp = 15f,
+            borderAlpha = if (profile.isDefault) 48 else 145
+        )
     }
 
     private fun showCreateProfileModal() {
@@ -16930,6 +17101,7 @@ class BrowserActivity : AppCompatActivity() {
                     val created = ProfileManager.createProfile(this, rawName, selectedEmoji, selectedColor)
                     closeCustomModal()
                     if (created != null) {
+                        ProfileManager.syncDynamicProfileShortcuts(this)
                         if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
                             renderProfileSheetRows()
                         }
@@ -16977,6 +17149,7 @@ class BrowserActivity : AppCompatActivity() {
                         return@makeModalButton
                     }
                     ProfileManager.renameProfile(this, profile.id, newName)
+                    ProfileManager.syncDynamicProfileShortcuts(this)
                     closeCustomModal()
                     if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
                         renderProfileSheetRows()
@@ -17104,6 +17277,7 @@ class BrowserActivity : AppCompatActivity() {
                 footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
                 footer.addView(makeModalButton("Save", accent, accent) {
                     ProfileManager.updateProfileAppearance(this, profile.id, selectedEmoji, selectedColor)
+                    ProfileManager.syncDynamicProfileShortcuts(this)
                     closeCustomModal()
                     if (profileSheetBinding?.root?.visibility == View.VISIBLE) {
                         renderProfileSheetRows()

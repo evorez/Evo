@@ -287,6 +287,16 @@ class PrefsManager(context: Context) {
         profileDataPrefs(profileId).edit().putString(KEY_BROWSER_DOWNLOADS, value).apply()
     }
 
+    fun clearProfileData(profileId: String) {
+        val clean = com.evo.evorez.profiles.ProfileManager.sanitizeProfileId(profileId)
+        if (clean == com.evo.evorez.profiles.ProfileManager.DEFAULT_PROFILE_ID) return
+        val name = "evo_profile_data_$clean"
+        runCatching { appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit() }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            runCatching { appContext.deleteSharedPreferences(name) }
+        }
+    }
+
     var immersiveMode: Boolean
         get() = prefs.getBoolean(KEY_IMMERSIVE_MODE, true)
         set(value) = prefs.edit().putBoolean(KEY_IMMERSIVE_MODE, value).apply()
