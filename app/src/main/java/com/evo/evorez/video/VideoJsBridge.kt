@@ -568,19 +568,14 @@ object VideoJsBridge {
         )
     }
 
-    fun togglePlayPause(webView: WebView?, onResult: ((isNowPlaying: Boolean) -> Unit)? = null) {
-        if (webView == null) {
-            mainHandler.post { onResult?.invoke(false) }
-            return
-        }
+    fun togglePlayPause(webView: WebView?) {
+        if (webView == null) return
         val session = sessions[webView]
         val activeFrame = selectBestFrame(session)
         if (activeFrame != null && activeFrame.lastState.hasAnyMedia()) {
-            val expectedPlaying = !activeFrame.lastState.isPlaying
             val cmd = JSONObject().put("action", "toggle")
             try {
                 activeFrame.replyProxy.postMessage(cmd.toString())
-                mainHandler.post { onResult?.invoke(expectedPlaying) }
                 return
             } catch (_: Throwable) {
             }
@@ -602,11 +597,8 @@ object VideoJsBridge {
         """.trimIndent()
         mainHandler.post {
             try {
-                webView.evaluateJavascript(js) { raw ->
-                    onResult?.invoke(raw?.trim() == "true")
-                }
+                webView.evaluateJavascript(js, null)
             } catch (_: Throwable) {
-                onResult?.invoke(false)
             }
         }
     }

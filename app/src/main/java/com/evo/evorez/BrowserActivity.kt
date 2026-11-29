@@ -1821,8 +1821,13 @@ class BrowserActivity : AppCompatActivity() {
                 }
             } else {
                 val targetWv = customVideoOwnerTab?.webView ?: activeWebView()
+                MediaDebugLogger.log(
+                    applicationContext,
+                    "pause",
+                    "reason=onStop,inlinePip=$wasInlinePip"
+                )
                 VideoJsBridge.pauseAll(targetWv)
-                MediaPlaybackCoordinator.stopAndClose(this)
+                MediaPlaybackCoordinator.stopAndClose(this, reason = "onStop")
                 if (customVideoView != null) {
                     exitFullscreenVideo()
                 }
@@ -7154,6 +7159,7 @@ class BrowserActivity : AppCompatActivity() {
                 enterVideoPictureInPicture(showUnsupportedToast = true)
             }
             binding.btnMiniPlayerClose.setOnClickListener {
+                MediaDebugLogger.log(applicationContext, "pause", "reason=pip_miniplayer_close")
                 VideoJsBridge.pauseAll(customVideoOwnerTab?.webView)
                 exitFullscreenVideo()
             }

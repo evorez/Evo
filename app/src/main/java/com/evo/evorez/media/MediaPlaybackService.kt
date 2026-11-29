@@ -28,6 +28,7 @@ class MediaPlaybackService : Service() {
     private lateinit var mediaSession: MediaSession
     private var audioFocusRequest: AudioFocusRequest? = null
     private var hasAudioFocus = false
+    private var lastAudioFocusRequestElapsedMs: Long = 0L
     private var noisyReceiverRegistered = false
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -39,7 +40,7 @@ class MediaPlaybackService : Service() {
         val elapsedIdle = SystemClock.elapsedRealtime() - idlePauseStartedElapsedMs
         if (!snap.isPlaying && idlePauseStartedElapsedMs > 0L && elapsedIdle >= IDLE_TIMEOUT_MS) {
             MediaDebugLogger.log(applicationContext, "idle_timer_fired", "elapsedMs=$elapsedIdle")
-            MediaPlaybackCoordinator.stopAndClose(applicationContext)
+            MediaPlaybackCoordinator.stopAndClose(applicationContext, reason = "idle")
         }
     }
 
@@ -47,29 +48,63 @@ class MediaPlaybackService : Service() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
                 MediaDebugLogger.log(applicationContext, "audio_focus", "becoming_noisy")
-                MediaPlaybackCoordinator.pause(applicationContext, fromTransientFocusLoss = false)
+                MediaPlaybackCoordinator.pause(
+                    applicationContext,
+                    fromTransientFocusLoss = false,
+                    reason = "noisy"
+                )
             }
         }
     }
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        val nowMs = SystemClock.elapsedRealtime()
+        val sinceReqMs = if (lastAudioFocusRequestElapsedMs > 0L) {
+            nowMs - lastAudioFocusRequestElapsedMs
+        } else {
+            -1L
+        }
+        val focusLabel = when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> "AUDIOFOCUS_LOSS"
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> "AUDIOFOCUS_LOSS_TRANSIENT"
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> "AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK"
+            AudioManager.AUDIOFOCUS_GAIN -> "AUDIOFOCUS_GAIN"
+            else -> "CODE_$focusChange"
+        }
+        MediaDebugLogger.log(
+            applicationContext,
+            "audio_focus_change",
+            "code=$focusChange($focusLabel),sinceReqMs=$sinceReqMs,hasFocus=$hasAudioFocus"
+        )
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
+                if (sinceReqMs in 0L..FOCUS_SELF_COLLISION_WINDOW_MS) {
+                    MediaDebugLogger.log(
+                        applicationContext,
+                        "audio_focus_self_collision",
+                        "ignored_loss_within_window_ms=$sinceReqMs"
+                    )
+                    return@OnAudioFocusChangeListener
+                }
                 hasAudioFocus = false
-                MediaDebugLogger.log(applicationContext, "audio_focus", "AUDIOFOCUS_LOSS")
-                MediaPlaybackCoordinator.pause(applicationContext, fromTransientFocusLoss = false)
+                MediaPlaybackCoordinator.pause(
+                    applicationContext,
+                    fromTransientFocusLoss = false,
+                    reason = "focus_loss"
+                )
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                MediaDebugLogger.log(applicationContext, "audio_focus", "AUDIOFOCUS_LOSS_TRANSIENT")
-                MediaPlaybackCoordinator.pause(applicationContext, fromTransientFocusLoss = true)
+                MediaPlaybackCoordinator.pause(
+                    applicationContext,
+                    fromTransientFocusLoss = true,
+                    reason = "focus_loss_transient"
+                )
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                MediaDebugLogger.log(applicationContext, "audio_focus", "AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK")
                 MediaPlaybackCoordinator.setDucking(true)
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasAudioFocus = true
-                MediaDebugLogger.log(applicationContext, "audio_focus", "AUDIOFOCUS_GAIN")
                 MediaPlaybackCoordinator.onAudioFocusRegained(applicationContext)
             }
         }
@@ -87,11 +122,15 @@ class MediaPlaybackService : Service() {
                 }
 
                 override fun onPause() {
-                    MediaPlaybackCoordinator.pause(applicationContext, fromTransientFocusLoss = false)
+                    MediaPlaybackCoordinator.pause(
+                        applicationContext,
+                        fromTransientFocusLoss = false,
+                        reason = "user_toggle"
+                    )
                 }
 
                 override fun onStop() {
-                    MediaPlaybackCoordinator.stopAndClose(applicationContext)
+                    MediaPlaybackCoordinator.stopAndClose(applicationContext, reason = "user_toggle")
                 }
             })
             isActive = true
@@ -165,7 +204,7 @@ class MediaPlaybackService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         MediaDebugLogger.log(applicationContext, "service_on_task_removed")
         releaseWakeLock("task_removed")
-        MediaPlaybackCoordinator.stopAndClose(applicationContext)
+        MediaPlaybackCoordinator.stopAndClose(applicationContext, reason = "onStop")
         stopSelfSafely()
         super.onTaskRemoved(rootIntent)
     }
@@ -267,7 +306,14 @@ class MediaPlaybackService : Service() {
     }
 
     private fun requestAudioFocusIfNeeded() {
-        if (hasAudioFocus) return
+        if (hasAudioFocus && audioFocusRequest != null) {
+            MediaDebugLogger.log(
+                applicationContext,
+                "audio_focus_request_skipped",
+                "reason=already_held,tsMs=${SystemClock.elapsedRealtime()}"
+            )
+            return
+        }
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -279,9 +325,15 @@ class MediaPlaybackService : Service() {
             .setOnAudioFocusChangeListener(audioFocusChangeListener, mainHandler)
             .build()
         audioFocusRequest = req
+        lastAudioFocusRequestElapsedMs = SystemClock.elapsedRealtime()
         val res = audioManager.requestAudioFocus(req)
-        hasAudioFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-        MediaDebugLogger.log(applicationContext, "audio_focus_request", "granted=$hasAudioFocus")
+        val granted = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        hasAudioFocus = granted
+        MediaDebugLogger.log(
+            applicationContext,
+            "audio_focus_request",
+            "status=${if (granted) "granted" else "denied"},code=$res,tsMs=$lastAudioFocusRequestElapsedMs"
+        )
     }
 
     private fun abandonAudioFocus() {
@@ -331,5 +383,6 @@ class MediaPlaybackService : Service() {
         const val CMD_UPDATE = "com.evo.evorez.media.CMD_UPDATE"
         private const val IDLE_TIMEOUT_MS = 5L * 60L * 1000L // 5 minutes
         private const val WAKE_LOCK_TIMEOUT_MS = 4L * 60L * 60L * 1000L // 4h safety cap
+        private const val FOCUS_SELF_COLLISION_WINDOW_MS = 2_000L
     }
 }

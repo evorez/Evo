@@ -9,11 +9,14 @@ class MediaActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val appContext = context.applicationContext
         when (intent?.action) {
-            ACTION_TOGGLE_PLAY_PAUSE, ACTION_PIP_TOGGLE -> {
-                MediaPlaybackCoordinator.togglePlayPause(appContext)
+            ACTION_TOGGLE_PLAY_PAUSE -> {
+                MediaPlaybackCoordinator.togglePlayPause(appContext, source = "user_toggle")
+            }
+            ACTION_PIP_TOGGLE -> {
+                MediaPlaybackCoordinator.togglePlayPause(appContext, source = "pip")
             }
             ACTION_CLOSE -> {
-                MediaPlaybackCoordinator.stopAndClose(appContext)
+                MediaPlaybackCoordinator.stopAndClose(appContext, reason = "user_toggle")
             }
         }
     }

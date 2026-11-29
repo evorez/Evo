@@ -4,6 +4,7 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import android.webkit.WebView
 import com.evo.evorez.PrefsManager
 import com.evo.evorez.video.VideoJsBridge
@@ -43,6 +44,12 @@ object MediaPlaybackCoordinator {
 
     @Volatile
     private var pausedByTransientFocusLoss: Boolean = false
+
+    @Volatile
+    private var pendingToggleBeforePlaying: Boolean? = null
+
+    @Volatile
+    private var pendingToggleSource: String? = null
 
     @Volatile
     private var onPlaybackStateMirrored: ((Snapshot) -> Unit)? = null
@@ -87,6 +94,7 @@ object MediaPlaybackCoordinator {
             return
         }
 
+        val prevSnap = currentSnapshot
         val resolvedTitle = state.mediaTitle.takeIf { it.isNotBlank() } ?: pageTitle
         val snap = Snapshot(
             tabId = tabId,
@@ -100,6 +108,25 @@ object MediaPlaybackCoordinator {
         )
         currentSnapshot = snap
         onPlaybackStateMirrored?.invoke(snap)
+
+        if (prevSnap.tabId != tabId || prevSnap.isPlaying != state.isPlaying || prevSnap.isVideo != state.hasVideo) {
+            MediaDebugLogger.log(
+                appContext,
+                "state_transition",
+                "fromPlaying=${prevSnap.isPlaying},toPlaying=${state.isPlaying},isVideo=${state.hasVideo},tsMs=${SystemClock.elapsedRealtime()}"
+            )
+        }
+        val toggleBefore = pendingToggleBeforePlaying
+        if (toggleBefore != null && state.isPlaying != toggleBefore) {
+            val src = pendingToggleSource ?: "user_toggle"
+            pendingToggleBeforePlaying = null
+            pendingToggleSource = null
+            MediaDebugLogger.log(
+                appContext,
+                "toggle_play_pause_after",
+                "source=$src,before=$toggleBefore,after=${state.isPlaying},tsMs=${SystemClock.elapsedRealtime()}"
+            )
+        }
 
         if (!prefs.backgroundAudioEnabled) {
             if (serviceStarted) {
@@ -117,34 +144,38 @@ object MediaPlaybackCoordinator {
         }
     }
 
-    fun togglePlayPause(context: Context) {
+    fun togglePlayPause(context: Context, source: String = "user_toggle") {
+        val appContext = context.applicationContext
         val wv = activeWebViewRef?.get()
         if (wv == null) {
-            stopAndClose(context)
+            stopAndClose(appContext, reason = source)
             return
         }
         pausedByTransientFocusLoss = false
-        VideoJsBridge.togglePlayPause(wv) { nowPlaying ->
-            currentSnapshot = currentSnapshot.copy(isPlaying = nowPlaying)
-            onPlaybackStateMirrored?.invoke(currentSnapshot)
-            if (serviceStarted) {
-                startOrUpdateService(context.applicationContext, MediaPlaybackService.CMD_UPDATE)
-            }
-        }
+        val beforePlaying = currentSnapshot.isPlaying
+        pendingToggleBeforePlaying = beforePlaying
+        pendingToggleSource = source
+        MediaDebugLogger.log(
+            appContext,
+            "toggle_play_pause",
+            "source=$source,before=$beforePlaying,tsMs=${SystemClock.elapsedRealtime()}"
+        )
+        VideoJsBridge.togglePlayPause(wv)
     }
 
     fun play(context: Context) {
         val wv = activeWebViewRef?.get() ?: return
         pausedByTransientFocusLoss = false
+        MediaDebugLogger.log(
+            context.applicationContext,
+            "play",
+            "before=${currentSnapshot.isPlaying},tsMs=${SystemClock.elapsedRealtime()}"
+        )
         VideoJsBridge.play(wv)
-        currentSnapshot = currentSnapshot.copy(isPlaying = true)
-        onPlaybackStateMirrored?.invoke(currentSnapshot)
-        if (serviceStarted) {
-            startOrUpdateService(context.applicationContext, MediaPlaybackService.CMD_UPDATE)
-        }
     }
 
-    fun pause(context: Context, fromTransientFocusLoss: Boolean = false) {
+    fun pause(context: Context, fromTransientFocusLoss: Boolean = false, reason: String = "unknown") {
+        val appContext = context.applicationContext
         val wv = activeWebViewRef?.get() ?: return
         if (fromTransientFocusLoss) {
             if (currentSnapshot.isPlaying) {
@@ -153,11 +184,16 @@ object MediaPlaybackCoordinator {
         } else {
             pausedByTransientFocusLoss = false
         }
+        MediaDebugLogger.log(
+            appContext,
+            "pause",
+            "reason=$reason,transient=$fromTransientFocusLoss,wasPlaying=${currentSnapshot.isPlaying},tsMs=${SystemClock.elapsedRealtime()}"
+        )
         VideoJsBridge.pauseAll(wv)
         currentSnapshot = currentSnapshot.copy(isPlaying = false)
         onPlaybackStateMirrored?.invoke(currentSnapshot)
         if (serviceStarted) {
-            startOrUpdateService(context.applicationContext, MediaPlaybackService.CMD_UPDATE)
+            startOrUpdateService(appContext, MediaPlaybackService.CMD_UPDATE)
         }
     }
 
@@ -175,8 +211,20 @@ object MediaPlaybackCoordinator {
         VideoJsBridge.setVolumeMultiplier(wv, if (ducked) 0.25f else 1.0f)
     }
 
-    fun stopAndClose(context: Context) {
+    fun stopAndClose(context: Context, reason: String = "unknown") {
+        val appContext = context.applicationContext
+        val wasPlaying = currentSnapshot.isPlaying
+        val hadActive = activeTabId.isNotBlank() || serviceStarted
+        if (hadActive || wasPlaying) {
+            MediaDebugLogger.log(
+                appContext,
+                "pause",
+                "reason=$reason,stopAndClose=true,wasPlaying=$wasPlaying,tsMs=${SystemClock.elapsedRealtime()}"
+            )
+        }
         pausedByTransientFocusLoss = false
+        pendingToggleBeforePlaying = null
+        pendingToggleSource = null
         activeWebViewRef?.get()?.let { wv ->
             VideoJsBridge.setVolumeMultiplier(wv, 1.0f)
             VideoJsBridge.pauseAll(wv)
@@ -185,23 +233,23 @@ object MediaPlaybackCoordinator {
         activeWebViewRef = null
         currentSnapshot = Snapshot()
         onPlaybackStateMirrored?.invoke(currentSnapshot)
-        stopServiceOnly(context.applicationContext)
+        stopServiceOnly(appContext)
     }
 
     fun onTabClosed(context: Context, tabId: String) {
         if (tabId == activeTabId) {
-            stopAndClose(context)
+            stopAndClose(context, reason = "tab_closed")
         }
     }
 
     fun onIncognitoClosed(context: Context) {
         if (currentSnapshot.isIncognito) {
-            stopAndClose(context)
+            stopAndClose(context, reason = "incognito_closed")
         }
     }
 
     fun onActivityFinishing(context: Context) {
-        stopAndClose(context)
+        stopAndClose(context, reason = "activity_finishing")
     }
 
     internal fun markServiceStopped() {
