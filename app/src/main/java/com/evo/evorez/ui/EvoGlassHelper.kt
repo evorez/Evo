@@ -244,12 +244,15 @@ object EvoGlassHelper {
         borderAlpha: Int = -1,
         isIncognito: Boolean = false
     ): Drawable {
-        val fill = if (PrefsManager(context).liteModeEnabled) {
+        val prefs = PrefsManager(context)
+        val useSolidMenuCards = prefs.liteModeEnabled ||
+            prefs.menuSheetStyle == PrefsManager.SurfaceStyle.OPAQUE
+        val fill = if (useSolidMenuCards) {
             when {
                 isIncognito && !isDark -> Color.argb(246, 244, 242, 252)
                 isIncognito -> Color.argb(244, 34, 26, 52)
-                isDark -> Color.argb(244, 34, 34, 40)
-                else -> Color.argb(248, 255, 255, 255)
+                isDark -> Color.rgb(22, 22, 26)
+                else -> Color.rgb(243, 244, 248)
             }
         } else {
             when {
@@ -259,7 +262,7 @@ object EvoGlassHelper {
                 else -> Color.argb(54, 255, 255, 255)
             }
         }
-        val effectiveBorderAlpha = if (borderAlpha >= 0) borderAlpha else if (isDark) 34 else 24
+        val effectiveBorderAlpha = if (borderAlpha >= 0) borderAlpha else if (isDark) 38 else 24
         return makeGlassSurface(
             context = context,
             isDark = isDark,
@@ -269,6 +272,156 @@ object EvoGlassHelper {
             isIncognito = isIncognito,
             fillOverride = fill
         )
+    }
+
+    /**
+     * Solid opaque surface drawable with the same feathered internal shadow/glow and crisp rim
+     * used by Opaque FrostedBackdropViews (for ToolbarSettings preview and auxiliary BlurViews).
+     */
+    fun makeOpaqueInnerGlowDrawable(
+        density: Float,
+        fillColor: Int,
+        isDark: Boolean,
+        isIncognito: Boolean = false,
+        topCornerDp: Float = 24f,
+        bottomCornerDp: Float = 24f
+    ): Drawable {
+        val ringColor = when {
+            isIncognito && !isDark -> Color.argb(28, 42, 28, 86)
+            isIncognito -> Color.argb(34, 224, 200, 255)
+            isDark -> Color.argb(36, 255, 255, 255)
+            else -> Color.argb(30, 15, 23, 42)
+        }
+        val topGlow = when {
+            isIncognito && isDark -> Color.argb(24, 224, 200, 255)
+            isDark -> Color.argb(24, 255, 255, 255)
+            else -> Color.argb(28, 255, 255, 255)
+        }
+        val botGlow = when {
+            isIncognito && !isDark -> Color.argb(14, 42, 28, 86)
+            isIncognito -> Color.argb(12, 224, 200, 255)
+            isDark -> Color.argb(12, 255, 255, 255)
+            else -> Color.argb(14, 15, 23, 42)
+        }
+        val rimTop = if (isDark) Color.argb(72, 255, 255, 255) else Color.argb(24, 0, 0, 0)
+        val rimMid = if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(34, 0, 0, 0)
+        val rimBot = if (isDark) Color.argb(28, 255, 255, 255) else Color.argb(44, 0, 0, 0)
+
+        return object : Drawable() {
+            private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = fillColor
+            }
+            private val gradPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+            private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+            private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = (0.9f * density).coerceAtLeast(1f)
+            }
+            private val rect = RectF()
+            private val ringRect = RectF()
+            private val path = Path()
+            private val ringPath = Path()
+            private val radii = FloatArray(8)
+
+            private fun buildPath(r: RectF, insetPx: Float, out: Path) {
+                val maxR = minOf(r.width() * 0.5f, r.height() * 0.5f)
+                val tBase = if (topCornerDp >= 900f) maxR else topCornerDp * density
+                val bBase = if (bottomCornerDp >= 900f) maxR else bottomCornerDp * density
+                val tR = (tBase - insetPx).coerceIn(0f, maxR)
+                val bR = (bBase - insetPx).coerceIn(0f, maxR)
+                radii[0] = tR; radii[1] = tR
+                radii[2] = tR; radii[3] = tR
+                radii[4] = bR; radii[5] = bR
+                radii[6] = bR; radii[7] = bR
+                out.reset()
+                out.addRoundRect(r, radii, Path.Direction.CW)
+            }
+
+            override fun onBoundsChange(bounds: Rect) {
+                super.onBoundsChange(bounds)
+                rect.set(bounds)
+                if (rect.width() <= 0f || rect.height() <= 0f) return
+                gradPaint.shader = LinearGradient(
+                    0f, rect.top, 0f, rect.bottom,
+                    intArrayOf(topGlow, Color.TRANSPARENT, botGlow),
+                    floatArrayOf(0f, 0.48f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                rimPaint.shader = LinearGradient(
+                    0f, rect.top, 0f, rect.bottom,
+                    intArrayOf(rimTop, rimMid, rimBot),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+
+            override fun draw(canvas: Canvas) {
+                if (rect.width() <= 0f || rect.height() <= 0f) return
+                buildPath(rect, 0f, path)
+                canvas.drawPath(path, fillPaint)
+
+                val save = canvas.save()
+                canvas.clipPath(path)
+                canvas.drawRect(rect, gradPaint)
+
+                val baseR = Color.red(ringColor)
+                val baseG = Color.green(ringColor)
+                val baseB = Color.blue(ringColor)
+                val baseA = Color.alpha(ringColor)
+                val flatBottom = bottomCornerDp == 0f && topCornerDp > 0f
+                val flatTop = topCornerDp == 0f && bottomCornerDp > 0f
+                val edgePad = 10f * density
+                val offsets = floatArrayOf(0.8f, 2.0f, 3.4f, 5.0f)
+                val widths = floatArrayOf(1.6f, 2.0f, 2.4f, 2.8f)
+                val alphas = floatArrayOf(1.0f, 0.56f, 0.28f, 0.12f)
+                for (i in offsets.indices) {
+                    val inset = offsets[i] * density
+                    val a = (baseA * alphas[i]).toInt().coerceIn(0, 255)
+                    if (a <= 0) continue
+                    ringPaint.color = Color.argb(a, baseR, baseG, baseB)
+                    ringPaint.strokeWidth = (widths[i] * density).coerceAtLeast(1f)
+                    ringRect.set(
+                        rect.left + inset,
+                        if (flatTop) rect.top - edgePad else rect.top + inset,
+                        rect.right - inset,
+                        if (flatBottom) rect.bottom + edgePad else rect.bottom - inset
+                    )
+                    if (ringRect.width() > 2f && ringRect.height() > 2f) {
+                        buildPath(ringRect, inset, ringPath)
+                        canvas.drawPath(ringPath, ringPaint)
+                    }
+                }
+                canvas.restoreToCount(save)
+
+                val half = rimPaint.strokeWidth * 0.5f
+                ringRect.set(
+                    rect.left + half,
+                    if (flatTop) rect.top - rimPaint.strokeWidth else rect.top + half,
+                    rect.right - half,
+                    if (flatBottom) rect.bottom + rimPaint.strokeWidth else rect.bottom - half
+                )
+                buildPath(ringRect, half, ringPath)
+                canvas.drawPath(ringPath, rimPaint)
+            }
+
+            override fun setAlpha(alpha: Int) {
+                fillPaint.alpha = alpha
+                gradPaint.alpha = alpha
+                rimPaint.alpha = alpha
+                invalidateSelf()
+            }
+
+            override fun setColorFilter(colorFilter: ColorFilter?) {
+                fillPaint.colorFilter = colorFilter
+                gradPaint.colorFilter = colorFilter
+                rimPaint.colorFilter = colorFilter
+                invalidateSelf()
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        }
     }
 
     /**
@@ -1393,7 +1546,7 @@ object EvoGlassHelper {
 
         val borderColor = when {
             style == PrefsManager.SurfaceStyle.OPAQUE -> {
-                if (isDark) Color.argb(24, 255, 255, 255) else Color.argb(28, 0, 0, 0)
+                if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(34, 0, 0, 0)
             }
             isDark -> Color.parseColor("#20FFFFFF")
             else -> Color.argb(36, 0, 0, 0)
@@ -1411,6 +1564,38 @@ object EvoGlassHelper {
         val liteMode = PrefsManager(view.context).liteModeEnabled
         val canHardwareBlur = isBlurRequested && isBlurAllowed(view.context)
         val useOpaqueFallback = style == PrefsManager.SurfaceStyle.OPAQUE || liteMode
+        val useOpaqueInnerGlow = style == PrefsManager.SurfaceStyle.OPAQUE
+
+        val opaqueRingColor = when {
+            !useOpaqueInnerGlow -> Color.TRANSPARENT
+            isIncognito && !isDark -> Color.argb(28, 42, 28, 86)
+            isIncognito -> Color.argb(34, 224, 200, 255)
+            isDark -> Color.argb(36, 255, 255, 255)
+            else -> Color.argb(30, 15, 23, 42)
+        }
+        val opaqueTopGlow = when {
+            !useOpaqueInnerGlow -> Color.TRANSPARENT
+            isIncognito && isDark -> Color.argb(24, 224, 200, 255)
+            isDark -> Color.argb(24, 255, 255, 255)
+            else -> Color.argb(28, 255, 255, 255)
+        }
+        val opaqueBotGlow = when {
+            !useOpaqueInnerGlow -> Color.TRANSPARENT
+            isIncognito && !isDark -> Color.argb(14, 42, 28, 86)
+            isIncognito -> Color.argb(12, 224, 200, 255)
+            isDark -> Color.argb(12, 255, 255, 255)
+            else -> Color.argb(14, 15, 23, 42)
+        }
+        val opaqueSpecTop = when {
+            !useOpaqueInnerGlow -> Color.TRANSPARENT
+            isDark -> Color.argb(72, 255, 255, 255)
+            else -> Color.argb(24, 0, 0, 0)
+        }
+        val opaqueSpecBot = when {
+            !useOpaqueInnerGlow -> Color.TRANSPARENT
+            isDark -> Color.argb(28, 255, 255, 255)
+            else -> Color.argb(44, 0, 0, 0)
+        }
 
         view.configureSurface(
             source = if (canHardwareBlur) backdropSource else null,
@@ -1421,10 +1606,16 @@ object EvoGlassHelper {
             fallbackFillColor = if (useOpaqueFallback) solidOpaque else fallbackTint,
             windowClearColor = windowClear,
             borderColor = borderColor,
-            borderWidthDp = 0.75f,
+            borderWidthDp = if (useOpaqueInnerGlow) 0.85f else 0.75f,
             borderMode = borderMode,
             topCornerDp = topCornerRadiusDp,
-            bottomCornerDp = bottomCornerRadiusDp
+            bottomCornerDp = bottomCornerRadiusDp,
+            specularTopColor = opaqueSpecTop,
+            specularBottomColor = opaqueSpecBot,
+            opaqueInnerGlowEnabled = useOpaqueInnerGlow,
+            opaqueInnerGlowRingColor = opaqueRingColor,
+            opaqueInnerGlowTopColor = opaqueTopGlow,
+            opaqueInnerGlowBottomColor = opaqueBotGlow
         )
     }
 

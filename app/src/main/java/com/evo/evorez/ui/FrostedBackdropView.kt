@@ -292,6 +292,20 @@ class FrostedBackdropView @JvmOverloads constructor(
     private var specularTopColor = Color.TRANSPARENT
     private var specularBottomColor = Color.TRANSPARENT
     private var innerDepthRimColor = Color.TRANSPARENT
+    private var opaqueInnerGlowEnabled = false
+    private var opaqueInnerGlowRingColor = Color.TRANSPARENT
+    private var opaqueInnerGlowTopColor = Color.TRANSPARENT
+    private var opaqueInnerGlowBottomColor = Color.TRANSPARENT
+    private var cachedGlowGradLeft = Float.NaN
+    private var cachedGlowGradTop = Float.NaN
+    private var cachedGlowGradBottom = Float.NaN
+    private var cachedGlowTopColor = 0
+    private var cachedGlowBotColor = 0
+    private var cachedGlowShader: LinearGradient? = null
+    private val opaqueGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val opaqueRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val opaqueGlowRect = RectF()
+    private val opaqueGlowPath = Path()
     private var cachedRimGradLeft = Float.NaN
     private var cachedRimGradRight = Float.NaN
     private var cachedRimGradTop = Float.NaN
@@ -375,7 +389,11 @@ class FrostedBackdropView @JvmOverloads constructor(
         isSheetGlass: Boolean = false,
         specularTopColor: Int = Color.TRANSPARENT,
         specularBottomColor: Int = Color.TRANSPARENT,
-        innerDepthRimColor: Int = Color.TRANSPARENT
+        innerDepthRimColor: Int = Color.TRANSPARENT,
+        opaqueInnerGlowEnabled: Boolean = false,
+        opaqueInnerGlowRingColor: Int = Color.TRANSPARENT,
+        opaqueInnerGlowTopColor: Int = Color.TRANSPARENT,
+        opaqueInnerGlowBottomColor: Int = Color.TRANSPARENT
     ) {
         val oldSource = this.sourceLayout
         if (oldSource != null && oldSource !== source) {
@@ -402,6 +420,14 @@ class FrostedBackdropView @JvmOverloads constructor(
         this.specularTopColor = specularTopColor
         this.specularBottomColor = specularBottomColor
         this.innerDepthRimColor = innerDepthRimColor
+        this.opaqueInnerGlowEnabled = opaqueInnerGlowEnabled
+        this.opaqueInnerGlowRingColor = opaqueInnerGlowRingColor
+        this.opaqueInnerGlowTopColor = opaqueInnerGlowTopColor
+        this.opaqueInnerGlowBottomColor = opaqueInnerGlowBottomColor
+        this.cachedGlowGradLeft = Float.NaN
+        this.cachedGlowGradTop = Float.NaN
+        this.cachedGlowGradBottom = Float.NaN
+        this.cachedGlowShader = null
         this.cachedRimGradLeft = Float.NaN
         this.cachedRimGradRight = Float.NaN
         this.cachedRimGradTop = Float.NaN
@@ -771,7 +797,91 @@ class FrostedBackdropView @JvmOverloads constructor(
                 buildShapePath(activeRect, 0f, shapePath)
                 canvas.drawPath(shapePath, fillPaint)
             }
+            if (opaqueInnerGlowEnabled) {
+                drawOpaqueInnerGlow(canvas, activeRect, density)
+            }
         }
+    }
+
+    private fun drawOpaqueInnerGlow(canvas: Canvas, activeRect: RectF, density: Float) {
+        val w = activeRect.width()
+        val h = activeRect.height()
+        if (w <= 0f || h <= 0f) return
+
+        val save = canvas.save()
+        if (!morphDrawBoundsActive && topCornerDp == 0f && bottomCornerDp == 0f) {
+            canvas.clipRect(activeRect)
+        } else {
+            buildShapePath(activeRect, 0f, shapePath)
+            canvas.clipPath(shapePath)
+        }
+
+        if (opaqueInnerGlowTopColor != Color.TRANSPARENT || opaqueInnerGlowBottomColor != Color.TRANSPARENT) {
+            if (cachedGlowShader == null ||
+                cachedGlowGradLeft != activeRect.left ||
+                cachedGlowGradTop != activeRect.top ||
+                cachedGlowGradBottom != activeRect.bottom ||
+                cachedGlowTopColor != opaqueInnerGlowTopColor ||
+                cachedGlowBotColor != opaqueInnerGlowBottomColor
+            ) {
+                cachedGlowGradLeft = activeRect.left
+                cachedGlowGradTop = activeRect.top
+                cachedGlowGradBottom = activeRect.bottom
+                cachedGlowTopColor = opaqueInnerGlowTopColor
+                cachedGlowBotColor = opaqueInnerGlowBottomColor
+                cachedGlowShader = LinearGradient(
+                    0f,
+                    activeRect.top,
+                    0f,
+                    activeRect.bottom,
+                    intArrayOf(
+                        opaqueInnerGlowTopColor,
+                        Color.TRANSPARENT,
+                        opaqueInnerGlowBottomColor
+                    ),
+                    floatArrayOf(0f, 0.48f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            opaqueGlowPaint.shader = cachedGlowShader
+            canvas.drawRect(activeRect, opaqueGlowPaint)
+        }
+
+        if (opaqueInnerGlowRingColor != Color.TRANSPARENT && borderMode != BorderMode.NONE) {
+            val baseR = Color.red(opaqueInnerGlowRingColor)
+            val baseG = Color.green(opaqueInnerGlowRingColor)
+            val baseB = Color.blue(opaqueInnerGlowRingColor)
+            val baseA = Color.alpha(opaqueInnerGlowRingColor)
+            val flatBottom = !morphDrawBoundsActive && borderMode == BorderMode.TOP_AND_SIDES
+            val flatTop = !morphDrawBoundsActive && borderMode == BorderMode.BOTTOM_AND_SIDES
+            val edgePad = 10f * density
+            val topOut = if (flatTop) activeRect.top - edgePad else activeRect.top
+            val botOut = if (flatBottom) activeRect.bottom + edgePad else activeRect.bottom
+
+            val ringOffsetsDp = floatArrayOf(0.8f, 2.0f, 3.4f, 5.0f)
+            val ringWidthsDp = floatArrayOf(1.6f, 2.0f, 2.4f, 2.8f)
+            val ringAlphas = floatArrayOf(1.0f, 0.56f, 0.28f, 0.12f)
+
+            for (i in ringOffsetsDp.indices) {
+                val insetPx = ringOffsetsDp[i] * density
+                val alpha = (baseA * ringAlphas[i]).toInt().coerceIn(0, 255)
+                if (alpha <= 0) continue
+                opaqueRingPaint.color = Color.argb(alpha, baseR, baseG, baseB)
+                opaqueRingPaint.strokeWidth = (ringWidthsDp[i] * density).coerceAtLeast(1f)
+                opaqueGlowRect.set(
+                    activeRect.left + insetPx,
+                    if (flatTop) topOut else activeRect.top + insetPx,
+                    activeRect.right - insetPx,
+                    if (flatBottom) botOut else activeRect.bottom - insetPx
+                )
+                if (opaqueGlowRect.width() > 2f && opaqueGlowRect.height() > 2f) {
+                    buildShapePath(opaqueGlowRect, insetPx, opaqueGlowPath)
+                    canvas.drawPath(opaqueGlowPath, opaqueRingPaint)
+                }
+            }
+        }
+
+        canvas.restoreToCount(save)
     }
 
     fun setProgressAccentColor(color: Int) {
@@ -805,10 +915,10 @@ class FrostedBackdropView @JvmOverloads constructor(
 
         if (borderMode != BorderMode.NONE && borderColor != Color.TRANSPARENT) {
             val density = resources.displayMetrics.density
-            val strokePx = ((if (liquidGlassEnabled) maxOf(borderWidthDp, 0.85f) else borderWidthDp) * density)
+            val strokePx = ((if (liquidGlassEnabled || opaqueInnerGlowEnabled) maxOf(borderWidthDp, 0.85f) else borderWidthDp) * density)
                 .coerceAtLeast(1f)
             val half = strokePx * 0.5f
-            val useGradientRim = liquidGlassEnabled && specularTopColor != Color.TRANSPARENT
+            val useGradientRim = (liquidGlassEnabled || opaqueInnerGlowEnabled) && specularTopColor != Color.TRANSPARENT
             if (useGradientRim) {
                 if (cachedRimGradLeft != activeLeft ||
                     cachedRimGradRight != activeRight ||

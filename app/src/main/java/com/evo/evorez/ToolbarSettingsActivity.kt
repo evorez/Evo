@@ -425,44 +425,65 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
         val isLiquidGlass = EvoThemeTokens.isLiquidGlassSearchBar(prefs)
         val glassPalette = if (isLiquidGlass) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
-        val barFill = when {
-            !isGlass -> if (isNight) Color.parseColor("#181A20") else Color.parseColor("#FFFFFF")
-            useAccentTint -> Color.argb(
-                64,
-                Color.red(accentColor),
-                Color.green(accentColor),
-                Color.blue(accentColor)
-            )
-            glassPalette != null -> glassPalette.liveTintColor
-            isNight -> Color.argb(64, 22, 24, 30)
-            else -> Color.argb(64, 255, 255, 255)
-        }
-        val barStroke = if (isGlass && !useAccentTint && glassPalette != null) {
-            glassPalette.specularTopColor
-        } else if (isNight) {
-            Color.parseColor("#20FFFFFF")
-        } else {
-            Color.argb(46, 0, 0, 0)
-        }
-        val previewSurface = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            if (isDock) {
-                val r = 18f * density
-                cornerRadii = if (isTop) {
-                    floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-                } else {
-                    floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                }
-            } else {
-                cornerRadius = if (isTwoRow) 24f * density else 999f
+        val previewSurface: android.graphics.drawable.Drawable = if (!isGlass) {
+            val opaqueFill = if (isNight) Color.BLACK else Color.WHITE
+            val topCornerDp = when {
+                !isDock -> if (isTwoRow) 24f else 999f
+                isTop -> 0f
+                else -> 18f
             }
-            setColor(barFill)
-            setStroke(
-                ((if (isGlass && !useAccentTint && glassPalette != null) glassPalette.rimWidthDp else 1f) * density)
-                    .roundToInt()
-                    .coerceAtLeast(1),
-                barStroke
+            val bottomCornerDp = when {
+                !isDock -> if (isTwoRow) 24f else 999f
+                isTop -> 18f
+                else -> 0f
+            }
+            EvoGlassHelper.makeOpaqueInnerGlowDrawable(
+                density = density,
+                fillColor = opaqueFill,
+                isDark = isNight,
+                isIncognito = false,
+                topCornerDp = topCornerDp,
+                bottomCornerDp = bottomCornerDp
             )
+        } else {
+            val barFill = when {
+                useAccentTint -> Color.argb(
+                    64,
+                    Color.red(accentColor),
+                    Color.green(accentColor),
+                    Color.blue(accentColor)
+                )
+                glassPalette != null -> glassPalette.liveTintColor
+                isNight -> Color.argb(64, 22, 24, 30)
+                else -> Color.argb(64, 255, 255, 255)
+            }
+            val barStroke = if (!useAccentTint && glassPalette != null) {
+                glassPalette.specularTopColor
+            } else if (isNight) {
+                Color.parseColor("#20FFFFFF")
+            } else {
+                Color.argb(46, 0, 0, 0)
+            }
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                if (isDock) {
+                    val r = 18f * density
+                    cornerRadii = if (isTop) {
+                        floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+                    } else {
+                        floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                    }
+                } else {
+                    cornerRadius = if (isTwoRow) 24f * density else 999f
+                }
+                setColor(barFill)
+                setStroke(
+                    ((if (!useAccentTint && glassPalette != null) glassPalette.rimWidthDp else 1f) * density)
+                        .roundToInt()
+                        .coerceAtLeast(1),
+                    barStroke
+                )
+            }
         }
         preview.previewToolbarSurface.background = previewSurface
         preview.previewToolbarSurface.clipToOutline = true
