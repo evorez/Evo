@@ -8045,8 +8045,11 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun switchToTab(index: Int) {
         if (index !in tabs.indices) return
+        val targetTab = tabs[index]
         activeTab()?.let { prev ->
-            if (!prev.isHome) captureTabThumbnail(prev)
+            if (prev !== targetTab && !prev.isHome && prev.webView != null) {
+                captureTabThumbnail(prev)
+            }
         }
         activeTabIndex = index
         exitOmniboxEditState(clearFocus = true)
@@ -8186,7 +8189,6 @@ class BrowserActivity : AppCompatActivity() {
         if (tab == customVideoOwnerTab && customVideoView != null) {
             exitFullscreenVideo()
         }
-        tab.thumbnail?.recycle()
         tab.thumbnail = null
         tab.favicon = null
         val wv = tab.webView
@@ -8545,7 +8547,7 @@ class BrowserActivity : AppCompatActivity() {
         isVertical: Boolean
     ) {
         val scrollAction = Runnable {
-            if (isFinishing || isDestroyed) return@Runnable
+            if (isFinishing || isDestroyed || !targetChip.isAttachedToWindow) return@Runnable
             if (isVertical) {
                 val sv = binding.groupTabStripVerticalScroll
                 val scrollH = sv.height
@@ -8624,6 +8626,8 @@ class BrowserActivity : AppCompatActivity() {
                 binding.tabBarDockHandle.animate().cancel()
                 binding.tabBarDockHandle.visibility = View.GONE
             }
+            binding.groupTabStripRow.removeAllViews()
+            binding.groupTabStripVerticalRow.removeAllViews()
             if (wasVisible) {
                 applyHomeContentPadding()
             }
@@ -8646,6 +8650,8 @@ class BrowserActivity : AppCompatActivity() {
                 binding.tabBarDockHandle.animate().cancel()
                 binding.tabBarDockHandle.visibility = View.GONE
             }
+            binding.groupTabStripRow.removeAllViews()
+            binding.groupTabStripVerticalRow.removeAllViews()
             groupTabChipViewsById.clear()
             activeGroupChipView = null
             lastGroupStripActiveTabId = null
@@ -8801,8 +8807,13 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
                 setOnLongClickListener { view ->
-                    if (isTabBarDragging || isAddressBarDragging) return@setOnLongClickListener false
+                    if (isTabBarDragging || isTabChipDragging || isAddressBarDragging || tab.id in closingTabIds) {
+                        return@setOnLongClickListener false
+                    }
                     val chipView = view as? GroupTabChipView ?: return@setOnLongClickListener false
+                    if (!chipView.isAttachedToWindow || binding.groupTabStripBar.visibility != View.VISIBLE) {
+                        return@setOnLongClickListener false
+                    }
                     chipView.parent?.requestDisallowInterceptTouchEvent(true)
                     startTabChipDrag(
                         anchorChip = chipView,
@@ -9960,7 +9971,12 @@ class BrowserActivity : AppCompatActivity() {
                     .setDuration(140L)
                     .setInterpolator(DecelerateInterpolator())
                     .withEndAction {
-                        cleanupTabChipDragOverlay()
+                        if (isFinishing || isDestroyed) return@withEndAction
+                        if (tabChipDragOverlay === overlay) {
+                            cleanupTabChipDragOverlay()
+                        } else {
+                            (overlay.parent as? ViewGroup)?.removeView(overlay)
+                        }
                         if (tabs.any { it.id == draggedTabId }) {
                             closeTabById(draggedTabId, allowUndo = true)
                         } else {
@@ -10139,6 +10155,9 @@ class BrowserActivity : AppCompatActivity() {
                 blurOverlay.setBlurEnabled(false)
             }
             return
+        }
+        if (blurOverlay.getTag(R.id.tag_blur_initialized) == true) {
+            blurOverlay.setBlurAutoUpdate(false)
         }
         blurOverlay.animate()
             .alpha(0f)
@@ -10671,12 +10690,29 @@ class BrowserActivity : AppCompatActivity() {
             val prevGroupOrderIdx = prevGroup?.tabIds?.indexOf(targetId)?.coerceAtLeast(0) ?: 0
 
             val removed = tabs.removeAt(liveIndex)
+            if (wasActive) {
+                activeTabIndex = -1
+            } else if (liveIndex < activeTabIndex) {
+                activeTabIndex = (activeTabIndex - 1).coerceAtLeast(0)
+            }
             if (removed.id == lastActiveNormalTabId) {
                 lastActiveNormalTabId = tabs.firstOrNull { !it.isIncognito }?.id
             }
             toolbarContrastController.clearTabCache(removed.id)
             if (removed == customVideoOwnerTab && customVideoView != null) {
                 exitFullscreenVideo()
+            }
+
+            if (allowUndo) {
+                MediaPlaybackCoordinator.onTabClosed(this, removed.id)
+                removed.webView?.let { wv ->
+                    wv.onPause()
+                    wv.visibility = View.INVISIBLE
+                    wv.isClickable = false
+                    wv.isFocusable = false
+                }
+            } else {
+                disposeTabResources(removed)
             }
 
             removeTabFromGroup(removed, notifyStrip = false)
@@ -10697,16 +10733,8 @@ class BrowserActivity : AppCompatActivity() {
                 switchToTab(nextIndex)
             }
 
-            if (allowUndo) {
-                MediaPlaybackCoordinator.onTabClosed(this, removed.id)
-                removed.webView?.let { wv ->
-                    wv.onPause()
-                    wv.visibility = View.INVISIBLE
-                    wv.isClickable = false
-                    wv.isFocusable = false
-                }
-            } else {
-                disposeTabResources(removed)
+            if (tabs.none { it.isIncognito }) {
+                tabSwitcherFilterIncognito = false
             }
 
             if (allowUndo) {

@@ -79,6 +79,10 @@ class GroupTabChipView(context: Context) : FrameLayout(context) {
         loading: Boolean,
         progress: Int
     ) {
+        progressAnimator?.cancel()
+        progressAnimator = null
+        fadeAnimator?.cancel()
+        fadeAnimator = null
         isActiveChip = active
         isDarkUi = dark
         accentColor = accent
