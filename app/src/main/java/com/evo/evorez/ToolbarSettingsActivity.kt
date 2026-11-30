@@ -1,4 +1,5 @@
 package com.evo.evorez
+import com.evo.evorez.ui.EvoToast
 
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
@@ -770,7 +771,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 val target = sites[which]
                 prefs.removeAutoFullscreenHost(target)
                 updateAutoFullscreenSummary()
-                Toast.makeText(this, "Removed $target", Toast.LENGTH_SHORT).show()
+                EvoToast.show(this, "Removed $target", Toast.LENGTH_SHORT)
                 showManageAutoFullscreenSitesDialog()
             }
         }
@@ -779,7 +780,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             prefs.resetAutoFullscreenAllowlist()
             prefs.autoFullscreenExcludedHosts = emptySet()
             updateAutoFullscreenSummary()
-            Toast.makeText(this, "Fullscreen sites reset to defaults", Toast.LENGTH_SHORT).show()
+            EvoToast.show(this, "Fullscreen sites reset to defaults", Toast.LENGTH_SHORT)
         }
         FontManager.showStyled(builder, this, "ToolbarSettingsActivity.AutoFullscreenSites")
     }
@@ -808,10 +809,10 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 if (added != null) {
                     prefs.setAutoFullscreenSiteExcluded(added, false)
                     updateAutoFullscreenSummary()
-                    Toast.makeText(this, "Added $added", Toast.LENGTH_SHORT).show()
+                    EvoToast.show(this, "Added $added", Toast.LENGTH_SHORT)
                     showManageAutoFullscreenSitesDialog()
                 } else {
-                    Toast.makeText(this, "Enter a valid domain (e.g. youtube.com)", Toast.LENGTH_SHORT).show()
+                    EvoToast.show(this, "Enter a valid domain (e.g. youtube.com)", Toast.LENGTH_SHORT)
                 }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ ->

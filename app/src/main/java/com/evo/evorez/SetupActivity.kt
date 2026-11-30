@@ -1,4 +1,5 @@
 package com.evo.evorez
+import com.evo.evorez.ui.EvoToast
 
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -86,19 +87,19 @@ class SetupActivity : AppCompatActivity() {
             if (isFinishing || isDestroyed) return@launch
             when (result) {
                 is FontManager.ImportResult.Success -> {
-                    Toast.makeText(
+                    EvoToast.show(
                         this@SetupActivity,
                         "Applied custom font: ${result.displayName}",
                         Toast.LENGTH_SHORT
-                    ).show()
+                    )
                     applyAppFontUiState(applyTree = true)
                 }
                 is FontManager.ImportResult.Failure -> {
-                    Toast.makeText(
+                    EvoToast.show(
                         this@SetupActivity,
                         result.message,
                         Toast.LENGTH_LONG
-                    ).show()
+                    )
                     applyAppFontUiState(applyTree = true)
                 }
             }
@@ -609,7 +610,7 @@ class SetupActivity : AppCompatActivity() {
             prefs.resetAppFont(this)
             FontManager.invalidateCache()
             applyAppFontUiState(applyTree = true)
-            Toast.makeText(this, "Reset to System Default font", Toast.LENGTH_SHORT).show()
+            EvoToast.show(this, "Reset to System Default font", Toast.LENGTH_SHORT)
         }
 
         binding.toggleMenuSheetStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -700,25 +701,25 @@ class SetupActivity : AppCompatActivity() {
             val report = LocalDebugLog.formatReport(this)
             val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("Evo Debug Log", report))
-            Toast.makeText(this, "Debug log copied (${LocalDebugLog.count(this)} entries)", Toast.LENGTH_SHORT).show()
+            EvoToast.show(this, "Debug log copied (${LocalDebugLog.count(this)} entries)", Toast.LENGTH_SHORT)
         }
 
         binding.btnCopyLastCrash.setOnClickListener {
             val report = CrashLogger.readLastCrashReport(this)
             if (report.isNullOrBlank()) {
-                Toast.makeText(this, "No crash recorded", Toast.LENGTH_SHORT).show()
+                EvoToast.show(this, "No crash recorded", Toast.LENGTH_SHORT)
                 return@setOnClickListener
             }
             val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("Evo Crash Report", report))
-            Toast.makeText(this, "Last crash copied", Toast.LENGTH_SHORT).show()
+            EvoToast.show(this, "Last crash copied", Toast.LENGTH_SHORT)
         }
 
         binding.btnClearDebugLog.setOnClickListener {
             LocalDebugLog.clear(this)
             CrashLogger.clear(this)
             updateAboutDebugLogUi()
-            Toast.makeText(this, "Local debug log cleared", Toast.LENGTH_SHORT).show()
+            EvoToast.show(this, "Local debug log cleared", Toast.LENGTH_SHORT)
         }
 
         binding.switchDataSaver.setOnCheckedChangeListener { _, isChecked ->

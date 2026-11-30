@@ -1,4 +1,5 @@
 package com.evo.evorez
+import com.evo.evorez.ui.EvoToast
 
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
@@ -58,7 +59,7 @@ object DefaultBrowserHelper {
             context.startActivity(appDetailsIntent)
             true
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, R.string.default_browser_settings_unavailable, Toast.LENGTH_SHORT).show()
+            EvoToast.show(context, R.string.default_browser_settings_unavailable, Toast.LENGTH_SHORT)
             false
         }
     }

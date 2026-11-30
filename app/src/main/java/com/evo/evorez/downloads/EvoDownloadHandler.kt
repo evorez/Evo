@@ -1,4 +1,5 @@
 package com.evo.evorez.downloads
+import com.evo.evorez.ui.EvoToast
 
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
@@ -505,7 +506,7 @@ object EvoDownloadHandler {
 
     private fun showToast(context: Context, msg: String) {
         mainHandler.post {
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            EvoToast.show(context, msg, Toast.LENGTH_SHORT)
         }
     }
 

@@ -1,4 +1,6 @@
 package com.evo.evorez
+import android.widget.Toast
+import com.evo.evorez.ui.EvoToast
 
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
@@ -280,18 +282,18 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         binding.btnApplyCustomDoh.setOnClickListener {
             val raw = binding.etCustomDohUrl.text?.toString()?.trim().orEmpty()
             if (!prefs.isValidCustomDohUrl(raw)) {
-                android.widget.Toast.makeText(
+                EvoToast.show(
                     this,
                     "Enter a valid https://.../dns-query URL",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                    Toast.LENGTH_SHORT
+                )
                 return@setOnClickListener
             }
             prefs.secureDnsCustomUrl = raw
             prefs.secureDnsProvider = PrefsManager.SecureDnsProvider.CUSTOM
             SecureDnsEngine.apply(this)
             bindSecureDnsUi()
-            android.widget.Toast.makeText(this, "Custom DoH active", android.widget.Toast.LENGTH_SHORT).show()
+            EvoToast.show(this, "Custom DoH active", Toast.LENGTH_SHORT)
         }
 
         binding.rowSearchEngine.setOnClickListener {

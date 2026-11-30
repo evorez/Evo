@@ -1,4 +1,5 @@
 package com.evo.evorez
+import com.evo.evorez.ui.EvoToast
 
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
@@ -117,10 +118,10 @@ class StartPageSettingsActivity : AppCompatActivity() {
                         prefs.homeHeaderMode = PrefsManager.HomeHeaderMode.PROFILE
                         prefs.markHomepageCustomized()
                         bindInitialState()
-                        Toast.makeText(this@StartPageSettingsActivity, "Avatar saved", Toast.LENGTH_SHORT).show()
+                        EvoToast.show(this@StartPageSettingsActivity, "Avatar saved", Toast.LENGTH_SHORT)
                     }
                     is ImageImporter.ImportResult.Failure -> {
-                        Toast.makeText(this@StartPageSettingsActivity, result.message, Toast.LENGTH_LONG).show()
+                        EvoToast.show(this@StartPageSettingsActivity, result.message, Toast.LENGTH_LONG)
                     }
                 }
             }
@@ -138,11 +139,11 @@ class StartPageSettingsActivity : AppCompatActivity() {
                     is ImageImporter.ImportResult.Success -> {
                         prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.WALLPAPER
                         bindInitialState()
-                        Toast.makeText(this@StartPageSettingsActivity, "Start Page wallpaper saved", Toast.LENGTH_SHORT).show()
+                        EvoToast.show(this@StartPageSettingsActivity, "Start Page wallpaper saved", Toast.LENGTH_SHORT)
                     }
                     is ImageImporter.ImportResult.Failure -> {
                         bindInitialState()
-                        Toast.makeText(this@StartPageSettingsActivity, result.message, Toast.LENGTH_LONG).show()
+                        EvoToast.show(this@StartPageSettingsActivity, result.message, Toast.LENGTH_LONG)
                     }
                 }
             }
@@ -642,7 +643,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
                 .setPositiveButton("Reset") { _, _ ->
                     prefs.resetStartPage(this)
                     bindInitialState()
-                    Toast.makeText(this, "Start Page reset to Compact defaults", Toast.LENGTH_SHORT).show()
+                    EvoToast.show(this, "Start Page reset to Compact defaults", Toast.LENGTH_SHORT)
                 }
                 .setNegativeButton(android.R.string.cancel, null)
             FontManager.showStyled(builder, this, "StartPageSettingsActivity.Reset")
@@ -730,7 +731,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
                 prefs.homeHeaderMode = PrefsManager.HomeHeaderMode.LOGO
             }
             bindInitialState()
-            Toast.makeText(this, "Profile removed", Toast.LENGTH_SHORT).show()
+            EvoToast.show(this, "Profile removed", Toast.LENGTH_SHORT)
         }
 
         binding.toggleSearchPosition.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -843,7 +844,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
             prefs.clearWallpaper(this)
             prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.SOLID
             bindInitialState()
-            Toast.makeText(this, "Wallpaper removed", Toast.LENGTH_SHORT).show()
+            EvoToast.show(this, "Wallpaper removed", Toast.LENGTH_SHORT)
         }
     }
 

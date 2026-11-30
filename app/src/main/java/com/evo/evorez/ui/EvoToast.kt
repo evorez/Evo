@@ -1,0 +1,453 @@
+package com.evo.evorez.ui
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.core.graphics.ColorUtils
+import com.evo.evorez.PrefsManager
+import com.evo.evorez.R
+import eightbitlab.com.blurview.BlurTarget
+import eightbitlab.com.blurview.BlurView
+import java.lang.ref.WeakReference
+
+/**
+ * In-app Liquid Glass toast (25% optical tint / 75% transparency + live backdrop blur & AGSL
+ * refraction on supported hosts), falling back cleanly to system [Toast] when the app is
+ * backgrounded or no foreground Activity is available.
+ */
+object EvoToast {
+
+    interface Host {
+        fun toastContainerView(): ViewGroup
+        fun toastBackdropSource(): BackdropSourceLayout?
+        fun toastIsDark(): Boolean
+        fun toastIsIncognito(): Boolean
+        fun toastCanLiveBlur(): Boolean
+        fun toastBottomMarginPx(): Int
+    }
+
+    private const val SHORT_DURATION_MS = 2200L
+    private const val LONG_DURATION_MS = 3500L
+    private const val TAG_EVO_TOAST_ROOT = "evo_liquid_glass_toast_root"
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var activeActivityRef: WeakReference<Activity>? = null
+    private var currentDismissRunnable: Runnable? = null
+    private var lifecycleRegistered = false
+
+    fun registerLifecycle(app: Application) {
+        if (lifecycleRegistered) return
+        lifecycleRegistered = true
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) {
+                activeActivityRef = WeakReference(activity)
+            }
+            override fun onActivityPaused(activity: Activity) {
+                if (activeActivityRef?.get() === activity) {
+                    dismissImmediate(activity)
+                    activeActivityRef = null
+                }
+            }
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activeActivityRef?.get() === activity) {
+                    activeActivityRef = null
+                }
+                dismissImmediate(activity)
+            }
+        })
+    }
+
+    @JvmStatic
+    fun show(context: Context, @StringRes resId: Int, duration: Int = Toast.LENGTH_SHORT) {
+        show(context, context.getString(resId), duration)
+    }
+
+    @JvmStatic
+    fun show(context: Context, message: CharSequence?, duration: Int = Toast.LENGTH_SHORT) {
+        val text = message?.toString()?.trim().orEmpty()
+        if (text.isEmpty()) return
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            val appCtx = context.applicationContext ?: context
+            mainHandler.post { showOnMain(appCtx, text, duration) }
+        } else {
+            showOnMain(context, text, duration)
+        }
+    }
+
+    private fun showOnMain(context: Context, text: String, duration: Int) {
+        val targetActivity = resolveForegroundActivity(context)
+        if (targetActivity == null || targetActivity.isFinishing || targetActivity.isDestroyed) {
+            Toast.makeText(context.applicationContext ?: context, text, duration).show()
+            return
+        }
+
+        val durationMs = if (duration == Toast.LENGTH_LONG) LONG_DURATION_MS else SHORT_DURATION_MS
+        if (targetActivity is Host) {
+            showOnBrowserHost(targetActivity, text, durationMs)
+        } else {
+            showOnGenericActivity(targetActivity, text, durationMs)
+        }
+    }
+
+    private fun resolveForegroundActivity(context: Context): Activity? {
+        var cur: Context? = context
+        while (cur is ContextWrapper) {
+            if (cur is Activity) {
+                return if (!cur.isFinishing && !cur.isDestroyed) cur else null
+            }
+            cur = cur.baseContext
+        }
+        return activeActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+    }
+
+    private fun showOnBrowserHost(host: Host, text: String, durationMs: Long) {
+        val activity = host as Activity
+        val container = host.toastContainerView()
+        val density = activity.resources.displayMetrics.density
+        val prefs = PrefsManager(activity)
+        val isDark = host.toastIsDark()
+        val isIncognito = host.toastIsIncognito()
+        val palette = EvoThemeTokens.glassSurface(activity, prefs, isDark, isIncognito)
+        val canLiveBlur = host.toastCanLiveBlur() && palette.blurAllowed && host.toastBackdropSource() != null
+
+        var pill = container.findViewWithTag<View>(TAG_EVO_TOAST_ROOT) as? FrostedBackdropView
+        if (pill == null) {
+            pill = FrostedBackdropView(activity).apply {
+                tag = TAG_EVO_TOAST_ROOT
+                isClickable = false
+                isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                visibility = View.GONE
+
+                val tv = TextView(activity).apply {
+                    id = R.id.evo_toast_text
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    textSize = 13f
+                    includeFontPadding = false
+                    val hPad = (18 * density).toInt()
+                    val vPad = (10 * density).toInt()
+                    setPadding(hPad, vPad, hPad, vPad)
+                    maxWidth = (300 * density).toInt()
+                }
+                addView(
+                    tv,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.CENTER
+                    )
+                )
+            }
+            val lp = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                marginStart = (20 * density).toInt()
+                marginEnd = (20 * density).toInt()
+                bottomMargin = host.toastBottomMarginPx()
+            }
+            container.addView(pill, lp)
+        } else {
+            (pill.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                val desiredBottom = host.toastBottomMarginPx()
+                if (lp.bottomMargin != desiredBottom) {
+                    lp.bottomMargin = desiredBottom
+                    pill.layoutParams = lp
+                }
+            }
+        }
+
+        val fallbackFill = Color.argb(
+            EvoThemeTokens.FALLBACK_SCRIM_ALPHA,
+            Color.red(palette.scrimColor),
+            Color.green(palette.scrimColor),
+            Color.blue(palette.scrimColor)
+        )
+        val windowClear = when {
+            isIncognito && !isDark -> Color.parseColor("#E8E8EE")
+            isIncognito -> Color.parseColor("#121118")
+            isDark -> Color.BLACK
+            else -> Color.parseColor("#F2F2F7")
+        }
+
+        // 25% optical tint (LIVE_GLASS_TINT_ALPHA = 64 -> 75% transparency) + live AGSL blur & refraction
+        pill.configureSurface(
+            source = if (canLiveBlur) host.toastBackdropSource() else null,
+            blurMode = canLiveBlur,
+            blurRadiusDp = 10f,
+            saturationBoost = 1.65f,
+            tintOverlayColor = if (canLiveBlur) palette.liveTintColor else Color.TRANSPARENT,
+            fallbackFillColor = fallbackFill,
+            windowClearColor = windowClear,
+            borderColor = palette.rimColor,
+            borderWidthDp = 0.85f,
+            borderMode = FrostedBackdropView.BorderMode.ALL,
+            topCornerDp = 999f,
+            bottomCornerDp = 999f,
+            liquidGlassEnabled = canLiveBlur,
+            refractionBezelDp = 12f,
+            refractionStrengthDp = 11.5f,
+            dispersionDp = 1.65f,
+            isDarkTheme = isDark,
+            isSheetGlass = false,
+            specularTopColor = palette.specularTopColor,
+            specularBottomColor = palette.specularBottomColor,
+            innerDepthRimColor = palette.innerDepthRimColor
+        )
+        EvoGlassHelper.applySoftShadow(pill, 8f)
+        pill.elevation = 28f * density
+
+        val tv = pill.findViewById<TextView>(R.id.evo_toast_text)
+        tv?.let { label ->
+            label.text = text
+            label.setTextColor(palette.primaryTextColor)
+            FontManager.applyTextStyle(label, activity, weight = 500)
+            if (isDark) {
+                label.setShadowLayer(2f * density, 0f, 0.7f * density, Color.argb(135, 0, 0, 0))
+            } else {
+                label.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+            }
+        }
+
+        animateAndScheduleDismiss(pill, density, durationMs)
+    }
+
+    private fun showOnGenericActivity(activity: Activity, text: String, durationMs: Long) {
+        val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: run {
+            Toast.makeText(activity.applicationContext, text, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val density = activity.resources.displayMetrics.density
+        val prefs = PrefsManager(activity)
+        val isDark = when (prefs.themeMode) {
+            PrefsManager.ThemeMode.DARK -> true
+            PrefsManager.ThemeMode.LIGHT -> false
+            PrefsManager.ThemeMode.SYSTEM ->
+                (activity.resources.configuration.uiMode and
+                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        val palette = EvoThemeTokens.glassSurface(activity, prefs, isDark, isIncognito = false)
+        val blurTarget = findFirstBlurTarget(contentRoot)
+        val canLiveBlur = blurTarget != null && EvoGlassHelper.isBlurAllowed(activity, prefs)
+
+        var pill = contentRoot.findViewWithTag<View>(TAG_EVO_TOAST_ROOT)
+        if (pill == null) {
+            val tv = TextView(activity).apply {
+                id = R.id.evo_toast_text
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+                textSize = 13f
+                includeFontPadding = false
+                val hPad = (18 * density).toInt()
+                val vPad = (10 * density).toInt()
+                setPadding(hPad, vPad, hPad, vPad)
+                maxWidth = (300 * density).toInt()
+            }
+
+            pill = if (blurTarget != null) {
+                BlurView(activity).apply {
+                    tag = TAG_EVO_TOAST_ROOT
+                    isClickable = false
+                    isFocusable = false
+                    visibility = View.GONE
+                    addView(
+                        tv,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            Gravity.CENTER
+                        )
+                    )
+                }
+            } else {
+                FrameLayout(activity).apply {
+                    tag = TAG_EVO_TOAST_ROOT
+                    isClickable = false
+                    isFocusable = false
+                    visibility = View.GONE
+                    addView(
+                        tv,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            Gravity.CENTER
+                        )
+                    )
+                }
+            }
+
+            val lp = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                marginStart = (20 * density).toInt()
+                marginEnd = (20 * density).toInt()
+                bottomMargin = (36 * density).toInt()
+            }
+            contentRoot.addView(pill, lp)
+        }
+
+        if (pill is BlurView && blurTarget != null) {
+            if (canLiveBlur) {
+                val alreadySetup = pill.getTag(R.id.tag_blur_initialized) == true
+                if (!alreadySetup) {
+                    val facade = pill.setupWith(blurTarget, 2f, false)
+                        .setBlurRadius(25f)
+                        .setBlurAutoUpdate(true)
+                    activity.window.decorView.background?.let { facade.setFrameClearDrawable(it) }
+                    pill.setTag(R.id.tag_blur_initialized, true)
+                }
+                pill.setBlurEnabled(true)
+                pill.setBlurAutoUpdate(true)
+                pill.setBlurRadius(25f)
+                pill.setOverlayColor(palette.liveTintColor) // 25% tint / 75% optical transparency
+                pill.background = EvoThemeTokens.makeOpticalRimOverlayDrawable(palette, density, 999f)
+            } else {
+                if (pill.getTag(R.id.tag_blur_initialized) == true) {
+                    pill.setBlurAutoUpdate(false)
+                }
+                pill.setBlurEnabled(false)
+                pill.setOverlayColor(Color.TRANSPARENT)
+                pill.background = EvoThemeTokens.makeGlassDrawable(palette, density, 999f)
+            }
+            pill.outlineProvider = ViewOutlineProvider.BACKGROUND
+            pill.clipToOutline = true
+        } else {
+            val translucentFill = ColorUtils.setAlphaComponent(palette.scrimColor, 196)
+            pill.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 999f * density
+                setColor(translucentFill)
+                setStroke(
+                    (1f * density).toInt().coerceAtLeast(1),
+                    if (isDark) palette.specularTopColor else palette.rimColor
+                )
+            }
+            pill.outlineProvider = ViewOutlineProvider.BACKGROUND
+            pill.clipToOutline = true
+        }
+
+        EvoGlassHelper.applySoftShadow(pill, 8f)
+        pill.elevation = 24f * density
+
+        pill.findViewById<TextView>(R.id.evo_toast_text)?.let { label ->
+            label.text = text
+            label.setTextColor(palette.primaryTextColor)
+            FontManager.applyTextStyle(label, activity, weight = 500)
+            if (isDark) {
+                label.setShadowLayer(2f * density, 0f, 0.7f * density, Color.argb(135, 0, 0, 0))
+            } else {
+                label.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+            }
+        }
+
+        animateAndScheduleDismiss(pill, density, durationMs)
+    }
+
+    private fun findFirstBlurTarget(root: View): BlurTarget? {
+        if (root is BlurTarget) return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findFirstBlurTarget(root.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun animateAndScheduleDismiss(pill: View, density: Float, durationMs: Long) {
+        currentDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+        pill.animate().cancel()
+        val wasVisible = pill.visibility == View.VISIBLE && pill.alpha > 0.1f
+        if (!wasVisible) {
+            pill.alpha = 0f
+            pill.translationY = 14f * density
+            pill.scaleX = 0.96f
+            pill.scaleY = 0.96f
+            pill.visibility = View.VISIBLE
+        }
+        pill.bringToFront()
+        pill.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(if (wasVisible) 110L else 190L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+
+        val dismissRunnable = Runnable {
+            if (!pill.isAttachedToWindow) return@Runnable
+            if (pill is BlurView && pill.getTag(R.id.tag_blur_initialized) == true) {
+                pill.setBlurAutoUpdate(false)
+            } else if (pill is FrostedBackdropView) {
+                pill.setBlurAutoUpdate(false)
+            }
+            pill.animate()
+                .alpha(0f)
+                .translationY(10f * density)
+                .scaleX(0.97f)
+                .scaleY(0.97f)
+                .setDuration(170L)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction {
+                    pill.visibility = View.GONE
+                    pill.alpha = 1f
+                    pill.translationY = 0f
+                    pill.scaleX = 1f
+                    pill.scaleY = 1f
+                    if (pill is BlurView && pill.getTag(R.id.tag_blur_initialized) == true) {
+                        pill.setBlurEnabled(false)
+                    }
+                }
+                .start()
+        }
+        if (pill is FrostedBackdropView) {
+            pill.setBlurAutoUpdate(true)
+        }
+        currentDismissRunnable = dismissRunnable
+        mainHandler.postDelayed(dismissRunnable, durationMs)
+    }
+
+    private fun dismissImmediate(activity: Activity) {
+        currentDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+        currentDismissRunnable = null
+        val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        val pill = contentRoot.findViewWithTag<View>(TAG_EVO_TOAST_ROOT) ?: return
+        pill.animate().cancel()
+        if (pill is BlurView && pill.getTag(R.id.tag_blur_initialized) == true) {
+            pill.setBlurAutoUpdate(false)
+            pill.setBlurEnabled(false)
+        } else if (pill is FrostedBackdropView) {
+            pill.setBlurAutoUpdate(false)
+        }
+        pill.visibility = View.GONE
+    }
+}

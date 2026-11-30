@@ -1,4 +1,5 @@
 package com.evo.evorez.downloads
+import com.evo.evorez.ui.EvoToast
 
 import android.content.Context
 import android.os.Build
@@ -83,17 +84,17 @@ object EvoUpdateChecker {
     }
 
     fun checkAndPrompt(activity: AppCompatActivity, apkInstallHelper: ApkInstallHelper) {
-        Toast.makeText(activity, "Checking for Evo updates…", Toast.LENGTH_SHORT).show()
+        EvoToast.show(activity, "Checking for Evo updates…", Toast.LENGTH_SHORT)
         activity.lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { fetchLatestRelease() }
             if (activity.isFinishing || activity.isDestroyed) return@launch
 
             result.onFailure { err ->
-                Toast.makeText(
+                EvoToast.show(
                     activity,
                     "Update check failed: ${err.message ?: "Network error"}",
                     Toast.LENGTH_LONG
-                ).show()
+                )
             }
 
             result.onSuccess { release ->
@@ -144,7 +145,7 @@ object EvoUpdateChecker {
         release: ReleaseInfo,
         apkInstallHelper: ApkInstallHelper
     ) {
-        Toast.makeText(activity, "Downloading ${release.apkName}…", Toast.LENGTH_SHORT).show()
+        EvoToast.show(activity, "Downloading ${release.apkName}…", Toast.LENGTH_SHORT)
         activity.lifecycleScope.launch {
             val prep = withContext(Dispatchers.IO) {
                 downloadAndVerify(activity, release)
@@ -152,11 +153,11 @@ object EvoUpdateChecker {
             if (activity.isFinishing || activity.isDestroyed) return@launch
 
             prep.onFailure { err ->
-                Toast.makeText(
+                EvoToast.show(
                     activity,
                     "Update download failed: ${err.message ?: "Error"}",
                     Toast.LENGTH_LONG
-                ).show()
+                )
             }
             prep.onSuccess { item ->
                 apkInstallHelper.requestInstall(item.id)
