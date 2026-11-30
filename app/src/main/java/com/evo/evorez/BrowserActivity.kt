@@ -1671,7 +1671,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 groupTabsStateFlow.collect { snapshot ->
-                    if (snapshot.generation != lastAppliedGroupStripGeneration) {
+                    if (snapshot.generation > lastAppliedGroupStripGeneration) {
                         renderGroupTabStrip(scrollToTabId = snapshot.pendingScrollToTabId, fromStateCollector = true)
                     }
                 }
@@ -4101,7 +4101,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.privacyDashboardCard.homePrivacyReportCard.clipToOutline = true
         binding.privacyDashboardCard.homePrivacyReportCard.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, 22f * density)
+                if (view.width > 0 && view.height > 0) {
+                    val r = minOf(22f * density, minOf(view.width, view.height) * 0.5f)
+                    outline.setRoundRect(0, 0, view.width, view.height, r)
+                }
             }
         }
 
@@ -4137,7 +4140,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.homeQuickAccessDock.homeQuickAccessCard.clipToOutline = true
         binding.homeQuickAccessDock.homeQuickAccessCard.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, 21f * density)
+                if (view.width > 0 && view.height > 0) {
+                    val r = minOf(21f * density, minOf(view.width, view.height) * 0.5f)
+                    outline.setRoundRect(0, 0, view.width, view.height, r)
+                }
             }
         }
         val quickDividerColor = if (homeDark) Color.parseColor("#30FFFFFF") else Color.parseColor("#15000000")
@@ -5296,7 +5302,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             binding.ivHomeProfileAvatar.clipToOutline = true
             binding.ivHomeProfileAvatar.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
-                    outline.setOval(0, 0, view.width, view.height)
+                    if (view.width > 0 && view.height > 0) {
+                        outline.setOval(0, 0, view.width, view.height)
+                    }
                 }
             }
             binding.ivHomeProfileAvatar.foreground = android.graphics.drawable.GradientDrawable().apply {
@@ -8543,7 +8551,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             active?.groupId != null &&
             tab.groupId == active.groupId &&
             !isTabBarDragging &&
-            !isTabChipDragging
+            !isTabChipDragging &&
+            !isTabChipDragSettling
         ) {
             val dark = isDarkUi()
             val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
@@ -8573,7 +8582,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             active?.groupId != null &&
             tab.groupId == active.groupId &&
             !isTabBarDragging &&
-            !isTabChipDragging
+            !isTabChipDragging &&
+            !isTabChipDragSettling
         ) {
             val dark = isDarkUi()
             val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
@@ -8673,6 +8683,17 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
     }
 
+    private fun clearGroupTabStripRows() {
+        for (i in 0 until binding.groupTabStripRow.childCount) {
+            binding.groupTabStripRow.getChildAt(i)?.animate()?.cancel()
+        }
+        for (i in 0 until binding.groupTabStripVerticalRow.childCount) {
+            binding.groupTabStripVerticalRow.getChildAt(i)?.animate()?.cancel()
+        }
+        binding.groupTabStripRow.removeAllViews()
+        binding.groupTabStripVerticalRow.removeAllViews()
+    }
+
     private fun renderGroupTabStrip(
         scrollToTabId: String? = null,
         fromStateCollector: Boolean = false
@@ -8709,8 +8730,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.tabBarDockHandle.animate().cancel()
                 binding.tabBarDockHandle.visibility = View.GONE
             }
-            binding.groupTabStripRow.removeAllViews()
-            binding.groupTabStripVerticalRow.removeAllViews()
+            clearGroupTabStripRows()
             if (wasVisible) {
                 applyHomeContentPadding()
             }
@@ -8733,8 +8753,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.tabBarDockHandle.animate().cancel()
                 binding.tabBarDockHandle.visibility = View.GONE
             }
-            binding.groupTabStripRow.removeAllViews()
-            binding.groupTabStripVerticalRow.removeAllViews()
+            clearGroupTabStripRows()
             groupTabChipViewsById.clear()
             activeGroupChipView = null
             lastGroupStripActiveTabId = null
@@ -8824,8 +8843,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.groupTabStripScroll.visibility = if (isVertical) View.GONE else View.VISIBLE
         binding.groupTabStripVerticalScroll.visibility = if (isVertical) View.VISIBLE else View.GONE
         val row = if (isVertical) binding.groupTabStripVerticalRow else binding.groupTabStripRow
-        binding.groupTabStripRow.removeAllViews()
-        binding.groupTabStripVerticalRow.removeAllViews()
+        clearGroupTabStripRows()
         groupTabChipViewsById.clear()
 
         val prevTabIds = lastGroupStripTabIds
@@ -8973,6 +8991,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
             }
             setOnLongClickListener { view ->
+                if (isTabBarDragging || isTabChipDragging || isTabChipDragSettling || isAddressBarDragging) {
+                    return@setOnLongClickListener false
+                }
                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 view.parent?.requestDisallowInterceptTouchEvent(true)
                 startTabBarDragReposition(view, active.isIncognito, group.color)
@@ -9231,7 +9252,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         isIncognito: Boolean,
         groupColor: Int
     ) {
-        if (isFinishing || isDestroyed || isTabBarDragging || isTabChipDragging || isTabChipDragSettling) return
+        if (isFinishing || isDestroyed || isTabBarDragging || isTabChipDragging || isTabChipDragSettling || isAddressBarDragging) return
         dismissGroupChipTrashPopup()
         cleanupTabBarDragOverlay()
 
@@ -9781,7 +9802,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
-                    outline.setOval(0, 0, view.width, view.height)
+                    if (view.width > 0 && view.height > 0) {
+                        outline.setOval(0, 0, view.width, view.height)
+                    }
                 }
             }
         }
@@ -10052,18 +10075,24 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 fun completeTrashClose(performClose: Boolean) {
                     if (finalized) return
                     finalized = true
-                    isTabChipDragSettling = false
                     ghost.animate().setListener(null)
-                    if (isFinishing || isDestroyed) return
-                    if (tabChipDragOverlay === overlay) {
-                        cleanupTabChipDragOverlay()
-                    } else {
-                        (overlay.parent as? ViewGroup)?.removeView(overlay)
-                    }
-                    if (performClose && tabs.any { it.id == draggedTabId }) {
-                        closeTabById(draggedTabId, allowUndo = true)
-                    } else {
-                        renderGroupTabStrip()
+                    trashPill.animate().setListener(null)
+                    mainHandler.post {
+                        isTabChipDragSettling = false
+                        if (isFinishing || isDestroyed) return@post
+                        if (tabChipDragOverlay === overlay) {
+                            cleanupTabChipDragOverlay()
+                        } else {
+                            ghost.animate().setListener(null).cancel()
+                            trashPill.animate().setListener(null).cancel()
+                            overlay.animate().setListener(null).cancel()
+                            (overlay.parent as? ViewGroup)?.removeView(overlay)
+                        }
+                        if (performClose && tabs.any { it.id == draggedTabId }) {
+                            closeTabById(draggedTabId, allowUndo = true)
+                        } else {
+                            renderGroupTabStrip()
+                        }
                     }
                 }
                 ghost.animate()
@@ -10129,15 +10158,21 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             fun completeSettle() {
                 if (finalized) return
                 finalized = true
-                isTabChipDragSettling = false
                 ghost.animate().setListener(null)
-                if (isFinishing || isDestroyed) return
-                if (tabChipDragOverlay === overlay) {
-                    cleanupTabChipDragOverlay()
-                } else {
-                    (overlay.parent as? ViewGroup)?.removeView(overlay)
+                trashPill?.animate()?.setListener(null)
+                mainHandler.post {
+                    isTabChipDragSettling = false
+                    if (isFinishing || isDestroyed) return@post
+                    if (tabChipDragOverlay === overlay) {
+                        cleanupTabChipDragOverlay()
+                    } else {
+                        ghost.animate().setListener(null).cancel()
+                        trashPill?.animate()?.setListener(null)?.cancel()
+                        overlay.animate().setListener(null).cancel()
+                        (overlay.parent as? ViewGroup)?.removeView(overlay)
+                    }
+                    renderGroupTabStrip()
                 }
-                renderGroupTabStrip()
             }
             ghost.animate()
                 .translationX(destX)
@@ -10178,8 +10213,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         tabChipDragSlotViews.clear()
         tabChipDragOrderedTabIds.clear()
         tabChipDragSlotCenters.clear()
+        tabChipDragGhost?.animate()?.setListener(null)?.cancel()
+        tabChipDragTrashPill?.animate()?.setListener(null)?.cancel()
+        tabChipDragTrashIcon?.animate()?.setListener(null)?.cancel()
+        tabChipDragTrashLabel?.animate()?.setListener(null)?.cancel()
         tabChipDragOverlay?.let { overlay ->
-            overlay.animate().cancel()
+            overlay.animate().setListener(null).cancel()
             (overlay.parent as? ViewGroup)?.removeView(overlay)
         }
         tabChipDragOverlay = null
@@ -10194,8 +10233,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun cleanupTabBarDragOverlay() {
         hideDragBackdropBlur(binding.groupTabStripBar)
+        tabBarDragGhost?.animate()?.setListener(null)?.cancel()
         tabBarDragOverlay?.let { overlay ->
-            overlay.animate().cancel()
+            overlay.animate().setListener(null).cancel()
             (overlay.parent as? ViewGroup)?.removeView(overlay)
         }
         tabBarDragOverlay = null
@@ -10212,31 +10252,18 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     ) {
         val density = resources.displayMetrics.density
         val blurOverlay = binding.dragBackdropBlurOverlay
-        blurOverlay.animate().cancel()
+        blurOverlay.animate().setListener(null).cancel()
 
-        val canHardwareBlur = EvoGlassHelper.isBlurAllowed(this, prefs)
-        if (canHardwareBlur) {
-            if (blurOverlay.getTag(R.id.tag_blur_initialized) != true) {
-                val facade = blurOverlay.setupWith(binding.browserBlurTarget)
-                    .setBlurRadius(20f)
-                    .setBlurAutoUpdate(true)
-                window.decorView.background?.let { facade.setFrameClearDrawable(it) }
-                blurOverlay.setTag(R.id.tag_blur_initialized, true)
-            }
-            blurOverlay.background = null
-            blurOverlay.setBlurEnabled(true)
-            blurOverlay.setBlurAutoUpdate(true)
-            blurOverlay.setBlurRadius(20f)
-            blurOverlay.setOverlayColor(Color.parseColor("#33000000"))
-        } else {
-            if (blurOverlay.getTag(R.id.tag_blur_initialized) == true) {
-                blurOverlay.setBlurAutoUpdate(false)
-            }
-            blurOverlay.setBlurEnabled(false)
-            blurOverlay.setBackgroundColor(
-                if (prefs.liteModeEnabled) Color.parseColor("#B8000000") else Color.parseColor("#66000000")
-            )
+        // Keep dragBackdropBlurOverlay as a lightweight translucent scrim rather than attaching
+        // BlurView.setupWith(browserBlurTarget) while BackdropSourceLayout + FrostedBackdropView
+        // are mutating during tab-chip drag/close, avoiding RenderNodeBlurController conflicts.
+        if (blurOverlay.getTag(R.id.tag_blur_initialized) == true) {
+            blurOverlay.setBlurAutoUpdate(false)
         }
+        blurOverlay.setBlurEnabled(false)
+        blurOverlay.setBackgroundColor(
+            if (prefs.liteModeEnabled) Color.parseColor("#B8000000") else Color.parseColor("#66000000")
+        )
 
         if (blurOverlay.visibility != View.VISIBLE) {
             blurOverlay.alpha = 0f
@@ -11401,7 +11428,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         container.clipToOutline = true
         container.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, 18f * density)
+                if (view.width > 0 && view.height > 0) {
+                    val r = minOf(18f * density, minOf(view.width, view.height) * 0.5f)
+                    outline.setRoundRect(0, 0, view.width, view.height, r)
+                }
             }
         }
 
@@ -11442,7 +11472,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 clipToOutline = true
                 outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: Outline) {
-                        outline.setRoundRect(0, 0, view.width, view.height, 11f * density)
+                        if (view.width > 0 && view.height > 0) {
+                            val r = minOf(11f * density, minOf(view.width, view.height) * 0.5f)
+                            outline.setRoundRect(0, 0, view.width, view.height, r)
+                        }
                     }
                 }
             }
