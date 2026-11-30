@@ -1672,6 +1672,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        syncBackdropVideoPlaybackPulse()
         pipSessionActive = false
         isInlinePipSession = false
         MediaPlaybackCoordinator.setAppForeground(this, true)
@@ -1777,6 +1778,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        binding.browserBackdropSource.setVideoPlaybackActive(false)
         dismissGroupChipTrashPopup()
         linkContextPopup?.dismiss()
         linkContextPopup = null
@@ -1886,6 +1888,7 @@ class BrowserActivity : AppCompatActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (isInPictureInPictureMode) {
+            binding.browserBackdropSource.setVideoPlaybackActive(false)
             pipSessionActive = true
             MediaDebugLogger.log(
                 applicationContext,
@@ -1950,6 +1953,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 flushPendingPostVideoUiRefresh()
             }
+            syncBackdropVideoPlaybackPulse()
         }
     }
 
@@ -3830,9 +3834,10 @@ class BrowserActivity : AppCompatActivity() {
         val toolbarTint = ColorStateList.valueOf(primaryText)
         val accentTint = ColorStateList.valueOf(accentColor)
 
-        // Stage 2 floating bar: Off / Frosted / Blur (API 31+ RenderEffect, auto-fallback on video)
+        // Stage 2 floating bar: Liquid Glass (API 31+ RenderEffect, kept live during inline video playback)
         applyToolbarLayout()
         applyGlassBarSurfaceForActiveTab()
+        syncBackdropVideoPlaybackPulse()
         applyLiquidGlassBlurViewSurface(
             blurView = binding.blurFindInPageBar,
             target = binding.browserBlurTarget,
@@ -4232,9 +4237,19 @@ class BrowserActivity : AppCompatActivity() {
     private fun shouldAllowLiveBarBlur(): Boolean {
         if (!EvoGlassHelper.isBlurAllowed(this, prefs)) return false
         if (isFullscreenVideoActive()) return false
-        val tab = activeTab() ?: return true
-        if (tab.isHome) return true
-        return !tab.hasVideoContent && !isLikelyVideoPage(tab.webView?.url ?: tab.savedUrl)
+        return true
+    }
+
+    private fun syncBackdropVideoPlaybackPulse() {
+        val active = activeTab()
+        val playingInlineVideo = !isFinishing &&
+            !isDestroyed &&
+            !isFullscreenVideoActive() &&
+            !isInPictureInPictureMode &&
+            active != null &&
+            !active.isHome &&
+            VideoJsBridge.getCachedPlaybackState(active.webView).let { it.hasVideo && it.isPlaying }
+        binding.browserBackdropSource.setVideoPlaybackActive(playingInlineVideo)
     }
 
     private fun opaqueSurfaceColorForTheme(isDark: Boolean, isIncognito: Boolean): Int {
@@ -6617,18 +6632,17 @@ class BrowserActivity : AppCompatActivity() {
                     }
                     viewModel.recordVisit(view?.title.orEmpty(), url, tabRef.isIncognito)
                 }
-                if (!tabRef.hasVideoContent && !tabRef.isHome) {
-                    view?.evaluateJavascript("(function(){return Boolean(document.querySelector('video'));})()") { res ->
-                        val hasVideo = res == "true"
-                        if (tabRef.hasVideoContent != hasVideo) {
-                            tabRef.hasVideoContent = hasVideo
-                            if (view == activeWebView()) {
-                                applyGlassBarSurfaceForActiveTab()
-                                updateBarVisibilityForActiveTab()
-                            }
-                        }
+        if (!tabRef.hasVideoContent && !tabRef.isHome) {
+            view?.evaluateJavascript("(function(){return Boolean(document.querySelector('video'));})()") { res ->
+                val hasVideo = res == "true"
+                if (tabRef.hasVideoContent != hasVideo) {
+                    tabRef.hasVideoContent = hasVideo
+                    if (view == activeWebView()) {
+                        updateBarVisibilityForActiveTab()
                     }
                 }
+            }
+        }
                 captureTabThumbnail(tabRef)
                 val profileIdToFlush = tabRef.profileId
                 lifecycleScope.launch(Dispatchers.IO) {
@@ -7443,6 +7457,7 @@ class BrowserActivity : AppCompatActivity() {
         updateBarVisibilityForActiveTab()
         binding.browserFrameWrapper.post {
             flushPendingPostVideoUiRefresh()
+            syncBackdropVideoPlaybackPulse()
         }
         return true
     }
@@ -7508,6 +7523,9 @@ class BrowserActivity : AppCompatActivity() {
             pipControlsPlaying != state.isPlaying
         ) {
             refreshActivePipActions(state.isPlaying)
+        }
+        if (tab == activeTab()) {
+            syncBackdropVideoPlaybackPulse()
         }
     }
 
@@ -7783,6 +7801,7 @@ class BrowserActivity : AppCompatActivity() {
 
         // 2. Hide webView container & chrome BEFORE rotation so WebView does not redraw mid-rotation
         binding.webContainer.visibility = View.INVISIBLE
+        syncBackdropVideoPlaybackPulse()
         updateBarVisibilityForActiveTab()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
@@ -8093,6 +8112,7 @@ class BrowserActivity : AppCompatActivity() {
         hideAutofillBar()
         if (!tab.isHome) captureTabThumbnail(tab)
         tab.isHome = true
+        syncBackdropVideoPlaybackPulse()
         reconcileFullscreenForActiveTab(animated = false)
         tab.isLoading = false
         tab.loadProgress = 0

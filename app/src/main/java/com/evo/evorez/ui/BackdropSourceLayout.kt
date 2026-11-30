@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.RecordingCanvas
 import android.graphics.RenderNode
 import android.os.Build
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import android.widget.FrameLayout
@@ -21,6 +22,10 @@ class BackdropSourceLayout @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
+    companion object {
+        private const val VIDEO_PULSE_INTERVAL_MS = 33L
+    }
+
     @RequiresApi(Build.VERSION_CODES.S)
     private class Api31NodeHolder {
         val node = RenderNode("EvoBackdropSource")
@@ -30,19 +35,92 @@ class BackdropSourceLayout @JvmOverloads constructor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Api31NodeHolder() else null
 
     private val observers = WeakHashMap<FrostedBackdropView, Boolean>()
+    private var videoPlaybackActive = false
+    private var videoPulseScheduled = false
+    private var lastDispatchDrawMs = 0L
+
+    private val videoPulseRunnable = Runnable {
+        videoPulseScheduled = false
+        if (!videoPlaybackActive || !isAttachedToWindow || visibility != View.VISIBLE || !hasActiveObserver()) {
+            return@Runnable
+        }
+        val now = SystemClock.uptimeMillis()
+        if (now - lastDispatchDrawMs >= VIDEO_PULSE_INTERVAL_MS - 6L) {
+            invalidate()
+            notifyObservers()
+        }
+        scheduleVideoPulseIfNeeded()
+    }
 
     fun registerObserver(view: FrostedBackdropView) {
         observers[view] = true
+        if (videoPlaybackActive) {
+            scheduleVideoPulseIfNeeded()
+        }
     }
 
     fun unregisterObserver(view: FrostedBackdropView) {
         observers.remove(view)
+        if (!hasActiveObserver()) {
+            cancelVideoPulse()
+        }
+    }
+
+    fun setVideoPlaybackActive(active: Boolean) {
+        if (videoPlaybackActive == active) {
+            if (active) scheduleVideoPulseIfNeeded()
+            return
+        }
+        videoPlaybackActive = active
+        if (active) {
+            invalidate()
+            notifyObservers()
+            scheduleVideoPulseIfNeeded()
+        } else {
+            cancelVideoPulse()
+        }
+    }
+
+    private fun scheduleVideoPulseIfNeeded() {
+        if (videoPulseScheduled || !videoPlaybackActive || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (!isAttachedToWindow || visibility != View.VISIBLE || !hasActiveObserver()) return
+        videoPulseScheduled = true
+        postOnAnimationDelayed(videoPulseRunnable, VIDEO_PULSE_INTERVAL_MS)
+    }
+
+    private fun cancelVideoPulse() {
+        if (videoPulseScheduled) {
+            removeCallbacks(videoPulseRunnable)
+            videoPulseScheduled = false
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (videoPlaybackActive) {
+            scheduleVideoPulseIfNeeded()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelVideoPulse()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible && videoPlaybackActive) {
+            scheduleVideoPulseIfNeeded()
+        } else if (!isVisible) {
+            cancelVideoPulse()
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
     internal fun getRenderNode(): RenderNode? = api31Holder?.node
 
     override fun dispatchDraw(canvas: Canvas) {
+        lastDispatchDrawMs = SystemClock.uptimeMillis()
         val holder = api31Holder
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             holder != null &&
