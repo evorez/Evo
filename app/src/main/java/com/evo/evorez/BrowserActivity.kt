@@ -507,6 +507,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private var isTabBarCollapsingToDock: Boolean = false
     private var isTabBarRestoringFromDock: Boolean = false
     private var isTabChipDragging: Boolean = false
+    private var isTabChipDragSettling: Boolean = false
+    private var pendingGroupStripGlobalLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
     private var tabChipDragTabId: String? = null
     private var tabChipDragGroupId: String? = null
     private var tabChipDragSourceView: GroupTabChipView? = null
@@ -7975,7 +7977,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             canvas.scale(scale, scale)
             canvas.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
             wv.draw(canvas)
-            tab.thumbnail?.recycle()
             tab.thumbnail = bmp
         } catch (_: Exception) {
         }
@@ -8280,6 +8281,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 wv.clearCache(true)
             }
             mainHandler.post {
+                runCatching { wv.loadUrl("about:blank") }
+                runCatching { wv.removeAllViews() }
                 runCatching { wv.destroy() }
             }
         }
@@ -8645,15 +8648,26 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
 
         val viewport = if (isVertical) binding.groupTabStripVerticalScroll else binding.groupTabStripScroll
+        pendingGroupStripGlobalLayoutListener?.let { prevListener ->
+            if (row.viewTreeObserver.isAlive) {
+                row.viewTreeObserver.removeOnGlobalLayoutListener(prevListener)
+            }
+            pendingGroupStripGlobalLayoutListener = null
+        }
         if (row.isLayoutRequested || viewport.height == 0 || viewport.width == 0 || row.childCount == 0) {
-            row.viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
+            val listener = object : ViewTreeObserver.OnGlobalLayoutListener {
                 override fun onGlobalLayout() {
+                    if (pendingGroupStripGlobalLayoutListener === this) {
+                        pendingGroupStripGlobalLayoutListener = null
+                    }
                     if (row.viewTreeObserver.isAlive) {
                         row.viewTreeObserver.removeOnGlobalLayoutListener(this)
                     }
                     viewport.post(scrollAction)
                 }
-            })
+            }
+            pendingGroupStripGlobalLayoutListener = listener
+            row.viewTreeObserver.addOnGlobalLayoutListener(listener)
         } else {
             viewport.post(scrollAction)
         }
@@ -8668,7 +8682,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             return
         }
         if (isFinishing || isDestroyed) return
-        if (isTabBarDragging || isTabChipDragging) return
+        if (isTabBarDragging || isTabChipDragging || isTabChipDragSettling) return
         val active = activeTab()
         val groupId = active?.groupId
         val group = groupId?.let { gid -> tabGroups.firstOrNull { it.id == gid } }
@@ -8854,16 +8868,22 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     false
                 }
                 setOnClickListener {
-                    if (!isTabChipDragging && !isTabBarDragging) {
+                    if (!isTabChipDragging && !isTabChipDragSettling && !isTabBarDragging) {
                         dismissGroupChipTrashPopup()
-                        val liveIdx = tabs.indexOfFirst { it.id == tab.id }
-                        if (liveIdx >= 0 && liveIdx != activeTabIndex) {
-                            switchToTab(liveIdx)
+                        val targetTabId = tab.id
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed || isTabChipDragging || isTabChipDragSettling || isTabBarDragging) {
+                                return@post
+                            }
+                            val liveIdx = tabs.indexOfFirst { it.id == targetTabId }
+                            if (liveIdx >= 0 && liveIdx != activeTabIndex) {
+                                switchToTab(liveIdx)
+                            }
                         }
                     }
                 }
                 setOnLongClickListener { view ->
-                    if (isTabBarDragging || isTabChipDragging || isAddressBarDragging || tab.id in closingTabIds) {
+                    if (isTabBarDragging || isTabChipDragging || isTabChipDragSettling || isAddressBarDragging || tab.id in closingTabIds) {
                         return@setOnLongClickListener false
                     }
                     val chipView = view as? GroupTabChipView ?: return@setOnLongClickListener false
@@ -8889,7 +8909,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 clipToOutline = true
                 outlineProvider = object : ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: Outline) {
-                        outline.setOval(0, 0, view.width, view.height)
+                        if (view.width > 0 && view.height > 0) {
+                            outline.setOval(0, 0, view.width, view.height)
+                        }
                     }
                 }
             }
@@ -8933,14 +8955,21 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isFocusable = true
             isLongClickable = true
             contentDescription = "New tab in group"
-            setOnClickListener {
-                if (!isTabBarDragging && !isTabChipDragging) {
-                    openNewTab(
-                        url = null,
-                        switchTo = true,
-                        isIncognito = active.isIncognito,
-                        groupId = group.id
-                    )
+            setOnClickListener { btn ->
+                if (!isTabBarDragging && !isTabChipDragging && !isTabChipDragSettling) {
+                    btn.isEnabled = false
+                    val isIncognitoGroup = active.isIncognito
+                    val targetGroupId = group.id
+                    mainHandler.post {
+                        if (!isFinishing && !isDestroyed && !isTabBarDragging && !isTabChipDragging && !isTabChipDragSettling) {
+                            openNewTab(
+                                url = null,
+                                switchTo = true,
+                                isIncognito = isIncognitoGroup,
+                                groupId = targetGroupId
+                            )
+                        }
+                    }
                 }
             }
             setOnLongClickListener { view ->
@@ -9202,7 +9231,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         isIncognito: Boolean,
         groupColor: Int
     ) {
-        if (isFinishing || isDestroyed) return
+        if (isFinishing || isDestroyed || isTabBarDragging || isTabChipDragging || isTabChipDragSettling) return
         dismissGroupChipTrashPopup()
         cleanupTabBarDragOverlay()
 
@@ -9564,7 +9593,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         row: LinearLayout,
         isVertical: Boolean
     ) {
-        if (isFinishing || isDestroyed || isTabChipDragging) return
+        if (isFinishing || isDestroyed || isTabChipDragging || isTabChipDragSettling || isTabBarDragging) return
         dismissGroupChipTrashPopup()
         cleanupTabChipDragOverlay()
 
@@ -10018,6 +10047,25 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 trashPill.getLocationOnScreen(trashLoc)
                 val destX = (trashLoc[0] - overlayLoc[0]) + (trashPill.width - ghost.width) * 0.5f
                 val destY = (trashLoc[1] - overlayLoc[1]) + (trashPill.height - ghost.height) * 0.5f
+                isTabChipDragSettling = true
+                var finalized = false
+                fun completeTrashClose(performClose: Boolean) {
+                    if (finalized) return
+                    finalized = true
+                    isTabChipDragSettling = false
+                    ghost.animate().setListener(null)
+                    if (isFinishing || isDestroyed) return
+                    if (tabChipDragOverlay === overlay) {
+                        cleanupTabChipDragOverlay()
+                    } else {
+                        (overlay.parent as? ViewGroup)?.removeView(overlay)
+                    }
+                    if (performClose && tabs.any { it.id == draggedTabId }) {
+                        closeTabById(draggedTabId, allowUndo = true)
+                    } else {
+                        renderGroupTabStrip()
+                    }
+                }
                 ghost.animate()
                     .translationX(destX)
                     .translationY(destY)
@@ -10026,19 +10074,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     .alpha(0f)
                     .setDuration(140L)
                     .setInterpolator(DecelerateInterpolator())
-                    .withEndAction {
-                        if (isFinishing || isDestroyed) return@withEndAction
-                        if (tabChipDragOverlay === overlay) {
-                            cleanupTabChipDragOverlay()
-                        } else {
-                            (overlay.parent as? ViewGroup)?.removeView(overlay)
+                    .setListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            completeTrashClose(performClose = true)
                         }
-                        if (tabs.any { it.id == draggedTabId }) {
-                            closeTabById(draggedTabId, allowUndo = true)
-                        } else {
-                            renderGroupTabStrip()
+
+                        override fun onAnimationCancel(animation: android.animation.Animator) {
+                            completeTrashClose(performClose = false)
                         }
-                    }
+                    })
                     .start()
             } else {
                 cleanupTabChipDragOverlay()
@@ -10070,7 +10114,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             overlay.getLocationOnScreen(overlayLoc)
             val slotCenterAxis = tabChipDragSlotCenters.getOrNull(targetIdx)
             settleSlot.getLocationOnScreen(slotLoc)
-        val destX = if (!tabChipDragIsVertical && slotCenterAxis != null) {
+            val destX = if (!tabChipDragIsVertical && slotCenterAxis != null) {
                 (slotCenterAxis - overlayLoc[0]) - ghost.width * 0.5f
             } else {
                 (slotLoc[0] - overlayLoc[0]).toFloat()
@@ -10080,6 +10124,21 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             } else {
                 (slotLoc[1] - overlayLoc[1]).toFloat()
             }
+            isTabChipDragSettling = true
+            var finalized = false
+            fun completeSettle() {
+                if (finalized) return
+                finalized = true
+                isTabChipDragSettling = false
+                ghost.animate().setListener(null)
+                if (isFinishing || isDestroyed) return
+                if (tabChipDragOverlay === overlay) {
+                    cleanupTabChipDragOverlay()
+                } else {
+                    (overlay.parent as? ViewGroup)?.removeView(overlay)
+                }
+                renderGroupTabStrip()
+            }
             ghost.animate()
                 .translationX(destX)
                 .translationY(destY)
@@ -10087,10 +10146,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 .scaleY(1f)
                 .setDuration(135L)
                 .setInterpolator(DecelerateInterpolator())
-                .withEndAction {
-                    cleanupTabChipDragOverlay()
-                    renderGroupTabStrip()
-                }
+                .setListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        completeSettle()
+                    }
+
+                    override fun onAnimationCancel(animation: android.animation.Animator) {
+                        completeSettle()
+                    }
+                })
                 .start()
         } else {
             cleanupTabChipDragOverlay()
@@ -10100,6 +10164,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun cleanupTabChipDragOverlay() {
+        isTabChipDragSettling = false
         if (dragBlurFocusedView === binding.groupTabStripBar) {
             hideDragBackdropBlur(binding.groupTabStripBar)
         }

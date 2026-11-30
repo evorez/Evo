@@ -46,6 +46,7 @@ class FrostedBackdropView @JvmOverloads constructor(
     @RequiresApi(Build.VERSION_CODES.S)
     private class Api31Renderer {
         val blurNode = RenderNode("EvoFrostedSurface")
+        var isRecording = false
         var cachedBlurSatEffect: RenderEffect? = null
         var cachedLiquidEffect: RenderEffect? = null
         var lastAppliedEffect: RenderEffect? = null
@@ -340,7 +341,7 @@ class FrostedBackdropView @JvmOverloads constructor(
     }
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
-        if (isActiveBlur() && visibility == View.VISIBLE) {
+        if (isActiveBlur() && isShown) {
             val src = sourceLayout
             if (src != null) {
                 src.getLocationInWindow(srcLoc)
@@ -564,9 +565,9 @@ class FrostedBackdropView @JvmOverloads constructor(
                             val effectiveR = if (isFullCapsule) {
                                 minOf(view.width, view.height) * 0.5f
                             } else {
-                                (currentTopR * density).coerceAtMost(minOf(view.width, view.height) * 0.5f)
+                                (currentTopR * density).coerceIn(0f, minOf(view.width, view.height) * 0.5f)
                             }
-                            outline.setRoundRect(0, 0, view.width, view.height, effectiveR)
+                            outline.setRoundRect(0, 0, view.width, view.height, effectiveR.coerceAtLeast(0f))
                         }
                     }
                 }
@@ -697,6 +698,8 @@ class FrostedBackdropView @JvmOverloads constructor(
             blurRequested &&
             renderer != null &&
             src != null &&
+            src.isAttachedToWindow &&
+            src.isShown &&
             canvas.isHardwareAccelerated
         ) {
             val srcNode = src.getRenderNode()
@@ -751,39 +754,59 @@ class FrostedBackdropView @JvmOverloads constructor(
                 )
 
                 val bNode = renderer.blurNode
-                if (blurAutoUpdateEnabled || !bNode.hasDisplayList()) {
-                    bNode.setPosition(0, 0, src.width, src.height)
-                    bNode.translationX = -offsetX
-                    bNode.translationY = -offsetY
+                var blurReady = false
+                if (!renderer.isRecording) {
+                    try {
+                        if (blurAutoUpdateEnabled || !bNode.hasDisplayList()) {
+                            bNode.setPosition(0, 0, src.width, src.height)
+                            bNode.translationX = -offsetX
+                            bNode.translationY = -offsetY
 
-                    val rec = bNode.beginRecording()
-                    if (windowClearColor != Color.TRANSPARENT) {
-                        rec.drawColor(windowClearColor)
-                    }
-                    rec.drawRenderNode(srcNode)
-                    bNode.endRecording()
-                    // Re-apply effect after position/translation updates so API 31 HWUI never caches stale offsets.
-                    bNode.setRenderEffect(effect)
-                    renderer.lastAppliedEffect = effect
-                } else {
-                    bNode.translationX = -offsetX
-                    bNode.translationY = -offsetY
-                    if (effect !== renderer.lastAppliedEffect) {
-                        bNode.setRenderEffect(effect)
-                        renderer.lastAppliedEffect = effect
+                            val rec = bNode.beginRecording()
+                            renderer.isRecording = true
+                            try {
+                                if (windowClearColor != Color.TRANSPARENT) {
+                                    rec.drawColor(windowClearColor)
+                                }
+                                rec.drawRenderNode(srcNode)
+                            } finally {
+                                renderer.isRecording = false
+                                bNode.endRecording()
+                            }
+                            // Re-apply effect after position/translation updates so API 31 HWUI never caches stale offsets.
+                            bNode.setRenderEffect(effect)
+                            renderer.lastAppliedEffect = effect
+                        } else {
+                            bNode.translationX = -offsetX
+                            bNode.translationY = -offsetY
+                            if (effect !== renderer.lastAppliedEffect) {
+                                bNode.setRenderEffect(effect)
+                                renderer.lastAppliedEffect = effect
+                            }
+                        }
+                        blurReady = bNode.hasDisplayList()
+                    } catch (_: Throwable) {
+                        blurReady = false
                     }
                 }
 
-                canvas.save()
-                buildShapePath(activeRect, 0f, shapePath)
-                canvas.clipPath(shapePath)
-                canvas.drawRenderNode(bNode)
-                if (!usedShaderTint && tintOverlayColor != Color.TRANSPARENT) {
-                    fillPaint.color = tintOverlayColor
-                    canvas.drawRect(activeRect, fillPaint)
+                if (blurReady) {
+                    val save = canvas.save()
+                    try {
+                        buildShapePath(activeRect, 0f, shapePath)
+                        canvas.clipPath(shapePath)
+                        canvas.drawRenderNode(bNode)
+                        if (!usedShaderTint && tintOverlayColor != Color.TRANSPARENT) {
+                            fillPaint.color = tintOverlayColor
+                            canvas.drawRect(activeRect, fillPaint)
+                        }
+                        return
+                    } catch (_: Throwable) {
+                        // Fall through to fallbackFillColor below if HWUI RenderNode draw fails
+                    } finally {
+                        canvas.restoreToCount(save)
+                    }
                 }
-                canvas.restore()
-                return
             } else {
                 postInvalidateOnAnimation()
             }

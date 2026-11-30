@@ -29,6 +29,7 @@ class BackdropSourceLayout @JvmOverloads constructor(
     @RequiresApi(Build.VERSION_CODES.S)
     private class Api31NodeHolder {
         val node = RenderNode("EvoBackdropSource")
+        var isRecording = false
     }
 
     private val api31Holder: Api31NodeHolder? =
@@ -117,23 +118,42 @@ class BackdropSourceLayout @JvmOverloads constructor(
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    internal fun getRenderNode(): RenderNode? = api31Holder?.node
+    internal fun getRenderNode(): RenderNode? {
+        val holder = api31Holder ?: return null
+        return if (holder.isRecording) null else holder.node
+    }
 
     override fun dispatchDraw(canvas: Canvas) {
         lastDispatchDrawMs = SystemClock.uptimeMillis()
         val holder = api31Holder
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             holder != null &&
+            !holder.isRecording &&
             canvas.isHardwareAccelerated &&
             width > 0 &&
             height > 0 &&
             hasActiveObserver()
         ) {
-            holder.node.setPosition(0, 0, width, height)
-            val rec: RecordingCanvas = holder.node.beginRecording()
-            super.dispatchDraw(rec)
-            holder.node.endRecording()
-            canvas.drawRenderNode(holder.node)
+            var recorded = false
+            try {
+                holder.node.setPosition(0, 0, width, height)
+                val rec: RecordingCanvas = holder.node.beginRecording()
+                holder.isRecording = true
+                try {
+                    super.dispatchDraw(rec)
+                    recorded = true
+                } finally {
+                    holder.isRecording = false
+                    holder.node.endRecording()
+                }
+            } catch (_: Throwable) {
+                recorded = false
+            }
+            if (recorded && holder.node.hasDisplayList()) {
+                canvas.drawRenderNode(holder.node)
+            } else {
+                super.dispatchDraw(canvas)
+            }
         } else {
             super.dispatchDraw(canvas)
         }
@@ -147,7 +167,7 @@ class BackdropSourceLayout @JvmOverloads constructor(
     private fun hasActiveObserver(): Boolean {
         if (observers.isEmpty()) return false
         for (obs in observers.keys) {
-            if (obs.isAttachedToWindow && obs.visibility == View.VISIBLE && obs.isActiveBlur()) {
+            if (obs.isAttachedToWindow && obs.isShown && obs.isActiveBlur()) {
                 return true
             }
         }
@@ -157,7 +177,7 @@ class BackdropSourceLayout @JvmOverloads constructor(
     private fun notifyObservers() {
         if (observers.isEmpty()) return
         for (obs in observers.keys) {
-            if (obs.isAttachedToWindow && obs.visibility == View.VISIBLE && obs.isActiveBlur()) {
+            if (obs.isAttachedToWindow && obs.isShown && obs.isActiveBlur()) {
                 obs.invalidate()
             }
         }
