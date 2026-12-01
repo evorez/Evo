@@ -679,10 +679,17 @@ class SetupActivity : AppCompatActivity() {
 
         binding.toggleSurfaceStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.globalSurfaceStyle = when (checkedId) {
+            val targetStyle = when (checkedId) {
                 R.id.btnSurfaceEvoBlur -> PrefsManager.SurfaceStyle.LIQUID_GLASS
                 else -> PrefsManager.SurfaceStyle.OPAQUE
             }
+            if (targetStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS && prefs.liteModeEnabled) {
+                prefs.liteModeEnabled = false
+                isBindingState = true
+                binding.switchLiteMode.isChecked = false
+                isBindingState = false
+            }
+            prefs.globalSurfaceStyle = targetStyle
             updateSurfaceOptionVisibility()
             updateCollapsedSectionSummaries()
             applyVisualTheme()
@@ -811,6 +818,10 @@ class SetupActivity : AppCompatActivity() {
         binding.switchLiteMode.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.liteModeEnabled = isChecked
+                isBindingState = true
+                bindSurfaceToggles()
+                isBindingState = false
+                updateSurfaceOptionVisibility()
                 updateCollapsedSectionSummaries()
                 applyVisualTheme()
             }

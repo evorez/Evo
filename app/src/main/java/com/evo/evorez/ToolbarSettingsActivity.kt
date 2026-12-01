@@ -271,7 +271,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         val layoutMode = prefs.browserBarLayout
         val isTop = layoutMode == PrefsManager.BrowserBarLayout.TOP
         val isTwoRow = layoutMode == PrefsManager.BrowserBarLayout.BOTTOM
-        val isGlass = prefs.bottomSearchBarStyle.isBlurLike()
+        val isGlass = !prefs.liteModeEnabled && prefs.bottomSearchBarStyle.isBlurLike()
         val useAccentTint = prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT
 
         if (animated) {

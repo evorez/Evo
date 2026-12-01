@@ -38,23 +38,30 @@ object EvoThemeTokens {
     )
 
     fun isLiquidGlassMenuSheets(prefs: PrefsManager): Boolean =
-        prefs.menuSheetStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS
+        !prefs.liteModeEnabled &&
+            prefs.menuSheetStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS
 
     fun isLiquidGlassSearchBar(prefs: PrefsManager): Boolean =
-        prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS ||
-            prefs.glassBarMode == PrefsManager.GlassBarMode.LIQUID_GLASS
+        !prefs.liteModeEnabled && (
+            prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS ||
+                prefs.glassBarMode == PrefsManager.GlassBarMode.LIQUID_GLASS
+            )
 
     fun isLiquidGlassTabBar(prefs: PrefsManager): Boolean =
-        prefs.tabBarStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS
+        !prefs.liteModeEnabled &&
+            prefs.tabBarStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS
 
     fun isLiquidGlassTabSwitcher(prefs: PrefsManager): Boolean =
-        prefs.tabSwitcherBgStyle == PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS
+        !prefs.liteModeEnabled &&
+            prefs.tabSwitcherBgStyle == PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS
 
     fun isLiquidGlass(prefs: PrefsManager): Boolean =
-        isLiquidGlassMenuSheets(prefs) ||
-            isLiquidGlassSearchBar(prefs) ||
-            isLiquidGlassTabBar(prefs) ||
-            isLiquidGlassTabSwitcher(prefs)
+        !prefs.liteModeEnabled && (
+            isLiquidGlassMenuSheets(prefs) ||
+                isLiquidGlassSearchBar(prefs) ||
+                isLiquidGlassTabBar(prefs) ||
+                isLiquidGlassTabSwitcher(prefs)
+            )
 
     fun rimColor(isDark: Boolean): Int =
         if (isDark) Color.argb(0x38, 255, 255, 255) else Color.argb(0x6E, 255, 255, 255)

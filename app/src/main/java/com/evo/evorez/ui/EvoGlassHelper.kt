@@ -79,11 +79,15 @@ object EvoGlassHelper {
     }
 
     fun canUseRealBlur(context: Context, prefs: PrefsManager): Boolean {
-        return prefs.glossyBlurEnabled && isBlurAllowed(context, prefs)
+        return prefs.globalSurfaceStyle.isBlurLike() &&
+            prefs.glossyBlurEnabled &&
+            isBlurAllowed(context, prefs)
     }
 
     fun canUseSheetSnapshotBlur(context: Context, prefs: PrefsManager): Boolean {
-        return prefs.glassMode != PrefsManager.GlassMode.OFF && isBlurAllowed(context, prefs)
+        return prefs.globalSurfaceStyle.isBlurLike() &&
+            prefs.glassMode != PrefsManager.GlassMode.OFF &&
+            isBlurAllowed(context, prefs)
     }
 
     fun sheetBlurRadiusDp(mode: PrefsManager.GlassMode): Float = when (mode) {
@@ -170,11 +174,22 @@ object EvoGlassHelper {
     ): Drawable {
         val density = context.resources.displayMetrics.density
         val strokePx = (1f * density).toInt().coerceAtLeast(1)
-        val fill = fillOverride ?: when {
-            isIncognito && !isDark -> Color.argb(28, 88, 66, 130)
-            isIncognito -> Color.argb(40, 175, 82, 222)
-            isDark -> Color.parseColor("#26FFFFFF")
-            else -> Color.parseColor("#B8FFFFFF")
+        val prefs = PrefsManager(context)
+        val isOpaque = prefs.liteModeEnabled || prefs.globalSurfaceStyle == PrefsManager.SurfaceStyle.OPAQUE
+        val fill = fillOverride ?: if (isOpaque) {
+            when {
+                isIncognito && !isDark -> Color.parseColor("#ECEAF6")
+                isIncognito -> Color.parseColor("#1E192B")
+                isDark -> Color.parseColor("#1C1C1E")
+                else -> Color.parseColor("#FFFFFF")
+            }
+        } else {
+            when {
+                isIncognito && !isDark -> Color.argb(28, 88, 66, 130)
+                isIncognito -> Color.argb(40, 175, 82, 222)
+                isDark -> Color.parseColor("#26FFFFFF")
+                else -> Color.parseColor("#B8FFFFFF")
+            }
         }
         val stroke = borderColorOverride ?: when {
             accentColor != null -> Color.argb(
@@ -195,7 +210,8 @@ object EvoGlassHelper {
     }
 
     /**
-     * Flat translucent rounded drawable with 0.5dp hairline border and zero gradients.
+     * Flat translucent rounded drawable with 0.5dp hairline border and zero gradients,
+     * or 100% solid opaque when Opaque mode / Lite Mode is active.
      */
     fun makeGlassSurface(
         context: Context,
@@ -211,8 +227,11 @@ object EvoGlassHelper {
         val density = context.resources.displayMetrics.density
         val strokePx = (0.5f * density).toInt().coerceAtLeast(1)
         val rawFill = fillOverride ?: fallbackSolidTranslucentColor(isDark, isIncognito)
-        val fill = if (fillOverride == null && PrefsManager(context).liteModeEnabled) {
-            ColorUtils.setAlphaComponent(rawFill, 248)
+        val prefs = PrefsManager(context)
+        val fill = if (fillOverride == null &&
+            (prefs.liteModeEnabled || prefs.globalSurfaceStyle == PrefsManager.SurfaceStyle.OPAQUE)
+        ) {
+            ColorUtils.setAlphaComponent(rawFill, 255)
         } else {
             rawFill
         }
@@ -781,6 +800,7 @@ object EvoGlassHelper {
         } else {
             blurView.setBlurAutoUpdate(false)
             blurView.setBlurEnabled(false)
+            blurView.setOverlayColor(Color.TRANSPARENT)
             blurView.background = makeGlassSurface(
                 context = context,
                 isDark = isDark,

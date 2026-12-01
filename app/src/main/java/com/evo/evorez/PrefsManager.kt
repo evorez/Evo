@@ -395,11 +395,13 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putString(KEY_TAB_SWITCHER_BG, value.name).apply()
 
     var globalSurfaceStyle: SurfaceStyle
-        get() = if (bottomSearchBarStyle.isBlurLike() ||
-            menuSheetStyle.isBlurLike() ||
-            tabBarStyle.isBlurLike() ||
-            tabSwitcherBgStyle == TabSwitcherBgStyle.LIQUID_GLASS ||
-            glassBarMode == GlassBarMode.LIQUID_GLASS
+        get() = if (!liteModeEnabled && (
+                bottomSearchBarStyle.isBlurLike() ||
+                    menuSheetStyle.isBlurLike() ||
+                    tabBarStyle.isBlurLike() ||
+                    tabSwitcherBgStyle == TabSwitcherBgStyle.LIQUID_GLASS ||
+                    glassBarMode == GlassBarMode.LIQUID_GLASS
+                )
         ) {
             SurfaceStyle.LIQUID_GLASS
         } else {
@@ -742,13 +744,14 @@ class PrefsManager(context: Context) {
         val needGlassModeMigration = !prefs.getBoolean(KEY_GLASS_MODE_MIGRATION_DONE, false)
         val needKeepScreenOnMigration = !prefs.getBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, false)
         val needOnboardingMigration = !prefs.getBoolean(KEY_ONBOARDING_MIGRATION_DONE, false)
+        val needSingleSurfaceSyncMigration = !prefs.getBoolean(KEY_SINGLE_SURFACE_SYNC_DONE, false)
         val needLegacyEdgeGapCleanup = prefs.contains("bar_edge_gap") ||
             prefs.contains("bar_edge_gap_migration_done") ||
             prefs.contains("bar_edge_gap_none_migration_done")
         if (!needSearchMigration && !needBarPlacementMigration && !needLegacyEdgeGapCleanup &&
             !needClearOnExitMigration && !needHomePresetMigration &&
             !needHomeNoStandardMigration && !needGlassModeMigration && !needKeepScreenOnMigration &&
-            !needOnboardingMigration
+            !needOnboardingMigration && !needSingleSurfaceSyncMigration
         ) return
 
         val isExistingInstall = hasExistingInstallData(context)
@@ -891,6 +894,25 @@ class PrefsManager(context: Context) {
             }
             edit.apply()
         }
+
+        if (needSingleSurfaceSyncMigration) {
+            val edit = prefs.edit().putBoolean(KEY_SINGLE_SURFACE_SYNC_DONE, true)
+            if (isExistingInstall) {
+                val blurOff = prefs.contains(KEY_GLOSSY_BLUR) && !prefs.getBoolean(KEY_GLOSSY_BLUR, true)
+                val barOff = bottomSearchBarStyle == SurfaceStyle.OPAQUE && glassBarMode == GlassBarMode.OFF
+                if (blurOff || barOff) {
+                    edit
+                        .putString(KEY_BOTTOM_SEARCH_BAR_STYLE, SurfaceStyle.OPAQUE.name)
+                        .putString(KEY_MENU_SHEET_STYLE, SurfaceStyle.OPAQUE.name)
+                        .putString(KEY_TAB_BAR_STYLE, SurfaceStyle.OPAQUE.name)
+                        .putString(KEY_TAB_SWITCHER_BG, TabSwitcherBgStyle.OPAQUE.name)
+                        .putString(KEY_GLASS_BAR_MODE, GlassBarMode.OFF.name)
+                        .putString(KEY_GLASS_MODE, GlassMode.OFF.name)
+                        .putBoolean(KEY_GLOSSY_BLUR, false)
+                }
+            }
+            edit.apply()
+        }
     }
 
     private fun hasExistingInstallData(context: Context): Boolean {
@@ -907,6 +929,7 @@ class PrefsManager(context: Context) {
             KEY_KEEP_SCREEN_ON_MIGRATION_DONE,
             KEY_ONBOARDING_DONE,
             KEY_ONBOARDING_MIGRATION_DONE,
+            KEY_SINGLE_SURFACE_SYNC_DONE,
             KEY_DEFAULT_BROWSER_PROMPT_SHOWN
         )
         val hasPriorPrefs = prefs.all.keys.any { it !in migrationKeys }
@@ -1733,6 +1756,7 @@ class PrefsManager(context: Context) {
         const val KEY_TAB_SWITCHER_BG = "tab_switcher_bg"
         private const val KEY_BAR_PLACEMENT_MODE = "bar_placement_mode"
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
+        private const val KEY_SINGLE_SURFACE_SYNC_DONE = "single_surface_sync_done"
         const val KEY_BAR_STYLE = "bar_style"
         private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
         private const val KEY_POPUP_VIDEO_MODE = "popup_video_mode"
