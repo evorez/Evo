@@ -2996,7 +2996,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun applyToolbarLabels() {
-        val show = prefs.showToolbarLabels
+        val show = false
         val vis = if (show) View.VISIBLE else View.GONE
         val density = resources.displayMetrics.density
 
@@ -3211,7 +3211,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 tabsPillLp?.let {
-                    it.width = if (prefs.showToolbarLabels) ViewGroup.LayoutParams.WRAP_CONTENT else pillHeight
+                    it.width = pillHeight
                     it.height = pillHeight
                     binding.blurTabsPill.minimumWidth = pillHeight
                     binding.blurTabsPill.layoutParams = it
@@ -3240,7 +3240,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 binding.blurOmniboxPill.updatePadding(top = 0, bottom = pillBottomPad)
                 menuPillLp?.let {
-                    it.width = if (prefs.showToolbarLabels) ViewGroup.LayoutParams.WRAP_CONTENT else pillHeight
+                    it.width = pillHeight
                     it.height = pillHeight
                     binding.blurMenuPill.minimumWidth = pillHeight
                     binding.blurMenuPill.layoutParams = it
@@ -3405,7 +3405,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 tabsPillLp?.let {
-                    it.width = if (prefs.showToolbarLabels) ViewGroup.LayoutParams.WRAP_CONTENT else pillHeight
+                    it.width = pillHeight
                     it.height = pillHeight
                     binding.blurTabsPill.minimumWidth = pillHeight
                     binding.blurTabsPill.layoutParams = it
@@ -3434,7 +3434,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 binding.blurOmniboxPill.updatePadding(top = pillTopPad, bottom = 0)
                 menuPillLp?.let {
-                    it.width = if (prefs.showToolbarLabels) ViewGroup.LayoutParams.WRAP_CONTENT else pillHeight
+                    it.width = pillHeight
                     it.height = pillHeight
                     binding.blurMenuPill.minimumWidth = pillHeight
                     binding.blurMenuPill.layoutParams = it

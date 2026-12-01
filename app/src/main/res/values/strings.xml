@@ -41,8 +41,8 @@
     <string name="section_downloads">Downloads</string>
     <string name="section_app_updates">App &amp; Updates</string>
     <string name="section_about_diagnostics">About &amp; @Evorez</string>
-    <string name="pref_show_menu_labels_title">Show menu grid labels</string>
-    <string name="pref_show_menu_labels_desc">Display text labels beneath icons in the bottom sheet menu and Tools folder.</string>
+    <string name="pref_show_menu_labels_title">Show toolbar menu labels</string>
+    <string name="pref_show_menu_labels_desc">Display text labels under icons in the toolbar menu and Tools folder.</string>
     <string name="evorez_handle">@Evorez</string>
 
     <string name="toolbar_section_address_bar">Address Bar &amp; Glass</string>

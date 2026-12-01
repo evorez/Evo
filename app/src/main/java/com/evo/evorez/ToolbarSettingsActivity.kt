@@ -546,7 +546,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         ).forEach { iv ->
             iv.imageTintList = ColorStateList.valueOf(barTextColor)
         }
-        val showLabels = prefs.showToolbarLabels
+        val showLabels = false
         val navLabelVis = if (showLabels) View.VISIBLE else View.GONE
         listOf(
             preview.previewNavTabsLabel,
@@ -613,7 +613,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.switchAutoMinimizeIdle.isChecked = prefs.autoMinimizeToolbarIdle
         binding.switchOpaqueRimGlow.isChecked = prefs.opaqueRimGlowEnabled
         binding.switchSwapTabsAndMenu.isChecked = prefs.swapTabsAndMenu
-        binding.switchShowToolbarLabels.isChecked = prefs.showToolbarLabels
         binding.switchShowMenuLabels.isChecked = prefs.showMenuSheetLabels
         when (prefs.tabBarPlacement) {
             PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarTop)
@@ -712,14 +711,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.switchSwapTabsAndMenu.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.swapTabsAndMenu = isChecked
-                val night = isNightTheme()
-                updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
-            }
-        }
-
-        binding.switchShowToolbarLabels.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) {
-                prefs.showToolbarLabels = isChecked
                 val night = isNightTheme()
                 updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
             }

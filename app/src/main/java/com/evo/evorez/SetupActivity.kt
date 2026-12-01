@@ -453,7 +453,6 @@ class SetupActivity : AppCompatActivity() {
         isBindingState = true
         bindSurfaceToggles()
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
-        binding.switchShowToolbarLabels.isChecked = prefs.showToolbarLabels
         binding.switchShowMenuLabels.isChecked = prefs.showMenuSheetLabels
         binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
         binding.switchOpaqueRimGlow.isChecked = prefs.opaqueRimGlowEnabled
@@ -595,7 +594,6 @@ class SetupActivity : AppCompatActivity() {
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
-        binding.switchShowToolbarLabels.isChecked = prefs.showToolbarLabels
         binding.switchShowMenuLabels.isChecked = prefs.showMenuSheetLabels
         binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
         binding.switchOpaqueRimGlow.isChecked = prefs.opaqueRimGlowEnabled
@@ -817,12 +815,6 @@ class SetupActivity : AppCompatActivity() {
                 prefs.showYoutubeSearchChip = isChecked
                 prefs.markHomepageCustomized()
                 updateStartPageSummary()
-            }
-        }
-
-        binding.switchShowToolbarLabels.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) {
-                prefs.showToolbarLabels = isChecked
             }
         }
 

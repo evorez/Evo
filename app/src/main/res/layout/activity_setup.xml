@@ -925,16 +925,6 @@
                 </LinearLayout>
 
                 <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchShowToolbarLabels"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="38dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/pref_show_toolbar_labels_title"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchShowMenuLabels"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
