@@ -209,7 +209,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun toastBottomMarginPx(): Int {
         val density = resources.displayMetrics.density
-        val liftPx = (20 * density).toInt()
+        val liftPx = (40 * density).toInt()
         if (binding.undoCloseTabBanner.visibility == View.VISIBLE) {
             val lp = binding.undoCloseTabBanner.layoutParams as? FrameLayout.LayoutParams
             val bannerBottom = lp?.bottomMargin ?: (lastSystemBottomPx + (76 * density).toInt())

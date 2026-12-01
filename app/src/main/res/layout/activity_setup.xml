@@ -69,10 +69,9 @@
                 android:textSize="12.5sp" />
 
             <!-- ========================================================= -->
-            <!-- CUSTOMIZATION SECTIONS                                    -->
+            <!-- CUSTOMIZATION (SINGLE UNIFIED SECTION)                    -->
             <!-- ========================================================= -->
 
-            <!-- 1. Customization · Theme & Font (Compact & Collapsible) -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -82,19 +81,20 @@
                 android:fontFamily="sans-serif-medium"
                 android:letterSpacing="0.03"
                 android:tag="secondary"
-                android:text="@string/section_accent_theme"
+                android:text="@string/section_customization_heading"
                 android:textAllCaps="true"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="11sp" />
 
             <LinearLayout
-                android:id="@+id/cardAppearance"
+                android:id="@+id/cardCustomization"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_glass_card_blue"
                 android:orientation="vertical"
                 android:padding="12dp">
 
+                <!-- 1. Theme, Mode & Font (Compact & Collapsible) -->
                 <LinearLayout
                     android:id="@+id/headerAppearance"
                     android:layout_width="match_parent"
@@ -104,7 +104,7 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingTop="2dp"
+                    android:paddingTop="4dp"
                     android:paddingBottom="6dp">
 
                     <TextView
@@ -554,31 +554,16 @@
                             app:cornerRadius="12dp" />
                     </LinearLayout>
                 </LinearLayout>
-            </LinearLayout>
 
-            <!-- 2. Customization · Glass & Surfaces (Compact & Collapsible) -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/section_glass_surfaces"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11sp" />
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="6dp"
+                    android:background="#268E8E93"
+                    android:tag="divider" />
 
-            <LinearLayout
-                android:id="@+id/cardSurfaces"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="12dp">
-
+                <!-- 2. Glass, Tint & Glow (Compact & Collapsible) -->
                 <LinearLayout
                     android:id="@+id/headerSurfaces"
                     android:layout_width="match_parent"
@@ -588,7 +573,7 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingTop="2dp"
+                    android:paddingTop="4dp"
                     android:paddingBottom="6dp">
 
                     <TextView
@@ -873,36 +858,21 @@
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>
-            </LinearLayout>
 
-            <!-- 3. Customization · Toolbar & Menu -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/section_toolbar_menu"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11sp" />
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="6dp"
+                    android:background="#268E8E93"
+                    android:tag="divider" />
 
-            <LinearLayout
-                android:id="@+id/cardToolbarCustomization"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="14dp">
-
+                <!-- 3. Toolbar & Menu -->
                 <LinearLayout
                     android:id="@+id/rowToolbarSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
+                    android:layout_marginBottom="4dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
@@ -954,13 +924,6 @@
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="0.5dp"
-                    android:layout_marginBottom="4dp"
-                    android:background="#268E8E93"
-                    android:tag="divider" />
-
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchShowToolbarLabels"
                     android:layout_width="match_parent"
@@ -981,36 +944,20 @@
                     android:textColor="?android:attr/textColorPrimary"
                     android:textSize="13.5sp" />
 
-            </LinearLayout>
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="6dp"
+                    android:background="#268E8E93"
+                    android:tag="divider" />
 
-            <!-- 4. Customization · Start Page -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/section_start_page"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11sp" />
-
-            <LinearLayout
-                android:id="@+id/cardStartPageCustomization"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="14dp">
-
+                <!-- 4. Start Page -->
                 <LinearLayout
                     android:id="@+id/rowStartPageCustomize"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="6dp"
+                    android:layout_marginBottom="4dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
@@ -1053,13 +1000,6 @@
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="12.5sp" />
                 </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="0.5dp"
-                    android:layout_marginBottom="4dp"
-                    android:background="#268E8E93"
-                    android:tag="divider" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchYoutubeChip"

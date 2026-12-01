@@ -231,10 +231,7 @@ class SetupActivity : AppCompatActivity() {
             }
         }
         listOf(
-            binding.cardAppearance,
-            binding.cardSurfaces,
-            binding.cardToolbarCustomization,
-            binding.cardStartPageCustomization,
+            binding.cardCustomization,
             binding.cardPrivacySecurity,
             binding.cardBrowsing,
             binding.cardMedia,
