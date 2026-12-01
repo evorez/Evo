@@ -249,7 +249,7 @@ object EvoToast {
                 }
             }
         }
-        hostView.lightOuterGlowEnabled = !isDark && (canLiveBlur || prefs.opaqueRimGlowEnabled)
+        hostView.lightOuterGlowEnabled = !isDark && prefs.opaqueRimGlowEnabled
         hostView.elevation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 28f * density else 0f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             hostView.outlineAmbientShadowColor = Color.TRANSPARENT
@@ -424,7 +424,7 @@ object EvoToast {
             }
             contentRoot.addView(hostView, lp)
         }
-        hostView.lightOuterGlowEnabled = !isDark && (canLiveBlur || prefs.opaqueRimGlowEnabled)
+        hostView.lightOuterGlowEnabled = !isDark && prefs.opaqueRimGlowEnabled
         hostView.elevation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 24f * density else 0f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             hostView.outlineAmbientShadowColor = Color.TRANSPARENT
@@ -472,7 +472,11 @@ object EvoToast {
                 setColor(translucentFill)
                 setStroke(
                     (1f * density).toInt().coerceAtLeast(1),
-                    if (isDark) palette.specularTopColor else palette.rimColor
+                    if (isDark && palette.specularTopColor != Color.TRANSPARENT) {
+                        palette.specularTopColor
+                    } else {
+                        palette.rimColor
+                    }
                 )
             }
             pill.outlineProvider = pillOutline

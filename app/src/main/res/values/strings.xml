@@ -71,8 +71,8 @@
     <string name="glass_bar_liquid_glass">Evo Blur</string>
     <string name="pref_glass_bar_desc">Evo Blur renders translucent optical refraction over the page behind the bar (Android 13+ curved lens refraction; solid opaque in Off).</string>
     <string name="pref_glass_bar_fallback_desc">Full optical Evo Blur requires Android 12+ (non-low-RAM) — automatically using translucent fallback on this device.</string>
-    <string name="pref_opaque_rim_glow_title">Opaque bar glow</string>
-    <string name="pref_opaque_rim_glow_desc">Add a luminous edge glow to opaque address bar, tab bar, and tool menu surfaces.</string>
+    <string name="pref_opaque_rim_glow_title">Glow</string>
+    <string name="pref_opaque_rim_glow_desc">Add a luminous edge and rim glow to address bar, tab bar, tool menu, and toast surfaces.</string>
     <string name="pref_toolbar_layout_title">Position &amp; Layout</string>
     <string name="layout_compact">1-Row Bottom</string>
     <string name="layout_bottom">2-Row Bottom</string>

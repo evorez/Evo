@@ -4514,7 +4514,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             accentTintColor = accentTint,
             forceLiquidGlass = useLiquidSearchBar
         )
-        val lightBarOuterGlow = !dark && (allowLiveBlur || prefs.opaqueRimGlowEnabled)
+        val lightBarOuterGlow = !dark && prefs.opaqueRimGlowEnabled
         EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, 0f, isDark = dark)
         EvoGlassHelper.applySoftShadow(binding.btnMiniToolbarPill, if (dark) 13f else 0f, isDark = dark)
         binding.browserFrameWrapper.setLightOuterGlowEnabled(lightBarOuterGlow)
@@ -8906,7 +8906,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, 0f, isDark = dark)
         }
         binding.browserFrameWrapper.configureGroupTabBarGlow(
-            enabled = !dark && (useBlurTabBar || prefs.opaqueRimGlowEnabled),
+            enabled = !dark && prefs.opaqueRimGlowEnabled,
             cornerDp = cornerDp
         )
 
@@ -12916,7 +12916,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         EvoGlassHelper.applySoftShadow(binding.blurBottomSheetMenu, if (isDark) 10f else 0f, isDark = isDark)
         binding.bottomSheetMenuOverlay.configureSheetGlow(
             targetId = R.id.blurBottomSheetMenu,
-            enabled = !isDark && (allowSheetBlur || prefs.opaqueRimGlowEnabled),
+            enabled = !isDark && prefs.opaqueRimGlowEnabled,
             topCornerDp = 28f,
             bottomCornerDp = 0f
         )
@@ -12959,7 +12959,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         EvoGlassHelper.applySoftShadow(binding.blurToolsFolderCard, if (isDark) 12f else 0f, isDark = isDark)
         binding.toolsFolderOverlay.configureSheetGlow(
             targetId = R.id.blurToolsFolderCard,
-            enabled = !isDark && (allowSheetBlur || prefs.opaqueRimGlowEnabled),
+            enabled = !isDark && prefs.opaqueRimGlowEnabled,
             topCornerDp = 24f,
             bottomCornerDp = 24f
         )

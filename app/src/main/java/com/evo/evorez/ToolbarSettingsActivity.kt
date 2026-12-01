@@ -461,8 +461,10 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 isNight -> Color.argb(64, 22, 24, 30)
                 else -> Color.argb(64, 255, 255, 255)
             }
-            val barStroke = if (!useAccentTint && glassPalette != null) {
+            val barStroke = if (!useAccentTint && glassPalette != null && glassPalette.specularTopColor != Color.TRANSPARENT) {
                 glassPalette.specularTopColor
+            } else if (!useAccentTint && glassPalette != null) {
+                glassPalette.rimColor
             } else if (isNight) {
                 Color.parseColor("#20FFFFFF")
             } else {

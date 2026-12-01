@@ -70,6 +70,7 @@ class FrostedBackdropView @JvmOverloads constructor(
         private var lastTintColor = 0
         private var lastIsDark = false
         private var lastIsSheet = false
+        private var lastRimGlow = true
 
         fun ensureBlurSatEffect(radiusPx: Float, saturation: Float): RenderEffect {
             val existing = cachedBlurSatEffect
@@ -104,7 +105,8 @@ class FrostedBackdropView @JvmOverloads constructor(
             dispersionPx: Float,
             tintColor: Int,
             isDark: Boolean,
-            isSheet: Boolean
+            isSheet: Boolean,
+            rimGlow: Boolean
         ): Pair<RenderEffect, Boolean> {
             val blurSatFx = ensureBlurSatEffect(radiusPx, saturation)
             if (!liquidGlass || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || liquidShaderFailed) {
@@ -125,7 +127,8 @@ class FrostedBackdropView @JvmOverloads constructor(
                 dispersionPx == lastDispPx &&
                 tintColor == lastTintColor &&
                 isDark == lastIsDark &&
-                isSheet == lastIsSheet
+                isSheet == lastIsSheet &&
+                rimGlow == lastRimGlow
             ) {
                 return existingLiquid to true
             }
@@ -144,7 +147,7 @@ class FrostedBackdropView @JvmOverloads constructor(
                 val g = Color.green(tintColor) / 255f
                 val b = Color.blue(tintColor) / 255f
                 shader.setFloatUniform("uTint", r, g, b, a)
-                shader.setFloatUniform("uRimSpecAlpha", if (isDark) 0.28f else 0.42f)
+                shader.setFloatUniform("uRimSpecAlpha", if (!rimGlow) 0f else if (isDark) 0.28f else 0.42f)
                 shader.setFloatUniform("uCoreSoftenPx", if (isSheet) 0f else radiusPx * 0.36f)
                 val liquidFx = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
                 val chained = RenderEffect.createChainEffect(liquidFx, blurSatFx)
@@ -163,6 +166,7 @@ class FrostedBackdropView @JvmOverloads constructor(
                 lastTintColor = tintColor
                 lastIsDark = isDark
                 lastIsSheet = isSheet
+                lastRimGlow = rimGlow
                 chained to true
             } catch (_: Throwable) {
                 liquidShaderFailed = true
@@ -250,8 +254,9 @@ class FrostedBackdropView @JvmOverloads constructor(
                     half3 glassColor = mix(refracted, half3(uTint.rgb), half(uTint.a));
 
                     // Luminous internal bezel thickness bounce + Apple diagonal specular caustics
+                    float glowMask = clamp(uRimSpecAlpha * 100.0, 0.0, 1.0);
                     float innerBounce = pow(t, 1.45) * (1.0 - pow(t, 3.2));
-                    glassColor += half3(innerBounce * (uIsDark > 0.5 ? 0.055 : 0.085));
+                    glassColor += half3(innerBounce * (uIsDark > 0.5 ? 0.055 : 0.085) * glowMask);
 
                     float diagTopLeft = clamp(-n.x * 0.52 - n.y * 0.85, 0.0, 1.0);
                     float diagBotRight = clamp(n.x * 0.52 + n.y * 0.85, 0.0, 1.0);
@@ -260,7 +265,7 @@ class FrostedBackdropView @JvmOverloads constructor(
                     glassColor += half3(specular);
 
                     float upperSheen = clamp(1.0 - (p.y + halfSize.y) / max(rectSize.y * 0.48, 1.0), 0.0, 1.0);
-                    glassColor += half3(upperSheen * upperSheen * (uIsDark > 0.5 ? 0.04 : 0.065));
+                    glassColor += half3(upperSheen * upperSheen * (uIsDark > 0.5 ? 0.04 : 0.065) * glowMask);
 
                     return half4(clamp(glassColor, half3(0.0), half3(1.0)), half(1.0));
                 }
@@ -765,7 +770,8 @@ class FrostedBackdropView @JvmOverloads constructor(
                     dispersionPx = dispersionDp * density,
                     tintColor = tintOverlayColor,
                     isDark = isDarkTheme,
-                    isSheet = isSheetGlass
+                    isSheet = isSheetGlass,
+                    rimGlow = opaqueInnerGlowEnabled || specularTopColor != Color.TRANSPARENT
                 )
 
                 val bNode = renderer.blurNode

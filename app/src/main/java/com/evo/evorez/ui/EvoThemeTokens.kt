@@ -73,10 +73,29 @@ object EvoThemeTokens {
         isIncognito: Boolean = false
     ): GlassSurfacePalette {
         val blurAllowed = EvoGlassHelper.isBlurAllowed(context, prefs)
+        val glowEnabled = prefs.opaqueRimGlowEnabled
         val rim = rimColor(isDark)
-        val specTop = if (isDark) Color.argb(140, 255, 255, 255) else Color.argb(245, 255, 255, 255)
-        val specBottom = if (isDark) Color.argb(74, 255, 255, 255) else Color.argb(190, 255, 255, 255)
-        val innerDepth = if (isDark) Color.argb(48, 0, 0, 0) else Color.argb(115, 255, 255, 255)
+        val specTop = if (!glowEnabled) {
+            Color.TRANSPARENT
+        } else if (isDark) {
+            Color.argb(140, 255, 255, 255)
+        } else {
+            Color.argb(245, 255, 255, 255)
+        }
+        val specBottom = if (!glowEnabled) {
+            Color.TRANSPARENT
+        } else if (isDark) {
+            Color.argb(74, 255, 255, 255)
+        } else {
+            Color.argb(190, 255, 255, 255)
+        }
+        val innerDepth = if (!glowEnabled) {
+            Color.TRANSPARENT
+        } else if (isDark) {
+            Color.argb(48, 0, 0, 0)
+        } else {
+            Color.argb(115, 255, 255, 255)
+        }
         return when {
             isIncognito && isDark -> GlassSurfacePalette(
                 scrimColor = Color.argb(
@@ -180,12 +199,17 @@ object EvoThemeTokens {
                 val r = if (cornerRadiusDp >= 900f) maxR else (cornerRadiusDp * density).coerceAtMost(maxR)
                 if (b.height() != cachedHeight || rimPaint.shader == null) {
                     cachedHeight = b.height()
-                    rimPaint.shader = android.graphics.LinearGradient(
-                        0f, rect.top, 0f, rect.bottom,
-                        intArrayOf(palette.specularTopColor, palette.rimColor, palette.specularBottomColor),
-                        floatArrayOf(0f, 0.45f, 1f),
-                        android.graphics.Shader.TileMode.CLAMP
-                    )
+                    if (palette.specularTopColor != Color.TRANSPARENT) {
+                        rimPaint.shader = android.graphics.LinearGradient(
+                            0f, rect.top, 0f, rect.bottom,
+                            intArrayOf(palette.specularTopColor, palette.rimColor, palette.specularBottomColor),
+                            floatArrayOf(0f, 0.45f, 1f),
+                            android.graphics.Shader.TileMode.CLAMP
+                        )
+                    } else {
+                        rimPaint.shader = null
+                        rimPaint.color = palette.rimColor
+                    }
                 }
                 canvas.drawRoundRect(rect, r, r, rimPaint)
             }
