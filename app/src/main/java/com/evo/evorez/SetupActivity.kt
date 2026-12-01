@@ -188,7 +188,9 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.AccentTheme.BLACK_WHITE -> getString(R.string.accent_mono)
         }
         val surfaceLabel = if (prefs.globalSurfaceStyle.isBlurLike()) {
-            getString(R.string.surface_style_liquid_glass)
+            "${getString(R.string.surface_style_liquid_glass)} (${prefs.evoBlurTransparency}%)"
+        } else if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) {
+            "${getString(R.string.surface_style_opaque)} · Tinted"
         } else {
             getString(R.string.surface_style_opaque)
         }

@@ -139,32 +139,6 @@
                         android:layout_width="match_parent"
                         android:layout_height="0.5dp"
                         android:layout_marginTop="14dp"
-                        android:layout_marginBottom="10dp"
-                        android:background="#268E8E93"
-                        android:tag="divider" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchOpaqueRimGlow"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/pref_opaque_rim_glow_title"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif"
-                        android:tag="secondary"
-                        android:text="@string/pref_opaque_rim_glow_desc"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12sp" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="0.5dp"
-                        android:layout_marginTop="14dp"
                         android:layout_marginBottom="14dp"
                         android:background="#268E8E93"
                         android:tag="divider" />
@@ -353,14 +327,25 @@
                         android:text="@string/pref_swap_tabs_menu_desc"
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="12sp" />
+                </LinearLayout>
 
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="0.5dp"
-                        android:layout_marginTop="14dp"
-                        android:layout_marginBottom="10dp"
-                        android:background="#268E8E93"
-                        android:tag="divider" />
+                <!-- 1b. 3-Dots Toolbar -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="8dp"
+                    android:tag="section_label"
+                    android:text="@string/toolbar_section_three_dots"
+                    android:textSize="12.5sp" />
+
+                <LinearLayout
+                    android:id="@+id/cardThreeDotsToolbar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/switchShowMenuLabels"

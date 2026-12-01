@@ -1654,23 +1654,30 @@ object EvoGlassHelper {
         borderMode: FrostedBackdropView.BorderMode = FrostedBackdropView.BorderMode.ALL,
         accentTintColor: Int? = null
     ) {
+        val prefs = PrefsManager(view.context)
+        val tintedOpaque = if (accentTintColor != null && !isIncognito) {
+            EvoThemeTokens.tintedOpaqueFill(opaqueSurfaceColor, accentTintColor, isDark)
+        } else {
+            opaqueSurfaceColor
+        }
         val solidOpaque = Color.argb(
             255,
-            Color.red(opaqueSurfaceColor),
-            Color.green(opaqueSurfaceColor),
-            Color.blue(opaqueSurfaceColor)
+            Color.red(tintedOpaque),
+            Color.green(tintedOpaque),
+            Color.blue(tintedOpaque)
         )
 
+        val blurAlpha = EvoThemeTokens.blurTintAlpha(prefs)
         val blurTint = when {
-            isIncognito && !isDark -> Color.argb(40, 232, 228, 248)
-            isIncognito -> Color.argb(44, 34, 24, 56)
-            isDark -> Color.argb(40, 24, 24, 28)
-            else -> Color.argb(38, 255, 255, 255)
+            isIncognito && !isDark -> Color.argb(blurAlpha, 232, 228, 248)
+            isIncognito -> Color.argb(blurAlpha, 34, 24, 56)
+            isDark -> Color.argb(blurAlpha, 24, 24, 28)
+            else -> Color.argb(blurAlpha, 255, 255, 255)
         }
         val blendedBlurTint = if (accentTintColor != null && !isIncognito) {
-            val r = (Color.red(blurTint) * 0.85f + Color.red(accentTintColor) * 0.15f).toInt().coerceIn(0, 255)
-            val g = (Color.green(blurTint) * 0.85f + Color.green(accentTintColor) * 0.15f).toInt().coerceIn(0, 255)
-            val b = (Color.blue(blurTint) * 0.85f + Color.blue(accentTintColor) * 0.15f).toInt().coerceIn(0, 255)
+            val r = (Color.red(blurTint) * 0.80f + Color.red(accentTintColor) * 0.20f).toInt().coerceIn(0, 255)
+            val g = (Color.green(blurTint) * 0.80f + Color.green(accentTintColor) * 0.20f).toInt().coerceIn(0, 255)
+            val b = (Color.blue(blurTint) * 0.80f + Color.blue(accentTintColor) * 0.20f).toInt().coerceIn(0, 255)
             Color.argb(Color.alpha(blurTint), r, g, b)
         } else {
             blurTint
@@ -1684,6 +1691,9 @@ object EvoGlassHelper {
         }
 
         val borderColor = when {
+            style == PrefsManager.SurfaceStyle.OPAQUE && accentTintColor != null && !isIncognito -> {
+                EvoThemeTokens.tintedOpaqueStroke(accentTintColor, isDark)
+            }
             style == PrefsManager.SurfaceStyle.OPAQUE -> {
                 if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(150, 255, 255, 255)
             }
@@ -1700,7 +1710,6 @@ object EvoGlassHelper {
         }
 
         val isBlurRequested = style.isBlurLike()
-        val prefs = PrefsManager(view.context)
         val liteMode = prefs.liteModeEnabled
         val canHardwareBlur = isBlurRequested && isBlurAllowed(view.context)
         val useOpaqueFallback = style == PrefsManager.SurfaceStyle.OPAQUE || liteMode
@@ -1713,7 +1722,12 @@ object EvoGlassHelper {
         val opaqueBotGlow = opaqueSpec?.bottomGlowColor ?: Color.TRANSPARENT
         val opaqueSpecTop = opaqueSpec?.rimTopColor ?: Color.TRANSPARENT
         val opaqueSpecBot = opaqueSpec?.rimBotColor ?: Color.TRANSPARENT
-        val effectiveBorderColor = opaqueSpec?.rimMidColor ?: borderColor
+        val effectiveBorderColor = when {
+            opaqueSpec != null && accentTintColor != null && !isIncognito ->
+                EvoThemeTokens.tintedOpaqueStroke(accentTintColor, isDark)
+            opaqueSpec != null -> opaqueSpec.rimMidColor
+            else -> borderColor
+        }
 
         view.configureSurface(
             source = if (canHardwareBlur) backdropSource else null,

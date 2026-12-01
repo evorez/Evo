@@ -542,6 +542,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_OPAQUE_RIM_GLOW_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_OPAQUE_RIM_GLOW_ENABLED, value).apply()
 
+    var evoBlurTransparency: Int
+        get() = prefs.getInt(KEY_EVO_BLUR_TRANSPARENCY, 72).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_EVO_BLUR_TRANSPARENCY, value.coerceIn(0, 100)).apply()
+
     var tabBarPlacement: TabBarPlacement
         get() {
             val defaultPlacement = if (browserBarLayout == BrowserBarLayout.TOP) {
@@ -1714,6 +1718,7 @@ class PrefsManager(context: Context) {
         private const val KEY_AUTOFILL_PASSWORDS = "autofill_passwords_enabled"
         const val KEY_AUTO_MINIMIZE_TOOLBAR_IDLE = "auto_minimize_toolbar_idle"
         const val KEY_OPAQUE_RIM_GLOW_ENABLED = "opaque_rim_glow_enabled"
+        const val KEY_EVO_BLUR_TRANSPARENCY = "evo_blur_transparency"
         const val KEY_TAB_BAR_PLACEMENT = "tab_bar_placement"
         const val KEY_TAB_BAR_STYLE = "tab_bar_style"
         const val KEY_TAB_BAR_PROGRESS_STYLE = "tab_bar_progress_style"

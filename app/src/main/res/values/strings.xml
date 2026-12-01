@@ -3,14 +3,14 @@
     <string name="app_name">Evo</string>
     <string name="intent_search_with_evo">Search with Evo</string>
     <string name="setup_title">Settings</string>
-    <string name="setup_subtitle">Customize Evo themes, wallpaper, Start Page, toolbar, and display.</string>
+    <string name="setup_subtitle">Customize Evo themes, wallpaper, Start Page, address bar, and display.</string>
     <string name="settings_group_personalization">Personalization</string>
     <string name="settings_group_privacy_search">Privacy &amp; Search</string>
     <string name="settings_group_browser">Browser</string>
     <string name="settings_group_info">Info</string>
     <string name="settings_cat_appearance">Appearance &amp; Themes</string>
     <string name="settings_cat_start_page">Start Page</string>
-    <string name="settings_cat_toolbar">Toolbar</string>
+    <string name="settings_cat_toolbar">Address Bar</string>
     <string name="settings_cat_privacy">Privacy &amp; Security</string>
     <string name="settings_cat_search">Search</string>
     <string name="settings_cat_browsing">Browsing &amp; Display</string>
@@ -19,14 +19,14 @@
     <string name="settings_cat_about">About Evo</string>
     <string name="privacy_search_title">Privacy &amp; Security</string>
     <string name="privacy_search_subtitle">Secure DNS, cookies, clear on exit, HTTPS, and passwords.</string>
-    <string name="toolbar_settings_title">Toolbar</string>
-    <string name="toolbar_settings_subtitle">Position, rows, glass style, edge gap, placement, and scroll behavior.</string>
-    <string name="pref_toolbar_row_title">Toolbar</string>
+    <string name="toolbar_settings_title">Address Bar</string>
+    <string name="toolbar_settings_subtitle">Position, rows, style, edge gap, placement, and scroll behavior.</string>
+    <string name="pref_toolbar_row_title">Address Bar</string>
     <string name="pref_scroll_toolbar_title">On scroll down</string>
     <string name="scroll_toolbar_minimize">Minimize</string>
     <string name="scroll_toolbar_hide">Hide</string>
     <string name="scroll_toolbar_off">Off</string>
-    <string name="pref_scroll_toolbar_desc">Minimize collapses the bar into a small domain &amp; shield pill. Tap it or scroll up to restore.</string>
+    <string name="pref_scroll_toolbar_desc">Minimize collapses the address bar into a small domain &amp; shield pill. Tap it or scroll up to restore.</string>
 
     <string name="btn_back_to_browser">Back to Evo</string>
 
@@ -54,13 +54,14 @@
     <string name="section_downloads">Downloads</string>
     <string name="section_app_updates">App &amp; Updates</string>
     <string name="section_about_diagnostics">About &amp; @Evorez</string>
-    <string name="pref_show_menu_labels_title">Show toolbar menu labels</string>
-    <string name="pref_show_menu_labels_desc">Display text labels under icons in the toolbar menu and Tools folder.</string>
+    <string name="pref_show_menu_labels_title">Show 3-dots toolbar labels</string>
+    <string name="pref_show_menu_labels_desc">Display text labels under icons in the 3-dots toolbar and Tools folder.</string>
     <string name="evorez_handle">@Evorez</string>
 
-    <string name="toolbar_section_address_bar">Address Bar &amp; Glass</string>
+    <string name="toolbar_section_address_bar">Address Bar</string>
     <string name="toolbar_section_scroll">Scroll &amp; Auto-Minimize</string>
     <string name="toolbar_section_tab_bar">Group Tab Bar</string>
+    <string name="toolbar_section_three_dots">3-Dots Toolbar</string>
     <string name="toolbar_section_fullscreen_video">Fullscreen &amp; Video</string>
 
     <string name="start_page_section_presets">Presets &amp; Reset</string>
@@ -85,7 +86,7 @@
     <string name="pref_glass_bar_desc">Evo Blur renders translucent optical refraction over the page behind the bar (Android 13+ curved lens refraction; solid opaque in Off).</string>
     <string name="pref_glass_bar_fallback_desc">Full optical Evo Blur requires Android 12+ (non-low-RAM) — automatically using translucent fallback on this device.</string>
     <string name="pref_opaque_rim_glow_title">Glow</string>
-    <string name="pref_opaque_rim_glow_desc">Add a luminous edge and rim glow to address bar, tab bar, tool menu, and toast surfaces.</string>
+    <string name="pref_opaque_rim_glow_desc">Add a luminous edge and rim glow to address bar, tab bar, 3-dots toolbar, and toast surfaces.</string>
     <string name="pref_toolbar_layout_title">Position &amp; Layout</string>
     <string name="layout_compact">1-Row Bottom</string>
     <string name="layout_bottom">2-Row Bottom</string>
@@ -226,7 +227,7 @@
     <string name="move_address_bar_to_top">Move Address Bar to Top</string>
     <string name="move_address_bar_to_bottom">Move Address Bar to Bottom</string>
     <string name="pref_surface_style_desc">Opaque uses solid theme surfaces with crisp edge glow. Evo Blur renders translucent optical blur across bars, menus, and tab switcher.</string>
-    <string name="pref_auto_minimize_idle_title">Auto-minimize toolbar</string>
+    <string name="pref_auto_minimize_idle_title">Auto-minimize address bar</string>
     <string name="pref_auto_minimize_idle_desc">Collapse back to pill after 4 seconds of inactivity</string>
     <string name="pref_tab_bar_position_title">Tab bar position</string>
     <string name="tab_bar_pos_top">Top</string>

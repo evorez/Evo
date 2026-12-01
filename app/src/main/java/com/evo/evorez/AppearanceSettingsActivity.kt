@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -15,6 +16,7 @@ import com.evo.evorez.databinding.ActivityAppearanceSettingsBinding
 import com.evo.evorez.ui.EvoToast
 import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.SettingsDesign
+import com.evo.evorez.ui.SettingsLivePreviewRenderer
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
@@ -24,6 +26,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAppearanceSettingsBinding
     private lateinit var prefs: PrefsManager
     private var isBindingState = false
+    private var isDraggingTransparency = false
 
     private val customFontLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -49,11 +52,12 @@ class AppearanceSettingsActivity : AppCompatActivity() {
                 }
             }
             applyFontUiState(applyTree = true)
+            renderPreview(animated = false)
         }
     }
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
+        if (isFinishing || isDestroyed || isDraggingTransparency) return@OnSharedPreferenceChangeListener
         if (key == PrefsManager.KEY_APP_FONT ||
             key == PrefsManager.KEY_CUSTOM_FONT_PATH ||
             key == PrefsManager.KEY_CUSTOM_FONT_NAME
@@ -115,8 +119,13 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             PrefsManager.GlassTintMode.ACCENT -> binding.toggleGlassTint.check(R.id.btnGlassTintAccent)
             PrefsManager.GlassTintMode.NEUTRAL -> binding.toggleGlassTint.check(R.id.btnGlassTintNeutral)
         }
-        binding.rowGlassTint.visibility =
-            if (prefs.globalSurfaceStyle.isBlurLike()) View.VISIBLE else View.GONE
+        // Surface Tint works in BOTH Evo Blur AND Opaque modes
+        binding.rowGlassTint.visibility = View.VISIBLE
+        val isBlur = prefs.globalSurfaceStyle.isBlurLike()
+        binding.layoutBlurTransparency.visibility = if (isBlur) View.VISIBLE else View.GONE
+        val transparency = prefs.evoBlurTransparency
+        binding.seekBlurTransparency.progress = transparency
+        binding.tvBlurTransparencyValue.text = "$transparency%"
         binding.switchGlow.isChecked = prefs.opaqueRimGlowEnabled
         isBindingState = false
     }
@@ -131,12 +140,34 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             backButton = binding.btnBack,
             theme = theme
         )
-        listOf(binding.cardThemeColor, binding.cardSurfaces, binding.cardTypography).forEach { card ->
+        listOf(
+            binding.appearancePreviewCard.cardToolbarLivePreview,
+            binding.cardThemeColor,
+            binding.cardSurfaces,
+            binding.cardTypography
+        ).forEach { card ->
             card.background = SettingsDesign.makeSectionContainer(this, theme)
         }
-        SettingsDesign.applyHierarchy(binding.appearanceContent, theme)
+        SettingsDesign.applyHierarchy(
+            binding.appearanceContent,
+            theme,
+            skipIds = setOf(R.id.previewDeviceFrame)
+        )
         applySwatches(theme)
         applyFontUiState(applyTree = false)
+        renderPreview(animated = false)
+    }
+
+    private fun renderPreview(animated: Boolean) {
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        SettingsLivePreviewRenderer.render(
+            context = this,
+            prefs = prefs,
+            preview = binding.appearancePreviewCard,
+            theme = theme,
+            animated = animated,
+            showExtraWidgets = true
+        )
     }
 
     private fun applySwatches(theme: SettingsDesign.Theme) {
@@ -263,6 +294,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             if (prefs.themeMode != newTheme) {
                 prefs.themeMode = newTheme
                 prefs.applyTheme()
+                applyVisualTheme()
             }
         }
 
@@ -288,7 +320,8 @@ class AppearanceSettingsActivity : AppCompatActivity() {
                 prefs.liteModeEnabled = false
             }
             prefs.globalSurfaceStyle = targetStyle
-            binding.rowGlassTint.visibility = if (targetStyle.isBlurLike()) View.VISIBLE else View.GONE
+            binding.layoutBlurTransparency.visibility =
+                if (targetStyle.isBlurLike()) View.VISIBLE else View.GONE
             applyVisualTheme()
         }
 
@@ -301,9 +334,28 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             applyVisualTheme()
         }
 
+        binding.seekBlurTransparency.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (isBindingState) return
+                val clamped = progress.coerceIn(0, 100)
+                binding.tvBlurTransparencyValue.text = "$clamped%"
+                prefs.evoBlurTransparency = clamped
+                renderPreview(animated = false)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                isDraggingTransparency = true
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                isDraggingTransparency = false
+            }
+        })
+
         binding.switchGlow.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.opaqueRimGlowEnabled = isChecked
+                renderPreview(animated = false)
             }
         }
 
@@ -316,6 +368,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
                 prefs.appFont = font
                 FontManager.invalidateCache()
                 applyFontUiState(applyTree = true)
+                renderPreview(animated = false)
             }
         }
         binding.chipFontSystem.setOnClickListener { selectFont(PrefsManager.AppFont.SYSTEM_DEFAULT) }
@@ -330,6 +383,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             prefs.resetAppFont(this)
             FontManager.invalidateCache()
             applyFontUiState(applyTree = true)
+            renderPreview(animated = false)
             EvoToast.show(this, "Reset to System Default font", Toast.LENGTH_SHORT)
         }
     }

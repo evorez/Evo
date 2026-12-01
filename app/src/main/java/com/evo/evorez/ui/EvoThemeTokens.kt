@@ -66,6 +66,22 @@ object EvoThemeTokens {
     fun rimColor(isDark: Boolean): Int =
         if (isDark) Color.argb(0x38, 255, 255, 255) else Color.argb(0x6E, 255, 255, 255)
 
+    fun blurTintAlpha(prefs: PrefsManager): Int {
+        val t = prefs.evoBlurTransparency.coerceIn(0, 100) / 100f
+        return (195f - t * 181f).roundToInt().coerceIn(14, 195)
+    }
+
+    fun tintedOpaqueFill(baseColor: Int, accentColor: Int, isDark: Boolean): Int {
+        val ratio = if (isDark) 0.24f else 0.14f
+        val r = (Color.red(baseColor) * (1f - ratio) + Color.red(accentColor) * ratio).roundToInt().coerceIn(0, 255)
+        val g = (Color.green(baseColor) * (1f - ratio) + Color.green(accentColor) * ratio).roundToInt().coerceIn(0, 255)
+        val b = (Color.blue(baseColor) * (1f - ratio) + Color.blue(accentColor) * ratio).roundToInt().coerceIn(0, 255)
+        return Color.argb(255, r, g, b)
+    }
+
+    fun tintedOpaqueStroke(accentColor: Int, isDark: Boolean): Int =
+        Color.argb(if (isDark) 78 else 64, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+
     fun glassSurface(
         context: Context,
         prefs: PrefsManager,
@@ -74,6 +90,7 @@ object EvoThemeTokens {
     ): GlassSurfacePalette {
         val blurAllowed = EvoGlassHelper.isBlurAllowed(context, prefs)
         val glowEnabled = prefs.opaqueRimGlowEnabled
+        val tintAlpha = blurTintAlpha(prefs)
         val rim = rimColor(isDark)
         val specTop = if (!glowEnabled) {
             Color.TRANSPARENT
@@ -102,8 +119,8 @@ object EvoThemeTokens {
                     if (blurAllowed) DARK_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA,
                     0x1A, 0x14, 0x2A
                 ),
-                liveTintColor = Color.argb(LIVE_GLASS_TINT_ALPHA, 0x1D, 0x16, 0x30),
-                sheetLiveTintColor = Color.argb(LIVE_GLASS_TINT_ALPHA, 0x1C, 0x15, 0x2E),
+                liveTintColor = Color.argb(tintAlpha, 0x1D, 0x16, 0x30),
+                sheetLiveTintColor = Color.argb(tintAlpha, 0x1C, 0x15, 0x2E),
                 rimColor = rim,
                 specularTopColor = specTop,
                 specularBottomColor = specBottom,
@@ -118,8 +135,8 @@ object EvoThemeTokens {
                     if (blurAllowed) LIGHT_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA,
                     0xEE, 0xEC, 0xF8
                 ),
-                liveTintColor = Color.argb(LIVE_GLASS_TINT_ALPHA, 0xEE, 0xEA, 0xFA),
-                sheetLiveTintColor = Color.argb(LIVE_GLASS_TINT_ALPHA, 0xEE, 0xEC, 0xF8),
+                liveTintColor = Color.argb(tintAlpha, 0xEE, 0xEA, 0xFA),
+                sheetLiveTintColor = Color.argb(tintAlpha, 0xEE, 0xEC, 0xF8),
                 rimColor = rim,
                 specularTopColor = specTop,
                 specularBottomColor = specBottom,
@@ -135,8 +152,8 @@ object EvoThemeTokens {
                 } else {
                     Color.argb(FALLBACK_SCRIM_ALPHA, 0x1C, 0x1C, 0x1E)
                 },
-                liveTintColor = Color.argb(LIVE_GLASS_TINT_ALPHA, 0x16, 0x16, 0x1C),
-                sheetLiveTintColor = Color.argb(LIVE_GLASS_TINT_ALPHA, 0x18, 0x18, 0x1E),
+                liveTintColor = Color.argb(tintAlpha, 0x16, 0x16, 0x1C),
+                sheetLiveTintColor = Color.argb(tintAlpha, 0x18, 0x18, 0x1E),
                 rimColor = rim,
                 specularTopColor = specTop,
                 specularBottomColor = specBottom,
@@ -151,8 +168,8 @@ object EvoThemeTokens {
                     if (blurAllowed) BLUR_SCRIM_ALPHA else FALLBACK_SCRIM_ALPHA,
                     0xFF, 0xFF, 0xFF
                 ),
-                liveTintColor = Color.argb(LIVE_GLASS_TINT_ALPHA, 0xFF, 0xFF, 0xFF),
-                sheetLiveTintColor = Color.argb(LIVE_GLASS_TINT_ALPHA, 0xFC, 0xFC, 0xFF),
+                liveTintColor = Color.argb(tintAlpha, 0xFF, 0xFF, 0xFF),
+                sheetLiveTintColor = Color.argb(tintAlpha, 0xFC, 0xFC, 0xFF),
                 rimColor = rim,
                 specularTopColor = specTop,
                 specularBottomColor = specBottom,

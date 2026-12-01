@@ -594,7 +594,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     }
                 }
             }
-            PrefsManager.KEY_OPAQUE_RIM_GLOW_ENABLED -> {
+            PrefsManager.KEY_OPAQUE_RIM_GLOW_ENABLED,
+            PrefsManager.KEY_EVO_BLUR_TRANSPARENCY -> {
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
                         applyVisualTheme()
@@ -3824,20 +3825,30 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val palette = liquidGlassPalette(isDark, isIncognito)
         val isBlurRequested = style.isBlurLike()
         val canHardwareBlur = isBlurRequested && palette.blurAllowed
+        val tintedOpaque = if (accentTintColor != null && !isIncognito) {
+            EvoThemeTokens.tintedOpaqueFill(opaqueSurfaceColor, accentTintColor, isDark)
+        } else {
+            opaqueSurfaceColor
+        }
         val solidOpaque = Color.argb(
             255,
-            Color.red(opaqueSurfaceColor),
-            Color.green(opaqueSurfaceColor),
-            Color.blue(opaqueSurfaceColor)
+            Color.red(tintedOpaque),
+            Color.green(tintedOpaque),
+            Color.blue(tintedOpaque)
         )
         val fallbackFill = if (style == PrefsManager.SurfaceStyle.OPAQUE) {
             solidOpaque
         } else {
+            val baseScrim = if (accentTintColor != null && !isIncognito) {
+                EvoThemeTokens.tintedOpaqueFill(palette.scrimColor, accentTintColor, isDark)
+            } else {
+                palette.scrimColor
+            }
             Color.argb(
                 EvoThemeTokens.FALLBACK_SCRIM_ALPHA,
-                Color.red(palette.scrimColor),
-                Color.green(palette.scrimColor),
-                Color.blue(palette.scrimColor)
+                Color.red(baseScrim),
+                Color.green(baseScrim),
+                Color.blue(baseScrim)
             )
         }
         val useOpaqueFallback = style == PrefsManager.SurfaceStyle.OPAQUE || !palette.blurAllowed
@@ -3850,9 +3861,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         val baseLiveTint = if (isSheetSurface) palette.sheetLiveTintColor else palette.liveTintColor
         val liveTint = if (accentTintColor != null && !isIncognito) {
-            val r = (Color.red(baseLiveTint) * 0.84f + Color.red(accentTintColor) * 0.16f).toInt().coerceIn(0, 255)
-            val g = (Color.green(baseLiveTint) * 0.84f + Color.green(accentTintColor) * 0.16f).toInt().coerceIn(0, 255)
-            val b = (Color.blue(baseLiveTint) * 0.84f + Color.blue(accentTintColor) * 0.16f).toInt().coerceIn(0, 255)
+            val r = (Color.red(baseLiveTint) * 0.78f + Color.red(accentTintColor) * 0.22f).toInt().coerceIn(0, 255)
+            val g = (Color.green(baseLiveTint) * 0.78f + Color.green(accentTintColor) * 0.22f).toInt().coerceIn(0, 255)
+            val b = (Color.blue(baseLiveTint) * 0.78f + Color.blue(accentTintColor) * 0.22f).toInt().coerceIn(0, 255)
             Color.argb(Color.alpha(baseLiveTint), r, g, b)
         } else {
             baseLiveTint
@@ -8867,6 +8878,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val useLiquidTabBar = EvoThemeTokens.isLiquidGlassTabBar(prefs)
         val progressStyle = prefs.tabBarProgressStyle
         val opaqueTabBarColor = opaqueSurfaceColorForTheme(dark, active.isIncognito)
+        val accentTint = if (!active.isIncognito && prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) {
+            activeAccentColor()
+        } else {
+            null
+        }
 
         if (useLiquidTabBar) {
             val tabBarStyle = if (useBlurTabBar) {
@@ -8886,6 +8902,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 topCornerRadiusDp = cornerDp,
                 bottomCornerRadiusDp = cornerDp,
                 borderMode = FrostedBackdropView.BorderMode.ALL,
+                accentTintColor = accentTint,
                 forceLiquidGlass = true
             )
             EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, if (dark) 6f else 0f, isDark = dark)
@@ -8901,7 +8918,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 blurRadiusDp = 22f,
                 topCornerRadiusDp = cornerDp,
                 bottomCornerRadiusDp = cornerDp,
-                borderMode = FrostedBackdropView.BorderMode.ALL
+                borderMode = FrostedBackdropView.BorderMode.ALL,
+                accentTintColor = accentTint
             )
             EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, 0f, isDark = dark)
         }

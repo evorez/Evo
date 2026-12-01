@@ -56,12 +56,17 @@
             android:paddingEnd="16dp"
             android:paddingBottom="28dp">
 
+            <!-- Real-time Appearance Live Preview -->
+            <include
+                android:id="@+id/appearancePreviewCard"
+                layout="@layout/layout_toolbar_preview_card" />
+
             <!-- Theme & Accent -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="20dp"
                 android:layout_marginBottom="8dp"
                 android:tag="section_label"
                 android:text="Theme &amp; color"
@@ -461,10 +466,18 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="10dp"
+                        android:layout_marginBottom="2dp"
                         android:fontFamily="sans-serif-medium"
-                        android:text="Blur tint"
+                        android:text="Surface tint"
                         android:textSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:tag="secondary"
+                        android:text="Blend your accent color into the address bar and surfaces in both Evo Blur and Opaque modes."
+                        android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButtonToggleGroup
                         android:id="@+id/toggleGlassTint"
@@ -499,6 +512,54 @@
                             android:textAllCaps="false"
                             android:textSize="13sp" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/layoutBlurTransparency"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="Blur transparency"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/tvBlurTransparencyValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:tag="secondary"
+                            android:text="72%"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:tag="secondary"
+                        android:text="Adjust how clear or frosted Evo Blur surfaces appear."
+                        android:textSize="12sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekBlurTransparency"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:max="100"
+                        android:progress="72" />
                 </LinearLayout>
 
                 <View
