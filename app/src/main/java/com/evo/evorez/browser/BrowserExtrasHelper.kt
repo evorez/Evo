@@ -271,6 +271,13 @@ object BrowserExtrasHelper {
         }
     }
 
+    suspend fun translateSnippet(text: String, targetLangCode: String): String? =
+        withContext(Dispatchers.IO) {
+            val clean = text.trim()
+            if (clean.isEmpty()) return@withContext null
+            translateChunk(clean, targetLangCode)
+        }
+
     private fun translateChunk(text: String, targetLang: String): String? {
         return try {
             val encoded = URLEncoder.encode(text, "UTF-8")

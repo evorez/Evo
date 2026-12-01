@@ -167,10 +167,12 @@ import com.evo.evorez.downloads.EvoDownloadHandler
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.EvoToast
+import com.evo.evorez.ui.EvoWebView
 import com.evo.evorez.ui.FrostedBackdropView
 import com.evo.evorez.ui.SheetTileDragController
 import com.evo.evorez.ui.SheetTileGridAdapter
 import com.evo.evorez.ui.SheetTileSpec
+import com.evo.evorez.ui.WebSelectionBubbleController
 import com.evo.evorez.viewmodel.BrowserViewModel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.journeyapps.barcodescanner.ScanContract
@@ -400,6 +402,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private var suppressScrollEventsUntilMs = 0L
     private lateinit var addressBarMorphController: AddressBarMorphController
     private lateinit var toolbarContrastController: ToolbarContrastController
+    private lateinit var webSelectionBubbleController: WebSelectionBubbleController
     private var isOmniboxPillHiddenForStartPage: Boolean? = null
     private var lastEffectiveToolbarLayoutMode: PrefsManager.BrowserBarLayout? = null
     private var isTabSessionReady = false
@@ -876,6 +879,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 if (ownerTab != activeTab()) return@post
+                if (kotlin.math.abs(dyCssPx) > 2 && ::webSelectionBubbleController.isInitialized) {
+                    webSelectionBubbleController.onScrollStarted()
+                }
                 lastBridgeScrollEventMs = SystemClock.uptimeMillis()
                 if ((addressBarMorphController.isAnimating || isAddressBarDragging) && kotlin.math.abs(dyCssPx) < 4) return@post
                 val density = resources.displayMetrics.density
@@ -1464,6 +1470,74 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             ),
             useAccentForDomain = {
                 EvoThemeTokens.isLiquidGlassSearchBar(prefs) && activeTab()?.isHome != true
+            }
+        )
+
+        webSelectionBubbleController = WebSelectionBubbleController(
+            context = this,
+            hostContainer = binding.browserOuterRoot,
+            backdropSource = binding.browserBackdropSource,
+            prefs = prefs,
+            isDarkProvider = { isDarkUi() },
+            opaqueSurfaceColorProvider = {
+                opaqueSurfaceColorForTheme(isDarkUi(), isIncognito = false, isSheetSurface = true)
+            },
+            safeVerticalBoundsProvider = {
+                val density = resources.displayMetrics.density
+                val marginPx = (8f * density).toInt()
+                val layoutMode = effectiveToolbarLayoutMode()
+                val barVisible = binding.evoToolbarContainer.visibility == View.VISIBLE
+                val topPx = if (layoutMode == PrefsManager.BrowserBarLayout.TOP && barVisible) {
+                    lastInsetTopPx + barVerticalGapPx(layoutMode) + measuredBarHeightPx(layoutMode) + marginPx
+                } else {
+                    lastInsetTopPx + marginPx
+                }
+                val hostH = binding.browserOuterRoot.height.takeIf { it > 0 }
+                    ?: resources.displayMetrics.heightPixels
+                val bottomPx = (hostH - lastInsetBottomPx - marginPx).coerceAtLeast(topPx + marginPx)
+                topPx to bottomPx
+            },
+            lastTouchWindowPointProvider = { lastWebLongPressWindowX to lastWebLongPressWindowY },
+            onSearchSelectedText = { _, selected ->
+                val clean = selected.trim().take(1024)
+                if (clean.isNotEmpty()) {
+                    val searchUrl = prefs.searchEngine.searchUrl + URLEncoder.encode(clean, "UTF-8")
+                    openNewTab(
+                        searchUrl,
+                        switchTo = true,
+                        isIncognito = activeTab()?.isIncognito == true,
+                        parentTab = activeTab(),
+                        groupId = activeTab()?.groupId
+                    )
+                }
+            },
+            onTranslateSelectedText = { wv, selected ->
+                if (selected.isNotBlank()) {
+                    showSelectionTranslateDialog(selected)
+                } else {
+                    showTranslateDialog(wv)
+                }
+            },
+            onShareSelectedText = { _, selected, shareItem ->
+                if (selected.isNotBlank()) {
+                    try {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, selected)
+                        }
+                        startActivity(Intent.createChooser(sendIntent, null))
+                    } catch (_: Throwable) {
+                        EvoToast.show(this, "No app available to share text", Toast.LENGTH_SHORT)
+                    }
+                } else if (shareItem != null) {
+                    try {
+                        val intent = shareItem.intent
+                        if (intent != null) {
+                            startActivity(intent)
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
             }
         )
 
@@ -2373,6 +2447,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::webSelectionBubbleController.isInitialized) {
+            webSelectionBubbleController.onHostTouchEvent(ev)
+        }
         if (isTabChipDragging) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_MOVE -> {
@@ -3996,6 +4073,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isIncognito = isIncognito || tabSwitcherFilterIncognito,
             accentColor = accentColor
         )
+        if (::webSelectionBubbleController.isInitialized) {
+            webSelectionBubbleController.refreshTheme()
+        }
         configureBottomSheetGlassClipAndBase(
             isDark = dark,
             isIncognito = isIncognito,
@@ -6311,6 +6391,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             if (wv != activeWebView()) return@setOnScrollChangeListener
             lastNativeScrollEventMs = SystemClock.uptimeMillis()
             val dy = scrollY - oldScrollY
+            if (kotlin.math.abs(dy) > 2 && ::webSelectionBubbleController.isInitialized) {
+                webSelectionBubbleController.onScrollStarted()
+            }
             if ((addressBarMorphController.isAnimating || isAddressBarDragging) && kotlin.math.abs(dy) < 4) return@setOnScrollChangeListener
             handleScrollDirectionInput(
                 dyPx = dy,
@@ -6483,7 +6566,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun attachWebViewToTab(tabRef: BrowserTab): WebView {
         val isIncognito = tabRef.isIncognito
-        val wv = WebView(this)
+        val wv = EvoWebView(this)
+        if (::webSelectionBubbleController.isInitialized) {
+            wv.selectionActionModeHost = webSelectionBubbleController
+        }
         ProfileManager.bindWebViewToProfile(wv, tabRef.profileId)
         wv.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -8229,6 +8315,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         }
         activeTabIndex = index
+        if (::webSelectionBubbleController.isInitialized) {
+            webSelectionBubbleController.onTabOrUiContextChanged()
+        }
         exitOmniboxEditState(clearFocus = true)
         hideSavePasswordBanner()
         hideAutofillBar()
@@ -13015,6 +13104,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun openBottomSheetMenu() {
         mainHandler.removeCallbacks(appModeHideRunnable)
+        if (::webSelectionBubbleController.isInitialized) {
+            webSelectionBubbleController.onTabOrUiContextChanged()
+        }
         hideKeyboard()
         val density = resources.displayMetrics.density
         binding.bottomSheetContent.updatePadding(
@@ -13732,6 +13824,108 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             },
             buildFooter = { footer ->
                 footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+            }
+        )
+    }
+
+    private fun showSelectionTranslateDialog(selectedText: String) {
+        val languages = listOf(
+            "English" to "en",
+            "Hindi" to "hi",
+            "Urdu" to "ur",
+            "Spanish" to "es",
+            "French" to "fr",
+            "German" to "de",
+            "Arabic" to "ar",
+            "Japanese" to "ja",
+            "Chinese" to "zh-CN",
+            "Korean" to "ko"
+        )
+        val dark = isDarkUi()
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        showStyledModal(
+            title = "Translate Selection To",
+            buildBody = { body ->
+                val scroll = android.widget.ScrollView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (260 * density).toInt()
+                    )
+                }
+                val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                languages.forEach { (label, code) ->
+                    val item = TextView(this).apply {
+                        text = label
+                        textSize = 14f
+                        setTextColor(primary)
+                        background = makeGlassCardDrawable(dark, accent, 12f, 28)
+                        setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = (6 * density).toInt() }
+                        setOnClickListener {
+                            closeCustomModal()
+                            EvoToast.show(this@BrowserActivity, "Translating to $label…", Toast.LENGTH_SHORT)
+                            lifecycleScope.launch {
+                                val translated = BrowserExtrasHelper.translateSnippet(selectedText, code)
+                                if (translated.isNullOrBlank()) {
+                                    EvoToast.show(this@BrowserActivity, "Translation unavailable", Toast.LENGTH_SHORT)
+                                } else {
+                                    showSelectionTranslationResultModal(label, translated)
+                                }
+                            }
+                        }
+                    }
+                    listCol.addView(item)
+                }
+                scroll.addView(listCol)
+                body.addView(scroll)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Cancel", secondary, secondary) { closeCustomModal() })
+            }
+        )
+    }
+
+    private fun showSelectionTranslationResultModal(languageLabel: String, translatedText: String) {
+        val dark = isDarkUi()
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val accent = activeAccentColor()
+        val density = resources.displayMetrics.density
+
+        showStyledModal(
+            title = "Translated ($languageLabel)",
+            buildBody = { body ->
+                val scroll = android.widget.ScrollView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                val tv = TextView(this).apply {
+                    text = translatedText
+                    textSize = 14f
+                    setTextColor(primary)
+                    setTextIsSelectable(true)
+                    setPadding((4 * density).toInt(), (4 * density).toInt(), (4 * density).toInt(), (8 * density).toInt())
+                }
+                scroll.addView(tv)
+                body.addView(scroll)
+            },
+            buildFooter = { footer ->
+                footer.addView(makeModalButton("Copy", accent, accent) {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Translation", translatedText))
+                    closeCustomModal()
+                    EvoToast.show(this, "Copied translation", Toast.LENGTH_SHORT)
+                })
+                footer.addView(makeModalButton("Close", secondary, secondary) { closeCustomModal() })
             }
         )
     }
@@ -18611,6 +18805,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun handleBackStep(): Boolean {
+        if (::webSelectionBubbleController.isInitialized && webSelectionBubbleController.isShowing) {
+            webSelectionBubbleController.dismiss(finishMode = true, animated = true)
+            return true
+        }
         if (isTabChipDragging) {
             finishTabChipDrag(commit = false, rawX = 0f, rawY = 0f)
             return true
@@ -18753,6 +18951,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     override fun onDestroy() {
+        if (::webSelectionBubbleController.isInitialized) {
+            webSelectionBubbleController.dismiss(finishMode = true, animated = false)
+        }
         if (isFinishing) {
             MediaPlaybackCoordinator.onActivityFinishing(this)
             ClearBrowsingDataHelper.executeClearOnExit(

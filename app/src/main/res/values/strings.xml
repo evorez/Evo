@@ -350,4 +350,12 @@
     <string name="pref_surface_look_title">Evo Blur</string>
     <string name="pref_surface_look_desc">Full bend effect needs Android 13+. Android 8-12 gets frosted glass without the bend.</string>
     <string name="pref_surface_look_degraded">Reduced because Lite Mode / Battery Saver is on.</string>
+
+    <string name="selection_action_cut">Cut</string>
+    <string name="selection_action_copy">Copy</string>
+    <string name="selection_action_paste">Paste</string>
+    <string name="selection_action_select_all">Select All</string>
+    <string name="selection_action_translate">Translate</string>
+    <string name="selection_action_search">Search</string>
+    <string name="selection_action_share">Share</string>
 </resources>
