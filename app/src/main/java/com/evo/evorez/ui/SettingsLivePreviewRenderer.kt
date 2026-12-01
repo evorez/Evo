@@ -319,7 +319,7 @@ object SettingsLivePreviewRenderer {
         }
 
         preview.previewTabsCount.setTextColor(barTextColor)
-        preview.previewUrlText.setTextColor(barTextColor)
+        preview.previewUrlText.setTextColor(if (isGlass) accentColor else barTextColor)
         FontManager.applyTextStyle(preview.previewTabsCount, context, weight = 700)
         FontManager.applyTextStyle(preview.previewUrlText, context, weight = 400)
         listOf(

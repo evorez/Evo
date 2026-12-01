@@ -20,7 +20,9 @@ class ToolbarContrastController(
     private val tintableIcons: List<ImageView>,
     private val neutralSearchIcons: List<ImageView>,
     private val domainShadowViews: List<TextView>,
-    private val isSearchGlyphActive: () -> Boolean
+    private val isSearchGlyphActive: () -> Boolean,
+    private val accentDomainViews: Set<TextView> = emptySet(),
+    private val useAccentForDomain: () -> Boolean = { false }
 ) {
 
     companion object {
@@ -232,7 +234,9 @@ class ToolbarContrastController(
     private fun applyColorImmediate(color: Int) {
         currentForegroundColor = color
         val tint = ColorStateList.valueOf(color)
+        val keepDomainAccent = useAccentForDomain()
         for (tv in primaryTextViews) {
+            if (keepDomainAccent && tv in accentDomainViews) continue
             tv.setTextColor(color)
         }
         for (iv in tintableIcons) {

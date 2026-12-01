@@ -1457,6 +1457,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     val u = (tab.webView?.url ?: tab.savedUrl).orEmpty()
                     !u.startsWith("https://", ignoreCase = true) && !u.startsWith("http://", ignoreCase = true)
                 }
+            },
+            accentDomainViews = setOf(
+                binding.unifiedCapsuleContent.tvUnifiedDomainDisplay,
+                binding.tvBrowserUrlDisplay
+            ),
+            useAccentForDomain = {
+                EvoThemeTokens.isLiquidGlassSearchBar(prefs) && activeTab()?.isHome != true
             }
         )
 
@@ -2529,6 +2536,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val hostLabel = tab?.currentHost?.removePrefix("www.")?.takeIf { it.isNotBlank() }
             ?: formatAddressDisplay(url, false).ifBlank { "evo" }
         binding.tvMiniDomain.text = hostLabel
+        val dark = isDarkUi()
+        val miniDomainColor = if (EvoThemeTokens.isLiquidGlassSearchBar(prefs)) {
+            activeAccentColor()
+        } else {
+            if (dark) Color.WHITE else Color.parseColor("#111114")
+        }
+        binding.tvMiniDomain.setTextColor(miniDomainColor)
         val stateColor = shieldStateColor(currentShieldState(tab?.currentHost))
         binding.ivMiniShield.setColorFilter(stateColor)
     }
@@ -4092,12 +4106,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         }
         val omniboxTextColor = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.parseColor("#111114")
+        val useEvoBlurDomainAccent = EvoThemeTokens.isLiquidGlassSearchBar(prefs)
+        val domainTextColor = if (useEvoBlurDomainAccent) accentColor else omniboxTextColor
         binding.etBrowserUrl.setTextColor(omniboxTextColor)
         binding.etBrowserUrl.setHintTextColor(glassBarSecondary)
-        binding.tvBrowserUrlDisplay.setTextColor(omniboxTextColor)
+        binding.tvBrowserUrlDisplay.setTextColor(domainTextColor)
         binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextColor(
-            if (activeTab()?.isHome != false) glassBarSecondary else omniboxTextColor
+            if (activeTab()?.isHome != false) glassBarSecondary else domainTextColor
         )
+        binding.tvMiniDomain.setTextColor(domainTextColor)
         val density = resources.displayMetrics.density
         if (dark && EvoThemeTokens.isLiquidGlassSearchBar(prefs)) {
             binding.etBrowserUrl.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
@@ -5876,10 +5893,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.unifiedCapsuleContent.unifiedRightCluster.visibility = View.VISIBLE
                 val dark = isDarkUi()
                 val primaryColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+                val domainColor = if (EvoThemeTokens.isLiquidGlassSearchBar(prefs)) {
+                    activeAccentColor()
+                } else {
+                    primaryColor
+                }
                 val hintColor = EvoGlassHelper.liquidGlassSecondaryColor(dark)
                 if (isPage && shown.isNotBlank()) {
                     binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.text = shown
-                    binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextColor(primaryColor)
+                    binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextColor(domainColor)
                 } else {
                     binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.text = getString(R.string.browser_search_hint)
                     binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextColor(hintColor)
