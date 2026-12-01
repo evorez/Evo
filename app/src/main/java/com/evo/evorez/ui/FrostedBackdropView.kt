@@ -881,9 +881,9 @@ class FrostedBackdropView @JvmOverloads constructor(
             val topOut = if (flatTop) activeRect.top - edgePad else activeRect.top
             val botOut = if (flatBottom) activeRect.bottom + edgePad else activeRect.bottom
 
-            val ringOffsetsDp = floatArrayOf(0.8f, 2.0f, 3.4f, 5.0f)
-            val ringWidthsDp = floatArrayOf(1.6f, 2.0f, 2.4f, 2.8f)
-            val ringAlphas = floatArrayOf(1.0f, 0.56f, 0.28f, 0.12f)
+            val ringOffsetsDp = floatArrayOf(0.8f, 1.9f, 3.2f, 4.8f)
+            val ringWidthsDp = floatArrayOf(1.8f, 2.2f, 2.6f, 3.0f)
+            val ringAlphas = floatArrayOf(1.0f, 0.58f, 0.30f, 0.14f)
 
             for (i in ringOffsetsDp.indices) {
                 val insetPx = ringOffsetsDp[i] * density

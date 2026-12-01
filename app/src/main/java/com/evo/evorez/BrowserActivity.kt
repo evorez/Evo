@@ -3837,6 +3837,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isSheetSurface -> maxOf(blurRadiusDp, 22f)
             else -> 9.5f
         }
+        val useOpaqueInnerGlow = style == PrefsManager.SurfaceStyle.OPAQUE || useOpaqueFallback
+        val opaqueSpec = if (useOpaqueInnerGlow) {
+            EvoGlassHelper.opaqueInnerGlowSpec(isDark, isIncognito)
+        } else {
+            null
+        }
         view.configureSurface(
             source = if (canHardwareBlur) backdropSource else null,
             blurMode = canHardwareBlur,
@@ -3845,8 +3851,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             tintOverlayColor = if (useOpaqueFallback) Color.TRANSPARENT else liveTint,
             fallbackFillColor = fallbackFill,
             windowClearColor = windowClear,
-            borderColor = palette.rimColor,
-            borderWidthDp = 0.85f,
+            borderColor = opaqueSpec?.rimMidColor ?: palette.rimColor,
+            borderWidthDp = if (useOpaqueInnerGlow) 0.9f else 0.85f,
             borderMode = borderMode,
             topCornerDp = topCornerRadiusDp,
             bottomCornerDp = bottomCornerRadiusDp,
@@ -3856,9 +3862,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             dispersionDp = if (isSheetSurface) 1.6f else 1.65f,
             isDarkTheme = isDark,
             isSheetGlass = isSheetSurface,
-            specularTopColor = palette.specularTopColor,
-            specularBottomColor = palette.specularBottomColor,
-            innerDepthRimColor = palette.innerDepthRimColor
+            specularTopColor = opaqueSpec?.rimTopColor ?: palette.specularTopColor,
+            specularBottomColor = opaqueSpec?.rimBotColor ?: palette.specularBottomColor,
+            innerDepthRimColor = if (useOpaqueInnerGlow) Color.TRANSPARENT else palette.innerDepthRimColor,
+            opaqueInnerGlowEnabled = useOpaqueInnerGlow,
+            opaqueInnerGlowRingColor = opaqueSpec?.ringColor ?: Color.TRANSPARENT,
+            opaqueInnerGlowTopColor = opaqueSpec?.topGlowColor ?: Color.TRANSPARENT,
+            opaqueInnerGlowBottomColor = opaqueSpec?.bottomGlowColor ?: Color.TRANSPARENT
         )
     }
 

@@ -274,6 +274,37 @@ object EvoGlassHelper {
         )
     }
 
+    data class OpaqueInnerGlowSpec(
+        val ringColor: Int,
+        val topGlowColor: Int,
+        val bottomGlowColor: Int,
+        val rimTopColor: Int,
+        val rimMidColor: Int,
+        val rimBotColor: Int
+    )
+
+    fun opaqueInnerGlowSpec(isDark: Boolean, isIncognito: Boolean = false): OpaqueInnerGlowSpec {
+        return if (isDark) {
+            OpaqueInnerGlowSpec(
+                ringColor = if (isIncognito) Color.argb(68, 224, 200, 255) else Color.argb(68, 255, 255, 255),
+                topGlowColor = if (isIncognito) Color.argb(30, 224, 200, 255) else Color.argb(30, 255, 255, 255),
+                bottomGlowColor = if (isIncognito) Color.argb(16, 224, 200, 255) else Color.argb(16, 255, 255, 255),
+                rimTopColor = if (isIncognito) Color.argb(148, 232, 212, 255) else Color.argb(145, 255, 255, 255),
+                rimMidColor = if (isIncognito) Color.argb(72, 224, 200, 255) else Color.argb(72, 255, 255, 255),
+                rimBotColor = if (isIncognito) Color.argb(64, 224, 200, 255) else Color.argb(64, 255, 255, 255)
+            )
+        } else {
+            OpaqueInnerGlowSpec(
+                ringColor = if (isIncognito) Color.argb(56, 42, 28, 86) else Color.argb(54, 15, 23, 42),
+                topGlowColor = if (isIncognito) Color.argb(16, 42, 28, 86) else Color.argb(14, 15, 23, 42),
+                bottomGlowColor = if (isIncognito) Color.argb(26, 42, 28, 86) else Color.argb(24, 15, 23, 42),
+                rimTopColor = if (isIncognito) Color.argb(66, 42, 28, 86) else Color.argb(58, 15, 23, 42),
+                rimMidColor = if (isIncognito) Color.argb(78, 42, 28, 86) else Color.argb(72, 15, 23, 42),
+                rimBotColor = if (isIncognito) Color.argb(98, 42, 28, 86) else Color.argb(92, 15, 23, 42)
+            )
+        }
+    }
+
     /**
      * Solid opaque surface drawable with the same feathered internal shadow/glow and crisp rim
      * used by Opaque FrostedBackdropViews (for ToolbarSettings preview and auxiliary BlurViews).
@@ -286,26 +317,13 @@ object EvoGlassHelper {
         topCornerDp: Float = 24f,
         bottomCornerDp: Float = 24f
     ): Drawable {
-        val ringColor = when {
-            isIncognito && !isDark -> Color.argb(28, 42, 28, 86)
-            isIncognito -> Color.argb(34, 224, 200, 255)
-            isDark -> Color.argb(36, 255, 255, 255)
-            else -> Color.argb(30, 15, 23, 42)
-        }
-        val topGlow = when {
-            isIncognito && isDark -> Color.argb(24, 224, 200, 255)
-            isDark -> Color.argb(24, 255, 255, 255)
-            else -> Color.argb(28, 255, 255, 255)
-        }
-        val botGlow = when {
-            isIncognito && !isDark -> Color.argb(14, 42, 28, 86)
-            isIncognito -> Color.argb(12, 224, 200, 255)
-            isDark -> Color.argb(12, 255, 255, 255)
-            else -> Color.argb(14, 15, 23, 42)
-        }
-        val rimTop = if (isDark) Color.argb(72, 255, 255, 255) else Color.argb(24, 0, 0, 0)
-        val rimMid = if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(34, 0, 0, 0)
-        val rimBot = if (isDark) Color.argb(28, 255, 255, 255) else Color.argb(44, 0, 0, 0)
+        val spec = opaqueInnerGlowSpec(isDark, isIncognito)
+        val ringColor = spec.ringColor
+        val topGlow = spec.topGlowColor
+        val botGlow = spec.bottomGlowColor
+        val rimTop = spec.rimTopColor
+        val rimMid = spec.rimMidColor
+        val rimBot = spec.rimBotColor
 
         return object : Drawable() {
             private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -372,9 +390,9 @@ object EvoGlassHelper {
                 val flatBottom = bottomCornerDp == 0f && topCornerDp > 0f
                 val flatTop = topCornerDp == 0f && bottomCornerDp > 0f
                 val edgePad = 10f * density
-                val offsets = floatArrayOf(0.8f, 2.0f, 3.4f, 5.0f)
-                val widths = floatArrayOf(1.6f, 2.0f, 2.4f, 2.8f)
-                val alphas = floatArrayOf(1.0f, 0.56f, 0.28f, 0.12f)
+                val offsets = floatArrayOf(0.8f, 1.9f, 3.2f, 4.8f)
+                val widths = floatArrayOf(1.8f, 2.2f, 2.6f, 3.0f)
+                val alphas = floatArrayOf(1.0f, 0.58f, 0.30f, 0.14f)
                 for (i in offsets.indices) {
                     val inset = offsets[i] * density
                     val a = (baseA * alphas[i]).toInt().coerceIn(0, 255)
@@ -1564,38 +1582,15 @@ object EvoGlassHelper {
         val liteMode = PrefsManager(view.context).liteModeEnabled
         val canHardwareBlur = isBlurRequested && isBlurAllowed(view.context)
         val useOpaqueFallback = style == PrefsManager.SurfaceStyle.OPAQUE || liteMode
-        val useOpaqueInnerGlow = style == PrefsManager.SurfaceStyle.OPAQUE
+        val useOpaqueInnerGlow = style == PrefsManager.SurfaceStyle.OPAQUE || useOpaqueFallback
+        val opaqueSpec = if (useOpaqueInnerGlow) opaqueInnerGlowSpec(isDark, isIncognito) else null
 
-        val opaqueRingColor = when {
-            !useOpaqueInnerGlow -> Color.TRANSPARENT
-            isIncognito && !isDark -> Color.argb(28, 42, 28, 86)
-            isIncognito -> Color.argb(34, 224, 200, 255)
-            isDark -> Color.argb(36, 255, 255, 255)
-            else -> Color.argb(30, 15, 23, 42)
-        }
-        val opaqueTopGlow = when {
-            !useOpaqueInnerGlow -> Color.TRANSPARENT
-            isIncognito && isDark -> Color.argb(24, 224, 200, 255)
-            isDark -> Color.argb(24, 255, 255, 255)
-            else -> Color.argb(28, 255, 255, 255)
-        }
-        val opaqueBotGlow = when {
-            !useOpaqueInnerGlow -> Color.TRANSPARENT
-            isIncognito && !isDark -> Color.argb(14, 42, 28, 86)
-            isIncognito -> Color.argb(12, 224, 200, 255)
-            isDark -> Color.argb(12, 255, 255, 255)
-            else -> Color.argb(14, 15, 23, 42)
-        }
-        val opaqueSpecTop = when {
-            !useOpaqueInnerGlow -> Color.TRANSPARENT
-            isDark -> Color.argb(72, 255, 255, 255)
-            else -> Color.argb(24, 0, 0, 0)
-        }
-        val opaqueSpecBot = when {
-            !useOpaqueInnerGlow -> Color.TRANSPARENT
-            isDark -> Color.argb(28, 255, 255, 255)
-            else -> Color.argb(44, 0, 0, 0)
-        }
+        val opaqueRingColor = opaqueSpec?.ringColor ?: Color.TRANSPARENT
+        val opaqueTopGlow = opaqueSpec?.topGlowColor ?: Color.TRANSPARENT
+        val opaqueBotGlow = opaqueSpec?.bottomGlowColor ?: Color.TRANSPARENT
+        val opaqueSpecTop = opaqueSpec?.rimTopColor ?: Color.TRANSPARENT
+        val opaqueSpecBot = opaqueSpec?.rimBotColor ?: Color.TRANSPARENT
+        val effectiveBorderColor = opaqueSpec?.rimMidColor ?: borderColor
 
         view.configureSurface(
             source = if (canHardwareBlur) backdropSource else null,
@@ -1605,8 +1600,8 @@ object EvoGlassHelper {
             tintOverlayColor = if (useOpaqueFallback) Color.TRANSPARENT else blendedBlurTint,
             fallbackFillColor = if (useOpaqueFallback) solidOpaque else fallbackTint,
             windowClearColor = windowClear,
-            borderColor = borderColor,
-            borderWidthDp = if (useOpaqueInnerGlow) 0.85f else 0.75f,
+            borderColor = effectiveBorderColor,
+            borderWidthDp = if (useOpaqueInnerGlow) 0.9f else 0.75f,
             borderMode = borderMode,
             topCornerDp = topCornerRadiusDp,
             bottomCornerDp = bottomCornerRadiusDp,
