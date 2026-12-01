@@ -12,7 +12,10 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
@@ -26,6 +29,8 @@ import com.evo.evorez.R
 import eightbitlab.com.blurview.BlurTarget
 import eightbitlab.com.blurview.BlurView
 import java.lang.ref.WeakReference
+import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * In-app Liquid Glass toast (25% optical tint / 75% transparency + live backdrop blur & AGSL
@@ -371,6 +376,131 @@ object EvoToast {
         animateAndScheduleDismiss(pill, density, durationMs)
     }
 
+    private fun attachSwipeToDismiss(pill: View, density: Float) {
+        if (pill.getTag(R.id.tag_toast_swipe_attached) == true) return
+        pill.setTag(R.id.tag_toast_swipe_attached, true)
+        val touchSlop = ViewConfiguration.get(pill.context).scaledTouchSlop.toFloat()
+
+        pill.setOnTouchListener(object : View.OnTouchListener {
+            private var downRawX = 0f
+            private var downRawY = 0f
+            private var dragging = false
+            private var axis = 0 // 1 = horizontal, 2 = down
+            private var velocityTracker: VelocityTracker? = null
+
+            override fun onTouch(v: View, event: MotionEvent): Boolean {
+                if (v.visibility != View.VISIBLE) return false
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        currentDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+                        v.animate().cancel()
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        dragging = false
+                        axis = 0
+                        velocityTracker?.recycle()
+                        velocityTracker = VelocityTracker.obtain()?.apply { addMovement(event) }
+                        return true
+                    }
+
+                    MotionEvent.ACTION_MOVE -> {
+                        velocityTracker?.addMovement(event)
+                        val dx = event.rawX - downRawX
+                        val dy = event.rawY - downRawY
+                        if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > touchSlop) {
+                            if (abs(dx) >= abs(dy)) {
+                                axis = 1
+                                dragging = true
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                            } else if (dy > 0f) {
+                                axis = 2
+                                dragging = true
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                        }
+                        if (dragging) {
+                            if (axis == 1) {
+                                v.translationX = dx
+                                val range = (v.width.takeIf { it > 0 }?.toFloat() ?: (200f * density)) * 0.9f
+                                v.alpha = (1f - (abs(dx) / range)).coerceIn(0.15f, 1f)
+                            } else if (axis == 2) {
+                                val clampedY = dy.coerceAtLeast(-12f * density)
+                                v.translationY = clampedY
+                                v.alpha = (1f - (clampedY.coerceAtLeast(0f) / (96f * density))).coerceIn(0.15f, 1f)
+                            }
+                        }
+                        return true
+                    }
+
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                        val vt = velocityTracker
+                        vt?.addMovement(event)
+                        vt?.computeCurrentVelocity(1000)
+                        val vx = vt?.xVelocity ?: 0f
+                        val vy = vt?.yVelocity ?: 0f
+                        vt?.recycle()
+                        velocityTracker = null
+
+                        val dx = event.rawX - downRawX
+                        val dy = event.rawY - downRawY
+                        val isCancel = event.actionMasked == MotionEvent.ACTION_CANCEL
+
+                        val dismissHorizontal = !isCancel && axis == 1 && (
+                            abs(dx) > maxOf(48f * density, v.width * 0.35f) ||
+                                (abs(vx) > 480f * density && abs(dx) > 16f * density)
+                            )
+                        val dismissDown = !isCancel && axis == 2 && (
+                            dy > 32f * density ||
+                                (vy > 420f * density && dy > 12f * density)
+                            )
+
+                        if (dismissHorizontal || dismissDown) {
+                            currentDismissRunnable = null
+                            if (v is BlurView && v.getTag(R.id.tag_blur_initialized) == true) {
+                                v.setBlurAutoUpdate(false)
+                            } else if (v is FrostedBackdropView) {
+                                v.setBlurAutoUpdate(false)
+                            }
+                            val anim = v.animate()
+                                .alpha(0f)
+                                .setDuration(150L)
+                                .setInterpolator(DecelerateInterpolator())
+                            if (dismissHorizontal) {
+                                val sign = if (dx != 0f) (if (dx > 0f) 1f else -1f) else (if (vx >= 0f) 1f else -1f)
+                                anim.translationX(sign * (v.width + 80f * density))
+                            } else {
+                                anim.translationY(84f * density)
+                            }
+                            anim.withEndAction {
+                                v.visibility = View.GONE
+                                v.alpha = 1f
+                                v.translationX = 0f
+                                v.translationY = 0f
+                                v.scaleX = 1f
+                                v.scaleY = 1f
+                                if (v is BlurView && v.getTag(R.id.tag_blur_initialized) == true) {
+                                    v.setBlurEnabled(false)
+                                }
+                            }.start()
+                        } else {
+                            v.animate()
+                                .translationX(0f)
+                                .translationY(0f)
+                                .alpha(1f)
+                                .setDuration(160L)
+                                .setInterpolator(DecelerateInterpolator())
+                                .start()
+                            currentDismissRunnable?.let { mainHandler.postDelayed(it, SHORT_DURATION_MS) }
+                        }
+                        return true
+                    }
+                }
+                return false
+            }
+        })
+    }
+
     private fun findFirstBlurTarget(root: View): BlurTarget? {
         if (root is BlurTarget) return root
         if (root is ViewGroup) {
@@ -383,11 +513,13 @@ object EvoToast {
     }
 
     private fun animateAndScheduleDismiss(pill: View, density: Float, durationMs: Long) {
+        attachSwipeToDismiss(pill, density)
         currentDismissRunnable?.let { mainHandler.removeCallbacks(it) }
         pill.animate().cancel()
         val wasVisible = pill.visibility == View.VISIBLE && pill.alpha > 0.1f
         if (!wasVisible) {
             pill.alpha = 0f
+            pill.translationX = 0f
             pill.translationY = 14f * density
             pill.scaleX = 0.96f
             pill.scaleY = 0.96f
@@ -396,6 +528,7 @@ object EvoToast {
         pill.bringToFront()
         pill.animate()
             .alpha(1f)
+            .translationX(0f)
             .translationY(0f)
             .scaleX(1f)
             .scaleY(1f)
@@ -420,6 +553,7 @@ object EvoToast {
                 .withEndAction {
                     pill.visibility = View.GONE
                     pill.alpha = 1f
+                    pill.translationX = 0f
                     pill.translationY = 0f
                     pill.scaleX = 1f
                     pill.scaleY = 1f
@@ -448,6 +582,11 @@ object EvoToast {
         } else if (pill is FrostedBackdropView) {
             pill.setBlurAutoUpdate(false)
         }
+        pill.translationX = 0f
+        pill.translationY = 0f
+        pill.scaleX = 1f
+        pill.scaleY = 1f
+        pill.alpha = 1f
         pill.visibility = View.GONE
     }
 }
