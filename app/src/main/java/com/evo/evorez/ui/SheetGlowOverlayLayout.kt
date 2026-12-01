@@ -13,7 +13,7 @@ import android.widget.FrameLayout
  * Draws a light-mode white outer glow right behind the target sheet child (on top of the dim scrim)
  * so the glow tracks open/close/drag animations smoothly without dark drop shadows.
  */
-class SheetGlowOverlayLayout @JvmOverloads constructor(
+open class SheetGlowOverlayLayout @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
