@@ -12936,7 +12936,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito, isSheetSurface = true)
         val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+        val isLiveBlurMenuSheet = allowSheetBlur &&
+            useLiquidMenu &&
+            EvoGlassHelper.isBlurAllowed(this, prefs)
 
+        binding.bottomSheetContent.background = if (isLiveBlurMenuSheet) {
+            EvoThemeTokens.makeMenuSheetNeutralScrimDrawable(isDark)
+        } else {
+            null
+        }
         binding.blurBottomSheetMenu.background = null
         applyLiquidGlassFrostedSurface(
             view = binding.blurBottomSheetMenu,

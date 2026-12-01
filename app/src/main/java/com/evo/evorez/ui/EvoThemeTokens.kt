@@ -2,6 +2,8 @@ package com.evo.evorez.ui
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import com.evo.evorez.PrefsManager
 import kotlin.math.roundToInt
@@ -65,6 +67,9 @@ object EvoThemeTokens {
 
     fun rimColor(isDark: Boolean): Int =
         if (isDark) Color.argb(0x38, 255, 255, 255) else Color.argb(0x6E, 255, 255, 255)
+
+    fun makeMenuSheetNeutralScrimDrawable(isDark: Boolean): Drawable =
+        ColorDrawable(EvoGlassHelper.overlayColor(isDark, isIncognito = false))
 
     fun blurTintAlpha(prefs: PrefsManager): Int {
         val t = prefs.evoBlurTransparency.coerceIn(0, 100) / 100f
