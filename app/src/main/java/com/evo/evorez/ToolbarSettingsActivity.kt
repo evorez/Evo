@@ -44,6 +44,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         if (key == PrefsManager.KEY_BROWSER_BAR_LAYOUT ||
             key == PrefsManager.KEY_SWAP_TABS_AND_MENU ||
             key == PrefsManager.KEY_SHOW_TOOLBAR_LABELS ||
+            key == PrefsManager.KEY_OPAQUE_RIM_GLOW_ENABLED ||
             key == "bar_style" ||
             key == "glass_bar_mode" ||
             key == "bottom_search_bar_surface_style" ||
@@ -136,6 +137,8 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.toolbarPreviewCard.cardToolbarLivePreview.background = makeCardBg()
         binding.cardToolbarLayoutStyle.background = makeCardBg()
         binding.cardToolbarScrollBehavior.background = makeCardBg()
+        binding.cardTabBarSettings.background = makeCardBg()
+        binding.cardFullscreenVideo.background = makeCardBg()
 
         EvoGlassHelper.applyTextAndIconTheme(
             root = binding.toolbarSettingsContentColumn,

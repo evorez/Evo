@@ -257,7 +257,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:letterSpacing="0.03"
                 android:tag="secondary"
-                android:text="PRIVACY &amp; COOKIES"
+                android:text="@string/privacy_section_cookies_clear"
                 android:textAllCaps="true"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="11.5sp" />
@@ -396,17 +396,33 @@
                     android:id="@+id/cbExitDownloads"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
                     android:text="Download list (keeps files on device)"
                     android:textColor="?android:attr/textColorPrimary"
                     android:textSize="13.5sp" />
+            </LinearLayout>
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="0.5dp"
-                    android:layout_marginBottom="10dp"
-                    android:background="#268E8E93"
-                    android:tag="divider" />
+            <!-- 4. HTTPS & App Links -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.03"
+                android:tag="secondary"
+                android:text="@string/privacy_section_https_links"
+                android:textAllCaps="true"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="11.5sp" />
+
+            <LinearLayout
+                android:id="@+id/cardHttpsLinks"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_glass_card_blue"
+                android:orientation="vertical"
+                android:padding="16dp">
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchHttpsUpgrade"
@@ -486,14 +502,30 @@
                         android:textColor="?android:attr/textColorPrimary"
                         android:textSize="13.5sp" />
                 </RadioGroup>
+            </LinearLayout>
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="0.5dp"
-                    android:layout_marginTop="12dp"
-                    android:layout_marginBottom="10dp"
-                    android:background="#268E8E93"
-                    android:tag="divider" />
+            <!-- 5. Passwords & Profiles -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.03"
+                android:tag="secondary"
+                android:text="@string/privacy_section_passwords_profiles"
+                android:textAllCaps="true"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="11.5sp" />
+
+            <LinearLayout
+                android:id="@+id/cardPasswordsProfiles"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_glass_card_blue"
+                android:orientation="vertical"
+                android:padding="16dp">
 
                 <LinearLayout
                     android:id="@+id/rowSavedPasswords"

@@ -353,12 +353,25 @@
                 </LinearLayout>
             </FrameLayout>
 
-            <!-- Presets & Reset Card -->
+            <!-- 1. Presets & Reset -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.03"
+                android:tag="secondary"
+                android:text="@string/start_page_section_presets"
+                android:textAllCaps="true"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="11.5sp" />
+
             <LinearLayout
                 android:id="@+id/cardHomePresets"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
                 android:background="@drawable/bg_glass_card_blue"
                 android:orientation="vertical"
                 android:padding="16dp">
@@ -444,12 +457,25 @@
                     app:strokeColor="#55FF453A" />
             </LinearLayout>
 
-            <!-- Header & Profile Card -->
+            <!-- 2. Header & Profile -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.03"
+                android:tag="secondary"
+                android:text="@string/start_page_section_header_profile"
+                android:textAllCaps="true"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="11.5sp" />
+
             <LinearLayout
                 android:id="@+id/cardHomeHeaderProfile"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
                 android:background="@drawable/bg_glass_card_blue"
                 android:orientation="vertical"
                 android:padding="16dp">
@@ -654,12 +680,25 @@
                     app:strokeColor="#55FF453A" />
             </LinearLayout>
 
-            <!-- Search Bar, Favorites & Frequently Visited Card -->
+            <!-- 3. Search, Favorites & Sites -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.03"
+                android:tag="secondary"
+                android:text="@string/start_page_section_search_favorites"
+                android:textAllCaps="true"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="11.5sp" />
+
             <LinearLayout
                 android:id="@+id/cardHomeLayoutOptions"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
                 android:background="@drawable/bg_glass_card_blue"
                 android:orientation="vertical"
                 android:padding="16dp">
@@ -871,12 +910,25 @@
                 </com.google.android.material.button.MaterialButtonToggleGroup>
             </LinearLayout>
 
-            <!-- Sections Order & Visibility Card -->
+            <!-- 4. Section Order & Visibility -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.03"
+                android:tag="secondary"
+                android:text="@string/start_page_section_sections_order"
+                android:textAllCaps="true"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="11.5sp" />
+
             <LinearLayout
                 android:id="@+id/cardHomeSections"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
                 android:background="@drawable/bg_glass_card_blue"
                 android:orientation="vertical"
                 android:padding="16dp">
@@ -897,12 +949,25 @@
                     android:nestedScrollingEnabled="false" />
             </LinearLayout>
 
-            <!-- Background Mode Card -->
+            <!-- 5. Wallpaper & Background -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.03"
+                android:tag="secondary"
+                android:text="@string/start_page_section_background"
+                android:textAllCaps="true"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="11.5sp" />
+
             <LinearLayout
                 android:id="@+id/cardHomeBackground"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
                 android:background="@drawable/bg_glass_card_blue"
                 android:orientation="vertical"
                 android:padding="16dp">

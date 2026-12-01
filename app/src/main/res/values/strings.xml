@@ -29,7 +29,30 @@
     <string name="browser_menu_disable_auto_fullscreen">Don\'t use fullscreen on this site</string>
     <string name="browser_menu_enable_auto_fullscreen">Use fullscreen on this site</string>
 
-    <string name="section_accent_theme">Theme Accent &amp; Surface</string>
+    <string name="section_accent_theme">Theme &amp; Typography</string>
+    <string name="section_glass_surfaces">Glass &amp; Surfaces</string>
+    <string name="section_workspace">Workspace &amp; Start Page</string>
+    <string name="section_privacy_security">Privacy, Security &amp; Search</string>
+    <string name="section_browsing">Browsing &amp; Display</string>
+    <string name="section_media">Media &amp; Playback</string>
+    <string name="section_downloads">Downloads</string>
+    <string name="section_app_updates">App &amp; Updates</string>
+    <string name="section_about_diagnostics">About &amp; Diagnostics</string>
+
+    <string name="toolbar_section_address_bar">Address Bar &amp; Glass</string>
+    <string name="toolbar_section_scroll">Scroll &amp; Auto-Minimize</string>
+    <string name="toolbar_section_tab_bar">Group Tab Bar</string>
+    <string name="toolbar_section_fullscreen_video">Fullscreen &amp; Video</string>
+
+    <string name="start_page_section_presets">Presets &amp; Reset</string>
+    <string name="start_page_section_header_profile">Header &amp; Profile</string>
+    <string name="start_page_section_search_favorites">Search, Favorites &amp; Sites</string>
+    <string name="start_page_section_sections_order">Section Order &amp; Visibility</string>
+    <string name="start_page_section_background">Wallpaper &amp; Background</string>
+
+    <string name="privacy_section_cookies_clear">Cookies &amp; Clear on Exit</string>
+    <string name="privacy_section_https_links">HTTPS &amp; App Links</string>
+    <string name="privacy_section_passwords_profiles">Passwords &amp; Profiles</string>
     <string name="accent_blue">Evo Blue</string>
     <string name="accent_red">Red</string>
     <string name="accent_green">Green</string>

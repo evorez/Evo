@@ -228,10 +228,19 @@ class SetupActivity : AppCompatActivity() {
                 EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
             }
         }
-        binding.cardAppearance.background = makeSetupCardBg()
-        binding.cardBehavior.background = makeSetupCardBg()
-        binding.cardBrowserCustom.background = makeSetupCardBg()
-        binding.cardAbout.background = makeSetupCardBg()
+        listOf(
+            binding.cardAppearance,
+            binding.cardSurfaces,
+            binding.cardWorkspace,
+            binding.cardPrivacySecurity,
+            binding.cardBrowsing,
+            binding.cardMedia,
+            binding.cardDownloads,
+            binding.cardAppSystem,
+            binding.cardAbout
+        ).forEach { card ->
+            card.background = makeSetupCardBg()
+        }
         EvoGlassHelper.applyBlurSurface(
             blurView = binding.floatingBottomDock,
             target = binding.setupBlurTarget,
@@ -434,6 +443,7 @@ class SetupActivity : AppCompatActivity() {
         bindSurfaceToggles()
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
         binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
+        binding.switchOpaqueRimGlow.isChecked = prefs.opaqueRimGlowEnabled
         binding.switchLiteMode.isChecked = prefs.liteModeEnabled
         updateSurfaceOptionVisibility()
         applyVisualTheme()
@@ -547,6 +557,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
         binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
+        binding.switchOpaqueRimGlow.isChecked = prefs.opaqueRimGlowEnabled
         binding.switchLiteMode.isChecked = prefs.liteModeEnabled
 
         isBindingState = false
@@ -740,6 +751,13 @@ class SetupActivity : AppCompatActivity() {
 
         binding.switchLinkOpenInSourceGroup.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.linkOpenInSourceGroup = isChecked
+        }
+
+        binding.switchOpaqueRimGlow.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.opaqueRimGlowEnabled = isChecked
+                applyVisualTheme()
+            }
         }
 
         binding.switchLiteMode.setOnCheckedChangeListener { _, isChecked ->

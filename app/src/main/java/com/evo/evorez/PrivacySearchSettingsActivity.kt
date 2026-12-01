@@ -140,6 +140,8 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         binding.cardSearch.background = makeCardBg()
         binding.cardSecureDns.background = makeCardBg()
         binding.cardPrivacy.background = makeCardBg()
+        binding.cardHttpsLinks.background = makeCardBg()
+        binding.cardPasswordsProfiles.background = makeCardBg()
 
         EvoGlassHelper.applyTextAndIconTheme(
             root = binding.privacySearchContentColumn,
