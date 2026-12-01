@@ -1,0 +1,349 @@
+package com.evo.evorez
+
+import android.content.SharedPreferences
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import com.evo.evorez.databinding.ActivityAppearanceSettingsBinding
+import com.evo.evorez.ui.EvoToast
+import com.evo.evorez.ui.FontManager
+import com.evo.evorez.ui.SettingsDesign
+import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.math.roundToInt
+
+class AppearanceSettingsActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityAppearanceSettingsBinding
+    private lateinit var prefs: PrefsManager
+    private var isBindingState = false
+
+    private val customFontLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val result = try {
+                FontManager.importCustomFont(this@AppearanceSettingsActivity, uri)
+            } catch (t: Throwable) {
+                FontManager.ImportResult.Failure(t.message ?: "Could not read selected font file")
+            }
+            if (isFinishing || isDestroyed) return@launch
+            when (result) {
+                is FontManager.ImportResult.Success -> {
+                    EvoToast.show(
+                        this@AppearanceSettingsActivity,
+                        "Applied custom font: ${result.displayName}",
+                        Toast.LENGTH_SHORT
+                    )
+                }
+                is FontManager.ImportResult.Failure -> {
+                    EvoToast.show(this@AppearanceSettingsActivity, result.message, Toast.LENGTH_LONG)
+                }
+            }
+            applyFontUiState(applyTree = true)
+        }
+    }
+
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
+        if (key == PrefsManager.KEY_APP_FONT ||
+            key == PrefsManager.KEY_CUSTOM_FONT_PATH ||
+            key == PrefsManager.KEY_CUSTOM_FONT_NAME
+        ) {
+            FontManager.invalidateCache()
+        }
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                bindState()
+                applyVisualTheme()
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        FontManager.installFactory(this)
+        prefs = PrefsManager(this)
+        prefs.applyTheme()
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        binding = ActivityAppearanceSettingsBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        SettingsDesign.applyEdgeToEdgeInsets(
+            root = binding.appearanceRoot,
+            topAppBar = binding.appearanceTopBar,
+            scrollTarget = binding.appearanceScroll
+        )
+        bindState()
+        applyVisualTheme()
+        setupListeners()
+        prefs.registerListener(prefListener)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        bindState()
+        applyVisualTheme()
+        FontManager.applyToViewTree(window.decorView, this, "AppearanceSettingsActivity")
+    }
+
+    override fun onDestroy() {
+        prefs.unregisterListener(prefListener)
+        super.onDestroy()
+    }
+
+    private fun bindState() {
+        isBindingState = true
+        when (prefs.themeMode) {
+            PrefsManager.ThemeMode.SYSTEM -> binding.toggleTheme.check(R.id.btnThemeSystem)
+            PrefsManager.ThemeMode.DARK -> binding.toggleTheme.check(R.id.btnThemeDark)
+            PrefsManager.ThemeMode.LIGHT -> binding.toggleTheme.check(R.id.btnThemeLight)
+        }
+        when (prefs.globalSurfaceStyle) {
+            PrefsManager.SurfaceStyle.LIQUID_GLASS -> binding.toggleSurfaceStyle.check(R.id.btnSurfaceEvoBlur)
+            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSurfaceStyle.check(R.id.btnSurfaceOpaque)
+        }
+        when (prefs.glassTintMode) {
+            PrefsManager.GlassTintMode.ACCENT -> binding.toggleGlassTint.check(R.id.btnGlassTintAccent)
+            PrefsManager.GlassTintMode.NEUTRAL -> binding.toggleGlassTint.check(R.id.btnGlassTintNeutral)
+        }
+        binding.rowGlassTint.visibility =
+            if (prefs.globalSurfaceStyle.isBlurLike()) View.VISIBLE else View.GONE
+        binding.switchGlow.isChecked = prefs.opaqueRimGlowEnabled
+        isBindingState = false
+    }
+
+    private fun applyVisualTheme() {
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        SettingsDesign.applyChrome(
+            activity = this,
+            root = binding.appearanceRoot,
+            topAppBar = binding.appearanceTopBar,
+            titleView = binding.tvTitle,
+            backButton = binding.btnBack,
+            theme = theme
+        )
+        listOf(binding.cardThemeColor, binding.cardSurfaces, binding.cardTypography).forEach { card ->
+            card.background = SettingsDesign.makeSectionContainer(this, theme)
+        }
+        SettingsDesign.applyHierarchy(binding.appearanceContent, theme)
+        applySwatches(theme)
+        applyFontUiState(applyTree = false)
+    }
+
+    private fun applySwatches(theme: SettingsDesign.Theme) {
+        val active = prefs.accentTheme
+        val monoColor = if (theme.isNight) Color.parseColor("#E5E7EB") else Color.parseColor("#181A20")
+        SettingsDesign.styleCircularSwatch(
+            ringView = binding.swatchBlueRing,
+            dotView = binding.swatchBlueDot,
+            checkView = binding.swatchBlueCheck,
+            labelView = binding.swatchBlueLabel,
+            swatchColor = Color.parseColor("#0A84FF"),
+            isSelected = active == PrefsManager.AccentTheme.BLACK_BLUE,
+            theme = theme
+        )
+        SettingsDesign.styleCircularSwatch(
+            ringView = binding.swatchRedRing,
+            dotView = binding.swatchRedDot,
+            checkView = binding.swatchRedCheck,
+            labelView = binding.swatchRedLabel,
+            swatchColor = Color.parseColor("#FF3B30"),
+            isSelected = active == PrefsManager.AccentTheme.BLACK_RED,
+            theme = theme
+        )
+        SettingsDesign.styleCircularSwatch(
+            ringView = binding.swatchGreenRing,
+            dotView = binding.swatchGreenDot,
+            checkView = binding.swatchGreenCheck,
+            labelView = binding.swatchGreenLabel,
+            swatchColor = Color.parseColor("#34C759"),
+            isSelected = active == PrefsManager.AccentTheme.BLACK_GREEN,
+            theme = theme
+        )
+        SettingsDesign.styleCircularSwatch(
+            ringView = binding.swatchPurpleRing,
+            dotView = binding.swatchPurpleDot,
+            checkView = binding.swatchPurpleCheck,
+            labelView = binding.swatchPurpleLabel,
+            swatchColor = Color.parseColor("#AF52DE"),
+            isSelected = active == PrefsManager.AccentTheme.BLACK_PURPLE,
+            theme = theme
+        )
+        SettingsDesign.styleCircularSwatch(
+            ringView = binding.swatchMonoRing,
+            dotView = binding.swatchMonoDot,
+            checkView = binding.swatchMonoCheck,
+            labelView = binding.swatchMonoLabel,
+            swatchColor = monoColor,
+            isSelected = active == PrefsManager.AccentTheme.BLACK_WHITE,
+            theme = theme
+        )
+    }
+
+    private fun applyFontUiState(applyTree: Boolean) {
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        val density = resources.displayMetrics.density
+        val activeFont = prefs.appFont
+        val customPath = prefs.customFontPath
+        val hasCustomFont = customPath.isNotBlank() && File(customPath).isFile
+
+        binding.tvAppFontSummary.text =
+            if (activeFont == PrefsManager.AppFont.CUSTOM && prefs.customFontName.isNotBlank()) {
+                prefs.customFontName
+            } else {
+                activeFont.label
+            }
+
+        val chips = listOf(
+            binding.chipFontSystem to PrefsManager.AppFont.SYSTEM_DEFAULT,
+            binding.chipFontNewRoman to PrefsManager.AppFont.NEW_ROMAN,
+            binding.chipFontTypewriter to PrefsManager.AppFont.TYPEWRITER,
+            binding.chipFontModernDisplay to PrefsManager.AppFont.MODERN_DISPLAY,
+            binding.chipFontCustom to PrefsManager.AppFont.CUSTOM
+        )
+        chips.forEach { (chip, font) ->
+            val selected = activeFont == font
+            chip.typeface = FontManager.getPreviewTypeface(this, font, weight = 500, italic = false)
+            chip.setTextColor(if (selected) theme.accent else theme.secondaryText)
+            chip.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 10f * density
+                setColor(if (selected) theme.accentTintBg else theme.selectorTrackColor)
+                if (selected) {
+                    setStroke((1f * density).roundToInt().coerceAtLeast(1), theme.accent)
+                }
+            }
+        }
+
+        binding.tvFontPreviewSample.typeface =
+            FontManager.getPreviewTypeface(this, activeFont, weight = 400, italic = false)
+        binding.tvFontPreviewSample.setTextColor(theme.secondaryText)
+
+        if (hasCustomFont || activeFont == PrefsManager.AppFont.CUSTOM) {
+            binding.tvCustomFontFile.visibility = View.VISIBLE
+            binding.tvCustomFontFile.text = if (hasCustomFont) {
+                "Imported: ${prefs.customFontName.ifBlank { "custom_app_font.ttf" }}"
+            } else {
+                "No custom font imported yet"
+            }
+        } else {
+            binding.tvCustomFontFile.visibility = View.GONE
+        }
+
+        SettingsDesign.styleButtonOutlined(binding.btnImportCustomFont, theme, primaryAccent = true)
+        SettingsDesign.styleButtonOutlined(binding.btnResetAppFont, theme, primaryAccent = false)
+        val canReset = activeFont != PrefsManager.AppFont.SYSTEM_DEFAULT || hasCustomFont
+        binding.btnResetAppFont.isEnabled = canReset
+        binding.btnResetAppFont.alpha = if (canReset) 1f else 0.45f
+
+        if (applyTree) {
+            FontManager.applyToViewTree(window.decorView, this, "AppearanceSettingsActivity")
+        }
+    }
+
+    private fun setupListeners() {
+        binding.btnBack.setOnClickListener { finish() }
+
+        binding.toggleTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            val newTheme = when (checkedId) {
+                R.id.btnThemeLight -> PrefsManager.ThemeMode.LIGHT
+                R.id.btnThemeSystem -> PrefsManager.ThemeMode.SYSTEM
+                else -> PrefsManager.ThemeMode.DARK
+            }
+            if (prefs.themeMode != newTheme) {
+                prefs.themeMode = newTheme
+                prefs.applyTheme()
+            }
+        }
+
+        val selectAccent: (PrefsManager.AccentTheme) -> Unit = { accent ->
+            if (prefs.accentTheme != accent) {
+                prefs.accentTheme = accent
+                applyVisualTheme()
+            }
+        }
+        binding.swatchBlue.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_BLUE) }
+        binding.swatchRed.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_RED) }
+        binding.swatchGreen.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_GREEN) }
+        binding.swatchPurple.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_PURPLE) }
+        binding.swatchMono.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_WHITE) }
+
+        binding.toggleSurfaceStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            val targetStyle = when (checkedId) {
+                R.id.btnSurfaceEvoBlur -> PrefsManager.SurfaceStyle.LIQUID_GLASS
+                else -> PrefsManager.SurfaceStyle.OPAQUE
+            }
+            if (targetStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS && prefs.liteModeEnabled) {
+                prefs.liteModeEnabled = false
+            }
+            prefs.globalSurfaceStyle = targetStyle
+            binding.rowGlassTint.visibility = if (targetStyle.isBlurLike()) View.VISIBLE else View.GONE
+            applyVisualTheme()
+        }
+
+        binding.toggleGlassTint.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.glassTintMode = when (checkedId) {
+                R.id.btnGlassTintNeutral -> PrefsManager.GlassTintMode.NEUTRAL
+                else -> PrefsManager.GlassTintMode.ACCENT
+            }
+            applyVisualTheme()
+        }
+
+        binding.switchGlow.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.opaqueRimGlowEnabled = isChecked
+            }
+        }
+
+        val selectFont: (PrefsManager.AppFont) -> Unit = { font ->
+            if (font == PrefsManager.AppFont.CUSTOM &&
+                (prefs.customFontPath.isBlank() || !File(prefs.customFontPath).isFile)
+            ) {
+                openCustomFontPicker()
+            } else {
+                prefs.appFont = font
+                FontManager.invalidateCache()
+                applyFontUiState(applyTree = true)
+            }
+        }
+        binding.chipFontSystem.setOnClickListener { selectFont(PrefsManager.AppFont.SYSTEM_DEFAULT) }
+        binding.chipFontNewRoman.setOnClickListener { selectFont(PrefsManager.AppFont.NEW_ROMAN) }
+        binding.chipFontTypewriter.setOnClickListener { selectFont(PrefsManager.AppFont.TYPEWRITER) }
+        binding.chipFontModernDisplay.setOnClickListener { selectFont(PrefsManager.AppFont.MODERN_DISPLAY) }
+        binding.chipFontCustom.setOnClickListener { selectFont(PrefsManager.AppFont.CUSTOM) }
+
+        binding.btnImportCustomFont.setOnClickListener { openCustomFontPicker() }
+
+        binding.btnResetAppFont.setOnClickListener {
+            prefs.resetAppFont(this)
+            FontManager.invalidateCache()
+            applyFontUiState(applyTree = true)
+            EvoToast.show(this, "Reset to System Default font", Toast.LENGTH_SHORT)
+        }
+    }
+
+    private fun openCustomFontPicker() {
+        customFontLauncher.launch(
+            arrayOf(
+                "font/ttf",
+                "font/otf",
+                "application/x-font-ttf",
+                "application/x-font-otf",
+                "application/font-sfnt",
+                "*/*"
+            )
+        )
+    }
+}

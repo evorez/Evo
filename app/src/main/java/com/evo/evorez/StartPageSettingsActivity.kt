@@ -48,6 +48,7 @@ import com.evo.evorez.databinding.ActivityStartPageSettingsBinding
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.FontManager
+import com.evo.evorez.ui.SettingsDesign
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -292,19 +293,11 @@ class StartPageSettingsActivity : AppCompatActivity() {
     }
 
     private fun applySystemBarInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.startPageSettingsRoot) { _, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            binding.startPageSettingsRoot.updatePadding(
-                left = bars.left,
-                top = bars.top,
-                right = bars.right
-            )
-            binding.startPageSettingsScroll.updatePadding(bottom = bars.bottom)
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.startPageSettingsRoot)
+        SettingsDesign.applyEdgeToEdgeInsets(
+            root = binding.startPageSettingsRoot,
+            topAppBar = binding.startPageTopBar,
+            scrollTarget = binding.startPageSettingsScroll
+        )
     }
 
     private fun isNightUi(): Boolean {
@@ -322,21 +315,15 @@ class StartPageSettingsActivity : AppCompatActivity() {
     }
 
     private fun applyVisualTheme() {
-        val isNight = isNightUi()
-        val bg = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
-        val density = resources.displayMetrics.density
-        val primaryText = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
-        val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
-        val btnBg = accentColorInt()
-
-        window.decorView.setBackgroundColor(bg)
-        binding.startPageSettingsRoot.setBackgroundColor(bg)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isNight
-            isAppearanceLightNavigationBars = !isNight
-        }
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        SettingsDesign.applyChrome(
+            activity = this,
+            root = binding.startPageSettingsRoot,
+            topAppBar = binding.startPageTopBar,
+            titleView = binding.tvStartPageTitle,
+            backButton = binding.btnStartPageBack,
+            theme = theme
+        )
 
         listOf(
             binding.cardHomePresets,
@@ -345,46 +332,16 @@ class StartPageSettingsActivity : AppCompatActivity() {
             binding.cardHomeSections,
             binding.cardHomeBackground
         ).forEach { card ->
-            card.background = if (glassPalette != null) {
-                EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f)
-            } else {
-                EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
-            }
+            card.background = SettingsDesign.makeSectionContainer(this, theme)
         }
 
-        EvoGlassHelper.applyTextAndIconTheme(
-            root = binding.startPageSettingsContentColumn,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            dividerColor = dividerColor,
+        SettingsDesign.applyHierarchy(
+            binding.startPageSettingsContentColumn,
+            theme,
             skipIds = setOf(R.id.startPageLivePreview)
         )
-
-        val toggleBg = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.argb(42, Color.red(btnBg), Color.green(btnBg), Color.blue(btnBg)), Color.TRANSPARENT)
-        )
-        val toggleFg = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(btnBg, primaryText)
-        )
-        val toggleStroke = ColorStateList.valueOf(dividerColor)
-        listOf<MaterialButtonToggleGroup>(
-            binding.toggleHomePreset,
-            binding.toggleHeaderMode,
-            binding.toggleProfilePosition,
-            binding.toggleSearchPosition,
-            binding.toggleFavColumns,
-            binding.toggleFrequentCount,
-            binding.toggleBackgroundMode
-        ).forEach { group ->
-            for (i in 0 until group.childCount) {
-                val btn = group.getChildAt(i) as? MaterialButton ?: continue
-                btn.backgroundTintList = toggleBg
-                btn.setTextColor(toggleFg)
-                btn.strokeColor = toggleStroke
-            }
-        }
+        SettingsDesign.styleButtonOutlined(binding.btnPickAvatar, theme, primaryAccent = true)
+        SettingsDesign.styleButtonOutlined(binding.btnPickWallpaper, theme, primaryAccent = true)
         sectionAdapter.notifyDataSetChanged()
         updateAvatarPreview()
         renderStartPagePreview()

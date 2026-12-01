@@ -1,30 +1,21 @@
 package com.evo.evorez
-import android.widget.Toast
-import com.evo.evorez.ui.EvoToast
 
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.res.ColorStateList
-import android.content.res.Configuration
-import android.graphics.Color
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivityPrivacySearchSettingsBinding
 import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.profiles.ProfileManager
-import com.evo.evorez.ui.EvoGlassHelper
-import com.evo.evorez.ui.EvoThemeTokens
+import com.evo.evorez.ui.EvoToast
 import com.evo.evorez.ui.FontManager
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
+import com.evo.evorez.ui.SettingsDesign
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class PrivacySearchSettingsActivity : AppCompatActivity() {
@@ -62,7 +53,11 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         binding = ActivityPrivacySearchSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        applyInsets()
+        SettingsDesign.applyEdgeToEdgeInsets(
+            root = binding.privacySearchRoot,
+            topAppBar = binding.privacySearchTopBar,
+            scrollTarget = binding.privacySearchScroll
+        )
         bindState()
         applyVisualTheme()
         setupListeners()
@@ -71,6 +66,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyVisualTheme()
         FontManager.applyToViewTree(window.decorView, this, "PrivacySearchSettingsActivity")
         activeDialog?.takeIf { it.isShowing }?.let { dlg ->
             FontManager.applyToDialog(dlg, this, "PrivacySearchSettingsActivity.Dialog")
@@ -84,109 +80,35 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun applyInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.privacySearchRoot) { _, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            binding.privacySearchRoot.updatePadding(
-                left = bars.left,
-                top = bars.top,
-                right = bars.right
-            )
-            binding.privacySearchScroll.updatePadding(bottom = bars.bottom)
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.privacySearchRoot)
-    }
-
-    private fun isNightUi(): Boolean {
-        return when (prefs.themeMode) {
-            PrefsManager.ThemeMode.DARK -> true
-            PrefsManager.ThemeMode.LIGHT -> false
-            PrefsManager.ThemeMode.SYSTEM ->
-                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-        }
-    }
-
-    private fun activeAccentColor(isNight: Boolean): Int {
-        return EvoThemeTokens.accentColor(prefs.accentTheme, isNight)
-    }
-
     private fun applyVisualTheme() {
-        val isNight = isNightUi()
-        val accent = activeAccentColor(isNight)
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
-        val density = resources.displayMetrics.density
-        val bgColor = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
-        val primaryText = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
-        val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
-
-        binding.privacySearchRoot.setBackgroundColor(bgColor)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isNight
-            isAppearanceLightNavigationBars = !isNight
-        }
-
-        val makeCardBg: () -> android.graphics.drawable.Drawable = {
-            if (glassPalette != null) {
-                EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f)
-            } else {
-                EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
-            }
-        }
-        binding.cardSearch.background = makeCardBg()
-        binding.cardSecureDns.background = makeCardBg()
-        binding.cardPrivacy.background = makeCardBg()
-        binding.cardHttpsLinks.background = makeCardBg()
-        binding.cardPasswordsProfiles.background = makeCardBg()
-
-        EvoGlassHelper.applyTextAndIconTheme(
-            root = binding.privacySearchContentColumn,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            dividerColor = dividerColor
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        SettingsDesign.applyChrome(
+            activity = this,
+            root = binding.privacySearchRoot,
+            topAppBar = binding.privacySearchTopBar,
+            titleView = binding.tvTitle,
+            backButton = binding.btnBack,
+            theme = theme
         )
-        binding.btnApplyCustomDoh.setTextColor(accent)
-        binding.btnApplyCustomDoh.strokeColor = ColorStateList.valueOf(dividerColor)
-
-        styleToggleGroup(binding.toggleCookiePolicy, isNight, accent)
-        styleCheckboxes(isNight, accent, primaryText)
+        listOf(
+            binding.cardSecureDns,
+            binding.cardPrivacy,
+            binding.cardHttpsLinks,
+            binding.cardPasswordsProfiles
+        ).forEach { card ->
+            card.background = SettingsDesign.makeSectionContainer(this, theme)
+        }
+        SettingsDesign.applyHierarchy(binding.privacySearchContentColumn, theme)
+        SettingsDesign.styleButtonOutlined(binding.btnApplyCustomDoh, theme, primaryAccent = true)
+        styleCheckboxes(theme)
     }
 
-    private fun styleToggleGroup(group: MaterialButtonToggleGroup, isNight: Boolean, accent: Int) {
-        val strokeColor = if (isNight) Color.argb(56, 255, 255, 255) else Color.argb(42, 0, 0, 0)
-        val checkedBg = Color.argb(46, Color.red(accent), Color.green(accent), Color.blue(accent))
-        val checkedFg = if (accent == Color.WHITE && !isNight) Color.BLACK else if (isNight) Color.WHITE else accent
-        val uncheckedFg = if (isNight) Color.parseColor("#D1D1D6") else Color.parseColor("#3A3A3C")
-
-        val bgStates = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(checkedBg, Color.TRANSPARENT)
-        )
-        val fgStates = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(checkedFg, uncheckedFg)
-        )
-
-        for (i in 0 until group.childCount) {
-            val btn = group.getChildAt(i) as? MaterialButton ?: continue
-            btn.backgroundTintList = bgStates
-            btn.setTextColor(fgStates)
-            btn.strokeColor = ColorStateList.valueOf(strokeColor)
-        }
-    }
-
-    private fun styleCheckboxes(isNight: Boolean, accent: Int, primaryText: Int) {
-        val checkedColor = if (accent == Color.WHITE && !isNight) Color.BLACK else accent
-        val uncheckedColor = if (isNight) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+    private fun styleCheckboxes(theme: SettingsDesign.Theme) {
         val tintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(checkedColor, uncheckedColor)
+            intArrayOf(theme.accent, theme.mutedText)
         )
-        val boxes = listOf(
+        listOf(
             binding.cbExitHistory,
             binding.cbExitCache,
             binding.cbExitCookies,
@@ -195,21 +117,18 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
             binding.cbExitAutofill,
             binding.cbExitHttpAuth,
             binding.cbExitDownloads
-        )
-        boxes.forEach { cb ->
-            cb.setTextColor(primaryText)
+        ).forEach { cb ->
+            cb.setTextColor(theme.primaryText)
             cb.buttonTintList = tintList
         }
         listOf(binding.rbAppRedirectManual, binding.rbAppRedirectAuto).forEach { rb ->
-            rb.setTextColor(primaryText)
+            rb.setTextColor(theme.primaryText)
             rb.buttonTintList = tintList
         }
     }
 
     private fun bindState() {
         isBindingState = true
-        binding.tvSearchEngineState.text = prefs.searchEngine.label
-
         when (prefs.cookiePolicy) {
             PrefsManager.CookiePolicy.ALLOW_ALL -> binding.toggleCookiePolicy.check(R.id.btnCookieAllow)
             PrefsManager.CookiePolicy.BLOCK_THIRD_PARTY -> binding.toggleCookiePolicy.check(R.id.btnCookieBlock3p)
@@ -247,7 +166,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
             else -> "${provider.label} · ${provider.subtitle}"
         }
         binding.layoutCustomDohInput.visibility =
-            if (provider == PrefsManager.SecureDnsProvider.CUSTOM) android.view.View.VISIBLE else android.view.View.GONE
+            if (provider == PrefsManager.SecureDnsProvider.CUSTOM) View.VISIBLE else View.GONE
         if (binding.etCustomDohUrl.text.toString() != customUrl) {
             binding.etCustomDohUrl.setText(customUrl)
         }
@@ -284,11 +203,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         binding.btnApplyCustomDoh.setOnClickListener {
             val raw = binding.etCustomDohUrl.text?.toString()?.trim().orEmpty()
             if (!prefs.isValidCustomDohUrl(raw)) {
-                EvoToast.show(
-                    this,
-                    "Enter a valid https://.../dns-query URL",
-                    Toast.LENGTH_SHORT
-                )
+                EvoToast.show(this, "Enter a valid https://.../dns-query URL", Toast.LENGTH_SHORT)
                 return@setOnClickListener
             }
             prefs.secureDnsCustomUrl = raw
@@ -296,25 +211,6 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
             SecureDnsEngine.apply(this)
             bindSecureDnsUi()
             EvoToast.show(this, "Custom DoH active", Toast.LENGTH_SHORT)
-        }
-
-        binding.rowSearchEngine.setOnClickListener {
-            val engines = PrefsManager.SearchEngine.entries
-            val labels = engines.map { it.label }.toTypedArray()
-            val checked = engines.indexOf(prefs.searchEngine).coerceAtLeast(0)
-            val builder = MaterialAlertDialogBuilder(this)
-                .setTitle("Default Search Engine")
-                .setSingleChoiceItems(labels, checked) { dialog, which ->
-                    val chosen = engines[which]
-                    prefs.searchEngine = chosen
-                    binding.tvSearchEngineState.text = chosen.label
-                    dialog.dismiss()
-                }
-                .setNegativeButton("Cancel", null)
-                .setOnDismissListener {
-                    if (activeDialog === it) activeDialog = null
-                }
-            activeDialog = FontManager.showStyled(builder, this, "PrivacySearchSettingsActivity.SearchEngine")
         }
 
         binding.toggleCookiePolicy.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -330,6 +226,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
                 binding.cbExitCookies.isChecked = true
                 isBindingState = false
             }
+            applyVisualTheme()
         }
 
         binding.cbExitHistory.setOnCheckedChangeListener { _, isChecked ->
@@ -375,7 +272,7 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         }
 
         binding.rowSavedPasswords.setOnClickListener {
-            startActivity(android.content.Intent(this, SavedPasswordsActivity::class.java))
+            startActivity(Intent(this, SavedPasswordsActivity::class.java))
         }
 
         val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0

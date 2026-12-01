@@ -39,6 +39,7 @@ import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.FontManager
+import com.evo.evorez.ui.SettingsDesign
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.DateFormat
 import java.util.Date
@@ -104,19 +105,11 @@ class SavedPasswordsActivity : AppCompatActivity() {
     }
 
     private fun applyInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.savedPasswordsRoot) { _, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            binding.savedPasswordsRoot.updatePadding(
-                left = bars.left,
-                top = bars.top,
-                right = bars.right
-            )
-            binding.scrollUnlockedContent.updatePadding(bottom = bars.bottom)
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.savedPasswordsRoot)
+        SettingsDesign.applyEdgeToEdgeInsets(
+            root = binding.savedPasswordsRoot,
+            topAppBar = binding.savedPasswordsTopBar,
+            scrollTarget = binding.scrollUnlockedContent
+        )
     }
 
     private fun isNightUi(): Boolean {
@@ -134,35 +127,28 @@ class SavedPasswordsActivity : AppCompatActivity() {
     }
 
     private fun applyVisualTheme() {
-        val isNight = isNightUi()
-        val accent = activeAccentColor(isNight)
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
-        val density = resources.displayMetrics.density
-        val bgColor = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
-        val primaryText = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
-        val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        SettingsDesign.applyChrome(
+            activity = this,
+            root = binding.savedPasswordsRoot,
+            topAppBar = binding.savedPasswordsTopBar,
+            titleView = binding.tvTitle,
+            backButton = binding.btnBack,
+            theme = theme
+        )
 
-        binding.savedPasswordsRoot.setBackgroundColor(bgColor)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isNight
-            isAppearanceLightNavigationBars = !isNight
-        }
+        binding.cardBiometricGate.background = SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardVaultControls.background = SettingsDesign.makeSectionContainer(this, theme)
+        binding.searchPasswordsBar.background = SettingsDesign.makeSectionContainer(this, theme, cornerDp = 14f)
 
-        binding.cardBiometricGate.background = if (glassPalette != null) EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f) else EvoGlassHelper.makeGlassSurface(this, isNight, 22f, accent)
-        binding.cardVaultControls.background = if (glassPalette != null) EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f) else EvoGlassHelper.makeGlassSurface(this, isNight, 22f, accent)
-        binding.searchPasswordsBar.background = if (glassPalette != null) EvoThemeTokens.makeGlassDrawable(glassPalette, density, 16f) else EvoGlassHelper.makeGlassSurface(this, isNight, 16f, accent)
-
-        EvoGlassHelper.applyTextAndIconTheme(
-            root = binding.savedPasswordsChrome,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            dividerColor = dividerColor,
+        SettingsDesign.applyHierarchy(
+            binding.savedPasswordsChrome,
+            theme,
             skipIds = setOf(R.id.passwordsListContainer)
         )
 
-        val btnBg = if (accent == Color.WHITE && isNight) Color.WHITE else accent
-        val btnFg = if (accent == Color.WHITE && isNight) Color.BLACK else Color.WHITE
+        val btnBg = if (theme.accent == Color.WHITE && theme.isNight) Color.WHITE else theme.accent
+        val btnFg = if (theme.accent == Color.WHITE && theme.isNight) Color.BLACK else Color.WHITE
         binding.btnUnlockVault.backgroundTintList = ColorStateList.valueOf(btnBg)
         binding.btnUnlockVault.setTextColor(btnFg)
 
@@ -344,11 +330,11 @@ class SavedPasswordsActivity : AppCompatActivity() {
         }
         binding.tvPasswordsEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
 
-        val isNight = isNightUi()
-        val accent = activeAccentColor(isNight)
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
-        val primary = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
-        val secondary = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        val isNight = theme.isNight
+        val accent = theme.accent
+        val primary = theme.primaryText
+        val secondary = theme.secondaryText
         val danger = Color.parseColor("#FF453A")
         val density = resources.displayMetrics.density
         val dateFormatter = DateFormat.getDateInstance(DateFormat.MEDIUM)
@@ -357,11 +343,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
             val revealed = item.id in revealedIds
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = if (glassPalette != null) {
-                    EvoThemeTokens.makeGlassDrawable(glassPalette, density, 18f)
-                } else {
-                    EvoGlassHelper.makeGlassSurface(this@SavedPasswordsActivity, isNight, 18f, accent)
-                }
+                background = SettingsDesign.makeSectionContainer(this@SavedPasswordsActivity, theme, cornerDp = 16f)
                 setPadding(
                     (16 * density).toInt(),
                     (14 * density).toInt(),
@@ -388,7 +370,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
             domainCol.addView(TextView(this).apply {
                 text = item.domain
                 textSize = 15f
-                FontManager.applyTextStyle(this, this@SavedPasswordsActivity, weight = 700)
+                FontManager.applyTextStyle(this, this@SavedPasswordsActivity, weight = 600)
                 setTextColor(primary)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END

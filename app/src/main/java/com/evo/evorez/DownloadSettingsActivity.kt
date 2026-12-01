@@ -17,11 +17,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivityDownloadSettingsBinding
 import com.evo.evorez.downloads.DownloadPerfLogger
-import com.evo.evorez.ui.EvoGlassHelper
-import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.FontManager
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
+import com.evo.evorez.ui.SettingsDesign
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class DownloadSettingsActivity : AppCompatActivity() {
@@ -82,110 +79,28 @@ class DownloadSettingsActivity : AppCompatActivity() {
     }
 
     private fun applyInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.downloadSettingsRoot) { _, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            binding.downloadSettingsRoot.updatePadding(
-                left = bars.left,
-                top = bars.top,
-                right = bars.right
-            )
-            binding.downloadSettingsScroll.updatePadding(bottom = bars.bottom)
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.downloadSettingsRoot)
-    }
-
-    private fun isNightUi(): Boolean {
-        return when (prefs.themeMode) {
-            PrefsManager.ThemeMode.DARK -> true
-            PrefsManager.ThemeMode.LIGHT -> false
-            PrefsManager.ThemeMode.SYSTEM ->
-                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-        }
-    }
-
-    private fun activeAccentColor(isNight: Boolean): Int {
-        return EvoThemeTokens.accentColor(prefs.accentTheme, isNight)
+        SettingsDesign.applyEdgeToEdgeInsets(
+            root = binding.downloadSettingsRoot,
+            topAppBar = binding.downloadTopBar,
+            scrollTarget = binding.downloadSettingsScroll
+        )
     }
 
     private fun applyVisualTheme() {
-        val isNight = isNightUi()
-        val accent = activeAccentColor(isNight)
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
-        val density = resources.displayMetrics.density
-        val bgColor = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
-        val primaryText = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
-        val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
-
-        binding.downloadSettingsRoot.setBackgroundColor(bgColor)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isNight
-            isAppearanceLightNavigationBars = !isNight
-        }
-
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        SettingsDesign.applyChrome(
+            activity = this,
+            root = binding.downloadSettingsRoot,
+            topAppBar = binding.downloadTopBar,
+            titleView = binding.tvTitle,
+            backButton = binding.btnBack,
+            theme = theme
+        )
         listOf(binding.cardSpeed, binding.cardQueue, binding.cardFiles, binding.cardDebugPerf).forEach { card ->
-            card.background = if (glassPalette != null) {
-                EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f)
-            } else {
-                EvoGlassHelper.makeGlassSurface(this, isNight, 22f)
-            }
+            card.background = SettingsDesign.makeSectionContainer(this, theme)
         }
-
-        EvoGlassHelper.applyTextAndIconTheme(
-            root = binding.downloadSettingsContentColumn,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            dividerColor = dividerColor
-        )
-        binding.btnBack.imageTintList = ColorStateList.valueOf(primaryText)
-
-        styleToggleGroup(binding.toggleDownloadMode, isNight, accent, primaryText)
-        styleToggleGroup(binding.toggleDuplicateAction, isNight, accent, primaryText)
-
-        val thumbTint = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(accent, if (isNight) Color.parseColor("#E5E5EA") else Color.WHITE)
-        )
-        val trackTint = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(
-                Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent)),
-                if (isNight) Color.argb(72, 255, 255, 255) else Color.argb(48, 0, 0, 0)
-            )
-        )
-        listOf(binding.switchAdaptiveFallback, binding.switchBatteryCap).forEach { sw ->
-            sw.thumbTintList = thumbTint
-            sw.trackTintList = trackTint
-        }
-
-        val accentState = ColorStateList.valueOf(accent)
-        listOf(binding.seekMaxConnections, binding.seekMaxConcurrent, binding.seekMaxRetries).forEach { seek ->
-            seek.progressTintList = accentState
-            seek.thumbTintList = accentState
-        }
-
+        SettingsDesign.applyHierarchy(binding.downloadSettingsContentColumn, theme)
         FontManager.applyToViewTree(window.decorView, this, "DownloadSettingsActivity")
-    }
-
-    private fun styleToggleGroup(
-        group: MaterialButtonToggleGroup,
-        isNight: Boolean,
-        accent: Int,
-        primaryText: Int
-    ) {
-        val checkedBg = Color.argb(48, Color.red(accent), Color.green(accent), Color.blue(accent))
-        val uncheckedStroke = if (isNight) Color.argb(56, 255, 255, 255) else Color.argb(38, 0, 0, 0)
-        for (i in 0 until group.childCount) {
-            val btn = group.getChildAt(i) as? MaterialButton ?: continue
-            val checked = btn.isChecked
-            btn.backgroundTintList = ColorStateList.valueOf(if (checked) checkedBg else Color.TRANSPARENT)
-            btn.strokeColor = ColorStateList.valueOf(if (checked) accent else uncheckedStroke)
-            btn.setTextColor(if (checked) accent else primaryText)
-        }
     }
 
     private fun bindState() {

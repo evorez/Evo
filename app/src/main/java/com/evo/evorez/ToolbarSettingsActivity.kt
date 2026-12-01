@@ -28,6 +28,7 @@ import com.evo.evorez.databinding.ActivityToolbarSettingsBinding
 import com.evo.evorez.ui.EvoGlassHelper
 import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.FontManager
+import com.evo.evorez.ui.SettingsDesign
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -89,90 +90,41 @@ class ToolbarSettingsActivity : AppCompatActivity() {
     }
 
     private fun applySystemBarInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.toolbarSettingsRoot) { _, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            binding.toolbarSettingsRoot.updatePadding(
-                left = bars.left,
-                top = bars.top,
-                right = bars.right
-            )
-            binding.toolbarSettingsScroll.updatePadding(bottom = bars.bottom)
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.toolbarSettingsRoot)
+        SettingsDesign.applyEdgeToEdgeInsets(
+            root = binding.toolbarSettingsRoot,
+            topAppBar = binding.toolbarTopBar,
+            scrollTarget = binding.toolbarSettingsScroll
+        )
     }
 
     private fun applyVisualTheme() {
-        val isNight = when (prefs.themeMode) {
-            PrefsManager.ThemeMode.DARK -> true
-            PrefsManager.ThemeMode.LIGHT -> false
-            PrefsManager.ThemeMode.SYSTEM -> {
-                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-            }
-        }
-        val bg = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(this, prefs, isNight) else null
-        val primaryText = glassPalette?.primaryTextColor ?: if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = glassPalette?.secondaryTextColor ?: if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
-        val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        val isNight = theme.isNight
         val accent = prefs.accentTheme
-        val density = resources.displayMetrics.density
-
-        window.decorView.setBackgroundColor(bg)
-        binding.toolbarSettingsRoot.setBackgroundColor(bg)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isNight
-            isAppearanceLightNavigationBars = !isNight
-        }
-
-        val makeCardBg: () -> GradientDrawable = {
-            if (glassPalette != null) {
-                EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f)
-            } else {
-                EvoGlassHelper.makeGlassSurface(context = this, isDark = isNight, cornerDp = 22f) as GradientDrawable
-            }
-        }
-        binding.toolbarPreviewCard.cardToolbarLivePreview.background = makeCardBg()
-        binding.cardToolbarLayoutStyle.background = makeCardBg()
-        binding.cardToolbarScrollBehavior.background = makeCardBg()
-        binding.cardTabBarSettings.background = makeCardBg()
-        binding.cardFullscreenVideo.background = makeCardBg()
-
-        EvoGlassHelper.applyTextAndIconTheme(
-            root = binding.toolbarSettingsContentColumn,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            dividerColor = dividerColor
-        )
-
         val btnBg = EvoThemeTokens.accentColor(accent, isNight, adaptiveDarkShift = false)
 
-        val toggleBg = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.argb(42, Color.red(btnBg), Color.green(btnBg), Color.blue(btnBg)), Color.TRANSPARENT)
+        SettingsDesign.applyChrome(
+            activity = this,
+            root = binding.toolbarSettingsRoot,
+            topAppBar = binding.toolbarTopBar,
+            titleView = binding.tvToolbarTitle,
+            backButton = binding.btnToolbarBack,
+            theme = theme
         )
-        val toggleFg = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(btnBg, primaryText)
+
+        binding.toolbarPreviewCard.cardToolbarLivePreview.background =
+            SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardToolbarLayoutStyle.background = SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardToolbarScrollBehavior.background = SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardTabBarSettings.background = SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardFullscreenVideo.background = SettingsDesign.makeSectionContainer(this, theme)
+
+        SettingsDesign.applyHierarchy(
+            binding.toolbarSettingsContentColumn,
+            theme,
+            skipIds = setOf(R.id.cardToolbarLivePreview)
         )
-        val toggleStroke = ColorStateList.valueOf(dividerColor)
-        listOf<MaterialButtonToggleGroup>(
-            binding.toggleBarLayout,
-            binding.toggleScrollToolbarMode,
-            binding.toggleTabBarPlacement,
-            binding.toggleTabBarProgressStyle,
-            binding.togglePopupVideoMode
-        ).forEach { group ->
-            for (i in 0 until group.childCount) {
-                val btn = group.getChildAt(i) as? MaterialButton ?: continue
-                btn.backgroundTintList = toggleBg
-                btn.setTextColor(toggleFg)
-                btn.strokeColor = toggleStroke
-            }
-        }
+        binding.toolbarPreviewCard.tvPreviewHeader.setTextColor(theme.secondaryText)
 
         updateBarStyleRadioCards(isNight = isNight, accentColor = btnBg)
         updateLivePreviewCard(isNight = isNight, accentColor = btnBg, animated = false)

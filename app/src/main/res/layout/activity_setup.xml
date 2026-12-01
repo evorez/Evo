@@ -1,22 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/setupRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground">
+    android:orientation="vertical">
 
-    <eightbitlab.com.blurview.BlurTarget
-        android:id="@+id/setupBlurTarget"
+    <!-- Standard Top App Bar -->
+    <LinearLayout
+        android:id="@+id/settingsTopBar"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="16dp">
+
+        <ImageButton
+            android:id="@+id/btnSettingsBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/btn_back_to_browser"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_nav_arrow_back"
+            app:tint="?android:attr/textColorPrimary" />
+
+        <TextView
+            android:id="@+id/tvSettingsTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:tag="heading"
+            android:text="@string/setup_title"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="20sp" />
+    </LinearLayout>
 
     <ScrollView
         android:id="@+id/setupScroll"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:clipToPadding="false"
-        android:fillViewport="true">
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls">
 
         <LinearLayout
             android:id="@+id/setupContentColumn"
@@ -24,845 +56,120 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingStart="16dp"
-            android:paddingTop="14dp"
+            android:paddingTop="8dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="104dp">
+            android:paddingBottom="28dp">
 
-            <!-- Evo Settings Large Header -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp">
-
-                <ImageView
-                    android:id="@+id/ivSetupBrand"
-                    android:layout_width="72dp"
-                    android:layout_height="24dp"
-                    android:contentDescription="@string/app_name"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_brand_mark"
-                    android:tag="keep" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/setup_title"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginTop="4dp"
-                android:fontFamily="sans-serif"
-                android:tag="secondary"
-                android:text="@string/setup_subtitle"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="12.5sp" />
-
-            <!-- ========================================================= -->
-            <!-- CUSTOMIZATION (SINGLE UNIFIED SECTION)                    -->
-            <!-- ========================================================= -->
-
+            <!-- Group 1: Personalization -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/section_customization_heading"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11sp" />
+                android:layout_marginStart="6dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="8dp"
+                android:tag="section_label"
+                android:text="@string/settings_group_personalization"
+                android:textSize="12.5sp" />
 
             <LinearLayout
-                android:id="@+id/cardCustomization"
+                android:id="@+id/groupPersonalization"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="12dp">
+                android:orientation="vertical">
 
-                <!-- 1. Theme, Mode & Font (Compact & Collapsible) -->
+                <!-- 1. Appearance & Themes -->
                 <LinearLayout
-                    android:id="@+id/headerAppearance"
+                    android:id="@+id/rowAppearanceSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="6dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Themes, Mode &amp; Font"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13.5sp" />
-
-                    <TextView
-                        android:id="@+id/tvAppearanceSummary"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:gravity="end"
-                        android:maxLines="1"
-                        android:tag="secondary"
-                        android:text="Evo Blue · System"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="11.5sp" />
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp">
 
                     <ImageView
-                        android:id="@+id/ivAppearanceChevron"
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@null"
-                        android:rotation="0"
-                        android:src="@drawable/ic_chevron_down"
-                        android:tag="secondary"
-                        app:tint="?android:attr/textColorSecondary" />
-                </LinearLayout>
+                        android:src="@drawable/ic_settings_appearance"
+                        android:tag="icon" />
 
-                <LinearLayout
-                    android:id="@+id/bodyAppearance"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingTop="4dp"
-                    android:visibility="gone">
-
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleAccentTheme"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnAccentBlue"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1.2"
-                            android:fontFamily="sans-serif-medium"
-                            android:insetLeft="0dp"
-                            android:insetTop="0dp"
-                            android:insetRight="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:paddingStart="3dp"
-                            android:paddingEnd="3dp"
-                            android:text="@string/accent_blue"
-                            android:textAllCaps="false"
-                            android:textSize="10.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnAccentRed"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="0.9"
-                            android:fontFamily="sans-serif-medium"
-                            android:insetLeft="0dp"
-                            android:insetTop="0dp"
-                            android:insetRight="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:paddingStart="3dp"
-                            android:paddingEnd="3dp"
-                            android:text="@string/accent_red"
-                            android:textAllCaps="false"
-                            android:textSize="10.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnAccentGreen"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="0.95"
-                            android:fontFamily="sans-serif-medium"
-                            android:insetLeft="0dp"
-                            android:insetTop="0dp"
-                            android:insetRight="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:paddingStart="3dp"
-                            android:paddingEnd="3dp"
-                            android:text="@string/accent_green"
-                            android:textAllCaps="false"
-                            android:textSize="10.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnAccentPurple"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="0.95"
-                            android:fontFamily="sans-serif-medium"
-                            android:insetLeft="0dp"
-                            android:insetTop="0dp"
-                            android:insetRight="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:paddingStart="3dp"
-                            android:paddingEnd="3dp"
-                            android:text="@string/accent_purple"
-                            android:textAllCaps="false"
-                            android:textSize="10.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnAccentWhite"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="0.9"
-                            android:fontFamily="sans-serif-medium"
-                            android:insetLeft="0dp"
-                            android:insetTop="0dp"
-                            android:insetRight="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:paddingStart="3dp"
-                            android:paddingEnd="3dp"
-                            android:text="@string/accent_mono"
-                            android:textAllCaps="false"
-                            android:textSize="10.5sp" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleTheme"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnThemeSystem"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:fontFamily="sans-serif-medium"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:text="@string/theme_system"
-                            android:textAllCaps="false"
-                            android:textSize="11.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnThemeDark"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:fontFamily="sans-serif-medium"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:text="@string/theme_dark"
-                            android:textAllCaps="false"
-                            android:textSize="11.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnThemeLight"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:fontFamily="sans-serif-medium"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:text="@string/theme_light"
-                            android:textAllCaps="false"
-                            android:textSize="11.5sp" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="0.5dp"
-                        android:layout_marginTop="10dp"
-                        android:layout_marginBottom="8dp"
-                        android:background="#268E8E93"
-                        android:tag="divider" />
-
-                    <!-- Compact App Font & Typography -->
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="6dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
 
                         <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="App Font"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="13sp" />
-
-                        <TextView
-                            android:id="@+id/tvAppFontSummary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
-                            android:tag="secondary"
-                            android:text="System Default"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="11.5sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal">
+                            android:text="@string/settings_cat_appearance"
+                            android:textSize="15.5sp" />
 
                         <TextView
-                            android:id="@+id/chipFontSystem"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:minHeight="30dp"
-                            android:paddingStart="5dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="5dp"
-                            android:paddingBottom="4dp"
-                            android:tag="keep_font"
-                            android:text="System Default"
-                            android:textSize="11sp"
-                            app:autoSizeMaxTextSize="11sp"
-                            app:autoSizeMinTextSize="9sp"
-                            app:autoSizeStepGranularity="0.5sp"
-                            app:autoSizeTextType="uniform" />
-
-                        <TextView
-                            android:id="@+id/chipFontNewRoman"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
-                            android:layout_weight="1"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:minHeight="30dp"
-                            android:paddingStart="5dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="5dp"
-                            android:paddingBottom="4dp"
-                            android:tag="keep_font"
-                            android:text="New Roman"
-                            android:textSize="11sp"
-                            app:autoSizeMaxTextSize="11sp"
-                            app:autoSizeMinTextSize="9sp"
-                            app:autoSizeStepGranularity="0.5sp"
-                            app:autoSizeTextType="uniform" />
-
-                        <TextView
-                            android:id="@+id/chipFontTypewriter"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
-                            android:layout_weight="1"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:minHeight="30dp"
-                            android:paddingStart="5dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="5dp"
-                            android:paddingBottom="4dp"
-                            android:tag="keep_font"
-                            android:text="Typewriter"
-                            android:textSize="11sp"
-                            app:autoSizeMaxTextSize="11sp"
-                            app:autoSizeMinTextSize="9sp"
-                            app:autoSizeStepGranularity="0.5sp"
-                            app:autoSizeTextType="uniform" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="5dp"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/chipFontModernDisplay"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:minHeight="30dp"
-                            android:paddingStart="6dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="6dp"
-                            android:paddingBottom="4dp"
-                            android:tag="keep_font"
-                            android:text="Modern Display"
-                            android:textSize="11sp"
-                            app:autoSizeMaxTextSize="11sp"
-                            app:autoSizeMinTextSize="9sp"
-                            app:autoSizeStepGranularity="0.5sp"
-                            app:autoSizeTextType="uniform" />
-
-                        <TextView
-                            android:id="@+id/chipFontCustom"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
-                            android:layout_weight="1"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:minHeight="30dp"
-                            android:paddingStart="6dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="6dp"
-                            android:paddingBottom="4dp"
-                            android:tag="keep_font"
-                            android:text="Custom Font"
-                            android:textSize="11sp"
-                            app:autoSizeMaxTextSize="11sp"
-                            app:autoSizeMinTextSize="9sp"
-                            app:autoSizeStepGranularity="0.5sp"
-                            app:autoSizeTextType="uniform" />
-                    </LinearLayout>
-
-                    <!-- Compact Font Preview -->
-                    <LinearLayout
-                        android:id="@+id/cardFontPreview"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="vertical"
-                        android:paddingStart="10dp"
-                        android:paddingTop="7dp"
-                        android:paddingEnd="10dp"
-                        android:paddingBottom="7dp">
-
-                        <TextView
-                            android:id="@+id/tvFontPreviewHeading"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
-                            android:maxLines="1"
-                            android:ellipsize="end"
-                            android:text="Start Page · Bookmarks"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="13.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvFontPreviewMedium"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:visibility="gone"
-                            android:text="Privacy Report · History · Downloads"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="11.5sp" />
-
-                        <TextView
-                            android:id="@+id/tvFontPreviewSample"
-                            android:layout_width="match_parent"
+                            android:id="@+id/tvAppearanceSummary"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:ellipsize="end"
                             android:maxLines="1"
-                            android:text="The quick brown fox jumps over the lazy dog 1234567890"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
-
-                        <TextView
-                            android:id="@+id/tvCustomFontFile"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:ellipsize="middle"
-                            android:singleLine="true"
                             android:tag="secondary"
-                            android:text="No custom font imported"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="11sp"
-                            android:visibility="gone" />
+                            android:text="System · Evo Blue · Opaque"
+                            android:textSize="13sp" />
                     </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnImportCustomFont"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:text="Select .ttf / .otf"
-                            android:textAllCaps="false"
-                            android:textSize="11.5sp"
-                            app:cornerRadius="12dp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnResetAppFont"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:text="Reset Font"
-                            android:textAllCaps="false"
-                            android:textSize="11.5sp"
-                            app:cornerRadius="12dp" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="0.5dp"
-                    android:layout_marginTop="4dp"
-                    android:layout_marginBottom="6dp"
-                    android:background="#268E8E93"
-                    android:tag="divider" />
-
-                <!-- 2. Glass, Tint & Glow (Compact & Collapsible) -->
-                <LinearLayout
-                    android:id="@+id/headerSurfaces"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="6dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Glass, Tint &amp; Glow"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13.5sp" />
-
-                    <TextView
-                        android:id="@+id/tvSurfacesSummary"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:gravity="end"
-                        android:maxLines="1"
-                        android:tag="secondary"
-                        android:text="Opaque · Glow On"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="11.5sp" />
 
                     <ImageView
-                        android:id="@+id/ivSurfacesChevron"
                         android:layout_width="16dp"
                         android:layout_height="16dp"
                         android:contentDescription="@null"
-                        android:rotation="0"
-                        android:src="@drawable/ic_chevron_down"
-                        android:tag="secondary"
-                        app:tint="?android:attr/textColorSecondary" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/bodySurfaces"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingTop="4dp"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="4dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/pref_surface_style_title"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="12.5sp" />
-
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleSurfaceStyle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="4dp"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSurfaceOpaque"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:text="@string/surface_style_opaque"
-                            android:textAllCaps="false"
-                            android:textSize="11.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSurfaceEvoBlur"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:text="@string/surface_style_liquid_glass"
-                            android:textAllCaps="false"
-                            android:textSize="11.5sp" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="8dp"
-                        android:fontFamily="sans-serif"
-                        android:tag="secondary"
-                        android:text="@string/pref_surface_style_desc"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="11sp" />
-
-                    <LinearLayout
-                        android:id="@+id/rowGlassTint"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="4dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="Glass Tint"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="12.5sp" />
-
-                        <com.google.android.material.button.MaterialButtonToggleGroup
-                            android:id="@+id/toggleGlassTint"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="8dp"
-                            app:selectionRequired="true"
-                            app:singleSelection="true">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnGlassTintAccent"
-                                style="?attr/materialButtonOutlinedStyle"
-                                android:layout_width="0dp"
-                                android:layout_height="34dp"
-                                android:layout_weight="1"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:minHeight="0dp"
-                                android:text="Accent"
-                                android:textAllCaps="false"
-                                android:textSize="11.5sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnGlassTintNeutral"
-                                style="?attr/materialButtonOutlinedStyle"
-                                android:layout_width="0dp"
-                                android:layout_height="34dp"
-                                android:layout_weight="1"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:minHeight="0dp"
-                                android:text="Neutral"
-                                android:textAllCaps="false"
-                                android:textSize="11.5sp" />
-                        </com.google.android.material.button.MaterialButtonToggleGroup>
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="0.5dp"
-                        android:layout_marginTop="4dp"
-                        android:layout_marginBottom="4dp"
-                        android:background="#268E8E93"
-                        android:tag="divider" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchOpaqueRimGlow"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="38dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/pref_opaque_rim_glow_title"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13sp" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchLiteMode"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="38dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/lite_mode_title"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/tvLiteModeNote"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif"
-                        android:tag="secondary"
-                        android:text="@string/lite_mode_note"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="11.5sp" />
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
                 </LinearLayout>
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="0.5dp"
-                    android:layout_marginTop="4dp"
-                    android:layout_marginBottom="6dp"
-                    android:background="#268E8E93"
+                    android:layout_marginStart="54dp"
+                    android:layout_marginEnd="16dp"
                     android:tag="divider" />
 
-                <!-- 3. Toolbar & Menu -->
-                <LinearLayout
-                    android:id="@+id/rowToolbarSettings"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="4dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:minHeight="40dp"
-                    android:orientation="horizontal"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp">
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_toolbar"
-                        app:tint="?android:attr/textColorPrimary" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="@string/pref_toolbar_row_title"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/tvToolbarSummary"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="1dp"
-                            android:tag="secondary"
-                            android:text="1-Row Bottom · Flush · Minimize"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <ImageView
-                        android:layout_width="14dp"
-                        android:layout_height="14dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_forward"
-                        android:tag="secondary"
-                        app:tint="?android:attr/textColorSecondary" />
-                </LinearLayout>
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchShowMenuLabels"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="38dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/pref_show_menu_labels_title"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="0.5dp"
-                    android:layout_marginTop="4dp"
-                    android:layout_marginBottom="6dp"
-                    android:background="#268E8E93"
-                    android:tag="divider" />
-
-                <!-- 4. Start Page -->
+                <!-- 2. Start Page -->
                 <LinearLayout
                     android:id="@+id/rowStartPageCustomize"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="4dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="40dp"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp">
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_home"
+                        android:tag="icon" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -870,476 +177,205 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
-                            android:text="@string/start_page_settings_title"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
+                            android:text="@string/settings_cat_start_page"
+                            android:textSize="15.5sp" />
 
                         <TextView
                             android:id="@+id/tvStartPageSummary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="1dp"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:tag="secondary"
-                            android:text="Solid · Top search · 4 cols"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
+                            android:text="Compact · Ambient"
+                            android:textSize="13sp" />
                     </LinearLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="secondary"
-                        android:text="Customize ›"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12.5sp" />
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
                 </LinearLayout>
 
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchYoutubeChip"
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginStart="54dp"
+                    android:layout_marginEnd="16dp"
+                    android:tag="divider" />
+
+                <!-- 3. Toolbar -->
+                <LinearLayout
+                    android:id="@+id/rowToolbarSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="38dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Show YouTube Search Chip"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="62dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp">
 
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_toolbar"
+                        android:tag="icon" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/settings_cat_toolbar"
+                            android:textSize="15.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvToolbarSummary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:tag="secondary"
+                            android:text="1-Row Bottom · Floating"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
+                </LinearLayout>
             </LinearLayout>
 
-            <!-- ========================================================= -->
-            <!-- PRIVACY, BROWSING, MEDIA, DOWNLOADS & APP                 -->
-            <!-- ========================================================= -->
-
-            <!-- 5. Privacy, Security & Search -->
+            <!-- Group 2: Privacy & Search -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="18dp"
-                android:layout_marginBottom="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/section_privacy_security"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11sp" />
+                android:layout_marginStart="6dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:tag="section_label"
+                android:text="@string/settings_group_privacy_search"
+                android:textSize="12.5sp" />
 
             <LinearLayout
-                android:id="@+id/cardPrivacySecurity"
+                android:id="@+id/groupPrivacySearch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="14dp">
+                android:orientation="vertical">
 
+                <!-- 4. Privacy & Security -->
                 <LinearLayout
                     android:id="@+id/rowPrivacySearchSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="40dp"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="@string/privacy_search_title"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/tvPrivacySearchSummary"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="1dp"
-                            android:tag="secondary"
-                            android:text="DuckDuckGo · Accept All"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="secondary"
-                        android:text="Open ›"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12.5sp" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="0.5dp"
-                    android:layout_marginBottom="8dp"
-                    android:background="#268E8E93"
-                    android:tag="divider" />
-
-                <LinearLayout
-                    android:id="@+id/rowSavedPasswords"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:minHeight="40dp"
-                    android:orientation="horizontal"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="@string/saved_passwords_title"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/tvSavedPasswordsSummary"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="1dp"
-                            android:tag="secondary"
-                            android:text="@string/saved_passwords_subtitle"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="secondary"
-                        android:text="Unlock ›"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12.5sp" />
-                </LinearLayout>
-
-            </LinearLayout>
-
-            <!-- 6. Browsing & Display (Compact & Collapsible) -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/section_browsing"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11sp" />
-
-            <LinearLayout
-                android:id="@+id/cardBrowsing"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="12dp">
-
-                <LinearLayout
-                    android:id="@+id/headerBrowsing"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="6dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Zoom, Gestures &amp; Screen"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13.5sp" />
-
-                    <TextView
-                        android:id="@+id/tvBrowsingSummary"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:gravity="end"
-                        android:maxLines="1"
-                        android:tag="secondary"
-                        android:text="100% Zoom · Swipe On"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="11.5sp" />
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp">
 
                     <ImageView
-                        android:id="@+id/ivBrowsingChevron"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_shield"
+                        android:tag="icon" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/settings_cat_privacy"
+                            android:textSize="15.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvPrivacySummary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:tag="secondary"
+                            android:text="No 3rd-Party · HTTPS"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <ImageView
                         android:layout_width="16dp"
                         android:layout_height="16dp"
                         android:contentDescription="@null"
-                        android:rotation="0"
-                        android:src="@drawable/ic_chevron_down"
-                        android:tag="secondary"
-                        app:tint="?android:attr/textColorSecondary" />
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
                 </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/bodyBrowsing"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingTop="2dp"
-                    android:visibility="gone">
-
-                    <LinearLayout
-                        android:id="@+id/rowPageZoom"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="4dp"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="36dp"
-                        android:orientation="horizontal"
-                        android:paddingTop="2dp"
-                        android:paddingBottom="2dp">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="sans-serif-medium"
-                                android:text="Page Zoom"
-                                android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="13.5sp" />
-
-                            <TextView
-                                android:id="@+id/tvPageZoomState"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:tag="secondary"
-                                android:text="100% · Preview &amp; adjust"
-                                android:textColor="?android:attr/textColorSecondary"
-                                android:textSize="11.5sp" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:tag="secondary"
-                            android:text="Adjust ›"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="0.5dp"
-                        android:layout_marginBottom="4dp"
-                        android:background="#268E8E93"
-                        android:tag="divider" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchSwipeNav"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="38dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Swipe Edge Back &amp; Forward"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13sp" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchLinkOpenInSourceGroup"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="38dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/link_open_in_source_group_label"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13sp" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchDataSaver"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="38dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Data Saver (Block Images)"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13sp" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchImmersive"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="38dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/pref_immersive_title"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13sp" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchKeepScreenOn"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="38dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/pref_keep_screen_on_title"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- 7. Media & Playback -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/section_media"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11sp" />
-
-            <LinearLayout
-                android:id="@+id/cardMedia"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="14dp">
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchBackgroundAudio"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="38dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/pref_bg_audio_title"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:fontFamily="sans-serif"
-                    android:tag="secondary"
-                    android:text="@string/pref_bg_audio_desc"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="11.5sp" />
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="0.5dp"
-                    android:layout_marginBottom="6dp"
-                    android:background="#268E8E93"
+                    android:layout_marginStart="54dp"
+                    android:layout_marginEnd="16dp"
                     android:tag="divider" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchMinimizeVideoPip"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="38dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/pref_minimize_pip_title"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="4dp"
-                    android:fontFamily="sans-serif"
-                    android:tag="secondary"
-                    android:text="@string/pref_minimize_pip_desc"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="11.5sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif"
-                    android:tag="secondary"
-                    android:text="@string/pref_media_honest_note"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="11sp" />
-
-            </LinearLayout>
-
-            <!-- 8. Downloads -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/section_downloads"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11sp" />
-
-            <LinearLayout
-                android:id="@+id/cardDownloads"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="14dp">
-
+                <!-- 5. Search -->
                 <LinearLayout
-                    android:id="@+id/rowDownloadSettings"
+                    android:id="@+id/rowSearchSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="40dp"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp">
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_search"
+                        android:tag="icon" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -1347,72 +383,75 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
-                            android:text="@string/download_settings_title"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
+                            android:text="@string/settings_cat_search"
+                            android:textSize="15.5sp" />
 
                         <TextView
-                            android:id="@+id/tvDownloadsSummary"
+                            android:id="@+id/tvSearchSummary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="1dp"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:tag="secondary"
-                            android:text="Fast (30x) · Max 3 · 10 retries"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
+                            android:text="Google"
+                            android:textSize="13sp" />
                     </LinearLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="secondary"
-                        android:text="Open ›"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12.5sp" />
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
                 </LinearLayout>
-
             </LinearLayout>
 
-            <!-- 9. App & Updates -->
+            <!-- Group 3: Browser -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/section_app_updates"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11sp" />
+                android:layout_marginStart="6dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:tag="section_label"
+                android:text="@string/settings_group_browser"
+                android:textSize="12.5sp" />
 
             <LinearLayout
-                android:id="@+id/cardAppSystem"
+                android:id="@+id/groupBrowser"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="14dp">
+                android:orientation="vertical">
 
+                <!-- 6. Browsing & Display -->
                 <LinearLayout
-                    android:id="@+id/rowSetDefaultBrowser"
+                    android:id="@+id/rowBrowsingSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="40dp"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp"
-                    android:visibility="gone">
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_browsing"
+                        android:tag="icon" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -1420,55 +459,64 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
-                            android:text="@string/default_browser_settings_title"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
+                            android:text="@string/settings_cat_browsing"
+                            android:textSize="15.5sp" />
 
                         <TextView
+                            android:id="@+id/tvBrowsingSummary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="1dp"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:tag="secondary"
-                            android:text="@string/default_browser_settings_subtitle"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
+                            android:text="100% zoom · Swipe nav On"
+                            android:textSize="13sp" />
                     </LinearLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="secondary"
-                        android:text="@string/default_browser_settings_action"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12.5sp" />
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
                 </LinearLayout>
 
                 <View
-                    android:id="@+id/dividerSetDefaultBrowser"
                     android:layout_width="match_parent"
                     android:layout_height="0.5dp"
-                    android:layout_marginTop="6dp"
-                    android:layout_marginBottom="8dp"
-                    android:background="#268E8E93"
-                    android:tag="divider"
-                    android:visibility="gone" />
+                    android:layout_marginStart="54dp"
+                    android:layout_marginEnd="16dp"
+                    android:tag="divider" />
 
+                <!-- 7. Media & Playback -->
                 <LinearLayout
-                    android:id="@+id/rowCheckUpdates"
+                    android:id="@+id/rowMediaSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="40dp"
+                    android:minHeight="62dp"
                     android:orientation="horizontal"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp">
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_media"
+                        android:tag="icon" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -1476,244 +524,171 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
-                            android:text="Check for Evo updates"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
+                            android:text="@string/settings_cat_media"
+                            android:textSize="15.5sp" />
 
                         <TextView
-                            android:id="@+id/tvUpdateVersionState"
+                            android:id="@+id/tvMediaSummary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="1dp"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:tag="secondary"
-                            android:text="GitHub Releases · evorez/SECRET"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
+                            android:text="Background audio · System PiP"
+                            android:textSize="13sp" />
                     </LinearLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="secondary"
-                        android:text="Check ›"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12.5sp" />
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
                 </LinearLayout>
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginStart="54dp"
+                    android:layout_marginEnd="16dp"
+                    android:tag="divider" />
+
+                <!-- 8. Performance -->
+                <LinearLayout
+                    android:id="@+id/rowPerformanceSettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="62dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_performance"
+                        android:tag="icon" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/settings_cat_performance"
+                            android:textSize="15.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvPerformanceSummary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:tag="secondary"
+                            android:text="Standard · Data Saver Off"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
+                </LinearLayout>
             </LinearLayout>
 
-            <!-- 10. Bottom Evo Card: @Evorez + Telegram & GitHub Circular Icons + Diagnostics -->
+            <!-- Group 4: About -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/section_about_diagnostics"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11sp" />
+                android:layout_marginStart="6dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:tag="section_label"
+                android:text="@string/settings_group_info"
+                android:textSize="12.5sp" />
 
             <LinearLayout
-                android:id="@+id/cardAbout"
+                android:id="@+id/groupInfo"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="14dp">
+                android:orientation="vertical">
 
-                <!-- Top Row: Evo logo + @Evorez on left, Telegram & GitHub icon circles on right -->
+                <!-- 9. About Evo -->
                 <LinearLayout
+                    android:id="@+id/rowAboutSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:minHeight="62dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_info"
+                        android:tag="icon" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="10dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
-                        <ImageView
-                            android:id="@+id/ivAboutBrand"
-                            android:layout_width="74dp"
-                            android:layout_height="25dp"
-                            android:contentDescription="@string/app_name"
-                            android:scaleType="fitCenter"
-                            android:src="@drawable/ic_brand_mark"
-                            android:tag="keep" />
-
                         <TextView
-                            android:id="@+id/tvAboutHandle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
                             android:fontFamily="sans-serif-medium"
+                            android:text="@string/settings_cat_about"
+                            android:textSize="15.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvAboutSummary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:tag="secondary"
-                            android:text="@string/evorez_handle"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12.5sp" />
+                            android:text="Version 2.4.11 · @Evorez"
+                            android:textSize="13sp" />
                     </LinearLayout>
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <ImageButton
-                            android:id="@+id/btnAboutTelegram"
-                            android:layout_width="38dp"
-                            android:layout_height="38dp"
-                            android:contentDescription="Telegram @Evorez"
-                            android:padding="9dp"
-                            android:scaleType="fitCenter"
-                            android:src="@drawable/ic_telegram"
-                            app:tint="?android:attr/textColorPrimary" />
-
-                        <ImageButton
-                            android:id="@+id/btnAboutGithub"
-                            android:layout_width="38dp"
-                            android:layout_height="38dp"
-                            android:layout_marginStart="8dp"
-                            android:contentDescription="GitHub @Evorez"
-                            android:padding="9dp"
-                            android:scaleType="fitCenter"
-                            android:src="@drawable/ic_github"
-                            app:tint="?android:attr/textColorPrimary" />
-                    </LinearLayout>
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
                 </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tvAboutVersion"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Version 2.4.11"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
-
-                <TextView
-                    android:id="@+id/tvAboutPackageName"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:tag="secondary"
-                    android:text="com.evo.evorez"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/tvAboutFontLicenses"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:tag="secondary"
-                    android:text="Bundled fonts: Courier Prime &amp; Space Grotesk (SIL Open Font License 1.1)"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/tvDebugLogStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:tag="secondary"
-                    android:text="Local error log · 0 entries stored locally"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="11.5sp" />
-
-                <TextView
-                    android:id="@+id/tvLastCrashStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginBottom="10dp"
-                    android:tag="secondary"
-                    android:text="No fatal crashes recorded"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="11.5sp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCopyDebugLog"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="36dp"
-                        android:layout_weight="1"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="0dp"
-                        android:text="Copy debug log"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCopyLastCrash"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="0dp"
-                        android:text="Copy last crash"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnClearDebugLog"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginStart="6dp"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="0dp"
-                        android:text="Clear"
-                        android:textAllCaps="false"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
             </LinearLayout>
 
         </LinearLayout>
     </ScrollView>
-    </eightbitlab.com.blurview.BlurTarget>
-
-    <!-- Floating Frosted Bottom Dock -->
-    <eightbitlab.com.blurview.BlurView
-        android:id="@+id/floatingBottomDock"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="18dp"
-        android:padding="8dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnBackToBrowser"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:fontFamily="sans-serif-medium"
-            android:text="@string/btn_back_to_browser"
-            android:textAllCaps="false"
-            android:textSize="14sp"
-            app:cornerRadius="999dp"
-            app:icon="@drawable/ic_brand_square"
-            app:iconGravity="textStart"
-            app:iconSize="22dp"
-            app:iconTint="@null" />
-    </eightbitlab.com.blurview.BlurView>
-
-</FrameLayout>
+</LinearLayout>

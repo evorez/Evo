@@ -2,10 +2,23 @@
 <resources>
     <string name="app_name">Evo</string>
     <string name="intent_search_with_evo">Search with Evo</string>
-    <string name="setup_title">Themes &amp; Settings</string>
+    <string name="setup_title">Settings</string>
     <string name="setup_subtitle">Customize Evo themes, wallpaper, Start Page, toolbar, and display.</string>
-    <string name="privacy_search_title">Privacy &amp; Search</string>
-    <string name="privacy_search_subtitle">Default search engine, cookies, clear on exit, and HTTPS protection.</string>
+    <string name="settings_group_personalization">Personalization</string>
+    <string name="settings_group_privacy_search">Privacy &amp; Search</string>
+    <string name="settings_group_browser">Browser</string>
+    <string name="settings_group_info">Info</string>
+    <string name="settings_cat_appearance">Appearance &amp; Themes</string>
+    <string name="settings_cat_start_page">Start Page</string>
+    <string name="settings_cat_toolbar">Toolbar</string>
+    <string name="settings_cat_privacy">Privacy &amp; Security</string>
+    <string name="settings_cat_search">Search</string>
+    <string name="settings_cat_browsing">Browsing &amp; Display</string>
+    <string name="settings_cat_media">Media &amp; Playback</string>
+    <string name="settings_cat_performance">Performance</string>
+    <string name="settings_cat_about">About Evo</string>
+    <string name="privacy_search_title">Privacy &amp; Security</string>
+    <string name="privacy_search_subtitle">Secure DNS, cookies, clear on exit, HTTPS, and passwords.</string>
     <string name="toolbar_settings_title">Toolbar</string>
     <string name="toolbar_settings_subtitle">Position, rows, glass style, edge gap, placement, and scroll behavior.</string>
     <string name="pref_toolbar_row_title">Toolbar</string>

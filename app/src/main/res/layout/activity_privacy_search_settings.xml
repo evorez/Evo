@@ -1,17 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/privacySearchRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground">
+    android:orientation="vertical">
+
+    <!-- Sticky Top App Bar -->
+    <LinearLayout
+        android:id="@+id/privacySearchTopBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="16dp">
+
+        <ImageButton
+            android:id="@+id/btnBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/btn_back_to_browser"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_nav_arrow_back" />
+
+        <TextView
+            android:id="@+id/tvTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:tag="heading"
+            android:text="@string/privacy_search_title"
+            android:textSize="20sp" />
+    </LinearLayout>
 
     <ScrollView
         android:id="@+id/privacySearchScroll"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:clipToPadding="false"
-        android:fillViewport="true">
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls">
 
         <LinearLayout
             android:id="@+id/privacySearchContentColumn"
@@ -19,139 +53,25 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingStart="16dp"
-            android:paddingTop="16dp"
+            android:paddingTop="8dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="48dp">
+            android:paddingBottom="28dp">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageButton
-                    android:id="@+id/btnBack"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/btn_back_to_browser"
-                    android:padding="9dp"
-                    android:src="@drawable/ic_back"
-                    app:tint="?android:attr/textColorPrimary" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/privacy_search_title"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginTop="6dp"
-                android:tag="secondary"
-                android:text="@string/privacy_search_subtitle"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="13sp" />
-
-            <!-- Search Card -->
+            <!-- Secure DNS (DoH) -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_marginTop="20dp"
+                android:layout_marginStart="6dp"
+                android:layout_marginTop="4dp"
                 android:layout_marginBottom="8dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="SEARCH"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11.5sp" />
-
-            <LinearLayout
-                android:id="@+id/cardSearch"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <LinearLayout
-                    android:id="@+id/rowSearchEngine"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:minHeight="44dp"
-                    android:orientation="horizontal"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="Search Engine"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/tvSearchEngineState"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:tag="secondary"
-                            android:text="DuckDuckGo"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="secondary"
-                        android:text="Change ›"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12.5sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- Secure DNS (DoH) Card -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_marginTop="20dp"
-                android:layout_marginBottom="8dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="SECURE DNS (DNS-OVER-HTTPS)"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11.5sp" />
+                android:tag="section_label"
+                android:text="Secure DNS"
+                android:textSize="12.5sp" />
 
             <LinearLayout
                 android:id="@+id/cardSecureDns"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
                 android:orientation="vertical"
                 android:padding="16dp">
 
@@ -163,14 +83,13 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="44dp"
-                    android:orientation="horizontal"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp">
+                    android:minHeight="48dp"
+                    android:orientation="horizontal">
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -178,9 +97,8 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
-                            android:text="DNS-over-HTTPS Provider"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
+                            android:text="DNS-over-HTTPS provider"
+                            android:textSize="15sp" />
 
                         <TextView
                             android:id="@+id/tvSecureDnsState"
@@ -189,17 +107,15 @@
                             android:layout_marginTop="2dp"
                             android:tag="secondary"
                             android:text="Off / System Default"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
+                            android:textSize="12.5sp" />
                     </LinearLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="secondary"
-                        android:text="Change ›"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12.5sp" />
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -221,13 +137,13 @@
                         android:inputType="textUri"
                         android:maxLines="1"
                         android:singleLine="true"
-                        android:textSize="13sp" />
+                        android:textSize="13.5sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnApplyCustomDoh"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="wrap_content"
-                        android:layout_height="38dp"
+                        android:layout_height="36dp"
                         android:layout_marginStart="8dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
@@ -242,42 +158,35 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:tag="secondary"
-                    android:text="Encrypts DNS lookups for WebView browsing, downloads, and filter updates via RFC 8484 DoH."
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp" />
+                    android:text="Encrypts DNS lookups for WebView, downloads, and filter updates."
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
-            <!-- Privacy & Cookies Card -->
+            <!-- Cookies & Clear on Exit -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="6dp"
                 android:layout_marginTop="20dp"
                 android:layout_marginBottom="8dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/privacy_section_cookies_clear"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11.5sp" />
+                android:tag="section_label"
+                android:text="Cookies &amp; clear on exit"
+                android:textSize="12.5sp" />
 
             <LinearLayout
                 android:id="@+id/cardPrivacy"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
                 android:orientation="vertical"
                 android:padding="16dp">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
+                    android:layout_marginBottom="10dp"
                     android:fontFamily="sans-serif-medium"
-                    android:text="Cookie Policy"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
+                    android:text="Cookie policy"
+                    android:textSize="15sp" />
 
                 <com.google.android.material.button.MaterialButtonToggleGroup
                     android:id="@+id/toggleCookiePolicy"
@@ -291,40 +200,54 @@
                         android:id="@+id/btnCookieAllow"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="36dp"
                         android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="0dp"
                         android:text="Accept All"
                         android:textAllCaps="false"
-                        android:textSize="11.5sp" />
+                        android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCookieBlock3p"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:layout_height="36dp"
+                        android:layout_weight="1.1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="0dp"
                         android:text="No 3rd-Party"
                         android:textAllCaps="false"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCookieAutoClear"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="36dp"
                         android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="0dp"
                         android:text="Auto-Clear"
                         android:textAllCaps="false"
-                        android:textSize="11.5sp" />
+                        android:textSize="12sp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginBottom="12dp"
+                    android:tag="divider" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
                     android:text="Clear on exit"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
+                    android:textSize="15sp" />
 
                 <TextView
                     android:layout_width="match_parent"
@@ -332,95 +255,81 @@
                     android:layout_marginTop="2dp"
                     android:layout_marginBottom="6dp"
                     android:tag="secondary"
-                    android:text="All options are off by default. Private tabs always clear on close."
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp" />
+                    android:text="Private tabs always clear automatically on close."
+                    android:textSize="12.5sp" />
 
                 <CheckBox
                     android:id="@+id/cbExitHistory"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Browsing history"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
+                    android:textSize="14sp" />
 
                 <CheckBox
                     android:id="@+id/cbExitCache"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Cache"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
+                    android:textSize="14sp" />
 
                 <CheckBox
                     android:id="@+id/cbExitCookies"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Cookies and site logins (respects Keep signed in)"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
+                    android:textSize="14sp" />
 
                 <CheckBox
                     android:id="@+id/cbExitSiteStorage"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Site storage (localStorage / IndexedDB)"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
+                    android:textSize="14sp" />
 
                 <CheckBox
                     android:id="@+id/cbExitPermissions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Site permissions (geolocation, shields, fullscreen)"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
+                    android:textSize="14sp" />
 
                 <CheckBox
                     android:id="@+id/cbExitAutofill"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Autofill / form data"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
+                    android:textSize="14sp" />
 
                 <CheckBox
                     android:id="@+id/cbExitHttpAuth"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Saved HTTP auth credentials"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
+                    android:textSize="14sp" />
 
                 <CheckBox
                     android:id="@+id/cbExitDownloads"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Download list (keeps files on device)"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="13.5sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
-            <!-- 4. HTTPS & App Links -->
+            <!-- HTTPS & App Links -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="6dp"
                 android:layout_marginTop="20dp"
                 android:layout_marginBottom="8dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/privacy_section_https_links"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11.5sp" />
+                android:tag="section_label"
+                android:text="HTTPS &amp; app links"
+                android:textSize="12.5sp" />
 
             <LinearLayout
                 android:id="@+id/cardHttpsLinks"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
                 android:orientation="vertical"
                 android:padding="16dp">
 
@@ -429,34 +338,38 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
-                    android:text="Automatic HTTPS Upgrade"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
+                    android:minHeight="48dp"
+                    android:text="Automatic HTTPS upgrade"
+                    android:textSize="15sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="4dp"
+                    android:tag="divider" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchHttpsOnly"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
-                    android:text="HTTPS-Only Mode"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
+                    android:minHeight="48dp"
+                    android:text="HTTPS-only mode"
+                    android:textSize="15sp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif"
                     android:tag="secondary"
-                    android:text="Blocks cleartext subresources and upgrades main-frame loads"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp" />
+                    android:text="Blocks cleartext subresources and upgrades main-frame loads."
+                    android:textSize="12.5sp" />
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="0.5dp"
                     android:layout_marginTop="14dp"
                     android:layout_marginBottom="12dp"
-                    android:background="#268E8E93"
                     android:tag="divider" />
 
                 <TextView
@@ -464,19 +377,16 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
                     android:text="@string/privacy_external_apps_title"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
+                    android:textSize="15sp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:layout_marginBottom="8dp"
-                    android:fontFamily="sans-serif"
                     android:tag="secondary"
                     android:text="@string/privacy_external_apps_subtitle"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="12sp" />
+                    android:textSize="12.5sp" />
 
                 <RadioGroup
                     android:id="@+id/rgAppRedirectMode"
@@ -488,44 +398,36 @@
                         android:id="@+id/rbAppRedirectManual"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="40dp"
+                        android:minHeight="44dp"
                         android:text="@string/privacy_external_apps_manual"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13.5sp" />
+                        android:textSize="14sp" />
 
                     <RadioButton
                         android:id="@+id/rbAppRedirectAuto"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="40dp"
+                        android:minHeight="44dp"
                         android:text="@string/privacy_external_apps_auto"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13.5sp" />
+                        android:textSize="14sp" />
                 </RadioGroup>
             </LinearLayout>
 
-            <!-- 5. Passwords & Profiles -->
+            <!-- Passwords & Profiles -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="6dp"
                 android:layout_marginTop="20dp"
                 android:layout_marginBottom="8dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.03"
-                android:tag="secondary"
-                android:text="@string/privacy_section_passwords_profiles"
-                android:textAllCaps="true"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="11.5sp" />
+                android:tag="section_label"
+                android:text="Passwords &amp; profiles"
+                android:textSize="12.5sp" />
 
             <LinearLayout
                 android:id="@+id/cardPasswordsProfiles"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card_blue"
-                android:orientation="vertical"
-                android:padding="16dp">
+                android:orientation="vertical">
 
                 <LinearLayout
                     android:id="@+id/rowSavedPasswords"
@@ -535,14 +437,17 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="44dp"
+                    android:minHeight="60dp"
                     android:orientation="horizontal"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp">
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -551,8 +456,7 @@
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
                             android:text="@string/saved_passwords_title"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
+                            android:textSize="15sp" />
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -560,26 +464,23 @@
                             android:layout_marginTop="2dp"
                             android:tag="secondary"
                             android:text="@string/saved_passwords_subtitle"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
+                            android:textSize="12.5sp" />
                     </LinearLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="secondary"
-                        android:text="Unlock ›"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12.5sp" />
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
                 </LinearLayout>
 
                 <View
                     android:id="@+id/dividerProfileSelfTest"
                     android:layout_width="match_parent"
                     android:layout_height="0.5dp"
-                    android:layout_marginTop="10dp"
-                    android:layout_marginBottom="10dp"
-                    android:background="#268E8E93"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginEnd="16dp"
                     android:tag="divider"
                     android:visibility="gone" />
 
@@ -591,15 +492,18 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="44dp"
+                    android:minHeight="60dp"
                     android:orientation="horizontal"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp"
+                    android:paddingStart="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="12dp"
                     android:visibility="gone">
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -608,8 +512,7 @@
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
                             android:text="Profile isolation self-test"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="14sp" />
+                            android:textSize="15sp" />
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -617,20 +520,18 @@
                             android:layout_marginTop="2dp"
                             android:tag="secondary"
                             android:text="Verify separate WebView cookies, DB, and session files"
-                            android:textColor="?android:attr/textColorSecondary"
-                            android:textSize="12sp" />
+                            android:textSize="12.5sp" />
                     </LinearLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="secondary"
-                        android:text="Run ›"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:textSize="12.5sp" />
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_settings_chevron"
+                        android:tag="secondary" />
                 </LinearLayout>
             </LinearLayout>
 
         </LinearLayout>
     </ScrollView>
-</FrameLayout>
+</LinearLayout>
