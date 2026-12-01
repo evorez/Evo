@@ -44,6 +44,7 @@ class SheetTileGridAdapter(
     private val tileSpecProvider: (PrefsManager.SheetTileId) -> SheetTileSpec,
     private val toolsPreviewProvider: () -> List<PrefsManager.SheetTileId>,
     private val themeProvider: () -> ThemeSnapshot,
+    private val showLabelsProvider: () -> Boolean = { true },
     private val onTileClick: (PrefsManager.SheetTileId) -> Unit,
     private val onRequestStartDrag: (PrefsManager.SheetTileId, View, Float, Float, Boolean) -> Unit
 ) : RecyclerView.Adapter<SheetTileGridAdapter.TileViewHolder>() {
@@ -154,7 +155,8 @@ class SheetTileGridAdapter(
             theme = theme,
             toolsPreview = if (id == PrefsManager.SheetTileId.TOOLS) toolsPreviewProvider() else emptyList(),
             isToolsHover = isToolsHover,
-            density = density
+            density = density,
+            showLabels = showLabelsProvider()
         )
 
         if (isEditMode && !isDragged) {
@@ -346,7 +348,8 @@ class SheetTileGridAdapter(
             theme = theme,
             toolsPreview = if (id == PrefsManager.SheetTileId.TOOLS) toolsPreviewProvider() else emptyList(),
             isToolsHover = false,
-            density = density
+            density = density,
+            showLabels = showLabelsProvider()
         )
         ghost.addView(iconBox)
         ghost.addView(label)
@@ -360,7 +363,8 @@ class SheetTileGridAdapter(
         theme: ThemeSnapshot,
         toolsPreview: List<PrefsManager.SheetTileId>,
         isToolsHover: Boolean,
-        density: Float
+        density: Float,
+        showLabels: Boolean = true
     ) {
         iconBox.removeAllViews()
         FontManager.applyTextStyle(label, context, weight = 400)
@@ -473,6 +477,7 @@ class SheetTileGridAdapter(
 
         label.text = spec.title
         label.setTextColor(labelColor)
+        label.visibility = if (showLabels) View.VISIBLE else View.GONE
     }
 
     private fun startWobble(view: View, position: Int) {

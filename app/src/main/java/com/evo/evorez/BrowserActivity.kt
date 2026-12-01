@@ -209,10 +209,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun toastBottomMarginPx(): Int {
         val density = resources.displayMetrics.density
+        val liftPx = (20 * density).toInt()
         if (binding.undoCloseTabBanner.visibility == View.VISIBLE) {
             val lp = binding.undoCloseTabBanner.layoutParams as? FrameLayout.LayoutParams
             val bannerBottom = lp?.bottomMargin ?: (lastSystemBottomPx + (76 * density).toInt())
-            return bannerBottom + (54 * density).toInt()
+            return bannerBottom + (54 * density).toInt() + liftPx
         }
         val layoutMode = effectiveToolbarLayoutMode()
         val isBottomBarVisible = binding.evoToolbarContainer.visibility == View.VISIBLE &&
@@ -227,9 +228,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             0
         }
         return if (isBottomBarVisible) {
-            bottomToolbarGapPx() + visibleToolbarHeightPx(layoutMode) + groupStripExtra + (14 * density).toInt()
+            bottomToolbarGapPx() + visibleToolbarHeightPx(layoutMode) + groupStripExtra + (14 * density).toInt() + liftPx
         } else {
-            lastSystemBottomPx + (24 * density).toInt()
+            lastSystemBottomPx + (24 * density).toInt() + liftPx
         }
     }
 
@@ -618,6 +619,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         applyGlassBarSurfaceForActiveTab()
                         addressBarMorphController.invalidateCache()
                         addressBarMorphController.refreshLayoutIfSettled()
+                    }
+                }
+            }
+            PrefsManager.KEY_SHOW_MENU_SHEET_LABELS -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        renderBottomSheetMenu()
+                        updateBottomSheetMetrics()
                     }
                 }
             }
@@ -12274,6 +12283,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             tileSpecProvider = { id -> buildSheetTileSpec(id) },
             toolsPreviewProvider = { sheetToolsTiles.toList() },
             themeProvider = themeProvider,
+            showLabelsProvider = { prefs.showMenuSheetLabels },
             onTileClick = { id ->
                 if (id == PrefsManager.SheetTileId.TOOLS) {
                     openToolsFolderOverlay()
@@ -12305,6 +12315,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             tileSpecProvider = { id -> buildSheetTileSpec(id) },
             toolsPreviewProvider = { emptyList() },
             themeProvider = themeProvider,
+            showLabelsProvider = { prefs.showMenuSheetLabels },
             onTileClick = { id ->
                 if (!isSheetEditMode) {
                     closeToolsFolderOverlay(immediate = true)
@@ -12748,6 +12759,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun computeSheetRowHeightPx(): Int {
         val density = resources.displayMetrics.density
+        if (!prefs.showMenuSheetLabels) {
+            return (56f * density).toInt()
+        }
         val screenW = binding.browserFrameWrapper.width.takeIf { it > 0 }
             ?: resources.displayMetrics.widthPixels
         val screenH = binding.browserFrameWrapper.height.takeIf { it > 0 }

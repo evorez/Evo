@@ -10,6 +10,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -231,7 +233,8 @@ class SetupActivity : AppCompatActivity() {
         listOf(
             binding.cardAppearance,
             binding.cardSurfaces,
-            binding.cardWorkspace,
+            binding.cardToolbarCustomization,
+            binding.cardStartPageCustomization,
             binding.cardPrivacySecurity,
             binding.cardBrowsing,
             binding.cardMedia,
@@ -305,6 +308,16 @@ class SetupActivity : AppCompatActivity() {
 
         EvoGlassHelper.applyBrandLogoSurface(binding.ivSetupBrand, isDark = isNight)
         EvoGlassHelper.applyBrandLogoSurface(binding.ivAboutBrand, isDark = isNight)
+        val circleFill = if (isNight) Color.argb(24, 255, 255, 255) else Color.argb(14, 0, 0, 0)
+        val circleStroke = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(28, 0, 0, 0)
+        listOf(binding.btnAboutTelegram, binding.btnAboutGithub).forEach { socialBtn ->
+            socialBtn.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(circleFill)
+                setStroke((1f * density).toInt().coerceAtLeast(1), circleStroke)
+            }
+            socialBtn.imageTintList = ColorStateList.valueOf(primaryText)
+        }
         binding.btnBackToBrowser.backgroundTintList = ColorStateList.valueOf(btnBg)
         binding.btnBackToBrowser.setTextColor(btnFg)
         binding.btnBackToBrowser.iconTint = null
@@ -397,6 +410,7 @@ class SetupActivity : AppCompatActivity() {
         binding.btnResetAppFont.alpha = if (binding.btnResetAppFont.isEnabled) 1f else 0.45f
 
         if (applyTree) {
+            updateCollapsedSectionSummaries()
             FontManager.applyToViewTree(window.decorView, this, "SetupActivity")
             activeZoomPreviewDialog?.takeIf { it.isShowing }?.let { dlg ->
                 FontManager.applyToDialog(dlg, this, "SetupActivity.PageZoomPreview")
@@ -442,12 +456,40 @@ class SetupActivity : AppCompatActivity() {
         isBindingState = true
         bindSurfaceToggles()
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
+        binding.switchShowToolbarLabels.isChecked = prefs.showToolbarLabels
+        binding.switchShowMenuLabels.isChecked = prefs.showMenuSheetLabels
         binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
         binding.switchOpaqueRimGlow.isChecked = prefs.opaqueRimGlowEnabled
         binding.switchLiteMode.isChecked = prefs.liteModeEnabled
         updateSurfaceOptionVisibility()
+        updateCollapsedSectionSummaries()
         applyVisualTheme()
         isBindingState = false
+    }
+
+    private fun updateCollapsedSectionSummaries() {
+        val accentLabel = when (prefs.accentTheme) {
+            PrefsManager.AccentTheme.BLACK_RED -> getString(R.string.accent_red)
+            PrefsManager.AccentTheme.BLACK_GREEN -> getString(R.string.accent_green)
+            PrefsManager.AccentTheme.BLACK_PURPLE -> getString(R.string.accent_purple)
+            PrefsManager.AccentTheme.BLACK_BLUE -> getString(R.string.accent_blue)
+            PrefsManager.AccentTheme.BLACK_WHITE -> getString(R.string.accent_mono)
+        }
+        val themeLabel = when (prefs.themeMode) {
+            PrefsManager.ThemeMode.DARK -> getString(R.string.theme_dark)
+            PrefsManager.ThemeMode.LIGHT -> getString(R.string.theme_light)
+            PrefsManager.ThemeMode.SYSTEM -> getString(R.string.theme_system)
+        }
+        binding.tvAppearanceSummary.text = "$accentLabel · $themeLabel · ${prefs.appFont.label}"
+
+        val barStyleLabel = if (prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.OPAQUE) "Opaque" else "Liquid Glass"
+        val tintLabel = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) "Accent" else "Neutral"
+        val glowLabel = if (prefs.opaqueRimGlowEnabled) "Glow On" else "Glow Off"
+        binding.tvSurfacesSummary.text = "$barStyleLabel · $tintLabel · $glowLabel"
+
+        val swipeLabel = if (prefs.swipeNavigationEnabled) "Swipe On" else "Swipe Off"
+        val saverLabel = if (prefs.dataSaverEnabled) " · Data Saver" else ""
+        binding.tvBrowsingSummary.text = "${prefs.fontSizePercent}% · $swipeLabel$saverLabel"
     }
 
     private fun updatePrivacySearchSummary() {
@@ -556,14 +598,36 @@ class SetupActivity : AppCompatActivity() {
         binding.switchDataSaver.isChecked = prefs.dataSaverEnabled
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
+        binding.switchShowToolbarLabels.isChecked = prefs.showToolbarLabels
+        binding.switchShowMenuLabels.isChecked = prefs.showMenuSheetLabels
         binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
         binding.switchOpaqueRimGlow.isChecked = prefs.opaqueRimGlowEnabled
         binding.switchLiteMode.isChecked = prefs.liteModeEnabled
+        updateCollapsedSectionSummaries()
 
         isBindingState = false
     }
 
     private fun setupListeners() {
+        val toggleSection: (View, View) -> Unit = { body, chevron ->
+            TransitionManager.beginDelayedTransition(
+                binding.setupContentColumn,
+                AutoTransition().apply { duration = 180L }
+            )
+            val expanding = body.visibility != View.VISIBLE
+            body.visibility = if (expanding) View.VISIBLE else View.GONE
+            chevron.animate().rotation(if (expanding) 180f else 0f).setDuration(180L).start()
+        }
+        binding.headerAppearance.setOnClickListener {
+            toggleSection(binding.bodyAppearance, binding.ivAppearanceChevron)
+        }
+        binding.headerSurfaces.setOnClickListener {
+            toggleSection(binding.bodySurfaces, binding.ivSurfacesChevron)
+        }
+        binding.headerBrowsing.setOnClickListener {
+            toggleSection(binding.bodyBrowsing, binding.ivBrowsingChevron)
+        }
+
         binding.toggleAccentTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
             prefs.accentTheme = when (checkedId) {
@@ -573,6 +637,7 @@ class SetupActivity : AppCompatActivity() {
                 R.id.btnAccentWhite -> PrefsManager.AccentTheme.BLACK_WHITE
                 else -> PrefsManager.AccentTheme.BLACK_BLUE
             }
+            updateCollapsedSectionSummaries()
             applyVisualTheme()
         }
 
@@ -631,6 +696,7 @@ class SetupActivity : AppCompatActivity() {
                 else -> PrefsManager.SurfaceStyle.LIQUID_GLASS
             }
             updateSurfaceOptionVisibility()
+            updateCollapsedSectionSummaries()
             applyVisualTheme()
         }
 
@@ -641,6 +707,7 @@ class SetupActivity : AppCompatActivity() {
                 else -> PrefsManager.SurfaceStyle.LIQUID_GLASS
             }
             updateSurfaceOptionVisibility()
+            updateCollapsedSectionSummaries()
             applyVisualTheme()
         }
 
@@ -650,6 +717,7 @@ class SetupActivity : AppCompatActivity() {
                 R.id.btnGlassTintNeutral -> PrefsManager.GlassTintMode.NEUTRAL
                 else -> PrefsManager.GlassTintMode.ACCENT
             }
+            updateCollapsedSectionSummaries()
             applyVisualTheme()
         }
 
@@ -734,11 +802,17 @@ class SetupActivity : AppCompatActivity() {
         }
 
         binding.switchDataSaver.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.dataSaverEnabled = isChecked
+            if (!isBindingState) {
+                prefs.dataSaverEnabled = isChecked
+                updateCollapsedSectionSummaries()
+            }
         }
 
         binding.switchSwipeNav.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.swipeNavigationEnabled = isChecked
+            if (!isBindingState) {
+                prefs.swipeNavigationEnabled = isChecked
+                updateCollapsedSectionSummaries()
+            }
         }
 
         binding.switchYoutubeChip.setOnCheckedChangeListener { _, isChecked ->
@@ -749,6 +823,18 @@ class SetupActivity : AppCompatActivity() {
             }
         }
 
+        binding.switchShowToolbarLabels.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.showToolbarLabels = isChecked
+            }
+        }
+
+        binding.switchShowMenuLabels.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.showMenuSheetLabels = isChecked
+            }
+        }
+
         binding.switchLinkOpenInSourceGroup.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.linkOpenInSourceGroup = isChecked
         }
@@ -756,6 +842,7 @@ class SetupActivity : AppCompatActivity() {
         binding.switchOpaqueRimGlow.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.opaqueRimGlowEnabled = isChecked
+                updateCollapsedSectionSummaries()
                 applyVisualTheme()
             }
         }
@@ -763,7 +850,33 @@ class SetupActivity : AppCompatActivity() {
         binding.switchLiteMode.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.liteModeEnabled = isChecked
+                updateCollapsedSectionSummaries()
                 applyVisualTheme()
+            }
+        }
+
+        binding.btnAboutTelegram.setOnClickListener {
+            openExternalOrBrowserUrl("https://t.me/Evorez")
+        }
+
+        binding.btnAboutGithub.setOnClickListener {
+            openExternalOrBrowserUrl("https://github.com/evorez/SECRET")
+        }
+    }
+
+    private fun openExternalOrBrowserUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            try {
+                startActivity(
+                    Intent(this, BrowserActivity::class.java).apply {
+                        action = Intent.ACTION_VIEW
+                        data = Uri.parse(url)
+                    }
+                )
+            } catch (_: Exception) {
+                EvoToast.show(this, "Could not open $url", Toast.LENGTH_SHORT)
             }
         }
     }
@@ -790,6 +903,7 @@ class SetupActivity : AppCompatActivity() {
 
     private fun updatePageZoomSummary() {
         binding.tvPageZoomState.text = "${prefs.fontSizePercent}% · Preview & adjust"
+        updateCollapsedSectionSummaries()
     }
 
     private fun showPageZoomPreviewDialog() {

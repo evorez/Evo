@@ -44,6 +44,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         if (key == PrefsManager.KEY_BROWSER_BAR_LAYOUT ||
             key == PrefsManager.KEY_SWAP_TABS_AND_MENU ||
             key == PrefsManager.KEY_SHOW_TOOLBAR_LABELS ||
+            key == PrefsManager.KEY_SHOW_MENU_SHEET_LABELS ||
             key == PrefsManager.KEY_OPAQUE_RIM_GLOW_ENABLED ||
             key == "bar_style" ||
             key == "glass_bar_mode" ||
@@ -613,6 +614,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.switchOpaqueRimGlow.isChecked = prefs.opaqueRimGlowEnabled
         binding.switchSwapTabsAndMenu.isChecked = prefs.swapTabsAndMenu
         binding.switchShowToolbarLabels.isChecked = prefs.showToolbarLabels
+        binding.switchShowMenuLabels.isChecked = prefs.showMenuSheetLabels
         when (prefs.tabBarPlacement) {
             PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarTop)
             PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarBottom)
@@ -720,6 +722,12 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 prefs.showToolbarLabels = isChecked
                 val night = isNightTheme()
                 updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
+            }
+        }
+
+        binding.switchShowMenuLabels.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.showMenuSheetLabels = isChecked
             }
         }
 

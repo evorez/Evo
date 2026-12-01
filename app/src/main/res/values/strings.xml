@@ -29,15 +29,21 @@
     <string name="browser_menu_disable_auto_fullscreen">Don\'t use fullscreen on this site</string>
     <string name="browser_menu_enable_auto_fullscreen">Use fullscreen on this site</string>
 
-    <string name="section_accent_theme">Theme &amp; Typography</string>
-    <string name="section_glass_surfaces">Glass &amp; Surfaces</string>
+    <string name="section_customization_heading">Customization</string>
+    <string name="section_accent_theme">Customization · Theme &amp; Font</string>
+    <string name="section_glass_surfaces">Customization · Glass &amp; Surfaces</string>
+    <string name="section_toolbar_menu">Customization · Toolbar &amp; Menu</string>
+    <string name="section_start_page">Customization · Start Page</string>
     <string name="section_workspace">Workspace &amp; Start Page</string>
     <string name="section_privacy_security">Privacy, Security &amp; Search</string>
     <string name="section_browsing">Browsing &amp; Display</string>
     <string name="section_media">Media &amp; Playback</string>
     <string name="section_downloads">Downloads</string>
     <string name="section_app_updates">App &amp; Updates</string>
-    <string name="section_about_diagnostics">About &amp; Diagnostics</string>
+    <string name="section_about_diagnostics">About &amp; @Evorez</string>
+    <string name="pref_show_menu_labels_title">Show menu grid labels</string>
+    <string name="pref_show_menu_labels_desc">Display text labels beneath icons in the bottom sheet menu and Tools folder.</string>
+    <string name="evorez_handle">@Evorez</string>
 
     <string name="toolbar_section_address_bar">Address Bar &amp; Glass</string>
     <string name="toolbar_section_scroll">Scroll &amp; Auto-Minimize</string>

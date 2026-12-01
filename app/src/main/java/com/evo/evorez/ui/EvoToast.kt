@@ -309,7 +309,7 @@ object EvoToast {
             ).apply {
                 marginStart = (20 * density).toInt()
                 marginEnd = (20 * density).toInt()
-                bottomMargin = (36 * density).toInt()
+                bottomMargin = (56 * density).toInt()
             }
             contentRoot.addView(pill, lp)
         }

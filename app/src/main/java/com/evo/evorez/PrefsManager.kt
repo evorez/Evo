@@ -990,6 +990,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_SHOW_TOOLBAR_LABELS, false)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_TOOLBAR_LABELS, value).apply()
 
+    var showMenuSheetLabels: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_MENU_SHEET_LABELS, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_MENU_SHEET_LABELS, value).apply()
+
     var fontSizePercent: Int
         get() = prefs.getInt(KEY_FONT_SIZE_PERCENT, 100).coerceIn(80, 150)
         set(value) = prefs.edit().putInt(KEY_FONT_SIZE_PERCENT, value.coerceIn(80, 150)).apply()
@@ -1764,6 +1768,7 @@ class PrefsManager(context: Context) {
         const val KEY_BROWSER_BAR_LAYOUT = "browser_bar_layout"
         const val KEY_SWAP_TABS_AND_MENU = "swap_tabs_and_menu"
         const val KEY_SHOW_TOOLBAR_LABELS = "show_toolbar_labels"
+        const val KEY_SHOW_MENU_SHEET_LABELS = "show_menu_sheet_labels"
         private const val KEY_COOKIE_POLICY = "cookie_policy"
         private const val KEY_HTTPS_UPGRADE = "https_upgrade"
         private const val KEY_HTTPS_ONLY = "https_only_mode"
