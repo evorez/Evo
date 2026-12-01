@@ -240,7 +240,7 @@ class SetupActivity : AppCompatActivity() {
         val bgAudioLabel = if (prefs.backgroundAudioEnabled) "Background audio" else "Standard audio"
         val pipLabel = when {
             prefs.minimizeVideoPipEnabled -> "Auto PiP"
-            prefs.popupVideoMode == PrefsManager.PopupVideoMode.SYSTEM_PIP -> "System PiP"
+            prefs.popupVideoMode == PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT -> "System PiP"
             else -> "In-app miniplayer"
         }
         binding.tvMediaSummary.text = "$bgAudioLabel · $pipLabel"

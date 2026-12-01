@@ -45,7 +45,7 @@ class MediaSettingsActivity : AppCompatActivity() {
         binding.switchMinimizeVideoPip.isChecked = prefs.minimizeVideoPipEnabled
         when (prefs.popupVideoMode) {
             PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER -> binding.togglePopupVideoMode.check(R.id.btnPopupInApp)
-            PrefsManager.PopupVideoMode.SYSTEM_PIP -> binding.togglePopupVideoMode.check(R.id.btnPopupSystemPip)
+            PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT -> binding.togglePopupVideoMode.check(R.id.btnPopupSystemPip)
         }
         isBindingState = false
     }
@@ -79,7 +79,7 @@ class MediaSettingsActivity : AppCompatActivity() {
         binding.togglePopupVideoMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
             prefs.popupVideoMode = when (checkedId) {
-                R.id.btnPopupSystemPip -> PrefsManager.PopupVideoMode.SYSTEM_PIP
+                R.id.btnPopupSystemPip -> PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT
                 else -> PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER
             }
             applyVisualTheme()
