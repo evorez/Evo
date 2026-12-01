@@ -315,15 +315,17 @@ object EvoGlassHelper {
         isDark: Boolean,
         isIncognito: Boolean = false,
         topCornerDp: Float = 24f,
-        bottomCornerDp: Float = 24f
+        bottomCornerDp: Float = 24f,
+        innerGlowEnabled: Boolean = true
     ): Drawable {
-        val spec = opaqueInnerGlowSpec(isDark, isIncognito)
-        val ringColor = spec.ringColor
-        val topGlow = spec.topGlowColor
-        val botGlow = spec.bottomGlowColor
-        val rimTop = spec.rimTopColor
-        val rimMid = spec.rimMidColor
-        val rimBot = spec.rimBotColor
+        val spec = if (innerGlowEnabled) opaqueInnerGlowSpec(isDark, isIncognito) else null
+        val ringColor = spec?.ringColor ?: Color.TRANSPARENT
+        val topGlow = spec?.topGlowColor ?: Color.TRANSPARENT
+        val botGlow = spec?.bottomGlowColor ?: Color.TRANSPARENT
+        val plainRim = if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(32, 0, 0, 0)
+        val rimTop = spec?.rimTopColor ?: plainRim
+        val rimMid = spec?.rimMidColor ?: plainRim
+        val rimBot = spec?.rimBotColor ?: plainRim
 
         return object : Drawable() {
             private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -379,38 +381,40 @@ object EvoGlassHelper {
                 buildPath(rect, 0f, path)
                 canvas.drawPath(path, fillPaint)
 
-                val save = canvas.save()
-                canvas.clipPath(path)
-                canvas.drawRect(rect, gradPaint)
+                if (innerGlowEnabled) {
+                    val save = canvas.save()
+                    canvas.clipPath(path)
+                    canvas.drawRect(rect, gradPaint)
 
-                val baseR = Color.red(ringColor)
-                val baseG = Color.green(ringColor)
-                val baseB = Color.blue(ringColor)
-                val baseA = Color.alpha(ringColor)
-                val flatBottom = bottomCornerDp == 0f && topCornerDp > 0f
-                val flatTop = topCornerDp == 0f && bottomCornerDp > 0f
-                val edgePad = 10f * density
-                val offsets = floatArrayOf(0.8f, 1.9f, 3.2f, 4.8f)
-                val widths = floatArrayOf(1.8f, 2.2f, 2.6f, 3.0f)
-                val alphas = floatArrayOf(1.0f, 0.58f, 0.30f, 0.14f)
-                for (i in offsets.indices) {
-                    val inset = offsets[i] * density
-                    val a = (baseA * alphas[i]).toInt().coerceIn(0, 255)
-                    if (a <= 0) continue
-                    ringPaint.color = Color.argb(a, baseR, baseG, baseB)
-                    ringPaint.strokeWidth = (widths[i] * density).coerceAtLeast(1f)
-                    ringRect.set(
-                        rect.left + inset,
-                        if (flatTop) rect.top - edgePad else rect.top + inset,
-                        rect.right - inset,
-                        if (flatBottom) rect.bottom + edgePad else rect.bottom - inset
-                    )
-                    if (ringRect.width() > 2f && ringRect.height() > 2f) {
-                        buildPath(ringRect, inset, ringPath)
-                        canvas.drawPath(ringPath, ringPaint)
+                    val baseR = Color.red(ringColor)
+                    val baseG = Color.green(ringColor)
+                    val baseB = Color.blue(ringColor)
+                    val baseA = Color.alpha(ringColor)
+                    val flatBottom = bottomCornerDp == 0f && topCornerDp > 0f
+                    val flatTop = topCornerDp == 0f && bottomCornerDp > 0f
+                    val edgePad = 10f * density
+                    val offsets = floatArrayOf(0.8f, 1.9f, 3.2f, 4.8f)
+                    val widths = floatArrayOf(1.8f, 2.2f, 2.6f, 3.0f)
+                    val alphas = floatArrayOf(1.0f, 0.58f, 0.30f, 0.14f)
+                    for (i in offsets.indices) {
+                        val inset = offsets[i] * density
+                        val a = (baseA * alphas[i]).toInt().coerceIn(0, 255)
+                        if (a <= 0) continue
+                        ringPaint.color = Color.argb(a, baseR, baseG, baseB)
+                        ringPaint.strokeWidth = (widths[i] * density).coerceAtLeast(1f)
+                        ringRect.set(
+                            rect.left + inset,
+                            if (flatTop) rect.top - edgePad else rect.top + inset,
+                            rect.right - inset,
+                            if (flatBottom) rect.bottom + edgePad else rect.bottom - inset
+                        )
+                        if (ringRect.width() > 2f && ringRect.height() > 2f) {
+                            buildPath(ringRect, inset, ringPath)
+                            canvas.drawPath(ringPath, ringPaint)
+                        }
                     }
+                    canvas.restoreToCount(save)
                 }
-                canvas.restoreToCount(save)
 
                 val half = rimPaint.strokeWidth * 0.5f
                 ringRect.set(
@@ -1579,10 +1583,12 @@ object EvoGlassHelper {
         }
 
         val isBlurRequested = style.isBlurLike()
-        val liteMode = PrefsManager(view.context).liteModeEnabled
+        val prefs = PrefsManager(view.context)
+        val liteMode = prefs.liteModeEnabled
         val canHardwareBlur = isBlurRequested && isBlurAllowed(view.context)
         val useOpaqueFallback = style == PrefsManager.SurfaceStyle.OPAQUE || liteMode
-        val useOpaqueInnerGlow = style == PrefsManager.SurfaceStyle.OPAQUE || useOpaqueFallback
+        val useOpaqueInnerGlow = (style == PrefsManager.SurfaceStyle.OPAQUE || useOpaqueFallback) &&
+            prefs.opaqueRimGlowEnabled
         val opaqueSpec = if (useOpaqueInnerGlow) opaqueInnerGlowSpec(isDark, isIncognito) else null
 
         val opaqueRingColor = opaqueSpec?.ringColor ?: Color.TRANSPARENT

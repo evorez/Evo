@@ -444,7 +444,8 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 isDark = isNight,
                 isIncognito = false,
                 topCornerDp = topCornerDp,
-                bottomCornerDp = bottomCornerDp
+                bottomCornerDp = bottomCornerDp,
+                innerGlowEnabled = prefs.opaqueRimGlowEnabled
             )
         } else {
             val barFill = when {
@@ -606,6 +607,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
 
         binding.switchAutoMinimizeIdle.isChecked = prefs.autoMinimizeToolbarIdle
+        binding.switchOpaqueRimGlow.isChecked = prefs.opaqueRimGlowEnabled
         binding.switchSwapTabsAndMenu.isChecked = prefs.swapTabsAndMenu
         binding.switchShowToolbarLabels.isChecked = prefs.showToolbarLabels
         when (prefs.tabBarPlacement) {
@@ -657,6 +659,14 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             updateGlassBarDesc()
             val night = isNightTheme()
             updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
+        }
+
+        binding.switchOpaqueRimGlow.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.opaqueRimGlowEnabled = isChecked
+                val night = isNightTheme()
+                updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
+            }
         }
 
         val selectBarStyle: (PrefsManager.BarStyle) -> Unit = { selected ->
