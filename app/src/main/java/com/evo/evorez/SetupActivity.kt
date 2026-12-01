@@ -289,10 +289,8 @@ class SetupActivity : AppCompatActivity() {
         listOf<MaterialButtonToggleGroup>(
             binding.toggleAccentTheme,
             binding.toggleTheme,
-            binding.toggleMenuSheetStyle,
-            binding.toggleSearchBarStyle,
-            binding.toggleGlassTint,
-            binding.toggleTabSwitcherBg
+            binding.toggleSurfaceStyle,
+            binding.toggleGlassTint
         ).forEach { group ->
             for (i in 0 until group.childCount) {
                 val btn = group.getChildAt(i) as? MaterialButton ?: continue
@@ -416,24 +414,14 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun updateSurfaceOptionVisibility() {
-        val anyBlur = prefs.menuSheetStyle.isBlurLike() ||
-            prefs.bottomSearchBarStyle.isBlurLike()
+        val anyBlur = prefs.globalSurfaceStyle.isBlurLike()
         binding.rowGlassTint.visibility = if (anyBlur) android.view.View.VISIBLE else android.view.View.GONE
     }
 
     private fun bindSurfaceToggles() {
-        when (prefs.menuSheetStyle) {
-            PrefsManager.SurfaceStyle.LIQUID_GLASS -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetLiquidGlass)
-            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleMenuSheetStyle.check(R.id.btnMenuSheetOpaque)
-        }
-        when (prefs.bottomSearchBarStyle) {
-            PrefsManager.SurfaceStyle.LIQUID_GLASS -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarLiquidGlass)
-            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSearchBarStyle.check(R.id.btnSearchBarOpaque)
-        }
-        when (prefs.tabSwitcherBgStyle) {
-            PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherLiquidGlass)
-            PrefsManager.TabSwitcherBgStyle.OPAQUE -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherOpaque)
-            PrefsManager.TabSwitcherBgStyle.ACCENT -> binding.toggleTabSwitcherBg.check(R.id.btnTabSwitcherAccent)
+        when (prefs.globalSurfaceStyle) {
+            PrefsManager.SurfaceStyle.LIQUID_GLASS -> binding.toggleSurfaceStyle.check(R.id.btnSurfaceEvoBlur)
+            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSurfaceStyle.check(R.id.btnSurfaceOpaque)
         }
     }
 
@@ -478,10 +466,15 @@ class SetupActivity : AppCompatActivity() {
         }
         binding.tvAppearanceSummary.text = "$accentLabel · $themeLabel · ${prefs.appFont.label}"
 
-        val barStyleLabel = if (prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.OPAQUE) "Opaque" else "Liquid Glass"
+        val isEvoBlur = prefs.globalSurfaceStyle.isBlurLike()
+        val barStyleLabel = if (isEvoBlur) "Evo Blur" else "Opaque"
         val tintLabel = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) "Accent" else "Neutral"
         val glowLabel = if (prefs.opaqueRimGlowEnabled) "Glow On" else "Glow Off"
-        binding.tvSurfacesSummary.text = "$barStyleLabel · $tintLabel · $glowLabel"
+        binding.tvSurfacesSummary.text = if (isEvoBlur) {
+            "$barStyleLabel · $tintLabel · $glowLabel"
+        } else {
+            "$barStyleLabel · $glowLabel"
+        }
 
         val swipeLabel = if (prefs.swipeNavigationEnabled) "Swipe On" else "Swipe Off"
         val saverLabel = if (prefs.dataSaverEnabled) " · Data Saver" else ""
@@ -684,22 +677,11 @@ class SetupActivity : AppCompatActivity() {
             EvoToast.show(this, "Reset to System Default font", Toast.LENGTH_SHORT)
         }
 
-        binding.toggleMenuSheetStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+        binding.toggleSurfaceStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.menuSheetStyle = when (checkedId) {
-                R.id.btnMenuSheetOpaque -> PrefsManager.SurfaceStyle.OPAQUE
-                else -> PrefsManager.SurfaceStyle.LIQUID_GLASS
-            }
-            updateSurfaceOptionVisibility()
-            updateCollapsedSectionSummaries()
-            applyVisualTheme()
-        }
-
-        binding.toggleSearchBarStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.bottomSearchBarStyle = when (checkedId) {
-                R.id.btnSearchBarOpaque -> PrefsManager.SurfaceStyle.OPAQUE
-                else -> PrefsManager.SurfaceStyle.LIQUID_GLASS
+            prefs.globalSurfaceStyle = when (checkedId) {
+                R.id.btnSurfaceEvoBlur -> PrefsManager.SurfaceStyle.LIQUID_GLASS
+                else -> PrefsManager.SurfaceStyle.OPAQUE
             }
             updateSurfaceOptionVisibility()
             updateCollapsedSectionSummaries()
@@ -713,16 +695,6 @@ class SetupActivity : AppCompatActivity() {
                 else -> PrefsManager.GlassTintMode.ACCENT
             }
             updateCollapsedSectionSummaries()
-            applyVisualTheme()
-        }
-
-        binding.toggleTabSwitcherBg.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.tabSwitcherBgStyle = when (checkedId) {
-                R.id.btnTabSwitcherOpaque -> PrefsManager.TabSwitcherBgStyle.OPAQUE
-                R.id.btnTabSwitcherAccent -> PrefsManager.TabSwitcherBgStyle.ACCENT
-                else -> PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS
-            }
             applyVisualTheme()
         }
 

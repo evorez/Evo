@@ -161,10 +161,8 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         val toggleStroke = ColorStateList.valueOf(dividerColor)
         listOf<MaterialButtonToggleGroup>(
             binding.toggleBarLayout,
-            binding.toggleGlassBarMode,
             binding.toggleScrollToolbarMode,
             binding.toggleTabBarPlacement,
-            binding.toggleTabBarStyle,
             binding.toggleTabBarProgressStyle,
             binding.togglePopupVideoMode
         ).forEach { group ->
@@ -559,18 +557,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateGlassBarDesc() {
-        val supported = EvoGlassHelper.canUseBarBackdropBlur(this)
-        val wantsGlass = prefs.glassBarMode == PrefsManager.GlassBarMode.LIQUID_GLASS
-        binding.tvGlassBarDesc.setText(
-            if (wantsGlass && !supported) {
-                R.string.pref_glass_bar_fallback_desc
-            } else {
-                R.string.pref_glass_bar_desc
-            }
-        )
-    }
-
     private fun updateAutoFullscreenSummary() {
         val count = prefs.autoFullscreenAllowlist.size
         val excluded = prefs.autoFullscreenExcludedHosts.size
@@ -589,15 +575,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.BOTTOM -> binding.toggleBarLayout.check(R.id.btnBarBottom)
             PrefsManager.BrowserBarLayout.TOP -> binding.toggleBarLayout.check(R.id.btnBarTop)
         }
-
-        if (prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.OPAQUE ||
-            prefs.glassBarMode == PrefsManager.GlassBarMode.OFF
-        ) {
-            binding.toggleGlassBarMode.check(R.id.btnGlassOff)
-        } else {
-            binding.toggleGlassBarMode.check(R.id.btnGlassLiquidGlass)
-        }
-        updateGlassBarDesc()
 
         when (prefs.scrollToolbarMode) {
             PrefsManager.ScrollToolbarMode.MINIMIZE -> binding.toggleScrollToolbarMode.check(R.id.btnScrollMinimize)
@@ -620,10 +597,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             PrefsManager.TabBarPlacement.LEFT_VERTICAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarLeft)
             PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarRight)
         }
-        when (prefs.tabBarStyle) {
-            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleTabBarStyle.check(R.id.btnTabBarStyleOpaque)
-            PrefsManager.SurfaceStyle.LIQUID_GLASS -> binding.toggleTabBarStyle.check(R.id.btnTabBarStyleLiquidGlass)
-        }
         when (prefs.tabBarProgressStyle) {
             PrefsManager.TabBarProgressStyle.RAINBOW -> binding.toggleTabBarProgressStyle.check(R.id.btnTabProgressRainbow)
             PrefsManager.TabBarProgressStyle.ACCENT -> binding.toggleTabBarProgressStyle.check(R.id.btnTabProgressAccent)
@@ -644,23 +617,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 R.id.btnBarTop -> PrefsManager.BrowserBarLayout.TOP
                 else -> PrefsManager.BrowserBarLayout.COMPACT
             }
-            val night = isNightTheme()
-            updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
-        }
-
-        binding.toggleGlassBarMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            when (checkedId) {
-                R.id.btnGlassOff -> {
-                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.OPAQUE
-                    prefs.glassBarMode = PrefsManager.GlassBarMode.OFF
-                }
-                else -> {
-                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.LIQUID_GLASS
-                    prefs.glassBarMode = PrefsManager.GlassBarMode.LIQUID_GLASS
-                }
-            }
-            updateGlassBarDesc()
             val night = isNightTheme()
             updateLivePreviewCard(night, activeAccentColorForUi(night), animated = true)
         }
@@ -729,14 +685,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 R.id.btnTabBarLeft -> PrefsManager.TabBarPlacement.LEFT_VERTICAL
                 R.id.btnTabBarRight -> PrefsManager.TabBarPlacement.RIGHT_VERTICAL
                 else -> PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL
-            }
-        }
-
-        binding.toggleTabBarStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.tabBarStyle = when (checkedId) {
-                R.id.btnTabBarStyleOpaque -> PrefsManager.SurfaceStyle.OPAQUE
-                else -> PrefsManager.SurfaceStyle.LIQUID_GLASS
             }
         }
 

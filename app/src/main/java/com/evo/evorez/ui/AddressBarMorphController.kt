@@ -945,6 +945,7 @@ class AddressBarMorphController(
                 navRow.clearMorphDrawBounds()
             }
         }
+        flushSurface.invalidateGlowAncestor()
     }
 
     private fun updateTouchDelegate(isSettledMinimized: Boolean) {

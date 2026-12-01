@@ -595,7 +595,7 @@
                         android:gravity="end"
                         android:maxLines="1"
                         android:tag="secondary"
-                        android:text="Liquid Glass · Accent"
+                        android:text="Opaque · Glow On"
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="11.5sp" />
 
@@ -623,33 +623,20 @@
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="4dp"
                         android:fontFamily="sans-serif-medium"
-                        android:text="@string/pref_menu_sheet_surface_title"
+                        android:text="@string/pref_surface_style_title"
                         android:textColor="?android:attr/textColorPrimary"
                         android:textSize="12.5sp" />
 
                     <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleMenuSheetStyle"
+                        android:id="@+id/toggleSurfaceStyle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="8dp"
+                        android:layout_marginBottom="4dp"
                         app:selectionRequired="true"
                         app:singleSelection="true">
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnMenuSheetLiquidGlass"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:text="@string/surface_style_liquid_glass"
-                            android:textAllCaps="false"
-                            android:textSize="11.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnMenuSheetOpaque"
+                            android:id="@+id/btnSurfaceOpaque"
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="0dp"
                             android:layout_height="34dp"
@@ -658,6 +645,19 @@
                             android:insetBottom="0dp"
                             android:minHeight="0dp"
                             android:text="@string/surface_style_opaque"
+                            android:textAllCaps="false"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSurfaceEvoBlur"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minHeight="0dp"
+                            android:text="@string/surface_style_liquid_glass"
                             android:textAllCaps="false"
                             android:textSize="11.5sp" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
@@ -665,46 +665,12 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="4dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/pref_search_bar_surface_title"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="12.5sp" />
-
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleSearchBarStyle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSearchBarLiquidGlass"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:text="@string/surface_style_liquid_glass"
-                            android:textAllCaps="false"
-                            android:textSize="11.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSearchBarOpaque"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:text="@string/surface_style_opaque"
-                            android:textAllCaps="false"
-                            android:textSize="11.5sp" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
+                        android:fontFamily="sans-serif"
+                        android:tag="secondary"
+                        android:text="@string/pref_surface_style_desc"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="11sp" />
 
                     <LinearLayout
                         android:id="@+id/rowGlassTint"
@@ -756,69 +722,6 @@
                                 android:textSize="11.5sp" />
                         </com.google.android.material.button.MaterialButtonToggleGroup>
                     </LinearLayout>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="4dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="@string/pref_tab_switcher_bg_title"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="12.5sp" />
-
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleTabSwitcherBg"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="6dp"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnTabSwitcherLiquidGlass"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1.25"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:maxLines="1"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="6dp"
-                            android:text="@string/tab_switcher_bg_liquid_glass"
-                            android:textAllCaps="false"
-                            android:textSize="11sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnTabSwitcherOpaque"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:maxLines="1"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="6dp"
-                            android:text="@string/tab_switcher_bg_opaque"
-                            android:textAllCaps="false"
-                            android:textSize="11sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnTabSwitcherAccent"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="0.95"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:maxLines="1"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="4dp"
-                            android:text="@string/tab_switcher_bg_accent"
-                            android:textAllCaps="false"
-                            android:textSize="10.5sp" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <View
                         android:layout_width="match_parent"

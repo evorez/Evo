@@ -598,6 +598,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
                         applyVisualTheme()
+                        renderGroupTabStrip()
                     }
                 }
             }
@@ -4224,11 +4225,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             binding.customModalCard.background = makeLiquidGlassCardDrawable(dark, isIncognito, 24f)
             binding.tabSortPopupCard.background = makeLiquidGlassCardDrawable(dark, isIncognito, 22f)
             binding.inAppMiniPlayerCard.background = makeLiquidGlassCardDrawable(dark, isIncognito, 16f)
-            EvoGlassHelper.applySoftShadow(binding.shieldsCard, 8f)
-            EvoGlassHelper.applySoftShadow(binding.managerCard, 8f)
-            EvoGlassHelper.applySoftShadow(binding.pageSourceCard, 8f)
-            EvoGlassHelper.applySoftShadow(binding.customModalCard, 8f)
-            EvoGlassHelper.applySoftShadow(binding.inAppMiniPlayerCard, 6f)
+            EvoGlassHelper.applySoftShadow(binding.shieldsCard, if (dark) 8f else 0f, isDark = dark)
+            EvoGlassHelper.applySoftShadow(binding.managerCard, if (dark) 8f else 0f, isDark = dark)
+            EvoGlassHelper.applySoftShadow(binding.pageSourceCard, if (dark) 8f else 0f, isDark = dark)
+            EvoGlassHelper.applySoftShadow(binding.customModalCard, if (dark) 8f else 0f, isDark = dark)
+            EvoGlassHelper.applySoftShadow(binding.inAppMiniPlayerCard, if (dark) 6f else 0f, isDark = dark)
         } else {
             binding.shieldsCard.background = makeGlassCardDrawable(dark, shieldStateColor(), 24f)
             binding.managerCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
@@ -4237,7 +4238,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             binding.tabSortPopupCard.background = makeGlassCardDrawable(dark, accentColor, 22f)
             binding.inAppMiniPlayerCard.background = null
         }
-        EvoGlassHelper.applySoftShadow(binding.tabSortPopupCard, 4f)
+        EvoGlassHelper.applySoftShadow(binding.tabSortPopupCard, if (dark) 4f else 0f, isDark = dark)
 
         binding.btnShieldsCustomRules.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
         binding.btnShieldsAddToHome.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
@@ -4507,9 +4508,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             accentTintColor = accentTint,
             forceLiquidGlass = useLiquidSearchBar
         )
+        val lightBarOuterGlow = !dark && (allowLiveBlur || prefs.opaqueRimGlowEnabled)
         EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, 0f, isDark = dark)
-        EvoGlassHelper.applySoftShadow(binding.btnMiniToolbarPill, 13f, isDark = dark)
-        binding.browserFrameWrapper.setLightOuterGlowEnabled(!dark)
+        EvoGlassHelper.applySoftShadow(binding.btnMiniToolbarPill, if (dark) 13f else 0f, isDark = dark)
+        binding.browserFrameWrapper.setLightOuterGlowEnabled(lightBarOuterGlow)
 
         configurePasswordOverlaysGlass(
             style = effectiveStyle,
@@ -4550,7 +4552,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             )
             EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, 0f, isDark = dark)
             binding.evoToolbarContainer.configureLightOuterGlow(
-                enabled = !dark,
+                enabled = lightBarOuterGlow,
                 unifiedDock = true,
                 topLayout = isTopDock,
                 dockTopCornerDp = dockTopCornerDp,
@@ -4606,7 +4608,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             EvoGlassHelper.applySoftShadow(pill, if (dark && useLiquidSearchBar) 4f else 0f, isDark = dark)
         }
         binding.evoToolbarContainer.configureLightOuterGlow(
-            enabled = !dark,
+            enabled = lightBarOuterGlow,
             unifiedDock = false,
             topLayout = isTopDock,
             dockTopCornerDp = 999f,
@@ -4788,6 +4790,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     .translationY(translatePx)
                     .setDuration(AnimationConstants.OMNIBOX_PILL_HIDE_MS)
                     .setInterpolator(DecelerateInterpolator())
+                    .setUpdateListener { binding.evoToolbarContainer.invalidate() }
                     .withEndAction {
                         if (shouldHideOmniboxPillOnStartPage()) {
                             slot.visibility = if (effectiveToolbarLayoutMode() == PrefsManager.BrowserBarLayout.BOTTOM) {
@@ -4797,6 +4800,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                             }
                             slot.alpha = 0f
                             slot.translationY = translatePx
+                            binding.evoToolbarContainer.invalidate()
                         }
                     }
                     .start()
@@ -4807,6 +4811,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (slot.visibility != hiddenVis) {
                     slot.visibility = hiddenVis
                 }
+                binding.evoToolbarContainer.invalidate()
             }
         } else {
             if (animated && prevHidden == true && slot.visibility != View.VISIBLE) {
@@ -4814,12 +4819,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 slot.alpha = 0f
                 slot.translationY = translatePx
                 slot.visibility = View.VISIBLE
+                binding.evoToolbarContainer.invalidate()
                 slot.animate()
                     .alpha(1f)
                     .translationY(0f)
                     .setDuration(AnimationConstants.OMNIBOX_PILL_SHOW_MS)
                     .setInterpolator(DecelerateInterpolator())
-                    .withEndAction(null)
+                    .setUpdateListener { binding.evoToolbarContainer.invalidate() }
+                    .withEndAction { binding.evoToolbarContainer.invalidate() }
                     .start()
             } else if (!animated || prevHidden != false || slot.visibility != View.VISIBLE) {
                 slot.animate().cancel()
@@ -4828,6 +4835,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (slot.visibility != View.VISIBLE) {
                     slot.visibility = View.VISIBLE
                 }
+                binding.evoToolbarContainer.invalidate()
             }
         }
     }
@@ -4952,7 +4960,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             borderMode = FrostedBackdropView.BorderMode.ALL,
             accentTintColor = accentTint
         )
-        EvoGlassHelper.applySoftShadow(binding.blurPasswordSaveBanner, 6f)
+        EvoGlassHelper.applySoftShadow(binding.blurPasswordSaveBanner, if (isDark) 6f else 0f, isDark = isDark)
 
         applyLiquidGlassFrostedSurface(
             view = binding.blurPasswordAutofillBar,
@@ -4967,7 +4975,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             borderMode = FrostedBackdropView.BorderMode.ALL,
             accentTintColor = accentTint
         )
-        EvoGlassHelper.applySoftShadow(binding.blurPasswordAutofillBar, 5f)
+        EvoGlassHelper.applySoftShadow(binding.blurPasswordAutofillBar, if (isDark) 5f else 0f, isDark = isDark)
 
         binding.ivPasswordBannerIcon.imageTintList = ColorStateList.valueOf(accentColor)
         binding.ivAutofillKeyIcon.imageTintList = ColorStateList.valueOf(accentColor)
@@ -8889,7 +8897,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, 0f, isDark = dark)
         }
         binding.browserFrameWrapper.configureGroupTabBarGlow(
-            enabled = !dark,
+            enabled = !dark && (useBlurTabBar || prefs.opaqueRimGlowEnabled),
             cornerDp = cornerDp
         )
 
@@ -9228,6 +9236,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             .translationY(targetTy)
             .setDuration(TabBarDockController.DOCK_ANIMATION_DURATION_MS)
             .setInterpolator(TabBarDockController.DOCK_EASING)
+            .setUpdateListener { binding.browserFrameWrapper.invalidate() }
             .withEndAction {
                 isTabBarCollapsingToDock = false
                 strip.visibility = View.GONE
@@ -12743,6 +12752,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             .scaleY(1f)
             .setDuration(180L)
             .setInterpolator(DecelerateInterpolator())
+            .setUpdateListener { binding.toolsFolderOverlay.invalidate() }
             .start()
     }
 
@@ -12894,7 +12904,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             forceLiquidGlass = useLiquidMenu,
             isSheetSurface = true
         )
-        EvoGlassHelper.applySoftShadow(binding.blurBottomSheetMenu, 10f)
+        EvoGlassHelper.applySoftShadow(binding.blurBottomSheetMenu, if (isDark) 10f else 0f, isDark = isDark)
+        binding.bottomSheetMenuOverlay.configureSheetGlow(
+            targetId = R.id.blurBottomSheetMenu,
+            enabled = !isDark && (allowSheetBlur || prefs.opaqueRimGlowEnabled),
+            topCornerDp = 28f,
+            bottomCornerDp = 0f
+        )
     }
 
     private fun configureToolsFolderGlassSurface(
@@ -12930,7 +12946,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             forceLiquidGlass = useLiquidMenu,
             isSheetSurface = true
         )
-        EvoGlassHelper.applySoftShadow(binding.blurToolsFolderCard, 12f)
+        EvoGlassHelper.applySoftShadow(binding.blurToolsFolderCard, if (isDark) 12f else 0f, isDark = isDark)
+        binding.toolsFolderOverlay.configureSheetGlow(
+            targetId = R.id.blurToolsFolderCard,
+            enabled = !isDark && (allowSheetBlur || prefs.opaqueRimGlowEnabled),
+            topCornerDp = 24f,
+            bottomCornerDp = 24f
+        )
     }
 
     private fun openBottomSheetMenu() {
@@ -13005,6 +13027,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             .translationY(0f)
             .setDuration(240L)
             .setInterpolator(DecelerateInterpolator())
+            .setUpdateListener { binding.bottomSheetMenuOverlay.invalidate() }
             .start()
     }
 
@@ -13040,6 +13063,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.blurBottomSheetMenu.animate()
             .translationY(endOffset)
             .setDuration(200L)
+            .setUpdateListener { binding.bottomSheetMenuOverlay.invalidate() }
             .withEndAction {
                 binding.blurBottomSheetMenu.translationY = 0f
                 binding.bottomSheetMenuOverlay.visibility = View.GONE
@@ -17128,7 +17152,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             forceLiquidGlass = useLiquidMenu,
             isSheetSurface = true
         )
-        EvoGlassHelper.applySoftShadow(binding.blurDnsSheetCard, 8f)
+        EvoGlassHelper.applySoftShadow(binding.blurDnsSheetCard, if (dark) 8f else 0f, isDark = dark)
         binding.ivDnsSheetShield.imageTintList = ColorStateList.valueOf(accentColor)
         val density = resources.displayMetrics.density
         val btnFg = if (accentColor == Color.WHITE && dark) Color.BLACK else Color.WHITE
@@ -17368,7 +17392,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             forceLiquidGlass = useLiquidMenu,
             isSheetSurface = true
         )
-        EvoGlassHelper.applySoftShadow(sheet.blurProfileSheetCard, 8f)
+        EvoGlassHelper.applySoftShadow(sheet.blurProfileSheetCard, if (dark) 8f else 0f, isDark = dark)
 
         val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
         val primary = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.parseColor("#1C1C1E")
@@ -18316,7 +18340,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             forceLiquidGlass = useLiquidMenu,
             isSheetSurface = true
         )
-        EvoGlassHelper.applySoftShadow(binding.blurExternalRedirectCard, 10f)
+        EvoGlassHelper.applySoftShadow(binding.blurExternalRedirectCard, if (dark) 10f else 0f, isDark = dark)
 
         binding.ivExternalRedirectAppIcon.imageTintList = null
         binding.ivExternalRedirectAppIcon.clipToOutline = true

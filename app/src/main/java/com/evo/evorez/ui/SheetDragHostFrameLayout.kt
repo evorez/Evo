@@ -3,17 +3,17 @@ package com.evo.evorez.ui
 import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
-import android.widget.FrameLayout
 
 /**
  * Overlay host for the docked bottom sheet that keeps active tile drags unbroken even if the
- * originating folder overlay closes mid-drag or grid items animate/shift underneath.
+ * originating folder overlay closes mid-drag or grid items animate/shift underneath,
+ * and renders light-mode outer white glow behind the sheet.
  */
 class SheetDragHostFrameLayout @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : FrameLayout(context, attrs, defStyleAttr) {
+) : SheetGlowOverlayLayout(context, attrs, defStyleAttr) {
 
     var isTileDragActive: Boolean = false
     var lastTouchRawX: Float = 0f

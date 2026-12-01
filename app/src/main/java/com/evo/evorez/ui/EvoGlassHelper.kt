@@ -286,12 +286,12 @@ object EvoGlassHelper {
     fun opaqueInnerGlowSpec(isDark: Boolean, isIncognito: Boolean = false): OpaqueInnerGlowSpec {
         return if (isDark) {
             OpaqueInnerGlowSpec(
-                ringColor = if (isIncognito) Color.argb(68, 224, 200, 255) else Color.argb(68, 255, 255, 255),
-                topGlowColor = if (isIncognito) Color.argb(30, 224, 200, 255) else Color.argb(30, 255, 255, 255),
-                bottomGlowColor = if (isIncognito) Color.argb(16, 224, 200, 255) else Color.argb(16, 255, 255, 255),
-                rimTopColor = if (isIncognito) Color.argb(148, 232, 212, 255) else Color.argb(145, 255, 255, 255),
-                rimMidColor = if (isIncognito) Color.argb(72, 224, 200, 255) else Color.argb(72, 255, 255, 255),
-                rimBotColor = if (isIncognito) Color.argb(64, 224, 200, 255) else Color.argb(64, 255, 255, 255)
+                ringColor = if (isIncognito) Color.argb(86, 224, 200, 255) else Color.argb(86, 255, 255, 255),
+                topGlowColor = if (isIncognito) Color.argb(40, 224, 200, 255) else Color.argb(40, 255, 255, 255),
+                bottomGlowColor = if (isIncognito) Color.argb(22, 224, 200, 255) else Color.argb(22, 255, 255, 255),
+                rimTopColor = if (isIncognito) Color.argb(176, 232, 212, 255) else Color.argb(172, 255, 255, 255),
+                rimMidColor = if (isIncognito) Color.argb(92, 224, 200, 255) else Color.argb(92, 255, 255, 255),
+                rimBotColor = if (isIncognito) Color.argb(78, 224, 200, 255) else Color.argb(78, 255, 255, 255)
             )
         } else {
             OpaqueInnerGlowSpec(
@@ -1665,10 +1665,10 @@ object EvoGlassHelper {
 
         val borderColor = when {
             style == PrefsManager.SurfaceStyle.OPAQUE -> {
-                if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(34, 0, 0, 0)
+                if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(150, 255, 255, 255)
             }
             isDark -> Color.parseColor("#20FFFFFF")
-            else -> Color.argb(36, 0, 0, 0)
+            else -> Color.argb(190, 255, 255, 255)
         }
 
         val windowClear = when {

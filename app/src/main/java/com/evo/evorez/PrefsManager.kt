@@ -348,17 +348,17 @@ class PrefsManager(context: Context) {
 
     var glassBarMode: GlassBarMode
         get() {
-            val raw = prefs.getString(KEY_GLASS_BAR_MODE, GlassBarMode.LIQUID_GLASS.name)
+            val raw = prefs.getString(KEY_GLASS_BAR_MODE, GlassBarMode.OFF.name)
             if (raw == "BLUR" || raw == "FROSTED") return GlassBarMode.LIQUID_GLASS
-            return GlassBarMode.entries.firstOrNull { it.name == raw } ?: GlassBarMode.LIQUID_GLASS
+            return GlassBarMode.entries.firstOrNull { it.name == raw } ?: GlassBarMode.OFF
         }
         set(value) = prefs.edit().putString(KEY_GLASS_BAR_MODE, value.name).apply()
 
     var menuSheetStyle: SurfaceStyle
         get() {
-            val raw = prefs.getString(KEY_MENU_SHEET_STYLE, SurfaceStyle.LIQUID_GLASS.name)
+            val raw = prefs.getString(KEY_MENU_SHEET_STYLE, SurfaceStyle.OPAQUE.name)
             if (raw == "BLUR") return SurfaceStyle.LIQUID_GLASS
-            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.LIQUID_GLASS
+            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.OPAQUE
         }
         set(value) {
             val glass = value.isBlurLike()
@@ -371,9 +371,9 @@ class PrefsManager(context: Context) {
 
     var bottomSearchBarStyle: SurfaceStyle
         get() {
-            val raw = prefs.getString(KEY_BOTTOM_SEARCH_BAR_STYLE, SurfaceStyle.LIQUID_GLASS.name)
+            val raw = prefs.getString(KEY_BOTTOM_SEARCH_BAR_STYLE, SurfaceStyle.OPAQUE.name)
             if (raw == "BLUR") return SurfaceStyle.LIQUID_GLASS
-            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.LIQUID_GLASS
+            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.OPAQUE
         }
         set(value) {
             val mappedBarMode = when (value) {
@@ -388,11 +388,37 @@ class PrefsManager(context: Context) {
 
     var tabSwitcherBgStyle: TabSwitcherBgStyle
         get() {
-            val raw = prefs.getString(KEY_TAB_SWITCHER_BG, TabSwitcherBgStyle.LIQUID_GLASS.name)
+            val raw = prefs.getString(KEY_TAB_SWITCHER_BG, TabSwitcherBgStyle.OPAQUE.name)
             if (raw == "BLUR") return TabSwitcherBgStyle.LIQUID_GLASS
-            return TabSwitcherBgStyle.entries.firstOrNull { it.name == raw } ?: TabSwitcherBgStyle.LIQUID_GLASS
+            return TabSwitcherBgStyle.entries.firstOrNull { it.name == raw } ?: TabSwitcherBgStyle.OPAQUE
         }
         set(value) = prefs.edit().putString(KEY_TAB_SWITCHER_BG, value.name).apply()
+
+    var globalSurfaceStyle: SurfaceStyle
+        get() = if (bottomSearchBarStyle.isBlurLike() ||
+            menuSheetStyle.isBlurLike() ||
+            tabBarStyle.isBlurLike() ||
+            tabSwitcherBgStyle == TabSwitcherBgStyle.LIQUID_GLASS ||
+            glassBarMode == GlassBarMode.LIQUID_GLASS
+        ) {
+            SurfaceStyle.LIQUID_GLASS
+        } else {
+            SurfaceStyle.OPAQUE
+        }
+        set(value) {
+            val isBlur = value.isBlurLike()
+            val mappedBarMode = if (isBlur) GlassBarMode.LIQUID_GLASS else GlassBarMode.OFF
+            val mappedTabSwitcher = if (isBlur) TabSwitcherBgStyle.LIQUID_GLASS else TabSwitcherBgStyle.OPAQUE
+            prefs.edit()
+                .putString(KEY_BOTTOM_SEARCH_BAR_STYLE, value.name)
+                .putString(KEY_MENU_SHEET_STYLE, value.name)
+                .putString(KEY_TAB_BAR_STYLE, value.name)
+                .putString(KEY_TAB_SWITCHER_BG, mappedTabSwitcher.name)
+                .putString(KEY_GLASS_BAR_MODE, mappedBarMode.name)
+                .putString(KEY_GLASS_MODE, if (isBlur) GlassMode.STRONG.name else GlassMode.OFF.name)
+                .putBoolean(KEY_GLOSSY_BLUR, isBlur)
+                .apply()
+        }
 
     var autofillPasswordsEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTOFILL_PASSWORDS, true)
@@ -531,9 +557,9 @@ class PrefsManager(context: Context) {
 
     var tabBarStyle: SurfaceStyle
         get() {
-            val raw = prefs.getString(KEY_TAB_BAR_STYLE, SurfaceStyle.LIQUID_GLASS.name)
+            val raw = prefs.getString(KEY_TAB_BAR_STYLE, SurfaceStyle.OPAQUE.name)
             if (raw == "BLUR") return SurfaceStyle.LIQUID_GLASS
-            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.LIQUID_GLASS
+            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.OPAQUE
         }
         set(value) = prefs.edit().putString(KEY_TAB_BAR_STYLE, value.name).apply()
 

@@ -2,8 +2,10 @@ package com.evo.evorez.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import com.evo.evorez.R
 
@@ -19,12 +21,26 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private var lightOuterGlowEnabled = false
+    private var tabBarGlowEnabled = false
     private var tabBarCornerDp = 21f
     private var glowRadiusDp = 12f
 
     private var cachedTabBar: View? = null
     private var cachedMiniContainer: View? = null
     private var cachedMiniPill: View? = null
+    private val tempRect = RectF()
+    private var lastGlowSignature = 0L
+    private var preDrawAttached = false
+
+    private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+        if ((lightOuterGlowEnabled || tabBarGlowEnabled) && isShown) {
+            val sig = computeGlowSignature()
+            if (sig != lastGlowSignature) {
+                invalidate()
+            }
+        }
+        true
+    }
 
     init {
         clipChildren = false
@@ -35,15 +51,43 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
     fun setLightOuterGlowEnabled(enabled: Boolean) {
         if (lightOuterGlowEnabled != enabled) {
             lightOuterGlowEnabled = enabled
+            syncPreDrawObserver()
             invalidate()
         }
     }
 
     fun configureGroupTabBarGlow(enabled: Boolean, cornerDp: Float, radiusDp: Float = 12f) {
-        lightOuterGlowEnabled = enabled
+        tabBarGlowEnabled = enabled
         tabBarCornerDp = cornerDp
         glowRadiusDp = radiusDp
+        syncPreDrawObserver()
         invalidate()
+    }
+
+    private fun syncPreDrawObserver() {
+        val shouldAttach = isAttachedToWindow && (lightOuterGlowEnabled || tabBarGlowEnabled)
+        if (shouldAttach && !preDrawAttached) {
+            viewTreeObserver.addOnPreDrawListener(preDrawListener)
+            preDrawAttached = true
+        } else if (!shouldAttach && preDrawAttached) {
+            if (viewTreeObserver.isAlive) {
+                viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+            }
+            preDrawAttached = false
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        syncPreDrawObserver()
+    }
+
+    override fun onDetachedFromWindow() {
+        if (preDrawAttached && viewTreeObserver.isAlive) {
+            viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+        }
+        preDrawAttached = false
+        super.onDetachedFromWindow()
     }
 
     private fun resolveViews() {
@@ -52,58 +96,89 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
         if (cachedMiniPill == null) cachedMiniPill = findViewById(R.id.blurMiniToolbarPill)
     }
 
+    private fun computeGlowSignature(): Long {
+        resolveViews()
+        var h = (if (lightOuterGlowEnabled) 1L else 0L) * 31L + (if (tabBarGlowEnabled) 1L else 0L)
+        for (v in listOfNotNull(cachedTabBar, cachedMiniContainer, cachedMiniPill)) {
+            h = h * 31L + v.visibility
+            h = h * 31L + v.left + v.top + v.width + v.height
+            h = h * 31L + java.lang.Float.floatToIntBits(v.translationX)
+            h = h * 31L + java.lang.Float.floatToIntBits(v.translationY)
+            h = h * 31L + java.lang.Float.floatToIntBits(v.scaleX)
+            h = h * 31L + java.lang.Float.floatToIntBits(v.scaleY)
+            h = h * 31L + java.lang.Float.floatToIntBits(v.alpha)
+        }
+        return h
+    }
+
+    private fun mapScaledRect(view: View, outRect: RectF) {
+        val sx = view.scaleX
+        val sy = view.scaleY
+        val px = view.pivotX
+        val py = view.pivotY
+        val l = if (sx != 1f) px + (0f - px) * sx else 0f
+        val r = if (sx != 1f) px + (view.width - px) * sx else view.width.toFloat()
+        val t = if (sy != 1f) py + (0f - py) * sy else 0f
+        val b = if (sy != 1f) py + (view.height - py) * sy else view.height.toFloat()
+        outRect.set(l, t, r, b)
+        outRect.offset(view.left + view.translationX, view.top + view.translationY)
+    }
+
     override fun dispatchDraw(canvas: Canvas) {
-        if (lightOuterGlowEnabled && width > 0 && height > 0) {
+        if ((lightOuterGlowEnabled || tabBarGlowEnabled) && width > 0 && height > 0) {
             resolveViews()
+            lastGlowSignature = computeGlowSignature()
             val density = resources.displayMetrics.density
             val radiusPx = glowRadiusDp * density
 
-            cachedTabBar?.let { bar ->
-                if (bar.visibility == View.VISIBLE && bar.width > 0 && bar.height > 0 && bar.alpha > 0.02f) {
-                    val left = bar.left + bar.translationX
-                    val top = bar.top + bar.translationY
-                    val right = left + bar.width
-                    val bottom = top + bar.height
-                    val maxHalf = minOf(bar.width, bar.height) * 0.5f
-                    val cornerPx = (tabBarCornerDp * density).coerceAtMost(maxHalf)
-                    EvoGlassHelper.drawRoundedWhiteOuterGlow(
-                        canvas = canvas,
-                        left = left,
-                        top = top,
-                        right = right,
-                        bottom = bottom,
-                        topCornerPx = cornerPx,
-                        bottomCornerPx = cornerPx,
-                        radiusPx = radiusPx,
-                        maxAlpha = (145 * bar.alpha).toInt().coerceIn(0, 255)
-                    )
+            if (tabBarGlowEnabled) {
+                cachedTabBar?.let { bar ->
+                    if (bar.visibility == View.VISIBLE && bar.width > 0 && bar.height > 0 && bar.alpha > 0.02f) {
+                        mapScaledRect(bar, tempRect)
+                        val maxHalf = minOf(tempRect.width(), tempRect.height()) * 0.5f
+                        val cornerPx = (tabBarCornerDp * density * minOf(bar.scaleX, bar.scaleY)).coerceAtMost(maxHalf)
+                        EvoGlassHelper.drawRoundedWhiteOuterGlow(
+                            canvas = canvas,
+                            left = tempRect.left,
+                            top = tempRect.top,
+                            right = tempRect.right,
+                            bottom = tempRect.bottom,
+                            topCornerPx = cornerPx,
+                            bottomCornerPx = cornerPx,
+                            radiusPx = radiusPx,
+                            maxAlpha = (150 * bar.alpha).toInt().coerceIn(0, 255)
+                        )
+                    }
                 }
             }
 
-            val miniContainer = cachedMiniContainer
-            val miniPill = cachedMiniPill
-            if (miniContainer != null && miniPill != null &&
-                miniContainer.visibility == View.VISIBLE &&
-                miniPill.visibility == View.VISIBLE &&
-                miniPill.width > 0 && miniPill.height > 0 &&
-                miniContainer.alpha > 0.02f && miniPill.alpha > 0.02f
-            ) {
-                val left = miniContainer.left + miniContainer.translationX + miniPill.left + miniPill.translationX
-                val top = miniContainer.top + miniContainer.translationY + miniPill.top + miniPill.translationY
-                val right = left + miniPill.width
-                val bottom = top + miniPill.height
-                val cornerPx = minOf(miniPill.width, miniPill.height) * 0.5f
-                EvoGlassHelper.drawRoundedWhiteOuterGlow(
-                    canvas = canvas,
-                    left = left,
-                    top = top,
-                    right = right,
-                    bottom = bottom,
-                    topCornerPx = cornerPx,
-                    bottomCornerPx = cornerPx,
-                    radiusPx = radiusPx,
-                    maxAlpha = (140 * miniContainer.alpha * miniPill.alpha).toInt().coerceIn(0, 255)
-                )
+            if (lightOuterGlowEnabled) {
+                val miniContainer = cachedMiniContainer
+                val miniPill = cachedMiniPill
+                if (miniContainer != null && miniPill != null &&
+                    miniContainer.visibility == View.VISIBLE &&
+                    miniPill.visibility == View.VISIBLE &&
+                    miniPill.width > 0 && miniPill.height > 0 &&
+                    miniContainer.alpha > 0.02f && miniPill.alpha > 0.02f
+                ) {
+                    mapScaledRect(miniPill, tempRect)
+                    tempRect.offset(
+                        miniContainer.left + miniContainer.translationX,
+                        miniContainer.top + miniContainer.translationY
+                    )
+                    val cornerPx = minOf(tempRect.width(), tempRect.height()) * 0.5f
+                    EvoGlassHelper.drawRoundedWhiteOuterGlow(
+                        canvas = canvas,
+                        left = tempRect.left,
+                        top = tempRect.top,
+                        right = tempRect.right,
+                        bottom = tempRect.bottom,
+                        topCornerPx = cornerPx,
+                        bottomCornerPx = cornerPx,
+                        radiusPx = radiusPx,
+                        maxAlpha = (145 * miniContainer.alpha * miniPill.alpha).toInt().coerceIn(0, 255)
+                    )
+                }
             }
         }
         super.dispatchDraw(canvas)

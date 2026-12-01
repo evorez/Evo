@@ -529,7 +529,7 @@ class FrostedBackdropView @JvmOverloads constructor(
 
     fun activeMorphCornerRadiusPx(): Float = morphCornerRadiusPx
 
-    private fun invalidateGlowAncestor() {
+    fun invalidateGlowAncestor() {
         var cur = parent as? View
         while (cur != null) {
             if (cur is ToolbarGlowFrameLayout) {

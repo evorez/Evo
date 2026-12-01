@@ -32,12 +32,12 @@ class TabBarDockHandleView @JvmOverloads constructor(
     private var lastDark: Boolean = false
 
     companion object {
-        private const val RESTING_ALPHA = 0.35f
-        private const val PRESSED_ALPHA = 0.85f
-        private const val PILL_LONG_DP = 32f
-        private const val PILL_SHORT_DP = 4f
-        private const val TOUCH_LONG_DP = 48f
-        private const val TOUCH_SHORT_DP = 24f
+        private const val RESTING_ALPHA = 0.90f
+        private const val PRESSED_ALPHA = 1.0f
+        private const val PILL_LONG_DP = 44f
+        private const val PILL_SHORT_DP = 6f
+        private const val TOUCH_LONG_DP = 56f
+        private const val TOUCH_SHORT_DP = 28f
     }
 
     init {
@@ -231,7 +231,7 @@ class TabBarDockHandleView @JvmOverloads constructor(
             PrefsManager.TabBarPlacement.LEFT_VERTICAL -> Gravity.START or Gravity.CENTER_VERTICAL
             PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> Gravity.END or Gravity.CENTER_VERTICAL
         }
-        val edgeInset = (3f * density).roundToInt()
+        val edgeInset = (4f * density).roundToInt()
         pillView.layoutParams = LayoutParams(
             if (isVertical) shortPx else longPx,
             if (isVertical) longPx else shortPx,
@@ -248,13 +248,14 @@ class TabBarDockHandleView @JvmOverloads constructor(
 
     private fun applyPillTheme(isDark: Boolean) {
         val density = resources.displayMetrics.density
-        val fill = if (isDark) Color.parseColor("#E5E5EA") else Color.parseColor("#1C1C1E")
-        val stroke = if (isDark) Color.parseColor("#55FFFFFF") else Color.parseColor("#35000000")
+        val fill = if (isDark) Color.parseColor("#F2F2F7") else Color.parseColor("#242429")
+        val stroke = if (isDark) Color.parseColor("#AA000000") else Color.parseColor("#EEFFFFFF")
         pillView.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 999f
             setColor(fill)
-            setStroke((0.75f * density).roundToInt().coerceAtLeast(1), stroke)
+            setStroke((1.35f * density).roundToInt().coerceAtLeast(1), stroke)
         }
+        EvoGlassHelper.applySoftShadow(pillView, if (isDark) 4f else 0f, isDark = isDark)
     }
 }

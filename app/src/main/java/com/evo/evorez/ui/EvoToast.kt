@@ -180,7 +180,9 @@ object EvoToast {
         val isDark = host.toastIsDark()
         val isIncognito = host.toastIsIncognito()
         val palette = EvoThemeTokens.glassSurface(activity, prefs, isDark, isIncognito)
-        val canLiveBlur = host.toastCanLiveBlur() && palette.blurAllowed && host.toastBackdropSource() != null
+        val wantsBlur = EvoThemeTokens.isLiquidGlass(prefs)
+        val canLiveBlur = wantsBlur && host.toastCanLiveBlur() && palette.blurAllowed && host.toastBackdropSource() != null
+        val useOpaqueGlow = !canLiveBlur && prefs.opaqueRimGlowEnabled
 
         var hostView = container.findViewWithTag<View>(TAG_EVO_TOAST_HOST) as? ToastGlowHost
         var pill = hostView?.findViewWithTag<View>(TAG_EVO_TOAST_ROOT) as? FrostedBackdropView
@@ -247,20 +249,31 @@ object EvoToast {
                 }
             }
         }
-        hostView.lightOuterGlowEnabled = !isDark
+        hostView.lightOuterGlowEnabled = !isDark && (canLiveBlur || prefs.opaqueRimGlowEnabled)
         hostView.elevation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 28f * density else 0f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             hostView.outlineAmbientShadowColor = Color.TRANSPARENT
             hostView.outlineSpotShadowColor = Color.TRANSPARENT
         }
 
-        val fallbackFill = Color.argb(
-            EvoThemeTokens.FALLBACK_SCRIM_ALPHA,
-            Color.red(palette.scrimColor),
-            Color.green(palette.scrimColor),
-            Color.blue(palette.scrimColor)
-        )
+        val fallbackFill = if (!wantsBlur) {
+            when {
+                isIncognito && !isDark -> Color.parseColor("#ECEAF6")
+                isIncognito -> Color.parseColor("#1C162E")
+                isDark -> Color.parseColor("#1C1C1E")
+                else -> Color.parseColor("#FFFFFF")
+            }
+        } else {
+            Color.argb(
+                EvoThemeTokens.FALLBACK_SCRIM_ALPHA,
+                Color.red(palette.scrimColor),
+                Color.green(palette.scrimColor),
+                Color.blue(palette.scrimColor)
+            )
+        }
+        val opaqueSpec = if (useOpaqueGlow) EvoGlassHelper.opaqueInnerGlowSpec(isDark, isIncognito) else null
         val windowClear = when {
+            !wantsBlur -> fallbackFill
             isIncognito && !isDark -> Color.parseColor("#E8E8EE")
             isIncognito -> Color.parseColor("#121118")
             isDark -> Color.BLACK
@@ -276,8 +289,8 @@ object EvoToast {
             tintOverlayColor = if (canLiveBlur) palette.liveTintColor else Color.TRANSPARENT,
             fallbackFillColor = fallbackFill,
             windowClearColor = windowClear,
-            borderColor = palette.rimColor,
-            borderWidthDp = 0.85f,
+            borderColor = opaqueSpec?.rimMidColor ?: palette.rimColor,
+            borderWidthDp = if (useOpaqueGlow) 0.9f else 0.85f,
             borderMode = FrostedBackdropView.BorderMode.ALL,
             topCornerDp = 999f,
             bottomCornerDp = 999f,
@@ -287,9 +300,13 @@ object EvoToast {
             dispersionDp = 1.65f,
             isDarkTheme = isDark,
             isSheetGlass = false,
-            specularTopColor = palette.specularTopColor,
-            specularBottomColor = palette.specularBottomColor,
-            innerDepthRimColor = palette.innerDepthRimColor
+            specularTopColor = opaqueSpec?.rimTopColor ?: palette.specularTopColor,
+            specularBottomColor = opaqueSpec?.rimBotColor ?: palette.specularBottomColor,
+            innerDepthRimColor = palette.innerDepthRimColor,
+            opaqueInnerGlowEnabled = useOpaqueGlow,
+            opaqueInnerGlowRingColor = opaqueSpec?.ringColor ?: Color.TRANSPARENT,
+            opaqueInnerGlowTopColor = opaqueSpec?.topGlowColor ?: Color.TRANSPARENT,
+            opaqueInnerGlowBottomColor = opaqueSpec?.bottomGlowColor ?: Color.TRANSPARENT
         )
         EvoGlassHelper.applySoftShadow(pill, if (isDark) 8f else 0f, isDark = isDark)
         if (isDark) {
@@ -329,8 +346,9 @@ object EvoToast {
                     android.content.res.Configuration.UI_MODE_NIGHT_YES
         }
         val palette = EvoThemeTokens.glassSurface(activity, prefs, isDark, isIncognito = false)
+        val wantsBlur = EvoThemeTokens.isLiquidGlass(prefs)
         val blurTarget = findFirstBlurTarget(contentRoot)
-        val canLiveBlur = blurTarget != null && EvoGlassHelper.isBlurAllowed(activity, prefs)
+        val canLiveBlur = wantsBlur && blurTarget != null && EvoGlassHelper.isBlurAllowed(activity, prefs)
 
         val glowPad = (LIGHT_OUTER_GLOW_DP * density).toInt()
         var hostView = contentRoot.findViewWithTag<View>(TAG_EVO_TOAST_HOST) as? ToastGlowHost
@@ -406,7 +424,7 @@ object EvoToast {
             }
             contentRoot.addView(hostView, lp)
         }
-        hostView.lightOuterGlowEnabled = !isDark
+        hostView.lightOuterGlowEnabled = !isDark && (canLiveBlur || prefs.opaqueRimGlowEnabled)
         hostView.elevation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 24f * density else 0f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             hostView.outlineAmbientShadowColor = Color.TRANSPARENT
