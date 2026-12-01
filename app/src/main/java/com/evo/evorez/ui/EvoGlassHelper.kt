@@ -381,6 +381,9 @@ object EvoGlassHelper {
                 buildPath(rect, 0f, path)
                 canvas.drawPath(path, fillPaint)
 
+                val flatBottom = bottomCornerDp == 0f && topCornerDp > 0f
+                val flatTop = topCornerDp == 0f && bottomCornerDp > 0f
+
                 if (innerGlowEnabled) {
                     val save = canvas.save()
                     canvas.clipPath(path)
@@ -390,8 +393,6 @@ object EvoGlassHelper {
                     val baseG = Color.green(ringColor)
                     val baseB = Color.blue(ringColor)
                     val baseA = Color.alpha(ringColor)
-                    val flatBottom = bottomCornerDp == 0f && topCornerDp > 0f
-                    val flatTop = topCornerDp == 0f && bottomCornerDp > 0f
                     val edgePad = 10f * density
                     val offsets = floatArrayOf(0.8f, 1.9f, 3.2f, 4.8f)
                     val widths = floatArrayOf(1.8f, 2.2f, 2.6f, 3.0f)
