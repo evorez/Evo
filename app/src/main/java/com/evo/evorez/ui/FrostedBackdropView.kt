@@ -509,6 +509,7 @@ class FrostedBackdropView @JvmOverloads constructor(
         }
         if (changed) {
             invalidate()
+            invalidateGlowAncestor()
         }
     }
 
@@ -523,6 +524,20 @@ class FrostedBackdropView @JvmOverloads constructor(
         }
         updateOutlineAndClipping()
         invalidate()
+        invalidateGlowAncestor()
+    }
+
+    fun activeMorphCornerRadiusPx(): Float = morphCornerRadiusPx
+
+    private fun invalidateGlowAncestor() {
+        var cur = parent as? View
+        while (cur != null) {
+            if (cur is ToolbarGlowFrameLayout) {
+                cur.invalidate()
+                return
+            }
+            cur = cur.parent as? View
+        }
     }
 
     fun copyMorphHitRect(outRect: android.graphics.Rect): Boolean {

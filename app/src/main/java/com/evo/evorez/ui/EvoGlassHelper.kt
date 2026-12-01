@@ -295,12 +295,12 @@ object EvoGlassHelper {
             )
         } else {
             OpaqueInnerGlowSpec(
-                ringColor = if (isIncognito) Color.argb(56, 42, 28, 86) else Color.argb(54, 15, 23, 42),
-                topGlowColor = if (isIncognito) Color.argb(16, 42, 28, 86) else Color.argb(14, 15, 23, 42),
-                bottomGlowColor = if (isIncognito) Color.argb(26, 42, 28, 86) else Color.argb(24, 15, 23, 42),
-                rimTopColor = if (isIncognito) Color.argb(66, 42, 28, 86) else Color.argb(58, 15, 23, 42),
-                rimMidColor = if (isIncognito) Color.argb(78, 42, 28, 86) else Color.argb(72, 15, 23, 42),
-                rimBotColor = if (isIncognito) Color.argb(98, 42, 28, 86) else Color.argb(92, 15, 23, 42)
+                ringColor = if (isIncognito) Color.argb(110, 248, 244, 255) else Color.argb(115, 255, 255, 255),
+                topGlowColor = if (isIncognito) Color.argb(68, 248, 244, 255) else Color.argb(72, 255, 255, 255),
+                bottomGlowColor = if (isIncognito) Color.argb(38, 248, 244, 255) else Color.argb(40, 255, 255, 255),
+                rimTopColor = if (isIncognito) Color.argb(225, 248, 244, 255) else Color.argb(235, 255, 255, 255),
+                rimMidColor = if (isIncognito) Color.argb(175, 248, 244, 255) else Color.argb(180, 255, 255, 255),
+                rimBotColor = if (isIncognito) Color.argb(140, 248, 244, 255) else Color.argb(145, 255, 255, 255)
             )
         }
     }
@@ -622,9 +622,100 @@ object EvoGlassHelper {
         }
     }
 
-    fun applySoftShadow(view: View, cornerElevationDp: Float = 3f) {
+    private val outerGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val outerEdgeGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val outerGlowPath = Path()
+    private val outerGlowRect = RectF()
+    private val outerGlowRadii = FloatArray(8)
+
+    fun drawRoundedWhiteOuterGlow(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        topCornerPx: Float,
+        bottomCornerPx: Float,
+        radiusPx: Float,
+        maxAlpha: Int = 140
+    ) {
+        if (right <= left || bottom <= top || radiusPx <= 0.5f || maxAlpha <= 0) return
+        val steps = 10
+        val strokeW = (radiusPx / 4.2f).coerceAtLeast(2f)
+        outerGlowPaint.strokeWidth = strokeW
+
+        for (i in 0 until steps) {
+            val t = i.toFloat() / (steps - 1).toFloat()
+            val expand = t * radiusPx
+            val falloff = (1f - t) * (1f - t)
+            val alpha = (maxAlpha * falloff).toInt().coerceIn(0, 255)
+            if (alpha <= 0) continue
+            outerGlowPaint.color = Color.argb(alpha, 255, 255, 255)
+
+            val tR = if (topCornerPx > 0f) topCornerPx + expand else 0f
+            val bR = if (bottomCornerPx > 0f) bottomCornerPx + expand else 0f
+            outerGlowRadii[0] = tR; outerGlowRadii[1] = tR
+            outerGlowRadii[2] = tR; outerGlowRadii[3] = tR
+            outerGlowRadii[4] = bR; outerGlowRadii[5] = bR
+            outerGlowRadii[6] = bR; outerGlowRadii[7] = bR
+
+            outerGlowRect.set(
+                left - expand,
+                top - expand,
+                right + expand,
+                bottom + expand
+            )
+            outerGlowPath.reset()
+            outerGlowPath.addRoundRect(outerGlowRect, outerGlowRadii, Path.Direction.CW)
+            canvas.drawPath(outerGlowPath, outerGlowPaint)
+        }
+    }
+
+    fun drawEdgeWhiteOuterGlow(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        isTopEdge: Boolean,
+        radiusPx: Float,
+        maxAlpha: Int = 135
+    ) {
+        if (right <= left || bottom <= top || radiusPx <= 0.5f || maxAlpha <= 0) return
+        val startColor = Color.argb(maxAlpha.coerceIn(0, 255), 255, 255, 255)
+        val midColor = Color.argb((maxAlpha * 0.40f).toInt().coerceIn(0, 255), 255, 255, 255)
+        if (isTopEdge) {
+            outerEdgeGlowPaint.shader = LinearGradient(
+                0f, bottom, 0f, bottom + radiusPx,
+                intArrayOf(startColor, midColor, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(left, bottom, right, bottom + radiusPx, outerEdgeGlowPaint)
+        } else {
+            outerEdgeGlowPaint.shader = LinearGradient(
+                0f, top, 0f, top - radiusPx,
+                intArrayOf(startColor, midColor, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(left, top - radiusPx, right, top, outerEdgeGlowPaint)
+        }
+    }
+
+    fun applySoftShadow(view: View, cornerElevationDp: Float = 3f, isDark: Boolean = true) {
         val clampedDp = cornerElevationDp.coerceAtLeast(0f)
         val density = view.resources.displayMetrics.density
+        if (!isDark) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                view.elevation = clampedDp * density
+                view.outlineAmbientShadowColor = Color.TRANSPARENT
+                view.outlineSpotShadowColor = Color.TRANSPARENT
+            } else {
+                view.elevation = 0f
+            }
+            return
+        }
         view.elevation = clampedDp * density
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             if (clampedDp <= 0f) {
@@ -724,7 +815,7 @@ object EvoGlassHelper {
             blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
         }
         blurView.clipToOutline = true
-        applySoftShadow(blurView, shadowDp)
+        applySoftShadow(blurView, if (isDark) shadowDp else 0f, isDark = isDark)
     }
 
     fun canUseBarBackdropBlur(context: Context): Boolean {
@@ -1019,10 +1110,15 @@ object EvoGlassHelper {
         }
         blurView.clipToOutline = true
         val effectiveShadow = if (effectiveMode == PrefsManager.GlassBarMode.OFF) 3f else shadowDp
-        blurView.elevation = effectiveShadow * density
+        blurView.elevation = if (!isDark && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) 0f else effectiveShadow * density
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            blurView.outlineAmbientShadowColor = Color.argb(if (isDark) 60 else 38, 0, 0, 0)
-            blurView.outlineSpotShadowColor = Color.argb(if (isDark) 96 else 56, 0, 0, 0)
+            if (isDark) {
+                blurView.outlineAmbientShadowColor = Color.argb(60, 0, 0, 0)
+                blurView.outlineSpotShadowColor = Color.argb(96, 0, 0, 0)
+            } else {
+                blurView.outlineAmbientShadowColor = Color.TRANSPARENT
+                blurView.outlineSpotShadowColor = Color.TRANSPARENT
+            }
         }
     }
 

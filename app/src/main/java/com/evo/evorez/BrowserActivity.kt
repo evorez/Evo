@@ -3752,7 +3752,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             )
             blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
             blurView.clipToOutline = true
-            EvoGlassHelper.applySoftShadow(blurView, if (isDark) 0f else shadowDp)
+            EvoGlassHelper.applySoftShadow(blurView, if (isDark) 0f else shadowDp, isDark = isDark)
             return
         }
         EvoGlassHelper.applyBlurSurface(
@@ -3776,7 +3776,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             blurView.setOverlayColor(Color.TRANSPARENT)
             blurView.background = EvoThemeTokens.makeGlassDrawable(palette, density, cornerDp)
         }
-        EvoGlassHelper.applySoftShadow(blurView, shadowDp)
+        EvoGlassHelper.applySoftShadow(blurView, if (isDark) shadowDp else 0f, isDark = isDark)
     }
 
     private fun applyLiquidGlassFrostedSurface(
@@ -3863,7 +3863,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         val effectiveBorderColor = when {
             opaqueSpec != null -> opaqueSpec.rimMidColor
-            isOpaqueMode -> if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(32, 0, 0, 0)
+            isOpaqueMode -> if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(180, 255, 255, 255)
             else -> palette.rimColor
         }
         view.configureSurface(
@@ -4507,7 +4507,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             accentTintColor = accentTint,
             forceLiquidGlass = useLiquidSearchBar
         )
-        EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, 0f)
+        EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, 0f, isDark = dark)
+        EvoGlassHelper.applySoftShadow(binding.btnMiniToolbarPill, 13f, isDark = dark)
+        binding.browserFrameWrapper.setLightOuterGlowEnabled(!dark)
 
         configurePasswordOverlaysGlass(
             style = effectiveStyle,
@@ -4546,7 +4548,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 accentTintColor = accentTint,
                 forceLiquidGlass = useLiquidSearchBar
             )
-            EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, 0f)
+            EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, 0f, isDark = dark)
+            binding.evoToolbarContainer.configureLightOuterGlow(
+                enabled = !dark,
+                unifiedDock = true,
+                topLayout = isTopDock,
+                dockTopCornerDp = dockTopCornerDp,
+                dockBottomCornerDp = dockBottomCornerDp
+            )
 
             // Strictly ONE seamless dock surface: strip all backgrounds/strokes from inner wrappers & pills.
             binding.evoToolbarInner.background = null
@@ -4594,8 +4603,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 accentTintColor = accentTint,
                 forceLiquidGlass = useLiquidSearchBar
             )
-            EvoGlassHelper.applySoftShadow(pill, if (useLiquidSearchBar || !dark) 4f else 0f)
+            EvoGlassHelper.applySoftShadow(pill, if (dark && useLiquidSearchBar) 4f else 0f, isDark = dark)
         }
+        binding.evoToolbarContainer.configureLightOuterGlow(
+            enabled = !dark,
+            unifiedDock = false,
+            topLayout = isTopDock,
+            dockTopCornerDp = 999f,
+            dockBottomCornerDp = 999f
+        )
     }
 
     private fun updatePrivacyReportCard() {
@@ -8855,7 +8871,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 borderMode = FrostedBackdropView.BorderMode.ALL,
                 forceLiquidGlass = true
             )
-            EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, 6f)
+            EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, if (dark) 6f else 0f, isDark = dark)
         } else {
             binding.groupTabStripBar.background = null
             EvoGlassHelper.applyFrostedBackdropSurface(
@@ -8870,8 +8886,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 bottomCornerRadiusDp = cornerDp,
                 borderMode = FrostedBackdropView.BorderMode.ALL
             )
-            EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, if (dark) 0f else 4f)
+            EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, 0f, isDark = dark)
         }
+        binding.browserFrameWrapper.configureGroupTabBarGlow(
+            enabled = !dark,
+            cornerDp = cornerDp
+        )
 
         binding.groupTabStripScroll.visibility = if (isVertical) View.GONE else View.VISIBLE
         binding.groupTabStripVerticalScroll.visibility = if (isVertical) View.VISIBLE else View.GONE

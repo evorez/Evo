@@ -4,7 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -51,6 +53,50 @@ object EvoToast {
     private const val SHORT_DURATION_MS = 2200L
     private const val LONG_DURATION_MS = 3500L
     private const val TAG_EVO_TOAST_ROOT = "evo_liquid_glass_toast_root"
+    private const val TAG_EVO_TOAST_HOST = "evo_liquid_glass_toast_host"
+    private const val LIGHT_OUTER_GLOW_DP = 14f
+
+    private class ToastGlowHost(
+        context: Context,
+        private val density: Float
+    ) : FrameLayout(context) {
+        var lightOuterGlowEnabled = false
+        private val glowRadiusPx = LIGHT_OUTER_GLOW_DP * density
+
+        init {
+            tag = TAG_EVO_TOAST_HOST
+            clipChildren = false
+            clipToPadding = false
+            setWillNotDraw(false)
+            isClickable = false
+            isFocusable = false
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            if (lightOuterGlowEnabled && childCount > 0) {
+                val pill = getChildAt(0)
+                if (pill.visibility == View.VISIBLE && pill.width > 0 && pill.height > 0 && pill.alpha > 0.02f) {
+                    val cx = pill.left + pill.translationX + pill.width * 0.5f
+                    val cy = pill.top + pill.translationY + pill.height * 0.5f
+                    val halfW = pill.width * 0.5f * pill.scaleX
+                    val halfH = pill.height * 0.5f * pill.scaleY
+                    val cornerPx = minOf(halfW, halfH)
+                    EvoGlassHelper.drawRoundedWhiteOuterGlow(
+                        canvas = canvas,
+                        left = cx - halfW,
+                        top = cy - halfH,
+                        right = cx + halfW,
+                        bottom = cy + halfH,
+                        topCornerPx = cornerPx,
+                        bottomCornerPx = cornerPx,
+                        radiusPx = glowRadiusPx,
+                        maxAlpha = (155 * pill.alpha).toInt().coerceIn(0, 255)
+                    )
+                }
+            }
+            super.dispatchDraw(canvas)
+        }
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activeActivityRef: WeakReference<Activity>? = null
@@ -136,8 +182,13 @@ object EvoToast {
         val palette = EvoThemeTokens.glassSurface(activity, prefs, isDark, isIncognito)
         val canLiveBlur = host.toastCanLiveBlur() && palette.blurAllowed && host.toastBackdropSource() != null
 
-        var pill = container.findViewWithTag<View>(TAG_EVO_TOAST_ROOT) as? FrostedBackdropView
-        if (pill == null) {
+        var hostView = container.findViewWithTag<View>(TAG_EVO_TOAST_HOST) as? ToastGlowHost
+        var pill = hostView?.findViewWithTag<View>(TAG_EVO_TOAST_ROOT) as? FrostedBackdropView
+        val glowPad = (LIGHT_OUTER_GLOW_DP * density).toInt()
+        if (hostView == null || pill == null) {
+            container.findViewWithTag<View>(TAG_EVO_TOAST_ROOT)?.let { stale ->
+                (stale.parent as? ViewGroup)?.removeView(stale)
+            }
             pill = FrostedBackdropView(activity).apply {
                 tag = TAG_EVO_TOAST_ROOT
                 isClickable = false
@@ -166,24 +217,41 @@ object EvoToast {
                     )
                 )
             }
+            hostView = ToastGlowHost(activity, density).apply {
+                setPadding(glowPad, glowPad, glowPad, glowPad)
+                addView(
+                    pill,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.CENTER
+                    )
+                )
+            }
             val lp = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply {
-                marginStart = (20 * density).toInt()
-                marginEnd = (20 * density).toInt()
-                bottomMargin = host.toastBottomMarginPx()
+                marginStart = ((20 * density).toInt() - glowPad).coerceAtLeast(0)
+                marginEnd = ((20 * density).toInt() - glowPad).coerceAtLeast(0)
+                bottomMargin = (host.toastBottomMarginPx() - glowPad).coerceAtLeast(0)
             }
-            container.addView(pill, lp)
+            container.addView(hostView, lp)
         } else {
-            (pill.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                val desiredBottom = host.toastBottomMarginPx()
+            (hostView.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                val desiredBottom = (host.toastBottomMarginPx() - glowPad).coerceAtLeast(0)
                 if (lp.bottomMargin != desiredBottom) {
                     lp.bottomMargin = desiredBottom
-                    pill.layoutParams = lp
+                    hostView.layoutParams = lp
                 }
             }
+        }
+        hostView.lightOuterGlowEnabled = !isDark
+        hostView.elevation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 28f * density else 0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            hostView.outlineAmbientShadowColor = Color.TRANSPARENT
+            hostView.outlineSpotShadowColor = Color.TRANSPARENT
         }
 
         val fallbackFill = Color.argb(
@@ -223,8 +291,12 @@ object EvoToast {
             specularBottomColor = palette.specularBottomColor,
             innerDepthRimColor = palette.innerDepthRimColor
         )
-        EvoGlassHelper.applySoftShadow(pill, 8f)
-        pill.elevation = 28f * density
+        EvoGlassHelper.applySoftShadow(pill, if (isDark) 8f else 0f, isDark = isDark)
+        if (isDark) {
+            pill.elevation = 28f * density
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            pill.elevation = 0f
+        }
 
         val tv = pill.findViewById<TextView>(R.id.evo_toast_text)
         tv?.let { label ->
@@ -260,8 +332,13 @@ object EvoToast {
         val blurTarget = findFirstBlurTarget(contentRoot)
         val canLiveBlur = blurTarget != null && EvoGlassHelper.isBlurAllowed(activity, prefs)
 
-        var pill = contentRoot.findViewWithTag<View>(TAG_EVO_TOAST_ROOT)
-        if (pill == null) {
+        val glowPad = (LIGHT_OUTER_GLOW_DP * density).toInt()
+        var hostView = contentRoot.findViewWithTag<View>(TAG_EVO_TOAST_HOST) as? ToastGlowHost
+        var pill = hostView?.findViewWithTag<View>(TAG_EVO_TOAST_ROOT)
+        if (hostView == null || pill == null) {
+            contentRoot.findViewWithTag<View>(TAG_EVO_TOAST_ROOT)?.let { stale ->
+                (stale.parent as? ViewGroup)?.removeView(stale)
+            }
             val tv = TextView(activity).apply {
                 id = R.id.evo_toast_text
                 maxLines = 2
@@ -307,18 +384,43 @@ object EvoToast {
                 }
             }
 
+            hostView = ToastGlowHost(activity, density).apply {
+                setPadding(glowPad, glowPad, glowPad, glowPad)
+                addView(
+                    pill,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.CENTER
+                    )
+                )
+            }
             val lp = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply {
-                marginStart = (20 * density).toInt()
-                marginEnd = (20 * density).toInt()
-                bottomMargin = (76 * density).toInt()
+                marginStart = ((20 * density).toInt() - glowPad).coerceAtLeast(0)
+                marginEnd = ((20 * density).toInt() - glowPad).coerceAtLeast(0)
+                bottomMargin = ((76 * density).toInt() - glowPad).coerceAtLeast(0)
             }
-            contentRoot.addView(pill, lp)
+            contentRoot.addView(hostView, lp)
+        }
+        hostView.lightOuterGlowEnabled = !isDark
+        hostView.elevation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 24f * density else 0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            hostView.outlineAmbientShadowColor = Color.TRANSPARENT
+            hostView.outlineSpotShadowColor = Color.TRANSPARENT
         }
 
+        val pillOutline = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                if (view.width > 0 && view.height > 0) {
+                    val r = minOf(view.width, view.height) * 0.5f
+                    outline.setRoundRect(0, 0, view.width, view.height, r)
+                }
+            }
+        }
         if (pill is BlurView && blurTarget != null) {
             if (canLiveBlur) {
                 val alreadySetup = pill.getTag(R.id.tag_blur_initialized) == true
@@ -342,7 +444,7 @@ object EvoToast {
                 pill.setOverlayColor(Color.TRANSPARENT)
                 pill.background = EvoThemeTokens.makeGlassDrawable(palette, density, 999f)
             }
-            pill.outlineProvider = ViewOutlineProvider.BACKGROUND
+            pill.outlineProvider = pillOutline
             pill.clipToOutline = true
         } else {
             val translucentFill = ColorUtils.setAlphaComponent(palette.scrimColor, 196)
@@ -355,12 +457,16 @@ object EvoToast {
                     if (isDark) palette.specularTopColor else palette.rimColor
                 )
             }
-            pill.outlineProvider = ViewOutlineProvider.BACKGROUND
+            pill.outlineProvider = pillOutline
             pill.clipToOutline = true
         }
 
-        EvoGlassHelper.applySoftShadow(pill, 8f)
-        pill.elevation = 24f * density
+        EvoGlassHelper.applySoftShadow(pill, if (isDark) 8f else 0f, isDark = isDark)
+        if (isDark) {
+            pill.elevation = 24f * density
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            pill.elevation = 0f
+        }
 
         pill.findViewById<TextView>(R.id.evo_toast_text)?.let { label ->
             label.text = text
@@ -428,6 +534,7 @@ object EvoToast {
                                 v.translationY = clampedY
                                 v.alpha = (1f - (clampedY.coerceAtLeast(0f) / (96f * density))).coerceIn(0.15f, 1f)
                             }
+                            (v.parent as? View)?.invalidate()
                         }
                         return true
                     }
@@ -466,6 +573,7 @@ object EvoToast {
                                 .alpha(0f)
                                 .setDuration(150L)
                                 .setInterpolator(DecelerateInterpolator())
+                                .setUpdateListener { (v.parent as? View)?.invalidate() }
                             if (dismissHorizontal) {
                                 val sign = if (dx != 0f) (if (dx > 0f) 1f else -1f) else (if (vx >= 0f) 1f else -1f)
                                 anim.translationX(sign * (v.width + 80f * density))
@@ -473,6 +581,7 @@ object EvoToast {
                                 anim.translationY(84f * density)
                             }
                             anim.withEndAction {
+                                anim.setUpdateListener(null)
                                 v.visibility = View.GONE
                                 v.alpha = 1f
                                 v.translationX = 0f
@@ -482,15 +591,20 @@ object EvoToast {
                                 if (v is BlurView && v.getTag(R.id.tag_blur_initialized) == true) {
                                     v.setBlurEnabled(false)
                                 }
+                                (v.parent as? View)?.let { host ->
+                                    host.visibility = View.GONE
+                                    host.invalidate()
+                                }
                             }.start()
                         } else {
-                            v.animate()
+                            val snapAnim = v.animate()
                                 .translationX(0f)
                                 .translationY(0f)
                                 .alpha(1f)
                                 .setDuration(160L)
                                 .setInterpolator(DecelerateInterpolator())
-                                .start()
+                            snapAnim.setUpdateListener { (v.parent as? View)?.invalidate() }
+                            snapAnim.withEndAction { snapAnim.setUpdateListener(null) }.start()
                             currentDismissRunnable?.let { mainHandler.postDelayed(it, SHORT_DURATION_MS) }
                         }
                         return true
@@ -515,7 +629,11 @@ object EvoToast {
     private fun animateAndScheduleDismiss(pill: View, density: Float, durationMs: Long) {
         attachSwipeToDismiss(pill, density)
         currentDismissRunnable?.let { mainHandler.removeCallbacks(it) }
-        pill.animate().cancel()
+        pill.animate().setUpdateListener(null).cancel()
+        (pill.parent as? View)?.let { host ->
+            host.visibility = View.VISIBLE
+            host.bringToFront()
+        }
         val wasVisible = pill.visibility == View.VISIBLE && pill.alpha > 0.1f
         if (!wasVisible) {
             pill.alpha = 0f
@@ -526,7 +644,7 @@ object EvoToast {
             pill.visibility = View.VISIBLE
         }
         pill.bringToFront()
-        pill.animate()
+        val enterAnim = pill.animate()
             .alpha(1f)
             .translationX(0f)
             .translationY(0f)
@@ -534,7 +652,11 @@ object EvoToast {
             .scaleY(1f)
             .setDuration(if (wasVisible) 110L else 190L)
             .setInterpolator(DecelerateInterpolator())
-            .start()
+        enterAnim.setUpdateListener { (pill.parent as? View)?.invalidate() }
+        enterAnim.withEndAction {
+            enterAnim.setUpdateListener(null)
+            (pill.parent as? View)?.invalidate()
+        }.start()
 
         val dismissRunnable = Runnable {
             if (!pill.isAttachedToWindow) return@Runnable
@@ -543,25 +665,30 @@ object EvoToast {
             } else if (pill is FrostedBackdropView) {
                 pill.setBlurAutoUpdate(false)
             }
-            pill.animate()
+            val exitAnim = pill.animate()
                 .alpha(0f)
                 .translationY(10f * density)
                 .scaleX(0.97f)
                 .scaleY(0.97f)
                 .setDuration(170L)
                 .setInterpolator(DecelerateInterpolator())
-                .withEndAction {
-                    pill.visibility = View.GONE
-                    pill.alpha = 1f
-                    pill.translationX = 0f
-                    pill.translationY = 0f
-                    pill.scaleX = 1f
-                    pill.scaleY = 1f
-                    if (pill is BlurView && pill.getTag(R.id.tag_blur_initialized) == true) {
-                        pill.setBlurEnabled(false)
-                    }
+            exitAnim.setUpdateListener { (pill.parent as? View)?.invalidate() }
+            exitAnim.withEndAction {
+                exitAnim.setUpdateListener(null)
+                pill.visibility = View.GONE
+                pill.alpha = 1f
+                pill.translationX = 0f
+                pill.translationY = 0f
+                pill.scaleX = 1f
+                pill.scaleY = 1f
+                if (pill is BlurView && pill.getTag(R.id.tag_blur_initialized) == true) {
+                    pill.setBlurEnabled(false)
                 }
-                .start()
+                (pill.parent as? View)?.let { host ->
+                    host.visibility = View.GONE
+                    host.invalidate()
+                }
+            }.start()
         }
         if (pill is FrostedBackdropView) {
             pill.setBlurAutoUpdate(true)
@@ -575,7 +702,7 @@ object EvoToast {
         currentDismissRunnable = null
         val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         val pill = contentRoot.findViewWithTag<View>(TAG_EVO_TOAST_ROOT) ?: return
-        pill.animate().cancel()
+        pill.animate().setUpdateListener(null).cancel()
         if (pill is BlurView && pill.getTag(R.id.tag_blur_initialized) == true) {
             pill.setBlurAutoUpdate(false)
             pill.setBlurEnabled(false)
@@ -588,5 +715,11 @@ object EvoToast {
         pill.scaleY = 1f
         pill.alpha = 1f
         pill.visibility = View.GONE
+        (pill.parent as? View)?.let { host ->
+            if (host.tag == TAG_EVO_TOAST_HOST) {
+                host.visibility = View.GONE
+            }
+            host.invalidate()
+        }
     }
 }

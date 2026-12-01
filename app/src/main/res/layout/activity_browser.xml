@@ -7,7 +7,7 @@
     android:background="?android:attr/colorBackground">
 
     <!-- Main Evo Browser Screen -->
-    <FrameLayout
+    <com.evo.evorez.ui.BrowserChromeHostLayout
         android:id="@+id/browserFrameWrapper"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -3218,7 +3218,7 @@
             </LinearLayout>
         </com.evo.evorez.ui.FrostedBackdropView>
 
-    </FrameLayout>
+    </com.evo.evorez.ui.BrowserChromeHostLayout>
 
 <!-- Floating Draggable In-App Miniplayer (Evo Video Pop-up) -->
 <FrameLayout

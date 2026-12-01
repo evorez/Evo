@@ -57,7 +57,7 @@ object EvoThemeTokens {
             isLiquidGlassTabSwitcher(prefs)
 
     fun rimColor(isDark: Boolean): Int =
-        if (isDark) Color.argb(0x38, 255, 255, 255) else Color.argb(0x52, 255, 255, 255)
+        if (isDark) Color.argb(0x38, 255, 255, 255) else Color.argb(0x6E, 255, 255, 255)
 
     fun glassSurface(
         context: Context,
@@ -67,9 +67,9 @@ object EvoThemeTokens {
     ): GlassSurfacePalette {
         val blurAllowed = EvoGlassHelper.isBlurAllowed(context, prefs)
         val rim = rimColor(isDark)
-        val specTop = if (isDark) Color.argb(140, 255, 255, 255) else Color.argb(236, 255, 255, 255)
-        val specBottom = if (isDark) Color.argb(74, 255, 255, 255) else Color.argb(165, 255, 255, 255)
-        val innerDepth = if (isDark) Color.argb(48, 0, 0, 0) else Color.argb(38, 120, 138, 172)
+        val specTop = if (isDark) Color.argb(140, 255, 255, 255) else Color.argb(245, 255, 255, 255)
+        val specBottom = if (isDark) Color.argb(74, 255, 255, 255) else Color.argb(190, 255, 255, 255)
+        val innerDepth = if (isDark) Color.argb(48, 0, 0, 0) else Color.argb(115, 255, 255, 255)
         return when {
             isIncognito && isDark -> GlassSurfacePalette(
                 scrimColor = Color.argb(
