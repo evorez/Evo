@@ -1477,7 +1477,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             context = this,
             hostContainer = binding.browserOuterRoot,
             backdropSource = binding.browserBackdropSource,
-            blurTarget = binding.browserBlurTarget,
             prefs = prefs,
             isDarkProvider = { isDarkUi() },
             opaqueSurfaceColorProvider = {

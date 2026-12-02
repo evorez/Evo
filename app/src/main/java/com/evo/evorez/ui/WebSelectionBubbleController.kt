@@ -3,15 +3,9 @@ package com.evo.evorez.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
-import android.graphics.RenderEffect
-import android.graphics.RenderNode
-import android.graphics.Shader
-import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
@@ -37,8 +31,6 @@ import androidx.annotation.RequiresApi
 import androidx.core.graphics.ColorUtils
 import com.evo.evorez.PrefsManager
 import com.evo.evorez.R
-import eightbitlab.com.blurview.BlurTarget
-import eightbitlab.com.blurview.BlurView
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -54,7 +46,6 @@ class WebSelectionBubbleController(
     private val context: Context,
     private val hostContainer: FrameLayout,
     private val backdropSource: BackdropSourceLayout?,
-    private val blurTarget: BlurTarget?,
     private val prefs: PrefsManager,
     private val isDarkProvider: () -> Boolean,
     private val opaqueSurfaceColorProvider: () -> Int,
@@ -128,9 +119,9 @@ class WebSelectionBubbleController(
 
     private var bubbleRoot: LinearLayout? = null
     private var pillCard: FrostedBackdropView? = null
-    private var legacyBlurView: BlurView? = null
     private var pillContent: LinearLayout? = null
-    private var caretView: CaretView? = null
+    private var caretTopView: CaretView? = null
+    private var caretBottomView: CaretView? = null
     private var lastPlacedAbove: Boolean = true
     private var lastMeasuredWidth: Int = 0
     private var lastMeasuredHeight: Int = 0
@@ -286,12 +277,6 @@ class WebSelectionBubbleController(
 
     fun dismiss(finishMode: Boolean = true, animated: Boolean = false) {
         detachPreDrawListener()
-        legacyBlurView?.let { bv ->
-            if (bv.getTag(R.id.tag_blur_initialized) == true) {
-                bv.setBlurAutoUpdate(false)
-                bv.setBlurEnabled(false)
-            }
-        }
         pendingOutsideTap = false
         val modeToFinish = if (finishMode) activeMode else null
         if (finishMode) {
@@ -317,9 +302,9 @@ class WebSelectionBubbleController(
                             if (bubbleRoot === root) {
                                 bubbleRoot = null
                                 pillCard = null
-                                legacyBlurView = null
                                 pillContent = null
-                                caretView = null
+                                caretTopView = null
+                                caretBottomView = null
                             }
                         }
                     }
@@ -329,9 +314,9 @@ class WebSelectionBubbleController(
                 (root.parent as? ViewGroup)?.removeView(root)
                 bubbleRoot = null
                 pillCard = null
-                legacyBlurView = null
                 pillContent = null
-                caretView = null
+                caretTopView = null
+                caretBottomView = null
             }
         }
         if (modeToFinish != null && !modeToFinish.isFinished) {
@@ -403,7 +388,7 @@ class WebSelectionBubbleController(
         val density = context.resources.displayMetrics.density
         val isDark = isDarkProvider()
         val isBlurMode = !prefs.liteModeEnabled && prefs.globalSurfaceStyle.isBlurLike()
-        val canLiveBlur = isBlurMode && EvoGlassHelper.isBlurAllowed(context, prefs)
+        val canLiveBlur = isBlurMode && EvoGlassHelper.canUseRealBlur(context, prefs)
         val palette = EvoThemeTokens.glassSurface(context, prefs, isDark, isIncognito = false)
         val textColor = palette.primaryTextColor
         val dividerColor = ColorUtils.setAlphaComponent(textColor, 31) // ~12% alpha
@@ -412,7 +397,8 @@ class WebSelectionBubbleController(
         val root = bubbleRoot ?: return
         val card = pillCard ?: return
         val content = pillContent ?: return
-        val caret = caretView ?: return
+        val caretTop = caretTopView ?: return
+        val caretBottom = caretBottomView ?: return
 
         val availableW = computeMaxBubbleWidthPx(density)
         currentPages = paginateActions(currentActions, availableW, density)
@@ -447,19 +433,12 @@ class WebSelectionBubbleController(
         } else {
             FrostedBackdropView.BorderMode.NONE
         }
-        val canLegacyBlur = Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
-            isBlurMode &&
-            !prefs.liteModeEnabled &&
-            !EvoGlassHelper.isLowRamDevice(context) &&
-            !EvoGlassHelper.isPowerSaveMode(context) &&
-            blurTarget != null
-        val useLiquidGlass = canLiveBlur && EvoThemeTokens.isLiquidGlass(prefs)
         val windowClearColor = when {
             !isBlurMode -> solidSurfaceColor
             isDark -> Color.BLACK
             else -> Color.parseColor("#F2F2F7")
         }
-        val opaqueSpec = if (!canLiveBlur && !canLegacyBlur && glowEnabled) {
+        val opaqueSpec = if (!canLiveBlur && glowEnabled) {
             EvoGlassHelper.opaqueInnerGlowSpec(isDark, isIncognito = false)
         } else {
             null
@@ -474,47 +453,24 @@ class WebSelectionBubbleController(
         card.background = null
         content.background = null
 
-        val legacyBlur = legacyBlurView
-        if (canLegacyBlur && legacyBlur != null && blurTarget != null) {
-            legacyBlur.visibility = View.VISIBLE
-            if (legacyBlur.getTag(R.id.tag_blur_initialized) != true) {
-                legacyBlur.setupWith(blurTarget)
-                    .setFrameClearDrawable(ColorDrawable(windowClearColor))
-                    .setBlurRadius(20f)
-                    .setBlurAutoUpdate(true)
-                legacyBlur.setTag(R.id.tag_blur_initialized, true)
-            }
-            legacyBlur.setBlurEnabled(true)
-            legacyBlur.setBlurAutoUpdate(true)
-            legacyBlur.setBlurRadius(20f)
-            legacyBlur.setOverlayColor(palette.liveTintColor)
-        } else if (legacyBlur != null) {
-            if (legacyBlur.getTag(R.id.tag_blur_initialized) == true) {
-                legacyBlur.setBlurAutoUpdate(false)
-                legacyBlur.setBlurEnabled(false)
-            }
-            legacyBlur.setOverlayColor(Color.TRANSPARENT)
-            legacyBlur.visibility = View.GONE
-        }
-
         card.configureSurface(
             source = if (canLiveBlur) backdropSource else null,
             blurMode = canLiveBlur,
-            blurRadiusDp = if (canLiveBlur) 16f else 24f,
+            blurRadiusDp = 10f,
             saturationBoost = 1.65f,
             tintOverlayColor = if (canLiveBlur) palette.liveTintColor else Color.TRANSPARENT,
-            fallbackFillColor = when {
-                canLegacyBlur -> Color.TRANSPARENT
-                isBlurMode -> ColorUtils.setAlphaComponent(palette.scrimColor, EvoThemeTokens.FALLBACK_SCRIM_ALPHA)
-                else -> solidSurfaceColor
+            fallbackFillColor = if (isBlurMode) {
+                ColorUtils.setAlphaComponent(palette.scrimColor, EvoThemeTokens.FALLBACK_SCRIM_ALPHA)
+            } else {
+                solidSurfaceColor
             },
             windowClearColor = windowClearColor,
             borderColor = effectiveBorderColor,
             borderWidthDp = if (opaqueSpec != null) 0.9f else 0.85f,
             borderMode = borderMode,
-            topCornerDp = 22f,
-            bottomCornerDp = 22f,
-            liquidGlassEnabled = useLiquidGlass,
+            topCornerDp = 999f,
+            bottomCornerDp = 999f,
+            liquidGlassEnabled = canLiveBlur,
             refractionBezelDp = 12f,
             refractionStrengthDp = 11.5f,
             dispersionDp = 1.65f,
@@ -529,23 +485,22 @@ class WebSelectionBubbleController(
             opaqueInnerGlowBottomColor = opaqueSpec?.bottomGlowColor ?: Color.TRANSPARENT
         )
         EvoGlassHelper.applySoftShadow(card, if (isDark) 8f else 6f, isDark = isDark)
-        caret.elevation = card.elevation
+        caretTop.elevation = card.elevation
+        caretBottom.elevation = card.elevation
 
-        val caretFallbackFill = if (isBlurMode) {
+        val caretFill = if (canLiveBlur) {
+            ColorUtils.setAlphaComponent(
+                palette.liveTintColor,
+                maxOf(Color.alpha(palette.liveTintColor), 196)
+            )
+        } else if (isBlurMode) {
             ColorUtils.setAlphaComponent(palette.scrimColor, EvoThemeTokens.FALLBACK_SCRIM_ALPHA)
         } else {
             solidSurfaceColor
         }
         val caretStroke = if (glowEnabled) palette.rimColor else Color.TRANSPARENT
-        caret.updateStyle(
-            source = if (canLiveBlur) backdropSource else null,
-            blurEnabled = canLiveBlur,
-            blurRadiusDp = 16f,
-            tintOverlayColor = palette.liveTintColor,
-            windowClearColor = windowClearColor,
-            fallbackFillColor = caretFallbackFill,
-            strokeColor = caretStroke
-        )
+        caretTop.updateStyle(caretFill, caretStroke)
+        caretBottom.updateStyle(caretFill, caretStroke)
 
         root.measure(
             View.MeasureSpec.makeMeasureSpec(availableW, View.MeasureSpec.AT_MOST),
@@ -566,8 +521,6 @@ class WebSelectionBubbleController(
             backdropSource?.invalidate()
         }
         repositionBubble(animated = false)
-        card.invalidate()
-        caret.invalidate()
 
         if (animateOpen) {
             root.animate().cancel()
@@ -611,13 +564,6 @@ class WebSelectionBubbleController(
             isClickable = true
             isFocusable = true
         }
-        val legacyBlur = BlurView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            visibility = View.GONE
-        }
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -626,25 +572,36 @@ class WebSelectionBubbleController(
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
-        card.addView(legacyBlur)
         card.addView(content)
 
-        val caret = CaretView(context).apply {
+        val caretTop = CaretView(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 (CARET_WIDTH_DP * density).roundToInt(),
                 (CARET_HEIGHT_DP * density).roundToInt()
             )
             elevation = 21f * density
+            setPointingDown(false)
+            visibility = View.GONE
+        }
+        val caretBottom = CaretView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                (CARET_WIDTH_DP * density).roundToInt(),
+                (CARET_HEIGHT_DP * density).roundToInt()
+            )
+            elevation = 21f * density
+            setPointingDown(true)
+            visibility = View.VISIBLE
         }
 
+        root.addView(caretTop)
         root.addView(card)
-        root.addView(caret)
+        root.addView(caretBottom)
 
         bubbleRoot = root
         pillCard = card
-        legacyBlurView = legacyBlur
         pillContent = content
-        caretView = caret
+        caretTopView = caretTop
+        caretBottomView = caretBottom
         lastPlacedAbove = true
     }
 
@@ -776,8 +733,8 @@ class WebSelectionBubbleController(
     private fun repositionBubble(animated: Boolean) {
         val root = bubbleRoot ?: return
         val wv = activeWebView ?: return
-        val caret = caretView ?: return
-        val card = pillCard ?: return
+        val caretTop = caretTopView ?: return
+        val caretBottom = caretBottomView ?: return
         if (hostContainer.width <= 0 || hostContainer.height <= 0) return
 
         val density = context.resources.displayMetrics.density
@@ -824,17 +781,8 @@ class WebSelectionBubbleController(
 
         if (placeAbove != lastPlacedAbove) {
             lastPlacedAbove = placeAbove
-            root.removeAllViews()
-            if (placeAbove) {
-                root.addView(card)
-                root.addView(caret)
-            } else {
-                root.addView(caret)
-                root.addView(card)
-            }
-            caret.setPointingDown(placeAbove)
-        } else {
-            caret.setPointingDown(placeAbove)
+            caretTop.visibility = if (placeAbove) View.GONE else View.VISIBLE
+            caretBottom.visibility = if (placeAbove) View.VISIBLE else View.GONE
         }
 
         val rawY = if (placeAbove) aboveY else belowY
@@ -853,7 +801,8 @@ class WebSelectionBubbleController(
         val maxCaretX = (bubbleW - cornerInset - caretW).coerceAtLeast(0f)
         val minCaretX = cornerInset.coerceAtMost(maxCaretX)
         val caretX = (selCenterX - clampedX - caretW * 0.5f).coerceIn(minCaretX, maxCaretX)
-        caret.translationX = caretX
+        caretTop.translationX = caretX
+        caretBottom.translationX = caretX
 
         root.pivotX = (caretX + caretW * 0.5f).coerceIn(0f, bubbleW.toFloat())
         root.pivotY = if (placeAbove) bubbleH.toFloat() else 0f
@@ -869,8 +818,6 @@ class WebSelectionBubbleController(
             root.translationX = clampedX
             root.translationY = clampedY
         }
-        card.invalidate()
-        caret.invalidate()
     }
 
     private fun handleBubbleActionClick(action: BubbleAction) {
@@ -1078,40 +1025,8 @@ class WebSelectionBubbleController(
     }
 
     private class CaretView(context: Context) : View(context) {
-        @RequiresApi(Build.VERSION_CODES.S)
-        private class Api31BlurHelper {
-            val blurNode = RenderNode("EvoSelectionCaretBlur")
-            var isRecording = false
-            var cachedEffect: RenderEffect? = null
-            var lastRadiusPx = -1f
-
-            fun ensureEffect(radiusPx: Float): RenderEffect {
-                val existing = cachedEffect
-                if (existing != null && radiusPx == lastRadiusPx) return existing
-                val blurFx = RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
-                val cm = ColorMatrix().apply { setSaturation(1.62f) }
-                val satFx = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(cm))
-                val chained = RenderEffect.createChainEffect(blurFx, satFx)
-                cachedEffect = chained
-                lastRadiusPx = radiusPx
-                return chained
-            }
-        }
-
-        private val api31Blur: Api31BlurHelper? =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Api31BlurHelper() else null
-
         private var pointingDown = true
-        private var sourceLayout: BackdropSourceLayout? = null
-        private var blurEnabled = false
-        private var blurRadiusDp = 16f
-        private var tintOverlayColor = Color.TRANSPARENT
-        private var windowClearColor = Color.TRANSPARENT
-
-        private val srcLoc = IntArray(2)
-        private val selfLoc = IntArray(2)
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 0.85f * context.resources.displayMetrics.density
@@ -1128,22 +1043,8 @@ class WebSelectionBubbleController(
             }
         }
 
-        fun updateStyle(
-            source: BackdropSourceLayout?,
-            blurEnabled: Boolean,
-            blurRadiusDp: Float,
-            tintOverlayColor: Int,
-            windowClearColor: Int,
-            fallbackFillColor: Int,
-            strokeColor: Int
-        ) {
-            this.sourceLayout = source
-            this.blurEnabled = blurEnabled
-            this.blurRadiusDp = blurRadiusDp
-            this.tintOverlayColor = tintOverlayColor
-            this.windowClearColor = windowClearColor
-            fillPaint.color = fallbackFillColor
-            tintPaint.color = tintOverlayColor
+        fun updateStyle(fillColor: Int, strokeColor: Int) {
+            fillPaint.color = fillColor
             strokePaint.color = strokeColor
             invalidate()
         }
@@ -1173,70 +1074,6 @@ class WebSelectionBubbleController(
                 strokePath.lineTo(w * 0.5f, 0f)
                 strokePath.lineTo(w, h)
             }
-
-            val helper = api31Blur
-            val src = sourceLayout
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                blurEnabled &&
-                helper != null &&
-                src != null &&
-                src.isAttachedToWindow &&
-                src.isShown &&
-                canvas.isHardwareAccelerated &&
-                !helper.isRecording
-            ) {
-                val srcNode = src.getRenderNode()
-                if (srcNode != null && src.width > 0 && src.height > 0 && srcNode.hasDisplayList()) {
-                    try {
-                        src.getLocationInWindow(srcLoc)
-                        getLocationInWindow(selfLoc)
-                        val offsetX = (selfLoc[0] - srcLoc[0]).toFloat()
-                        val offsetY = (selfLoc[1] - srcLoc[1]).toFloat()
-                        val density = resources.displayMetrics.density
-                        val radiusPx = (blurRadiusDp * density).coerceIn(1f, 80f)
-                        val fx = helper.ensureEffect(radiusPx)
-
-                        val bNode = helper.blurNode
-                        bNode.setPosition(0, 0, src.width, src.height)
-                        bNode.translationX = -offsetX
-                        bNode.translationY = -offsetY
-                        val rec = bNode.beginRecording()
-                        helper.isRecording = true
-                        try {
-                            if (windowClearColor != Color.TRANSPARENT) {
-                                rec.drawColor(windowClearColor)
-                            }
-                            rec.drawRenderNode(srcNode)
-                        } finally {
-                            helper.isRecording = false
-                            bNode.endRecording()
-                        }
-                        bNode.setRenderEffect(fx)
-
-                        if (bNode.hasDisplayList()) {
-                            val save = canvas.save()
-                            try {
-                                canvas.clipPath(fillPath)
-                                canvas.drawRenderNode(bNode)
-                                if (tintOverlayColor != Color.TRANSPARENT) {
-                                    canvas.drawRect(0f, 0f, w, h, tintPaint)
-                                }
-                            } finally {
-                                canvas.restoreToCount(save)
-                            }
-                            if (strokePaint.color != Color.TRANSPARENT) {
-                                canvas.drawPath(strokePath, strokePaint)
-                            }
-                            return
-                        }
-                    } catch (_: Throwable) {
-                        // Fall back cleanly to solid/scrim fill below.
-                    }
-                } else {
-                    postInvalidateOnAnimation()
-                }
-            }
-
             canvas.drawPath(fillPath, fillPaint)
             if (strokePaint.color != Color.TRANSPARENT) {
                 canvas.drawPath(strokePath, strokePaint)
