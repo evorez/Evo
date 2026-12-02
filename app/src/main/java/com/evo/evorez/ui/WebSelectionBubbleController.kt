@@ -120,8 +120,7 @@ class WebSelectionBubbleController(
     private var bubbleRoot: LinearLayout? = null
     private var pillCard: FrostedBackdropView? = null
     private var pillContent: LinearLayout? = null
-    private var caretTopView: CaretView? = null
-    private var caretBottomView: CaretView? = null
+    private var caretView: CaretView? = null
     private var lastPlacedAbove: Boolean = true
     private var lastMeasuredWidth: Int = 0
     private var lastMeasuredHeight: Int = 0
@@ -303,8 +302,7 @@ class WebSelectionBubbleController(
                                 bubbleRoot = null
                                 pillCard = null
                                 pillContent = null
-                                caretTopView = null
-                                caretBottomView = null
+                                caretView = null
                             }
                         }
                     }
@@ -315,8 +313,7 @@ class WebSelectionBubbleController(
                 bubbleRoot = null
                 pillCard = null
                 pillContent = null
-                caretTopView = null
-                caretBottomView = null
+                caretView = null
             }
         }
         if (modeToFinish != null && !modeToFinish.isFinished) {
@@ -388,7 +385,7 @@ class WebSelectionBubbleController(
         val density = context.resources.displayMetrics.density
         val isDark = isDarkProvider()
         val isBlurMode = !prefs.liteModeEnabled && prefs.globalSurfaceStyle.isBlurLike()
-        val canLiveBlur = isBlurMode && EvoGlassHelper.canUseRealBlur(context, prefs)
+        val canLiveBlur = isBlurMode && EvoGlassHelper.isBlurAllowed(context, prefs)
         val palette = EvoThemeTokens.glassSurface(context, prefs, isDark, isIncognito = false)
         val textColor = palette.primaryTextColor
         val dividerColor = ColorUtils.setAlphaComponent(textColor, 31) // ~12% alpha
@@ -397,8 +394,7 @@ class WebSelectionBubbleController(
         val root = bubbleRoot ?: return
         val card = pillCard ?: return
         val content = pillContent ?: return
-        val caretTop = caretTopView ?: return
-        val caretBottom = caretBottomView ?: return
+        val caret = caretView ?: return
 
         val availableW = computeMaxBubbleWidthPx(density)
         currentPages = paginateActions(currentActions, availableW, density)
@@ -433,74 +429,39 @@ class WebSelectionBubbleController(
         } else {
             FrostedBackdropView.BorderMode.NONE
         }
-        val windowClearColor = when {
-            !isBlurMode -> solidSurfaceColor
-            isDark -> Color.BLACK
-            else -> Color.parseColor("#F2F2F7")
-        }
-        val opaqueSpec = if (!canLiveBlur && glowEnabled) {
-            EvoGlassHelper.opaqueInnerGlowSpec(isDark, isIncognito = false)
-        } else {
-            null
-        }
-        val effectiveBorderColor = when {
-            opaqueSpec != null -> opaqueSpec.rimMidColor
-            isBlurMode -> palette.rimColor
-            isDark -> Color.argb(44, 255, 255, 255)
-            else -> Color.argb(180, 255, 255, 255)
-        }
 
         card.background = null
-        content.background = null
-
-        card.configureSurface(
-            source = if (canLiveBlur) backdropSource else null,
-            blurMode = canLiveBlur,
-            blurRadiusDp = 10f,
-            saturationBoost = 1.65f,
-            tintOverlayColor = if (canLiveBlur) palette.liveTintColor else Color.TRANSPARENT,
-            fallbackFillColor = if (isBlurMode) {
-                ColorUtils.setAlphaComponent(palette.scrimColor, EvoThemeTokens.FALLBACK_SCRIM_ALPHA)
-            } else {
-                solidSurfaceColor
-            },
-            windowClearColor = windowClearColor,
-            borderColor = effectiveBorderColor,
-            borderWidthDp = if (opaqueSpec != null) 0.9f else 0.85f,
+        EvoGlassHelper.applyFrostedBackdropSurface(
+            view = card,
+            backdropSource = if (canLiveBlur) backdropSource else null,
+            style = if (isBlurMode) PrefsManager.SurfaceStyle.LIQUID_GLASS else PrefsManager.SurfaceStyle.OPAQUE,
+            isDark = isDark,
+            isIncognito = false,
+            opaqueSurfaceColor = solidSurfaceColor,
+            blurRadiusDp = 24f,
+            topCornerRadiusDp = 22f,
+            bottomCornerRadiusDp = 22f,
             borderMode = borderMode,
-            topCornerDp = 999f,
-            bottomCornerDp = 999f,
-            liquidGlassEnabled = canLiveBlur,
-            refractionBezelDp = 12f,
-            refractionStrengthDp = 11.5f,
-            dispersionDp = 1.65f,
-            isDarkTheme = isDark,
-            isSheetGlass = false,
-            specularTopColor = opaqueSpec?.rimTopColor ?: if (glowEnabled && isBlurMode) palette.specularTopColor else Color.TRANSPARENT,
-            specularBottomColor = opaqueSpec?.rimBotColor ?: if (glowEnabled && isBlurMode) palette.specularBottomColor else Color.TRANSPARENT,
-            innerDepthRimColor = if (glowEnabled && isBlurMode) palette.innerDepthRimColor else Color.TRANSPARENT,
-            opaqueInnerGlowEnabled = opaqueSpec != null,
-            opaqueInnerGlowRingColor = opaqueSpec?.ringColor ?: Color.TRANSPARENT,
-            opaqueInnerGlowTopColor = opaqueSpec?.topGlowColor ?: Color.TRANSPARENT,
-            opaqueInnerGlowBottomColor = opaqueSpec?.bottomGlowColor ?: Color.TRANSPARENT
+            accentTintColor = null
         )
+        if (canLiveBlur) {
+            content.background = EvoThemeTokens.makeMenuSheetNeutralScrimDrawable(isDark)
+        } else {
+            content.background = null
+        }
         EvoGlassHelper.applySoftShadow(card, if (isDark) 8f else 6f, isDark = isDark)
-        caretTop.elevation = card.elevation
-        caretBottom.elevation = card.elevation
+        caret.elevation = card.elevation
 
         val caretFill = if (canLiveBlur) {
-            ColorUtils.setAlphaComponent(
-                palette.liveTintColor,
-                maxOf(Color.alpha(palette.liveTintColor), 196)
-            )
+            val baseNeutral = EvoGlassHelper.overlayColor(isDark, isIncognito = false)
+            ColorUtils.setAlphaComponent(baseNeutral, maxOf(Color.alpha(baseNeutral), 216))
         } else if (isBlurMode) {
             ColorUtils.setAlphaComponent(palette.scrimColor, EvoThemeTokens.FALLBACK_SCRIM_ALPHA)
         } else {
             solidSurfaceColor
         }
         val caretStroke = if (glowEnabled) palette.rimColor else Color.TRANSPARENT
-        caretTop.updateStyle(caretFill, caretStroke)
-        caretBottom.updateStyle(caretFill, caretStroke)
+        caret.updateStyle(caretFill, caretStroke)
 
         root.measure(
             View.MeasureSpec.makeMeasureSpec(availableW, View.MeasureSpec.AT_MOST),
@@ -517,9 +478,6 @@ class WebSelectionBubbleController(
         bubbleVisible = true
         attachPreDrawListener()
 
-        if (canLiveBlur) {
-            backdropSource?.invalidate()
-        }
         repositionBubble(animated = false)
 
         if (animateOpen) {
@@ -574,34 +532,21 @@ class WebSelectionBubbleController(
         }
         card.addView(content)
 
-        val caretTop = CaretView(context).apply {
+        val caret = CaretView(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 (CARET_WIDTH_DP * density).roundToInt(),
                 (CARET_HEIGHT_DP * density).roundToInt()
             )
             elevation = 21f * density
-            setPointingDown(false)
-            visibility = View.GONE
-        }
-        val caretBottom = CaretView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                (CARET_WIDTH_DP * density).roundToInt(),
-                (CARET_HEIGHT_DP * density).roundToInt()
-            )
-            elevation = 21f * density
-            setPointingDown(true)
-            visibility = View.VISIBLE
         }
 
-        root.addView(caretTop)
         root.addView(card)
-        root.addView(caretBottom)
+        root.addView(caret)
 
         bubbleRoot = root
         pillCard = card
         pillContent = content
-        caretTopView = caretTop
-        caretBottomView = caretBottom
+        caretView = caret
         lastPlacedAbove = true
     }
 
@@ -733,8 +678,8 @@ class WebSelectionBubbleController(
     private fun repositionBubble(animated: Boolean) {
         val root = bubbleRoot ?: return
         val wv = activeWebView ?: return
-        val caretTop = caretTopView ?: return
-        val caretBottom = caretBottomView ?: return
+        val caret = caretView ?: return
+        val card = pillCard ?: return
         if (hostContainer.width <= 0 || hostContainer.height <= 0) return
 
         val density = context.resources.displayMetrics.density
@@ -781,8 +726,17 @@ class WebSelectionBubbleController(
 
         if (placeAbove != lastPlacedAbove) {
             lastPlacedAbove = placeAbove
-            caretTop.visibility = if (placeAbove) View.GONE else View.VISIBLE
-            caretBottom.visibility = if (placeAbove) View.VISIBLE else View.GONE
+            root.removeAllViews()
+            if (placeAbove) {
+                root.addView(card)
+                root.addView(caret)
+            } else {
+                root.addView(caret)
+                root.addView(card)
+            }
+            caret.setPointingDown(placeAbove)
+        } else {
+            caret.setPointingDown(placeAbove)
         }
 
         val rawY = if (placeAbove) aboveY else belowY
@@ -801,8 +755,7 @@ class WebSelectionBubbleController(
         val maxCaretX = (bubbleW - cornerInset - caretW).coerceAtLeast(0f)
         val minCaretX = cornerInset.coerceAtMost(maxCaretX)
         val caretX = (selCenterX - clampedX - caretW * 0.5f).coerceIn(minCaretX, maxCaretX)
-        caretTop.translationX = caretX
-        caretBottom.translationX = caretX
+        caret.translationX = caretX
 
         root.pivotX = (caretX + caretW * 0.5f).coerceIn(0f, bubbleW.toFloat())
         root.pivotY = if (placeAbove) bubbleH.toFloat() else 0f
