@@ -858,7 +858,7 @@ class CustomTabActivity : AppCompatActivity() {
     private fun applyVisualTheme() {
         val dark = isDarkUi()
         val theme = SettingsDesign.resolveTheme(this, prefs)
-        val headerBg = customToolbarColor ?: theme.surfaceBg
+        val headerBg = customToolbarColor ?: theme.surfaceColor
         val isHeaderLight = ColorUtils.calculateLuminance(headerBg) > 0.5
         val headerPrimary = if (isHeaderLight) Color.parseColor("#111216") else Color.parseColor("#F5F6FA")
         val headerSecondary = if (isHeaderLight) Color.parseColor("#545864") else Color.parseColor("#B6BCC8")
@@ -886,8 +886,8 @@ class CustomTabActivity : AppCompatActivity() {
         binding.customTabMenuCard.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 18f * density
-            setColor(theme.surfaceBg)
-            setStroke((0.8f * density).toInt().coerceAtLeast(1), theme.cardStroke)
+            setColor(theme.surfaceElevatedColor)
+            setStroke((0.8f * density).toInt().coerceAtLeast(1), theme.strokeColor)
         }
         binding.customTabMenuDivider.setBackgroundColor(theme.dividerColor)
         listOf(
