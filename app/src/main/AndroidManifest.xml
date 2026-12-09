@@ -118,6 +118,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ToolbarAppearanceActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".StartPageSettingsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

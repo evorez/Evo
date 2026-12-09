@@ -52,6 +52,7 @@ object VideoJsBridge {
         val isPlaying: Boolean = false,
         val currentTimeSec: Float = 0f,
         val durationSec: Float = 0f,
+        val playbackRate: Float = 1.0f,
         val hasVideo: Boolean = false,
         val hasAudio: Boolean = false,
         val isVideoActive: Boolean = false,
@@ -197,6 +198,7 @@ object VideoJsBridge {
                         isPlaying: false,
                         currentTime: 0,
                         duration: 0,
+                        playbackRate: 1.0,
                         videoWidth: 0,
                         videoHeight: 0,
                         rectLeftNorm: 0,
@@ -210,6 +212,7 @@ object VideoJsBridge {
                 var isVid = (el.tagName === 'VIDEO');
                 var dur = (typeof el.duration === 'number' && isFinite(el.duration) && el.duration > 0) ? el.duration : 0;
                 var cur = (typeof el.currentTime === 'number' && isFinite(el.currentTime) && el.currentTime >= 0) ? el.currentTime : 0;
+                var rate = (typeof el.playbackRate === 'number' && isFinite(el.playbackRate) && el.playbackRate > 0.05) ? el.playbackRate : 1.0;
                 var playing = (!el.paused && !el.ended && el.readyState > 0);
                 var vw = 0, vh = 0;
                 var lN = 0, tN = 0, rN = 0, bN = 0;
@@ -242,6 +245,7 @@ object VideoJsBridge {
                     isPlaying: playing,
                     currentTime: cur,
                     duration: dur,
+                    playbackRate: rate,
                     videoWidth: vw,
                     videoHeight: vh,
                     rectLeftNorm: lN,
@@ -297,6 +301,109 @@ object VideoJsBridge {
             var pipResizeListener = null;
             var pipApplyingGuard = false;
             var pipTargetEl = null;
+
+            var pipTransitionGuardActive = false;
+            var pipGuardExpectPlaying = false;
+            var pipUserPaused = false;
+            var pipSavedRate = 1.0;
+            var pipGuardTimer = null;
+            var pipVisibilityHookInstalled = false;
+            var lastUserGestureAt = 0;
+
+            function markUserGesture() {
+                lastUserGestureAt = Date.now();
+            }
+            ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(function(evName) {
+                try {
+                    document.addEventListener(evName, markUserGesture, true);
+                } catch (_) {}
+            });
+
+            function setVisibilitySpoof(enabled) {
+                try {
+                    if (enabled) {
+                        if (!document.__evoVisSpoofed) {
+                            Object.defineProperty(document, 'hidden', {
+                                configurable: true,
+                                get: function() { return false; }
+                            });
+                            Object.defineProperty(document, 'visibilityState', {
+                                configurable: true,
+                                get: function() { return 'visible'; }
+                            });
+                            document.__evoVisSpoofed = true;
+                        }
+                    } else if (document.__evoVisSpoofed) {
+                        try { delete document.hidden; } catch (_) {}
+                        try { delete document.visibilityState; } catch (_) {}
+                        document.__evoVisSpoofed = false;
+                    }
+                } catch (_) {}
+            }
+
+            function installVisibilityHook() {
+                if (pipVisibilityHookInstalled) return;
+                pipVisibilityHookInstalled = true;
+                var swallowIfGuarded = function(e) {
+                    if (pipTransitionGuardActive && pipGuardExpectPlaying && !pipUserPaused) {
+                        try { e.stopImmediatePropagation(); } catch (_) {}
+                    }
+                };
+                ['visibilitychange', 'webkitvisibilitychange', 'blur', 'pagehide'].forEach(function(evtName) {
+                    try { window.addEventListener(evtName, swallowIfGuarded, true); } catch (_) {}
+                    try { document.addEventListener(evtName, swallowIfGuarded, true); } catch (_) {}
+                });
+            }
+
+            function beginPipTransitionGuard(expectPlaying, durationMs) {
+                installVisibilityHook();
+                if (pipGuardTimer) {
+                    clearTimeout(pipGuardTimer);
+                    pipGuardTimer = null;
+                }
+                pipGuardExpectPlaying = !!expectPlaying;
+                pipUserPaused = !expectPlaying;
+                pipTransitionGuardActive = true;
+                if (pipGuardExpectPlaying) {
+                    var active = pickActiveMedia();
+                    if (active && typeof active.playbackRate === 'number' && isFinite(active.playbackRate) && active.playbackRate > 0.05) {
+                        pipSavedRate = active.playbackRate;
+                    }
+                    setVisibilitySpoof(true);
+                } else {
+                    setVisibilitySpoof(false);
+                }
+                var ms = Math.max(400, Math.min(4000, Number(durationMs) || 1600));
+                pipGuardTimer = setTimeout(function() {
+                    endPipTransitionGuard();
+                }, ms);
+            }
+
+            function endPipTransitionGuard() {
+                if (pipGuardTimer) {
+                    clearTimeout(pipGuardTimer);
+                    pipGuardTimer = null;
+                }
+                pipTransitionGuardActive = false;
+                setVisibilitySpoof(false);
+            }
+
+            function resumeGuardedMediaIfNeeded(el, expectedRate) {
+                var target = el || pickActiveMedia();
+                if (!target || target.ended || pipUserPaused) return;
+                var rate = (typeof expectedRate === 'number' && isFinite(expectedRate) && expectedRate > 0.05)
+                    ? expectedRate
+                    : pipSavedRate;
+                if (typeof rate === 'number' && isFinite(rate) && rate > 0.05 && Math.abs((target.playbackRate || 1) - rate) > 0.01) {
+                    try { target.playbackRate = rate; } catch (_) {}
+                }
+                if (target.paused) {
+                    try {
+                        var pr = target.play();
+                        if (pr && typeof pr.catch === 'function') pr.catch(function() {});
+                    } catch (_) {}
+                }
+            }
 
             function pickActiveVideo() {
                 var vids = Array.prototype.slice.call(document.querySelectorAll('video'));
@@ -509,6 +616,11 @@ object VideoJsBridge {
                 }
                 if (!target) return;
 
+                if (pipIsolationActive && pipTargetEl === target && document.contains(target)) {
+                    enforceTargetPipStyle(target);
+                    return;
+                }
+
                 if (!pipIsolationActive) {
                     pipSavedScrollX = window.scrollX || 0;
                     pipSavedScrollY = window.scrollY || 0;
@@ -604,6 +716,22 @@ object VideoJsBridge {
                     exitPipIsolation();
                     return;
                 }
+                if (action === 'beginPipTransition') {
+                    beginPipTransitionGuard(!!cmd.expectPlaying, cmd.durationMs);
+                    return;
+                }
+                if (action === 'endPipTransition') {
+                    endPipTransitionGuard();
+                    return;
+                }
+                if (action === 'ensurePipPlaying') {
+                    if (!pipUserPaused) {
+                        pipGuardExpectPlaying = true;
+                        resumeGuardedMediaIfNeeded(el, Number(cmd.expectedRate));
+                    }
+                    postState(true, cmd.reqId || null);
+                    return;
+                }
                 if (action === 'setVolume') {
                     var mul = Math.max(0, Math.min(1, Number(cmd.multiplier)));
                     if (!isFinite(mul)) mul = 1.0;
@@ -626,16 +754,26 @@ object VideoJsBridge {
                 try {
                     var deferredPost = false;
                     if (action === 'play') {
+                        pipUserPaused = false;
+                        pipGuardExpectPlaying = true;
                         var p = el.play();
                         if (p && typeof p.catch === 'function') p.catch(function() {});
                     } else if (action === 'pause') {
+                        pipUserPaused = true;
+                        pipGuardExpectPlaying = false;
+                        endPipTransitionGuard();
                         el.pause();
                     } else if (action === 'pauseAll') {
+                        pipUserPaused = true;
+                        pipGuardExpectPlaying = false;
+                        endPipTransitionGuard();
                         document.querySelectorAll('video, audio').forEach(function(item) {
                             try { item.pause(); } catch (_) {}
                         });
                     } else if (action === 'toggle') {
                         if (el.paused || el.ended) {
+                            pipUserPaused = false;
+                            pipGuardExpectPlaying = true;
                             deferredPost = true;
                             var finishToggle = function() {
                                 postState(true, cmd.reqId || null);
@@ -665,6 +803,9 @@ object VideoJsBridge {
                                 finishToggle();
                             }
                         } else {
+                            pipUserPaused = true;
+                            pipGuardExpectPlaying = false;
+                            endPipTransitionGuard();
                             el.pause();
                         }
                     } else if (action === 'seekBy') {
@@ -690,6 +831,10 @@ object VideoJsBridge {
             document.addEventListener('play', function(e) {
                 if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {
                     bindMedia(e.target);
+                    pipUserPaused = false;
+                    if (typeof e.target.playbackRate === 'number' && isFinite(e.target.playbackRate) && e.target.playbackRate > 0.05) {
+                        pipSavedRate = e.target.playbackRate;
+                    }
                     if (pipIsolationActive && e.target.tagName === 'VIDEO' && e.target !== pipTargetEl) {
                         applyPipIsolation(pipCurrentRole, pipCurrentTargetOrigin);
                     }
@@ -700,6 +845,18 @@ object VideoJsBridge {
             document.addEventListener('pause', function(e) {
                 if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {
                     bindMedia(e.target);
+                    var pausedTarget = e.target;
+                    var recentUserTap = (Date.now() - lastUserGestureAt) < 450;
+                    if (pipTransitionGuardActive && pipGuardExpectPlaying && !pipUserPaused && !pausedTarget.ended && !recentUserTap) {
+                        setTimeout(function() {
+                            if (pipTransitionGuardActive && pipGuardExpectPlaying && !pipUserPaused && pausedTarget.paused && !pausedTarget.ended) {
+                                resumeGuardedMediaIfNeeded(pausedTarget, pipSavedRate);
+                            }
+                        }, 40);
+                    } else if (recentUserTap) {
+                        pipUserPaused = true;
+                        pipGuardExpectPlaying = false;
+                    }
                     postState(true);
                 }
             }, true);
@@ -1100,6 +1257,88 @@ object VideoJsBridge {
         )
     }
 
+    fun beginPipTransition(webView: WebView?, expectPlaying: Boolean, durationMs: Long = 1600L) {
+        if (webView == null) return
+        val session = sessions[webView]
+        dispatchToAllFrames(
+            session,
+            JSONObject()
+                .put("action", "beginPipTransition")
+                .put("expectPlaying", expectPlaying)
+                .put("durationMs", durationMs)
+        )
+        runMainFrameJs(
+            webView,
+            """
+            if (!window.__evoFallbackPipHooks) {
+                window.__evoFallbackPipHooks = true;
+                var swallow = function(e) {
+                    if (window.__evoFallbackPipGuard && window.__evoFallbackPipExpect && !window.__evoFallbackPipUserPaused) {
+                        try { e.stopImmediatePropagation(); } catch (_) {}
+                    }
+                };
+                ['visibilitychange', 'webkitvisibilitychange', 'blur', 'pagehide'].forEach(function(ev) {
+                    try { window.addEventListener(ev, swallow, true); } catch (_) {}
+                    try { document.addEventListener(ev, swallow, true); } catch (_) {}
+                });
+            }
+            window.__evoFallbackPipExpect = $expectPlaying;
+            window.__evoFallbackPipUserPaused = ${!expectPlaying};
+            window.__evoFallbackPipGuard = true;
+            if (window.__evoFallbackPipTimer) clearTimeout(window.__evoFallbackPipTimer);
+            window.__evoFallbackPipTimer = setTimeout(function() {
+                window.__evoFallbackPipGuard = false;
+            }, $durationMs);
+            """.trimIndent()
+        )
+    }
+
+    fun endPipTransition(webView: WebView?) {
+        if (webView == null) return
+        val session = sessions[webView]
+        dispatchToAllFrames(session, JSONObject().put("action", "endPipTransition"))
+        runMainFrameJs(
+            webView,
+            """
+            if (window.__evoFallbackPipTimer) {
+                clearTimeout(window.__evoFallbackPipTimer);
+                window.__evoFallbackPipTimer = null;
+            }
+            window.__evoFallbackPipGuard = false;
+            window.__evoFallbackPipExpect = false;
+            """.trimIndent()
+        )
+    }
+
+    fun ensurePipPlayingIfNeeded(webView: WebView?, expectedRate: Float = 1.0f) {
+        if (webView == null) return
+        val safeRate = if (expectedRate.isFinite() && expectedRate > 0.05f) expectedRate else 1.0f
+        val session = sessions[webView]
+        val sent = dispatchFrameCommand(
+            session,
+            JSONObject()
+                .put("action", "ensurePipPlaying")
+                .put("expectedRate", safeRate.toDouble())
+        )
+        if (!sent || session?.latestState?.isIframe != true) {
+            runMainFrameJs(
+                webView,
+                """
+                var el = $ACTIVE_MEDIA_JS;
+                if (el && !el.ended && !window.__evoFallbackPipUserPaused) {
+                    if ($safeRate > 0.05 && Math.abs((el.playbackRate || 1) - $safeRate) > 0.01) {
+                        el.playbackRate = $safeRate;
+                    }
+                    if (el.paused) {
+                        var p = el.play();
+                        if (p && p.catch) p.catch(function(){});
+                    }
+                }
+                """.trimIndent()
+            )
+        }
+    }
+
     fun requestFullscreen(webView: WebView?, callback: (String) -> Unit) {
         if (webView == null) {
             mainHandler.post { callback("none") }
@@ -1162,6 +1401,7 @@ object VideoJsBridge {
                 isPlaying = json.optBoolean("isPlaying", false),
                 currentTimeSec = json.optDouble("currentTime", 0.0).toFloat().coerceAtLeast(0f),
                 durationSec = json.optDouble("duration", 0.0).toFloat().coerceAtLeast(0f),
+                playbackRate = json.optDouble("playbackRate", 1.0).toFloat().coerceIn(0.1f, 8.0f),
                 hasVideo = json.optBoolean("hasVideo", false),
                 hasAudio = json.optBoolean("hasAudio", false),
                 isVideoActive = json.optBoolean("isVideoActive", false),
@@ -1269,6 +1509,7 @@ object VideoJsBridge {
                 isPlaying = obj.optBoolean("isPlaying", false),
                 currentTimeSec = obj.optDouble("currentTime", 0.0).toFloat().coerceAtLeast(0f),
                 durationSec = obj.optDouble("duration", 0.0).toFloat().coerceAtLeast(0f),
+                playbackRate = obj.optDouble("playbackRate", 1.0).toFloat().coerceIn(0.1f, 8.0f),
                 hasVideo = obj.optBoolean("hasVideo", false),
                 hasAudio = obj.optBoolean("hasAudio", false),
                 isIframe = false,

@@ -7,8 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -24,11 +22,7 @@ import com.evo.evorez.R
 
 class MediaPlaybackService : Service() {
 
-    private lateinit var audioManager: AudioManager
     private lateinit var mediaSession: MediaSession
-    private var audioFocusRequest: AudioFocusRequest? = null
-    private var hasAudioFocus = false
-    private var lastAudioFocusRequestElapsedMs: Long = 0L
     private var noisyReceiverRegistered = false
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -58,62 +52,8 @@ class MediaPlaybackService : Service() {
         }
     }
 
-    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        val nowMs = SystemClock.elapsedRealtime()
-        val sinceReqMs = if (lastAudioFocusRequestElapsedMs > 0L) {
-            nowMs - lastAudioFocusRequestElapsedMs
-        } else {
-            -1L
-        }
-        val focusLabel = when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS -> "AUDIOFOCUS_LOSS"
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> "AUDIOFOCUS_LOSS_TRANSIENT"
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> "AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK"
-            AudioManager.AUDIOFOCUS_GAIN -> "AUDIOFOCUS_GAIN"
-            else -> "CODE_$focusChange"
-        }
-        MediaDebugLogger.log(
-            applicationContext,
-            "audio_focus_change",
-            "code=$focusChange($focusLabel),sinceReqMs=$sinceReqMs,hasFocus=$hasAudioFocus,tsMs=$nowMs"
-        )
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                if (sinceReqMs in 0L..FOCUS_SELF_COLLISION_WINDOW_MS) {
-                    MediaDebugLogger.log(
-                        applicationContext,
-                        "audio_focus_self_collision",
-                        "ignored_loss_within_window_ms=$sinceReqMs,tsMs=$nowMs"
-                    )
-                    return@OnAudioFocusChangeListener
-                }
-                hasAudioFocus = false
-                MediaPlaybackCoordinator.pause(
-                    applicationContext,
-                    fromTransientFocusLoss = false,
-                    reason = MediaPauseReason.FOCUS_LOSS
-                )
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                MediaPlaybackCoordinator.pause(
-                    applicationContext,
-                    fromTransientFocusLoss = true,
-                    reason = MediaPauseReason.FOCUS_TRANSIENT
-                )
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                MediaPlaybackCoordinator.setDucking(true)
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                hasAudioFocus = true
-                MediaPlaybackCoordinator.onAudioFocusRegained(applicationContext)
-            }
-        }
-    }
-
     override fun onCreate() {
         super.onCreate()
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         MediaNotificationHelper.ensureChannel(this)
 
         mediaSession = MediaSession(this, "EvoMediaSession").apply {
@@ -178,7 +118,8 @@ class MediaPlaybackService : Service() {
             }
             idlePauseStartedElapsedMs = 0L
             mainHandler.removeCallbacks(idleStopRunnable)
-            requestAudioFocusIfNeeded()
+            // WebView's Chromium AudioFocusDelegateAndroid already acquires and manages
+            // system AudioFocus; requesting a second AUDIOFOCUS_GAIN here causes self-eviction.
             acquireWakeLockIfNeeded()
         } else {
             releaseWakeLock("paused")
@@ -194,7 +135,6 @@ class MediaPlaybackService : Service() {
 
         if (!updateSessionAndForeground(snap)) {
             releaseWakeLock("start_foreground_failed")
-            abandonAudioFocus()
             stopSelfSafely()
             return START_NOT_STICKY
         }
@@ -221,7 +161,6 @@ class MediaPlaybackService : Service() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(idleStopRunnable)
         releaseWakeLock("service_destroy")
-        abandonAudioFocus()
         if (noisyReceiverRegistered) {
             try {
                 unregisterReceiver(becomingNoisyReceiver)
@@ -314,48 +253,6 @@ class MediaPlaybackService : Service() {
         }
     }
 
-    private fun requestAudioFocusIfNeeded() {
-        if (hasAudioFocus && audioFocusRequest != null) {
-            MediaDebugLogger.log(
-                applicationContext,
-                "audio_focus_request_skipped",
-                "reason=already_held,tsMs=${SystemClock.elapsedRealtime()}"
-            )
-            return
-        }
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-            .build()
-        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(attrs)
-            .setAcceptsDelayedFocusGain(true)
-            .setWillPauseWhenDucked(false)
-            .setOnAudioFocusChangeListener(audioFocusChangeListener, mainHandler)
-            .build()
-        audioFocusRequest = req
-        lastAudioFocusRequestElapsedMs = SystemClock.elapsedRealtime()
-        val res = audioManager.requestAudioFocus(req)
-        val granted = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-        hasAudioFocus = granted
-        MediaDebugLogger.log(
-            applicationContext,
-            "audio_focus_request",
-            "status=${if (granted) "granted" else "denied"},code=$res,tsMs=$lastAudioFocusRequestElapsedMs"
-        )
-    }
-
-    private fun abandonAudioFocus() {
-        val req = audioFocusRequest ?: return
-        try {
-            audioManager.abandonAudioFocusRequest(req)
-            MediaDebugLogger.log(applicationContext, "audio_focus_abandoned")
-        } catch (_: Throwable) {
-        }
-        audioFocusRequest = null
-        hasAudioFocus = false
-    }
-
     private fun acquireWakeLockIfNeeded() {
         val wl = wakeLock ?: return
         try {
@@ -392,6 +289,5 @@ class MediaPlaybackService : Service() {
         const val CMD_UPDATE = "com.evo.evorez.media.CMD_UPDATE"
         private const val IDLE_TIMEOUT_MS = 5L * 60L * 1000L // 5 minutes
         private const val WAKE_LOCK_TIMEOUT_MS = 4L * 60L * 60L * 1000L // 4h safety cap
-        private const val FOCUS_SELF_COLLISION_WINDOW_MS = 2_000L
     }
 }

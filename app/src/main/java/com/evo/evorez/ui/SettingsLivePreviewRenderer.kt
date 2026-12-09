@@ -167,15 +167,37 @@ object SettingsLivePreviewRenderer {
         preview.previewDockGestureBar.visibility = if (isDock && !isTop) View.VISIBLE else View.GONE
         preview.previewFloatingGestureBar.visibility = if (!isDock && !isTop) View.VISIBLE else View.GONE
 
+        // Proportional live chrome customization metrics
+        val previewScale = 0.85f
+        val addrHeightPx = (prefs.effectiveAddressBarHeightDp() * previewScale * density).roundToInt().coerceIn(
+            (26f * density).roundToInt(),
+            (54f * density).roundToInt()
+        )
+        val navHeightPx = (prefs.effectiveToolbarHeightDp() * 0.68f * density).roundToInt().coerceIn(
+            (20f * density).roundToInt(),
+            (46f * density).roundToInt()
+        )
+        val toolbarVPadPx = (prefs.effectiveToolbarVerticalPaddingDp() * 0.9f * density).roundToInt().coerceIn(0, (14f * density).roundToInt())
+        val toolbarHPadPx = (prefs.effectiveToolbarHorizontalPaddingDp() * 0.85f * density).roundToInt().coerceIn(0, (24f * density).roundToInt())
+        val addrHPadPx = (prefs.effectiveAddressBarHorizontalPaddingDp() * 0.8f * density).roundToInt().coerceIn(0, (20f * density).roundToInt())
+        val elemGapPx = (prefs.effectiveAddressBarElementSpacingDp() * 0.85f * density).roundToInt().coerceIn(0, (14f * density).roundToInt())
+        val navBtnGapPx = (prefs.effectiveToolbarButtonSpacingDp() * 0.6f * density).roundToInt().coerceIn(0, (14f * density).roundToInt())
+
         val frameLp = preview.previewDeviceFrame.layoutParams
-        val targetFrameH = if (isTwoRow) (156f * density).roundToInt() else (132f * density).roundToInt()
+        val extraPreviewH = ((addrHeightPx - (34f * density).roundToInt()).coerceAtLeast(0)) +
+            (if (isTwoRow) (navHeightPx - (26f * density).roundToInt()).coerceAtLeast(0) else 0) +
+            (toolbarVPadPx * 2)
+        val targetFrameH = (if (isTwoRow) (156f * density).roundToInt() else (132f * density).roundToInt()) + extraPreviewH
         if (frameLp.height != targetFrameH) {
             frameLp.height = targetFrameH
             preview.previewDeviceFrame.layoutParams = frameLp
         }
 
-        // Container position (Dock vs Floating, Top vs Bottom)
+        // Container position & width % (Dock vs Floating, Top vs Bottom)
         val lp = preview.previewToolbarContainer.layoutParams as FrameLayout.LayoutParams
+        val widthFraction = (prefs.addressBarWidthPercent / 100f).coerceIn(0.65f, 1f)
+        val availFrameW = preview.previewDeviceFrame.width.takeIf { it > 0 }
+            ?: (context.resources.displayMetrics.widthPixels - (60f * density).roundToInt()).coerceAtLeast((220f * density).roundToInt())
         if (isDock) {
             lp.width = ViewGroup.LayoutParams.MATCH_PARENT
             lp.marginStart = 0
@@ -184,27 +206,146 @@ object SettingsLivePreviewRenderer {
             lp.topMargin = 0
             lp.bottomMargin = 0
         } else {
-            val hMargin = (14f * density).roundToInt()
             val vMargin = (12f * density).roundToInt()
-            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
-            lp.marginStart = hMargin
-            lp.marginEnd = hMargin
+            val maxFloatingW = (availFrameW - toolbarHPadPx * 2).coerceAtLeast((160f * density).roundToInt())
+            if (widthFraction >= 0.999f) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                lp.marginStart = toolbarHPadPx
+                lp.marginEnd = toolbarHPadPx
+            } else {
+                lp.width = (maxFloatingW * widthFraction).roundToInt().coerceAtLeast((150f * density).roundToInt())
+                lp.marginStart = 0
+                lp.marginEnd = 0
+            }
             lp.gravity = (if (isTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
             lp.topMargin = if (isTop) vMargin else 0
             lp.bottomMargin = if (isTop) 0 else vMargin
         }
         preview.previewToolbarContainer.layoutParams = lp
 
-        // Compute Address Bar surface drawable
+        // Apply address bar & toolbar paddings, heights, element spacing
+        val surfaceHPad = if (isDock) maxOf((4f * density).roundToInt(), toolbarHPadPx / 2) else (4f * density).roundToInt() + (addrHPadPx / 2)
+        val surfaceVPad = (2f * density).roundToInt() + toolbarVPadPx
+        preview.previewToolbarSurface.setPadding(surfaceHPad, surfaceVPad, surfaceHPad, surfaceVPad)
+
+        (preview.previewAddressRow.layoutParams as? LinearLayout.LayoutParams)?.let { addrLp ->
+            val targetAddrW = if (isDock && widthFraction < 0.999f) {
+                ((availFrameW - surfaceHPad * 2) * widthFraction).roundToInt().coerceAtLeast((150f * density).roundToInt())
+            } else {
+                ViewGroup.LayoutParams.MATCH_PARENT
+            }
+            if (addrLp.height != addrHeightPx || addrLp.width != targetAddrW) {
+                addrLp.height = addrHeightPx
+                addrLp.width = targetAddrW
+                preview.previewAddressRow.layoutParams = addrLp
+            }
+        }
+        preview.previewAddressRow.setPadding(addrHPadPx / 2, 0, addrHPadPx / 2, 0)
+
+        (preview.previewNavRow.layoutParams as? LinearLayout.LayoutParams)?.let { navLp ->
+            if (navLp.height != navHeightPx) {
+                navLp.height = navHeightPx
+                preview.previewNavRow.layoutParams = navLp
+            }
+        }
+
+        // Apply icon sizes & chip backgrounds in preview
+        fun previewIconPx(dp: Float): Int =
+            (dp * 0.82f * density).roundToInt().coerceIn((10f * density).roundToInt(), (28f * density).roundToInt())
+        fun previewChipPx(iconPx: Int): Int =
+            maxOf((22f * density).roundToInt(), iconPx + (9f * density).roundToInt()).coerceAtMost((addrHeightPx - (2f * density).roundToInt()).coerceAtLeast((20f * density).roundToInt()))
+
+        val tabsIconPx = previewIconPx(prefs.effectiveTabsIconDp())
+        val shareIconPx = previewIconPx(prefs.effectiveShareIconDp())
+        val reloadIconPx = previewIconPx(prefs.effectiveReloadIconDp())
+        val menuIconPx = previewIconPx(prefs.effectiveMenuIconDp())
+        val lockIconPx = previewIconPx(prefs.effectiveLockIconDp())
+        val navIconPx = (prefs.effectiveNavIconDp() * 0.72f * density).roundToInt().coerceIn((10f * density).roundToInt(), (24f * density).roundToInt())
+
+        fun setViewBox(v: View, w: Int, h: Int = w) {
+            val vLp = v.layoutParams ?: return
+            if (vLp.width != w || vLp.height != h) {
+                vLp.width = w
+                vLp.height = h
+                v.layoutParams = vLp
+            }
+        }
+        setViewBox(preview.previewTabsIcon, tabsIconPx)
+        setViewBox(preview.previewShareIcon, shareIconPx)
+        setViewBox(preview.previewReloadIcon, reloadIconPx)
+        setViewBox(preview.previewMenuIcon, menuIconPx)
+        setViewBox(preview.previewSearchIcon, lockIconPx)
+        setViewBox(preview.previewTabsChipBg, previewChipPx(tabsIconPx))
+        setViewBox(preview.previewShareChipBg, previewChipPx(shareIconPx))
+        setViewBox(preview.previewReloadChipBg, previewChipPx(reloadIconPx))
+        setViewBox(preview.previewMenuChipBg, previewChipPx(menuIconPx))
+        preview.previewTabsCount.setTextSize(
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+            (prefs.effectiveTabsIconDp() * 0.42f).coerceIn(6.5f, 11.5f)
+        )
+        preview.previewUrlText.setTextSize(
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+            (prefs.effectiveUrlTextSizeSp() * 0.88f).coerceIn(8.5f, 17.5f)
+        )
+
+        listOf(
+            preview.previewNavTabsIcon,
+            preview.previewNavForwardIcon,
+            preview.previewNavHomeIcon,
+            preview.previewNavMenuIcon
+        ).forEach { iv -> setViewBox(iv, navIconPx) }
+
+        listOf(
+            preview.previewNavTabsItem,
+            preview.previewNavForwardItem,
+            preview.previewNavHomeItem,
+            preview.previewNavMenuItem
+        ).forEach { navItem ->
+            (navItem.layoutParams as? LinearLayout.LayoutParams)?.let { itemLp ->
+                val halfGap = navBtnGapPx / 2
+                if (itemLp.marginStart != halfGap || itemLp.marginEnd != halfGap) {
+                    itemLp.marginStart = halfGap
+                    itemLp.marginEnd = halfGap
+                    navItem.layoutParams = itemLp
+                }
+            }
+        }
+
+        // Apply element spacing inside previewAddressRow
+        val baseChipGap = (2f * density).roundToInt() + elemGapPx
+        (preview.previewShareChipBg.layoutParams as? LinearLayout.LayoutParams)?.let { mlp ->
+            mlp.marginStart = baseChipGap
+            mlp.marginEnd = baseChipGap
+            preview.previewShareChipBg.layoutParams = mlp
+        }
+        (preview.previewReloadChipBg.layoutParams as? LinearLayout.LayoutParams)?.let { mlp ->
+            mlp.marginStart = baseChipGap
+            mlp.marginEnd = baseChipGap
+            preview.previewReloadChipBg.layoutParams = mlp
+        }
+        (preview.previewSearchIcon.layoutParams as? LinearLayout.LayoutParams)?.let { mlp ->
+            mlp.marginEnd = (3f * density).roundToInt() + (elemGapPx / 2)
+            preview.previewSearchIcon.layoutParams = mlp
+        }
+
+        // Compute Address Bar / Toolbar surface drawable with custom corner radius
         val glassPalette = if (isGlass) EvoThemeTokens.glassSurface(context, prefs, isNight) else null
+        val customAddrRadiusDp = prefs.effectiveAddressCornerRadiusDp(floating = !isDock)
+        val customToolbarRadiusDp = prefs.effectiveToolbarCornerRadiusDp(floating = !isDock)
+        val effectiveFloatingRadiusDp = if (isTwoRow) {
+            if (customToolbarRadiusDp >= 900f) 22f else customToolbarRadiusDp.coerceAtMost(28f)
+        } else {
+            if (customAddrRadiusDp >= 900f) 999f else customAddrRadiusDp.coerceAtMost(28f)
+        }
+        val effectiveDockRadiusDp = if (customToolbarRadiusDp >= 900f) 18f else customToolbarRadiusDp.coerceAtMost(28f)
         val topCornerDp = when {
-            !isDock -> if (isTwoRow) 22f else 999f
+            !isDock -> effectiveFloatingRadiusDp
             isTop -> 0f
-            else -> 18f
+            else -> effectiveDockRadiusDp
         }
         val bottomCornerDp = when {
-            !isDock -> if (isTwoRow) 22f else 999f
-            isTop -> 18f
+            !isDock -> effectiveFloatingRadiusDp
+            isTop -> effectiveDockRadiusDp
             else -> 0f
         }
 
@@ -256,14 +397,14 @@ object SettingsLivePreviewRenderer {
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 if (isDock) {
-                    val r = 18f * density
+                    val r = effectiveDockRadiusDp * density
                     cornerRadii = if (isTop) {
                         floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
                     } else {
                         floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
                     }
                 } else {
-                    cornerRadius = if (isTwoRow) 22f * density else 999f
+                    cornerRadius = if (effectiveFloatingRadiusDp >= 900f) 999f else effectiveFloatingRadiusDp * density
                 }
                 setColor(barFill)
                 setStroke(
@@ -281,10 +422,14 @@ object SettingsLivePreviewRenderer {
                 val h = view.height
                 if (w <= 0 || h <= 0) return
                 if (!isDock) {
-                    val radiusPx = if (isTwoRow) 22f * density else minOf(w, h) / 2f
+                    val radiusPx = if (effectiveFloatingRadiusDp >= 900f) {
+                        minOf(w, h) / 2f
+                    } else {
+                        minOf(effectiveFloatingRadiusDp * density, minOf(w, h) / 2f)
+                    }
                     outline.setRoundRect(0, 0, w, h, radiusPx)
                 } else {
-                    val r = (18f * density).roundToInt()
+                    val r = (effectiveDockRadiusDp * density).roundToInt()
                     if (isTop) {
                         outline.setRoundRect(0, -r, w, h, r.toFloat())
                     } else {

@@ -54,8 +54,20 @@ object MediaPlaybackCoordinator {
     @Volatile
     private var onPlaybackStateMirrored: ((Snapshot) -> Unit)? = null
 
+    @Volatile
+    private var onPlaybackIntent: ((webView: WebView?, expectPlaying: Boolean, source: String) -> Unit)? = null
+
     fun setUiObserver(observer: ((Snapshot) -> Unit)?) {
         onPlaybackStateMirrored = observer
+    }
+
+    fun setPlaybackIntentListener(listener: ((webView: WebView?, expectPlaying: Boolean, source: String) -> Unit)?) {
+        onPlaybackIntent = listener
+    }
+
+    fun registerActiveMediaTarget(tabId: String, webView: WebView) {
+        activeTabId = tabId
+        activeWebViewRef = WeakReference(webView)
     }
 
     fun getSnapshot(): Snapshot = currentSnapshot
@@ -83,7 +95,12 @@ object MediaPlaybackCoordinator {
         val prefs = PrefsManager(appContext)
 
         if (!state.isPlaying && tabId != activeTabId) {
-            return
+            if (state.hasAnyMedia() && (activeTabId.isBlank() || activeWebViewRef?.get() == null)) {
+                activeTabId = tabId
+                activeWebViewRef = WeakReference(webView)
+            } else {
+                return
+            }
         }
 
         if (state.isPlaying) {
@@ -92,6 +109,8 @@ object MediaPlaybackCoordinator {
             activeWebViewRef = WeakReference(webView)
         } else if (tabId != activeTabId) {
             return
+        } else if (activeWebViewRef?.get() == null) {
+            activeWebViewRef = WeakReference(webView)
         }
 
         val prevSnap = currentSnapshot
@@ -160,6 +179,7 @@ object MediaPlaybackCoordinator {
         }
         pausedByTransientFocusLoss = false
         val beforePlaying = currentSnapshot.isPlaying
+        val targetPlaying = !beforePlaying
         pendingToggleBeforePlaying = beforePlaying
         pendingToggleSource = source
         MediaDebugLogger.log(
@@ -167,6 +187,7 @@ object MediaPlaybackCoordinator {
             "toggle_play_pause",
             "source=$source,before=$beforePlaying,tsMs=${SystemClock.elapsedRealtime()}"
         )
+        onPlaybackIntent?.invoke(wv, targetPlaying, source)
         VideoJsBridge.togglePlayPause(wv, caller = "MediaPlaybackCoordinator.$source")
     }
 
@@ -178,6 +199,7 @@ object MediaPlaybackCoordinator {
             "play",
             "before=${currentSnapshot.isPlaying},tsMs=${SystemClock.elapsedRealtime()}"
         )
+        onPlaybackIntent?.invoke(wv, true, "media_session")
         VideoJsBridge.play(wv)
     }
 
@@ -201,6 +223,7 @@ object MediaPlaybackCoordinator {
             reason,
             "transient=$fromTransientFocusLoss,wasPlaying=${currentSnapshot.isPlaying},tsMs=${SystemClock.elapsedRealtime()}${if (detail.isBlank()) "" else ",$detail"}"
         )
+        onPlaybackIntent?.invoke(wv, false, reason.name)
         VideoJsBridge.pauseAll(wv, caller = "MediaPlaybackCoordinator.pause.${reason.name}")
         currentSnapshot = currentSnapshot.copy(isPlaying = false)
         onPlaybackStateMirrored?.invoke(currentSnapshot)

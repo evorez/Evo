@@ -372,4 +372,7 @@
     <string name="custom_tab_shields">Evo Shields</string>
     <string name="pref_custom_tab_webview_title">Open external links in in-app WebView</string>
     <string name="pref_custom_tab_webview_desc">Open links from other apps in a Chrome/Brave-style Custom Tab WebView with options to open in Evo or another app.</string>
+    <string name="toolbar_appearance_title">Toolbar &amp; Address Bar</string>
+    <string name="reset_all">Reset All</string>
+    <string name="reset_control">Reset</string>
 </resources>
