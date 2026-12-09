@@ -1075,7 +1075,7 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_LINK_OPEN_IN_SOURCE_GROUP, value).apply()
 
     var openExternalLinksInCustomTab: Boolean
-        get() = prefs.getBoolean(KEY_OPEN_EXTERNAL_LINKS_IN_CUSTOM_TAB, true)
+        get() = prefs.getBoolean(KEY_OPEN_EXTERNAL_LINKS_IN_CUSTOM_TAB, false)
         set(value) = prefs.edit().putBoolean(KEY_OPEN_EXTERNAL_LINKS_IN_CUSTOM_TAB, value).apply()
 
     var liteModeEnabled: Boolean

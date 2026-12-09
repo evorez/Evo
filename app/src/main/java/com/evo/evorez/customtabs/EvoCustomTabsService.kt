@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
+import android.webkit.WebSettings
 import androidx.browser.customtabs.CustomTabsService
 import androidx.browser.customtabs.CustomTabsSessionToken
 import com.evo.evorez.AdBlockEngine
@@ -23,6 +24,7 @@ class EvoCustomTabsService : CustomTabsService() {
         mainHandler.post {
             runCatching { AdBlockEngine.init(applicationContext) }
             runCatching { CookieManager.getInstance() }
+            runCatching { WebSettings.getDefaultUserAgent(applicationContext) }
         }
         return true
     }

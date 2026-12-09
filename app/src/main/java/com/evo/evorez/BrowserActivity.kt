@@ -1602,8 +1602,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val restored = restoreTabsFromDisk()
         isTabSessionReady = true
         ProfileManager.syncDynamicProfileShortcuts(this)
-        if (!handleIncomingIntent(intent)) {
-            val initialUrl = sanitizeExternalHttpUrl(intent.getStringExtra(EXTRA_URL))
+        val handled = if (savedInstanceState == null) handleIncomingIntent(intent) else false
+        if (!handled) {
+            val initialUrl = if (savedInstanceState == null) {
+                sanitizeExternalHttpUrl(intent?.getStringExtra(EXTRA_URL))
+            } else {
+                null
+            }
             if (initialUrl != null) {
                 openNewTab(initialUrl, switchTo = true)
             } else if (!restored || tabs.isEmpty()) {
@@ -1654,7 +1659,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun handleIncomingIntent(incoming: Intent?): Boolean {
         if (incoming == null) return false
-        val action = incoming.action ?: return false
+        val action = incoming.action
 
         fun openUrlInNewTabCleanly(url: String, targetGroupId: String? = null) {
             if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) closeBottomSheetMenu(immediate = true)
@@ -1662,6 +1667,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             if (binding.shieldsOverlay.visibility == View.VISIBLE) closeShieldsPanel()
             if (binding.managerOverlay.visibility == View.VISIBLE) binding.managerOverlay.visibility = View.GONE
             openNewTab(url, switchTo = true, isIncognito = false, groupId = targetGroupId)
+        }
+
+        if (action == null) {
+            val rawUri = incoming.data?.toString() ?: return false
+            val safeUrl = sanitizeExternalHttpUrl(rawUri) ?: return false
+            val activeNormalGroupId = activeTab()?.takeIf { !it.isIncognito }?.groupId
+            openUrlInNewTabCleanly(safeUrl, targetGroupId = activeNormalGroupId)
+            return true
         }
 
         return when (action) {
@@ -19016,7 +19029,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (!handleBackStep()) {
-                        if (!moveTaskToBack(true)) {
+                        if (isTaskRoot) {
+                            if (!moveTaskToBack(true)) {
+                                finish()
+                            }
+                        } else {
                             finish()
                         }
                     }

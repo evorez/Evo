@@ -86,6 +86,27 @@ class CustomTabActivity : AppCompatActivity() {
 
     private var customToolbarColor: Int? = null
     private var shareState: Int = CustomTabsIntent.SHARE_STATE_DEFAULT
+    private var requestedColorScheme: Int = CustomTabsIntent.COLOR_SCHEME_SYSTEM
+
+    private val customTabBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (binding.customTabMenuOverlay.visibility == View.VISIBLE) {
+                closeOverflowMenu()
+                return
+            }
+            if (customVideoView != null) {
+                exitFullscreenVideo()
+                return
+            }
+            if (::webView.isInitialized && webView.canGoBack()) {
+                webView.goBack()
+                updateBackNavigationState()
+                return
+            }
+            isEnabled = false
+            finish()
+        }
+    }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -126,25 +147,25 @@ class CustomTabActivity : AppCompatActivity() {
         setupControls()
         applyVisualTheme()
 
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (binding.customTabMenuOverlay.visibility == View.VISIBLE) {
-                    closeOverflowMenu()
-                    return
-                }
-                if (customVideoView != null) {
-                    exitFullscreenVideo()
-                    return
-                }
-                if (::webView.isInitialized && webView.canGoBack()) {
-                    webView.goBack()
-                    return
-                }
-                finish()
-            }
-        })
+        onBackPressedDispatcher.addCallback(this, customTabBackCallback)
 
-        val initialUrl = sanitizeExternalHttpUrl(intent?.dataString)
+        val restoredWebState = savedInstanceState?.getBundle(STATE_WEBVIEW_BUNDLE)
+        val restoredUrl = savedInstanceState?.getString(STATE_CURRENT_URL)?.let { sanitizeExternalHttpUrl(it) }
+        val restoredTitle = savedInstanceState?.getString(STATE_CURRENT_TITLE).orEmpty()
+        if (restoredWebState != null && restoredUrl != null) {
+            currentUrl = restoredUrl
+            currentHost = extractHost(restoredUrl)
+            currentTitle = restoredTitle.ifBlank { currentHost }
+            val result = runCatching { webView.restoreState(restoredWebState) }.getOrNull()
+            if (result != null && result.size > 0) {
+                updateToolbarText()
+                updateMenuStates()
+                updateBackNavigationState()
+                return
+            }
+        }
+
+        val initialUrl = sanitizeExternalHttpUrl(runCatching { intent?.dataString }.getOrNull())
         if (initialUrl == null) {
             EvoToast.show(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT)
             finish()
@@ -153,12 +174,40 @@ class CustomTabActivity : AppCompatActivity() {
         loadInitialUrl(initialUrl)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::webView.isInitialized) {
+            val webBundle = Bundle()
+            if (runCatching { webView.saveState(webBundle) }.getOrNull() != null && !webBundle.isEmpty) {
+                outState.putBundle(STATE_WEBVIEW_BUNDLE, webBundle)
+            }
+        }
+        if (currentUrl.isNotBlank()) {
+            outState.putString(STATE_CURRENT_URL, currentUrl)
+        }
+        if (currentTitle.isNotBlank()) {
+            outState.putString(STATE_CURRENT_TITLE, currentTitle)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyVisualTheme()
+        ViewCompat.requestApplyInsets(binding.customTabRoot)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (binding.customTabMenuOverlay.visibility == View.VISIBLE) {
+            closeOverflowMenu()
+        }
+        if (customVideoView != null) {
+            exitFullscreenVideo()
+        }
         readCustomTabExtras(intent)
         applyVisualTheme()
-        val nextUrl = sanitizeExternalHttpUrl(intent.dataString)
+        val nextUrl = sanitizeExternalHttpUrl(runCatching { intent.dataString }.getOrNull())
         if (nextUrl != null) {
             loadInitialUrl(nextUrl)
         }
@@ -169,6 +218,7 @@ class CustomTabActivity : AppCompatActivity() {
         if (::webView.isInitialized) {
             webView.onResume()
         }
+        updateBackNavigationState()
         FontManager.applyToViewTree(window.decorView, this, "CustomTabActivity")
     }
 
@@ -185,8 +235,13 @@ class CustomTabActivity : AppCompatActivity() {
         fileUploadCallback?.onReceiveValue(null)
         fileUploadCallback = null
         if (::webView.isInitialized) {
-            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.setDownloadListener(null)
+            webView.webChromeClient = null
+            webView.webViewClient = WebViewClient()
             webView.stopLoading()
+            webView.onPause()
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.removeAllViews()
             webView.destroy()
         }
         super.onDestroy()
@@ -194,16 +249,26 @@ class CustomTabActivity : AppCompatActivity() {
 
     private fun readCustomTabExtras(incoming: Intent?) {
         if (incoming == null) return
-        shareState = incoming.getIntExtra(
-            CustomTabsIntent.EXTRA_SHARE_STATE,
-            CustomTabsIntent.SHARE_STATE_DEFAULT
-        )
-        customToolbarColor = if (incoming.hasExtra(CustomTabsIntent.EXTRA_TOOLBAR_COLOR)) {
-            incoming.getIntExtra(CustomTabsIntent.EXTRA_TOOLBAR_COLOR, Color.TRANSPARENT)
-                .takeIf { it != Color.TRANSPARENT }
-        } else {
-            null
-        }
+        shareState = runCatching {
+            incoming.getIntExtra(
+                CustomTabsIntent.EXTRA_SHARE_STATE,
+                CustomTabsIntent.SHARE_STATE_DEFAULT
+            )
+        }.getOrDefault(CustomTabsIntent.SHARE_STATE_DEFAULT)
+        requestedColorScheme = runCatching {
+            incoming.getIntExtra(
+                CustomTabsIntent.EXTRA_COLOR_SCHEME,
+                CustomTabsIntent.COLOR_SCHEME_SYSTEM
+            )
+        }.getOrDefault(CustomTabsIntent.COLOR_SCHEME_SYSTEM)
+        customToolbarColor = runCatching {
+            if (incoming.hasExtra(CustomTabsIntent.EXTRA_TOOLBAR_COLOR)) {
+                incoming.getIntExtra(CustomTabsIntent.EXTRA_TOOLBAR_COLOR, Color.TRANSPARENT)
+                    .takeIf { it != Color.TRANSPARENT }
+            } else {
+                null
+            }
+        }.getOrNull()
         binding.btnCustomTabShare.visibility =
             if (shareState == CustomTabsIntent.SHARE_STATE_OFF) View.GONE else View.VISIBLE
     }
@@ -312,6 +377,18 @@ class CustomTabActivity : AppCompatActivity() {
                 }
                 updateToolbarText()
                 updateMenuStates()
+                updateBackNavigationState()
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (!url.isNullOrBlank()) {
+                    currentUrl = url
+                    currentHost = extractHost(url)
+                    updateToolbarText()
+                }
+                updateMenuStates()
+                updateBackNavigationState()
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -331,6 +408,7 @@ class CustomTabActivity : AppCompatActivity() {
                 binding.customTabProgress.visibility = View.GONE
                 updateToolbarText()
                 updateMenuStates()
+                updateBackNavigationState()
             }
 
             override fun onReceivedError(
@@ -489,6 +567,7 @@ class CustomTabActivity : AppCompatActivity() {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     hide(WindowInsetsCompat.Type.systemBars())
                 }
+                updateBackNavigationState()
             }
 
             override fun onHideCustomView() {
@@ -630,6 +709,7 @@ class CustomTabActivity : AppCompatActivity() {
         currentTitle = currentHost.ifBlank { "Loading…" }
         updateToolbarText()
         updateMenuStates()
+        updateBackNavigationState()
         if (::webView.isInitialized) {
             webView.loadUrl(cleaned)
         }
@@ -639,10 +719,19 @@ class CustomTabActivity : AppCompatActivity() {
         updateMenuStates()
         binding.customTabMenuOverlay.visibility = View.VISIBLE
         binding.customTabMenuOverlay.bringToFront()
+        updateBackNavigationState()
     }
 
     private fun closeOverflowMenu() {
         binding.customTabMenuOverlay.visibility = View.GONE
+        updateBackNavigationState()
+    }
+
+    private fun updateBackNavigationState() {
+        val hasMenu = ::binding.isInitialized && binding.customTabMenuOverlay.visibility == View.VISIBLE
+        val hasFullscreen = customVideoView != null
+        val canWebGoBack = ::webView.isInitialized && webView.canGoBack()
+        customTabBackCallback.isEnabled = hasMenu || hasFullscreen || canWebGoBack
     }
 
     private fun updateToolbarText() {
@@ -692,13 +781,13 @@ class CustomTabActivity : AppCompatActivity() {
 
     private fun openCurrentUrlInMainEvoBrowser() {
         val targetUrl = sanitizeExternalHttpUrl(currentUrl)
-            ?: sanitizeExternalHttpUrl(intent?.dataString)
+            ?: sanitizeExternalHttpUrl(runCatching { intent?.dataString }.getOrNull())
             ?: return
         val launch = Intent(this, BrowserActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = Uri.parse(targetUrl)
             putExtra(CustomTabIntentHelper.EXTRA_FORCE_MAIN_BROWSER, true)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         try {
             startActivity(launch)
@@ -853,6 +942,7 @@ class CustomTabActivity : AppCompatActivity() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
             show(WindowInsetsCompat.Type.systemBars())
         }
+        updateBackNavigationState()
     }
 
     private fun applyVisualTheme() {
@@ -917,6 +1007,8 @@ class CustomTabActivity : AppCompatActivity() {
     }
 
     private fun isDarkUi(): Boolean {
+        if (requestedColorScheme == CustomTabsIntent.COLOR_SCHEME_DARK) return true
+        if (requestedColorScheme == CustomTabsIntent.COLOR_SCHEME_LIGHT) return false
         return when (prefs.themeMode) {
             PrefsManager.ThemeMode.LIGHT -> false
             PrefsManager.ThemeMode.DARK -> true
@@ -1007,5 +1099,11 @@ class CustomTabActivity : AppCompatActivity() {
                 setOf("*")
             )
         }
+    }
+
+    companion object {
+        private const val STATE_WEBVIEW_BUNDLE = "state_webview_bundle"
+        private const val STATE_CURRENT_URL = "state_current_url"
+        private const val STATE_CURRENT_TITLE = "state_current_title"
     }
 }
