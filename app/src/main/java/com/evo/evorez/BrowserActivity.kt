@@ -3549,7 +3549,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val dockSideChromePad = ((prefs.effectiveToolbarHorizontalPaddingDp() - 6f).coerceAtLeast(0f) * density).roundToInt()
         val basePillHeightPx = (prefs.effectiveAddressBarHeightDp() * density).roundToInt()
         val navRowHeightPx = (prefs.effectiveToolbarHeightDp() * density).roundToInt()
-        applyCustomChromeDimensions()
+        applyCustomChromeDimensions(isDockStyle)
 
         dedicatedPillBottomInsetPx = 0
         dedicatedPillTopInsetPx = 0
