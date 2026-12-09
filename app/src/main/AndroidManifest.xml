@@ -138,6 +138,20 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".CustomTabActivity"
+            android:configChanges="uiMode|orientation|screenSize|keyboard|keyboardHidden|smallestScreenSize|screenLayout"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".customtabs.EvoCustomTabsService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.support.customtabs.action.CustomTabsService" />
+            </intent-filter>
+        </service>
+
+        <activity
             android:name=".BrowserActivity"
             android:configChanges="uiMode|orientation|screenSize|keyboard|keyboardHidden|smallestScreenSize|screenLayout"
             android:exported="true"

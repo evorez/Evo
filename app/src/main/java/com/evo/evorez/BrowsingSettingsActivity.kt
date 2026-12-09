@@ -81,6 +81,7 @@ class BrowsingSettingsActivity : AppCompatActivity() {
         binding.tvPageZoomState.text = "${prefs.fontSizePercent}% · Preview & adjust"
         binding.switchSwipeNav.isChecked = prefs.swipeNavigationEnabled
         binding.switchLinkOpenInSourceGroup.isChecked = prefs.linkOpenInSourceGroup
+        binding.switchCustomTabWebView.isChecked = prefs.openExternalLinksInCustomTab
         binding.switchImmersive.isChecked = prefs.immersiveMode
         binding.switchKeepScreenOn.isChecked = prefs.keepScreenOn
         updateDownloadsSummary()
@@ -134,6 +135,10 @@ class BrowsingSettingsActivity : AppCompatActivity() {
 
         binding.switchLinkOpenInSourceGroup.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.linkOpenInSourceGroup = isChecked
+        }
+
+        binding.switchCustomTabWebView.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) prefs.openExternalLinksInCustomTab = isChecked
         }
 
         binding.switchImmersive.setOnCheckedChangeListener { _, isChecked ->

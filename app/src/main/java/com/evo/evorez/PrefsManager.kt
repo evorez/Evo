@@ -1074,6 +1074,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_LINK_OPEN_IN_SOURCE_GROUP, true)
         set(value) = prefs.edit().putBoolean(KEY_LINK_OPEN_IN_SOURCE_GROUP, value).apply()
 
+    var openExternalLinksInCustomTab: Boolean
+        get() = prefs.getBoolean(KEY_OPEN_EXTERNAL_LINKS_IN_CUSTOM_TAB, true)
+        set(value) = prefs.edit().putBoolean(KEY_OPEN_EXTERNAL_LINKS_IN_CUSTOM_TAB, value).apply()
+
     var liteModeEnabled: Boolean
         get() = prefs.getBoolean(KEY_LITE_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_LITE_MODE, value).apply()
@@ -1840,6 +1844,7 @@ class PrefsManager(context: Context) {
         private const val KEY_YOUTUBE_SEARCH_MODE = "youtube_search_mode"
         private const val KEY_SHOW_YOUTUBE_CHIP = "show_youtube_search_chip"
         private const val KEY_LINK_OPEN_IN_SOURCE_GROUP = "link_open_in_source_group"
+        private const val KEY_OPEN_EXTERNAL_LINKS_IN_CUSTOM_TAB = "open_external_links_in_custom_tab"
         const val KEY_LITE_MODE = "lite_mode_enabled"
         private const val KEY_LITE_MODE_BATTERY_DISMISSED = "lite_mode_battery_dismissed"
         const val KEY_SHOW_START_PAGE_DNS_CHIP = "show_start_page_dns_chip"

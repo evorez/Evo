@@ -175,6 +175,7 @@ class AboutSettingsActivity : AppCompatActivity() {
                     Intent(this, BrowserActivity::class.java).apply {
                         action = Intent.ACTION_VIEW
                         data = Uri.parse(url)
+                        putExtra(com.evo.evorez.customtabs.CustomTabIntentHelper.EXTRA_FORCE_MAIN_BROWSER, true)
                     }
                 )
             } catch (_: Exception) {

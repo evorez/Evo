@@ -426,6 +426,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private var isInlinePipSession: Boolean = false
     private var inlinePipOwnerTab: BrowserTab? = null
     private var pipControlsPlaying: Boolean = true
+    private var routedToCustomTabOnLaunch: Boolean = false
     private var isProfileSwitching: Boolean = false
     private var pendingPostVideoUiRefresh: Boolean = false
     private var pendingVideoExitRestore: Boolean = false
@@ -1317,8 +1318,16 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         activeProfileId = ProfileManager.getActiveProfileId(this)
         tabBarDockController = TabBarDockController(initialDocked = prefs.isTabBarDocked)
         prefs.applyTheme()
-        prefs.registerListener(surfacePrefListener)
         super.onCreate(savedInstanceState)
+        if (com.evo.evorez.customtabs.CustomTabIntentHelper.shouldOpenInCustomTab(intent, prefs)) {
+            routedToCustomTabOnLaunch = true
+            startActivity(com.evo.evorez.customtabs.CustomTabIntentHelper.buildCustomTabLaunchIntent(this, intent))
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+            finish()
+            return
+        }
+        prefs.registerListener(surfacePrefListener)
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setupTabBarDockControls()
@@ -1608,6 +1617,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (com.evo.evorez.customtabs.CustomTabIntentHelper.shouldOpenInCustomTab(intent, prefs)) {
+            startActivity(com.evo.evorez.customtabs.CustomTabIntentHelper.buildCustomTabLaunchIntent(this, intent))
+            return
+        }
         if (!handleIncomingIntent(intent)) {
             reconcileFullscreenForActiveTab(animated = false)
         }
@@ -19013,6 +19026,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     override fun onDestroy() {
+        if (routedToCustomTabOnLaunch) {
+            super.onDestroy()
+            return
+        }
         if (::webSelectionBubbleController.isInitialized) {
             webSelectionBubbleController.dismiss(finishMode = true, animated = false)
         }
