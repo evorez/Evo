@@ -424,6 +424,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private var pendingPopupModeAfterFullscreen: PrefsManager.PopupVideoMode? = null
     private var pipSessionActive: Boolean = false
     private var isInlinePipSession: Boolean = false
+    private var inlinePipOwnerTab: BrowserTab? = null
     private var pipControlsPlaying: Boolean = true
     private var isProfileSwitching: Boolean = false
     private var pendingPostVideoUiRefresh: Boolean = false
@@ -1815,7 +1816,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         super.onResume()
         syncBackdropVideoPlaybackPulse()
         pipSessionActive = false
-        isInlinePipSession = false
+        val pendingInlineWv = if (!isInPictureInPictureMode) {
+            inlinePipOwnerTab?.webView ?: if (isInlinePipSession) activeWebView() else null
+        } else {
+            null
+        }
+        if (!isInPictureInPictureMode) {
+            isInlinePipSession = false
+            inlinePipOwnerTab = null
+            binding.webContainer.setBackgroundColor(Color.TRANSPARENT)
+            if (pendingInlineWv != null) {
+                VideoJsBridge.exitInlinePipPresentation(pendingInlineWv)
+            }
+        }
         MediaPlaybackCoordinator.setAppForeground(this, true)
         applyVisualTheme()
         applyToolbarLayout()
@@ -1963,8 +1976,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         if (pipSessionActive && !isInPictureInPictureMode) {
             val wasInlinePip = isInlinePipSession
+            val inlineWv = inlinePipOwnerTab?.webView ?: activeWebView()
             pipSessionActive = false
             isInlinePipSession = false
+            inlinePipOwnerTab = null
+            binding.webContainer.setBackgroundColor(Color.TRANSPARENT)
+            if (wasInlinePip) {
+                VideoJsBridge.exitInlinePipPresentation(inlineWv)
+            }
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
             val screenOff = pm != null && !pm.isInteractive
             if (screenOff && prefs.backgroundAudioEnabled) {
@@ -2045,6 +2064,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             if (isInlinePipSession && customVideoView == null) {
                 binding.browserFrameWrapper.visibility = View.VISIBLE
                 binding.webContainer.visibility = View.VISIBLE
+                binding.browserRoot.setBackgroundColor(Color.BLACK)
+                binding.webContainer.setBackgroundColor(Color.BLACK)
+                binding.browserProgress.visibility = View.GONE
                 binding.evoToolbarContainer.visibility = View.GONE
                 binding.groupTabStripBar.visibility = View.GONE
                 binding.tabBarDockHandle.visibility = View.GONE
@@ -2055,6 +2077,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.tabSwitcherOverlay.visibility = View.GONE
                 binding.undoCloseTabBanner.visibility = View.GONE
                 binding.browserHomeView.visibility = View.GONE
+                updateWebContainerBounds()
+                VideoJsBridge.enterInlinePipPresentation(inlinePipOwnerTab?.webView ?: activeWebView())
             } else {
                 binding.browserFrameWrapper.visibility = View.GONE
                 binding.fullscreenVideoContainer.visibility = View.VISIBLE
@@ -2062,7 +2086,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         } else {
             val wasInline = isInlinePipSession
+            val inlineWv = inlinePipOwnerTab?.webView ?: activeWebView()
             isInlinePipSession = false
+            inlinePipOwnerTab = null
+            binding.webContainer.setBackgroundColor(Color.TRANSPARENT)
+            if (wasInline) {
+                VideoJsBridge.exitInlinePipPresentation(inlineWv)
+            }
             MediaDebugLogger.log(
                 applicationContext,
                 "pip_exit",
@@ -2087,9 +2117,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
             } else {
                 binding.webContainer.visibility = View.VISIBLE
+                updateWebContainerBounds()
                 reconcileFullscreenForActiveTab(animated = false)
                 updateBarVisibilityForActiveTab()
                 if (wasInline) {
+                    applyVisualTheme()
                     renderGroupTabStrip()
                 }
                 flushPendingPostVideoUiRefresh()
@@ -3004,6 +3036,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun updateWebContainerBounds() {
+        if (isInPictureInPictureMode || isInlinePipSession) {
+            binding.browserRoot.updatePadding(top = 0, bottom = 0)
+            return
+        }
         val topInset = lastInsetTopPx
         val imeBottom = lastImeBottomPx
         val layoutMode = effectiveToolbarLayoutMode()
@@ -7595,6 +7631,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun computePipAspectRatio(): Rational {
+        val ownerWv = customVideoOwnerTab?.webView ?: activeWebView()
+        val st = VideoJsBridge.getCachedPlaybackState(ownerWv)
+        if (st.videoWidth > 0 && st.videoHeight > 0) {
+            val ratio = (st.videoWidth.toFloat() / st.videoHeight.toFloat()).coerceIn(0.45f, 2.39f)
+            return Rational((ratio * 1000f).toInt(), 1000)
+        }
         val v = customVideoView ?: binding.fullscreenVideoContainer
         val w = v.width
         val h = v.height
@@ -7827,7 +7869,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun refreshActivePipActions(isPlaying: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode) return
         try {
-            val wv = customVideoOwnerTab?.webView ?: activeWebView()
+            val wv = customVideoOwnerTab?.webView ?: inlinePipOwnerTab?.webView ?: activeWebView()
             val st = VideoJsBridge.getCachedPlaybackState(wv)
             val aspect = if (customVideoView != null) {
                 computePipAspectRatio()
@@ -7855,6 +7897,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (isFinishing || isDestroyed || !isPipSupported()) return false
         return try {
             isInlinePipSession = true
+            inlinePipOwnerTab = activeTab()
+            VideoJsBridge.enterInlinePipPresentation(wv)
             val ratio = if (state.videoWidth > 0 && state.videoHeight > 0) {
                 (state.videoWidth.toFloat() / state.videoHeight.toFloat()).coerceIn(0.45f, 2.39f)
             } else {
@@ -7881,10 +7925,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             val entered = enterPictureInPictureMode(buildPipParams(aspect, sourceRect, state.isPlaying))
             if (!entered) {
                 isInlinePipSession = false
+                inlinePipOwnerTab = null
+                VideoJsBridge.exitInlinePipPresentation(wv)
             }
             entered
         } catch (_: Exception) {
             isInlinePipSession = false
+            inlinePipOwnerTab = null
+            VideoJsBridge.exitInlinePipPresentation(wv)
             false
         }
     }
@@ -7998,11 +8046,25 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         VideoJsBridge.requestFullscreen(wv) { clean ->
             if (clean == "none") {
                 pendingPopupModeAfterFullscreen = null
+                val st = VideoJsBridge.getCachedPlaybackState(wv)
+                if (targetMode == PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT &&
+                    st.hasVideo &&
+                    enterInlineVideoPictureInPicture(wv, st)
+                ) {
+                    return@requestFullscreen
+                }
                 EvoToast.show(this, "Tap the video fullscreen button first for Pop-up Video", Toast.LENGTH_SHORT)
             } else {
                 mainHandler.postDelayed({
                     if (!isFinishing && !isDestroyed && pendingPopupModeAfterFullscreen != null && customVideoView == null) {
                         pendingPopupModeAfterFullscreen = null
+                        val st = VideoJsBridge.getCachedPlaybackState(wv)
+                        if (targetMode == PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT &&
+                            st.hasVideo &&
+                            enterInlineVideoPictureInPicture(wv, st)
+                        ) {
+                            return@postDelayed
+                        }
                         EvoToast.show(this, "Tap the video fullscreen button first for Pop-up Video", Toast.LENGTH_SHORT)
                     }
                 }, 700L)
