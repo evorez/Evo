@@ -67,12 +67,6 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk "dist/${{ steps.ver.outputs.apk_name }}"
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Evo-apk
-          path: dist/${{ steps.ver.outputs.apk_name }}
-
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         env:
@@ -89,3 +83,11 @@ jobs:
             --target "${{ github.ref_name }}" \
             --title "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE})" \
             --notes "Evo v${VERSION_NAME} (versionCode: ${VERSION_CODE}, signed with debug.keystore): BarEdgeGap None edge-flush pills with internal nav/status inset, simplified toolbar navigation (Tabs in slot 1, Back removed from toolbar), horizontal swipe history navigation on expanded bottom nav pill, persistent non-incognito tabs with lazy WebView restore & Close All Tabs, simplified Clear history & cache dialog preserving user/app data, and unified fullscreen collapse."
+
+      - name: Upload APK artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Evo-apk
+          path: dist/${{ steps.ver.outputs.apk_name }}
+          retention-days: 7
