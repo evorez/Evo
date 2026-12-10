@@ -49,8 +49,8 @@ jobs:
 
       - name: Run Unit Tests
         run: |
-          if ! gradle testDebugUnitTest --no-daemon > test.log 2>&1; then
-            cat test.log
+          if ! gradle testDebugUnitTest --no-daemon > build.log 2>&1; then
+            tail -n 60 build.log
             exit 1
           fi
 
