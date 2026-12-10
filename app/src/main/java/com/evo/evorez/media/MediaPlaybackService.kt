@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -25,6 +27,9 @@ class MediaPlaybackService : Service() {
     private lateinit var mediaSession: MediaSession
     private var noisyReceiverRegistered = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var audioManager: AudioManager? = null
+    private var audioPlaybackCallback: AudioManager.AudioPlaybackCallback? = null
+    private var interruptionObserved = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var idlePauseStartedElapsedMs: Long = 0L
@@ -42,12 +47,7 @@ class MediaPlaybackService : Service() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
                 MediaDebugLogger.log(applicationContext, "audio_focus", "becoming_noisy")
-                MediaPlaybackCoordinator.pause(
-                    applicationContext,
-                    fromTransientFocusLoss = false,
-                    reason = MediaPauseReason.FOCUS_LOSS,
-                    detail = "becoming_noisy"
-                )
+                MediaPlaybackCoordinator.onHeadphonesDisconnected(applicationContext)
             }
         }
     }
@@ -77,6 +77,20 @@ class MediaPlaybackService : Service() {
                         detail = "media_session_stop"
                     )
                 }
+
+                override fun onSeekTo(pos: Long) {
+                    MediaPlaybackCoordinator.seekTo(applicationContext, pos)
+                }
+
+                override fun onRewind() {
+                    val sec = MediaSettingsRepository.fromContext(applicationContext).seekIntervalSeconds
+                    MediaPlaybackCoordinator.seekBy(applicationContext, -sec.toFloat())
+                }
+
+                override fun onFastForward() {
+                    val sec = MediaSettingsRepository.fromContext(applicationContext).seekIntervalSeconds
+                    MediaPlaybackCoordinator.seekBy(applicationContext, sec.toFloat())
+                }
             })
             isActive = true
         }
@@ -85,6 +99,8 @@ class MediaPlaybackService : Service() {
         wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "evo:MediaPlayback")?.apply {
             setReferenceCounted(false)
         }
+
+        registerAudioPlaybackObserver()
 
         try {
             ContextCompat.registerReceiver(
@@ -103,7 +119,6 @@ class MediaPlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val snap = MediaPlaybackCoordinator.getSnapshot()
         if (snap.tabId.isBlank()) {
-            // Satisfy startForeground() contract before immediate stopSelf() if launched via startForegroundService.
             updateSessionAndForeground(
                 MediaPlaybackCoordinator.Snapshot(isPlaying = false, isIncognito = true)
             )
@@ -118,9 +133,8 @@ class MediaPlaybackService : Service() {
             }
             idlePauseStartedElapsedMs = 0L
             mainHandler.removeCallbacks(idleStopRunnable)
-            // WebView's Chromium AudioFocusDelegateAndroid already acquires and manages
-            // system AudioFocus; requesting a second AUDIOFOCUS_GAIN here causes self-eviction.
-            acquireWakeLockIfNeeded()
+            // Only hold partial wake lock when actively playing in background/screen-off mode.
+            syncWakeLockForState(snap)
         } else {
             releaseWakeLock("paused")
             if (idlePauseStartedElapsedMs == 0L) {
@@ -161,6 +175,7 @@ class MediaPlaybackService : Service() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(idleStopRunnable)
         releaseWakeLock("service_destroy")
+        unregisterAudioPlaybackObserver()
         if (noisyReceiverRegistered) {
             try {
                 unregisterReceiver(becomingNoisyReceiver)
@@ -180,23 +195,74 @@ class MediaPlaybackService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun registerAudioPlaybackObserver() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        audioManager = am
+        val cb = object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+                val hasExternalInterruption = configs?.any { cfg ->
+                    val usage = cfg.audioAttributes.usage
+                    usage == AudioAttributes.USAGE_VOICE_COMMUNICATION ||
+                        usage == AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING ||
+                        usage == AudioAttributes.USAGE_ALARM ||
+                        usage == AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE ||
+                        usage == AudioAttributes.USAGE_ASSISTANT
+                } == true
+
+                if (hasExternalInterruption && !interruptionObserved) {
+                    interruptionObserved = true
+                    MediaPlaybackCoordinator.onExternalAudioInterruptionStarted(applicationContext)
+                } else if (!hasExternalInterruption && interruptionObserved) {
+                    interruptionObserved = false
+                    mainHandler.postDelayed({
+                        MediaPlaybackCoordinator.onExternalAudioInterruptionEnded(applicationContext)
+                    }, 350L)
+                }
+            }
+        }
+        audioPlaybackCallback = cb
+        try {
+            am.registerAudioPlaybackCallback(cb, mainHandler)
+        } catch (_: Throwable) {
+            audioPlaybackCallback = null
+        }
+    }
+
+    private fun unregisterAudioPlaybackObserver() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val am = audioManager ?: return
+        val cb = audioPlaybackCallback ?: return
+        try {
+            am.unregisterAudioPlaybackCallback(cb)
+        } catch (_: Throwable) {
+        }
+        audioPlaybackCallback = null
+    }
+
     private fun updateSessionAndForeground(snap: MediaPlaybackCoordinator.Snapshot): Boolean {
-        val title = if (snap.isIncognito) {
-            getString(R.string.media_notif_incognito_title)
-        } else {
-            snap.title.trim().ifBlank { getString(R.string.media_notif_default_title) }
-        }
-        val artist = if (snap.isIncognito) {
-            getString(R.string.media_notif_incognito_subtitle)
-        } else {
-            snap.host.trim().ifBlank { getString(R.string.app_name) }
-        }
+        val settings = MediaSettingsRepository.fromContext(applicationContext)
+        val resolved = MediaSessionContract.resolveMetadata(
+            isIncognito = snap.isIncognito,
+            mediaTitle = snap.title,
+            mediaArtist = snap.artist,
+            host = snap.host,
+            durationSec = snap.durationSec,
+            defaultTitle = getString(R.string.media_notif_default_title),
+            incognitoTitle = getString(R.string.media_notif_incognito_title),
+            incognitoSubtitle = getString(R.string.media_notif_incognito_subtitle),
+            appName = getString(R.string.app_name)
+        )
 
         val metadataBuilder = MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
-        if (!snap.isIncognito && snap.durationSec > 0f) {
-            metadataBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, (snap.durationSec * 1000f).toLong())
+            .putString(MediaMetadata.METADATA_KEY_TITLE, resolved.title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, resolved.artist)
+        if (resolved.durationMs > 0L) {
+            metadataBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, resolved.durationMs)
+        }
+        val artwork = if (resolved.includeArtwork) snap.artwork?.takeIf { !it.isRecycled } else null
+        if (artwork != null) {
+            metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, artwork)
         }
         mediaSession.setMetadata(metadataBuilder.build())
 
@@ -206,24 +272,23 @@ class MediaPlaybackService : Service() {
             PlaybackState.STATE_PAUSED
         }
         val posMs = if (!snap.isIncognito) (snap.positionSec * 1000f).toLong().coerceAtLeast(0L) else 0L
+        val seekable = snap.isSeekable()
         val playbackState = PlaybackState.Builder()
-            .setActions(
-                PlaybackState.ACTION_PLAY_PAUSE or
-                    PlaybackState.ACTION_PLAY or
-                    PlaybackState.ACTION_PAUSE or
-                    PlaybackState.ACTION_STOP
-            )
-            .setState(stateCode, posMs, if (snap.isPlaying) 1.0f else 0f)
+            .setActions(MediaSessionContract.computeSupportedActionsMask(isSeekable = seekable))
+            .setState(stateCode, posMs, if (snap.isPlaying) snap.playbackRate else 0f)
             .build()
         mediaSession.setPlaybackState(playbackState)
 
         val notification = MediaNotificationHelper.buildNotification(
             context = this,
             sessionToken = mediaSession.sessionToken,
-            title = title,
-            subtitle = artist,
+            title = resolved.title,
+            subtitle = resolved.artist,
             isPlaying = snap.isPlaying,
-            isIncognito = snap.isIncognito
+            isIncognito = snap.isIncognito,
+            isSeekable = seekable,
+            seekIntervalSeconds = settings.seekIntervalSeconds,
+            artwork = artwork
         )
 
         return try {
@@ -250,6 +315,21 @@ class MediaPlaybackService : Service() {
             }
             MediaDebugLogger.log(applicationContext, "start_foreground_error", kind)
             false
+        }
+    }
+
+    private fun syncWakeLockForState(snap: MediaPlaybackCoordinator.Snapshot) {
+        val settings = MediaSettingsRepository.fromContext(applicationContext)
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val screenOff = pm?.isInteractive == false
+        val inBackground = !MediaPlaybackCoordinator.isAppInForeground()
+        val needsWakeLock = snap.isPlaying &&
+            (screenOff && settings.isContinueOnScreenLockEffective() ||
+                (inBackground && settings.isBackgroundPlaybackAllowedForHost(snap.host)))
+        if (needsWakeLock) {
+            acquireWakeLockIfNeeded()
+        } else {
+            releaseWakeLock("foreground_or_not_needed")
         }
     }
 
@@ -287,7 +367,7 @@ class MediaPlaybackService : Service() {
 
     companion object {
         const val CMD_UPDATE = "com.evo.evorez.media.CMD_UPDATE"
-        private const val IDLE_TIMEOUT_MS = 5L * 60L * 1000L // 5 minutes
-        private const val WAKE_LOCK_TIMEOUT_MS = 4L * 60L * 60L * 1000L // 4h safety cap
+        private const val IDLE_TIMEOUT_MS = 5L * 60L * 1000L
+        private const val WAKE_LOCK_TIMEOUT_MS = 4L * 60L * 60L * 1000L
     }
 }

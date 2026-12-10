@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.media.session.MediaSession
 import android.os.Build
@@ -55,7 +56,10 @@ object MediaNotificationHelper {
         title: String,
         subtitle: String,
         isPlaying: Boolean,
-        isIncognito: Boolean
+        isIncognito: Boolean,
+        isSeekable: Boolean,
+        seekIntervalSeconds: Int,
+        artwork: Bitmap? = null
     ): Notification {
         ensureChannel(context)
 
@@ -83,7 +87,9 @@ object MediaNotificationHelper {
             context,
             if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
         )
-        val toggleLabel = if (isPlaying) "Pause" else "Play"
+        val toggleLabel = context.getString(
+            if (isPlaying) R.string.media_action_pause else R.string.media_action_play
+        )
         val toggleAction = Notification.Action.Builder(
             toggleIcon,
             toggleLabel,
@@ -92,15 +98,11 @@ object MediaNotificationHelper {
 
         val closeAction = Notification.Action.Builder(
             Icon.createWithResource(context, R.drawable.ic_close),
-            "Close",
+            context.getString(R.string.media_action_close),
             actionPendingIntent(context, MediaActionReceiver.ACTION_CLOSE, 9111)
         ).build()
 
-        val mediaStyle = Notification.MediaStyle()
-            .setMediaSession(sessionToken)
-            .setShowActionsInCompactView(0, 1)
-
-        return Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_evo)
             .setContentTitle(safeTitle)
             .setContentText(safeSubtitle)
@@ -111,8 +113,35 @@ object MediaNotificationHelper {
             .setOnlyAlertOnce(true)
             .setOngoing(isPlaying)
             .setShowWhen(false)
-            .addAction(toggleAction)
-            .addAction(closeAction)
+
+        if (!isIncognito && artwork != null && !artwork.isRecycled) {
+            builder.setLargeIcon(artwork)
+        }
+
+        val mediaStyle = Notification.MediaStyle().setMediaSession(sessionToken)
+        if (isSeekable) {
+            val rewindAction = Notification.Action.Builder(
+                Icon.createWithResource(context, R.drawable.ic_fast_rewind),
+                context.getString(R.string.pip_action_rewind_fmt, seekIntervalSeconds),
+                actionPendingIntent(context, MediaActionReceiver.ACTION_PIP_REWIND, 9112)
+            ).build()
+            val forwardAction = Notification.Action.Builder(
+                Icon.createWithResource(context, R.drawable.ic_fast_forward),
+                context.getString(R.string.pip_action_forward_fmt, seekIntervalSeconds),
+                actionPendingIntent(context, MediaActionReceiver.ACTION_PIP_FAST_FORWARD, 9113)
+            ).build()
+            builder.addAction(rewindAction)
+            builder.addAction(toggleAction)
+            builder.addAction(forwardAction)
+            builder.addAction(closeAction)
+            mediaStyle.setShowActionsInCompactView(0, 1, 2)
+        } else {
+            builder.addAction(toggleAction)
+            builder.addAction(closeAction)
+            mediaStyle.setShowActionsInCompactView(0, 1)
+        }
+
+        return builder
             .setStyle(mediaStyle)
             .build()
     }

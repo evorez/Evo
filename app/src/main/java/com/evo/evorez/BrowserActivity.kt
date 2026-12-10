@@ -869,6 +869,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     true
                 }
                 if (!shouldPause) return
+                MediaPlaybackCoordinator.onHeadphonesDisconnected(applicationContext)
                 val targetWv = customVideoOwnerTab?.webView
                     ?: MediaPlaybackCoordinator.getActiveWebView()
                     ?: activeWebView()
@@ -7725,7 +7726,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             pageTitle = title,
             pageHost = host,
             isIncognito = tab.isIncognito,
-            state = state
+            state = state,
+            faviconBitmap = if (tab.isIncognito) null else tab.favicon
         )
         if (state.isPlaying) {
             for (other in tabs) {

@@ -3,29 +3,34 @@ package com.evo.evorez.media
 import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.SystemClock
 import android.webkit.WebView
-import com.evo.evorez.PrefsManager
 import com.evo.evorez.video.VideoJsBridge
 import java.lang.ref.WeakReference
 
 /**
- * Coordinates HTML5 media state across BrowserActivity tabs and MediaPlaybackService.
- * Only starts the foreground service when media is actually playing and the setting is enabled.
+ * Coordinates HTML5 media state across BrowserActivity tabs, MediaSettingsRepository,
+ * AudioInterruptionTracker, and MediaPlaybackService.
  */
 object MediaPlaybackCoordinator {
 
     data class Snapshot(
         val tabId: String = "",
         val title: String = "",
+        val artist: String = "",
         val host: String = "",
         val isIncognito: Boolean = false,
         val isPlaying: Boolean = false,
         val isVideo: Boolean = false,
         val durationSec: Float = 0f,
-        val positionSec: Float = 0f
-    )
+        val positionSec: Float = 0f,
+        val playbackRate: Float = 1.0f,
+        val artwork: Bitmap? = null
+    ) {
+        fun isSeekable(): Boolean = durationSec > 0f && durationSec.isFinite()
+    }
 
     @Volatile
     private var activeTabId: String = ""
@@ -60,6 +65,8 @@ object MediaPlaybackCoordinator {
     @Volatile
     private var onPlaybackIntent: ((webView: WebView?, expectPlaying: Boolean, source: String) -> Unit)? = null
 
+    private val interruptionTracker = AudioInterruptionTracker()
+
     fun setUiObserver(observer: ((Snapshot) -> Unit)?) {
         onPlaybackStateMirrored = observer
     }
@@ -77,11 +84,19 @@ object MediaPlaybackCoordinator {
 
     fun getActiveWebView(): WebView? = activeWebViewRef?.get()
 
+    fun isAppInForeground(): Boolean = appInForeground
+
+    fun isServiceRunning(): Boolean = serviceStarted
+
     fun setAppForeground(context: Context, inForeground: Boolean) {
         appInForeground = inForeground
-        val prefs = PrefsManager(context.applicationContext)
-        if (!inForeground && !prefs.backgroundAudioEnabled && serviceStarted) {
-            stopServiceOnly(context.applicationContext)
+        val appContext = context.applicationContext
+        val settings = MediaSettingsRepository.fromContext(appContext)
+        val bgAllowed = settings.isBackgroundPlaybackAllowedForHost(currentSnapshot.host)
+        if (!inForeground && (!bgAllowed || !settings.mediaNotificationsEnabled) && serviceStarted) {
+            stopServiceOnly(appContext)
+        } else if (serviceStarted) {
+            startOrUpdateService(appContext, MediaPlaybackService.CMD_UPDATE)
         }
     }
 
@@ -92,10 +107,11 @@ object MediaPlaybackCoordinator {
         pageTitle: String,
         pageHost: String,
         isIncognito: Boolean,
-        state: VideoJsBridge.PlaybackState
+        state: VideoJsBridge.PlaybackState,
+        faviconBitmap: Bitmap? = null
     ) {
         val appContext = context.applicationContext
-        val prefs = PrefsManager(appContext)
+        val settings = MediaSettingsRepository.fromContext(appContext)
 
         if (!state.isPlaying && tabId != activeTabId) {
             if (state.hasAnyMedia() && (activeTabId.isBlank() || activeWebViewRef?.get() == null)) {
@@ -115,17 +131,23 @@ object MediaPlaybackCoordinator {
             activeWebViewRef = WeakReference(webView)
         }
 
+        interruptionTracker.onTabOrPlaybackState(tabId, state.isPlaying)
+
         val prevSnap = currentSnapshot
         val resolvedTitle = state.mediaTitle.takeIf { it.isNotBlank() } ?: pageTitle
+        val safeArt = if (isIncognito) null else faviconBitmap?.takeIf { !it.isRecycled }
         val snap = Snapshot(
             tabId = tabId,
             title = resolvedTitle,
+            artist = state.mediaArtist,
             host = pageHost,
             isIncognito = isIncognito,
             isPlaying = state.isPlaying,
             isVideo = state.hasVideo,
             durationSec = state.durationSec,
-            positionSec = state.currentTimeSec
+            positionSec = state.currentTimeSec,
+            playbackRate = state.playbackRate,
+            artwork = safeArt
         )
         currentSnapshot = snap
         onPlaybackStateMirrored?.invoke(snap)
@@ -135,6 +157,10 @@ object MediaPlaybackCoordinator {
                 appContext,
                 "state_transition",
                 "fromPlaying=${prevSnap.isPlaying},toPlaying=${state.isPlaying},isVideo=${state.hasVideo},tsMs=${SystemClock.elapsedRealtime()}"
+            )
+            MediaDiagnostics.record(
+                "media_state",
+                "playing=${state.isPlaying},video=${state.hasVideo},seekable=${snap.isSeekable()}"
             )
             if (prevSnap.isPlaying && !state.isPlaying) {
                 MediaDebugLogger.logPause(
@@ -156,7 +182,8 @@ object MediaPlaybackCoordinator {
             )
         }
 
-        if (!prefs.backgroundAudioEnabled) {
+        val bgAllowed = settings.isBackgroundPlaybackAllowedForHost(pageHost)
+        if (!bgAllowed || !settings.mediaNotificationsEnabled) {
             if (serviceStarted) {
                 stopServiceOnly(appContext)
             }
@@ -171,7 +198,9 @@ object MediaPlaybackCoordinator {
             lastSvc.isVideo != snap.isVideo ||
             lastSvc.isIncognito != snap.isIncognito ||
             lastSvc.title != snap.title ||
+            lastSvc.artist != snap.artist ||
             lastSvc.host != snap.host ||
+            kotlin.math.abs(lastSvc.playbackRate - snap.playbackRate) > 0.05f ||
             kotlin.math.abs(lastSvc.durationSec - snap.durationSec) > 1.0f ||
             kotlin.math.abs(lastSvc.positionSec - snap.positionSec) > 5.0f ||
             (nowMs - lastServiceUpdateElapsedMs) >= 15_000L
@@ -193,6 +222,39 @@ object MediaPlaybackCoordinator {
         }
     }
 
+    fun onExternalAudioInterruptionStarted(context: Context) {
+        val settings = MediaSettingsRepository.fromContext(context.applicationContext)
+        interruptionTracker.onExternalInterruptionStarted(settings.resumeAfterAudioInterruption)
+        MediaDiagnostics.record("audio_interrupt", "started")
+    }
+
+    fun onExternalAudioInterruptionEnded(context: Context) {
+        val appContext = context.applicationContext
+        val settings = MediaSettingsRepository.fromContext(appContext)
+        if (interruptionTracker.onExternalInterruptionEnded(settings.resumeAfterAudioInterruption)) {
+            MediaDiagnostics.record("audio_interrupt", "resuming_once")
+            play(appContext)
+        } else {
+            MediaDiagnostics.record("audio_interrupt", "ended_no_resume")
+        }
+    }
+
+    fun onHeadphonesDisconnected(context: Context) {
+        val appContext = context.applicationContext
+        val settings = MediaSettingsRepository.fromContext(appContext)
+        if (!settings.pauseOnHeadphonesDisconnect) {
+            MediaDiagnostics.record("audio_noisy", "ignored_by_setting")
+            return
+        }
+        interruptionTracker.onHeadphonesDisconnected()
+        pause(
+            appContext,
+            fromTransientFocusLoss = false,
+            reason = MediaPauseReason.FOCUS_LOSS,
+            detail = "becoming_noisy"
+        )
+    }
+
     fun togglePlayPause(context: Context, source: String = "user_toggle") {
         val appContext = context.applicationContext
         val wv = activeWebViewRef?.get()
@@ -202,6 +264,11 @@ object MediaPlaybackCoordinator {
         }
         val beforePlaying = currentSnapshot.isPlaying
         val targetPlaying = !beforePlaying
+        if (targetPlaying) {
+            interruptionTracker.onExplicitUserPlay()
+        } else {
+            interruptionTracker.onExplicitUserPause()
+        }
         pendingToggleBeforePlaying = beforePlaying
         pendingToggleSource = source
         MediaDebugLogger.log(
@@ -215,6 +282,7 @@ object MediaPlaybackCoordinator {
 
     fun play(context: Context) {
         val wv = activeWebViewRef?.get() ?: return
+        interruptionTracker.onExplicitUserPlay()
         MediaDebugLogger.log(
             context.applicationContext,
             "play",
@@ -245,6 +313,9 @@ object MediaPlaybackCoordinator {
     ) {
         val appContext = context.applicationContext
         val wv = activeWebViewRef?.get() ?: return
+        if (reason == MediaPauseReason.USER) {
+            interruptionTracker.onExplicitUserPause()
+        }
         MediaDebugLogger.logPause(
             appContext,
             reason,
@@ -276,6 +347,7 @@ object MediaPlaybackCoordinator {
         }
         pendingToggleBeforePlaying = null
         pendingToggleSource = null
+        interruptionTracker.reset()
         activeWebViewRef?.get()?.let { wv ->
             VideoJsBridge.setVolumeMultiplier(wv, 1.0f)
             VideoJsBridge.pauseAll(wv, caller = "MediaPlaybackCoordinator.stopAndClose.${reason.name}")
