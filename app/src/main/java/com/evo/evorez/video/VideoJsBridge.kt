@@ -10,6 +10,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.evo.evorez.LocalDebugLog
 import com.evo.evorez.media.MediaDebugLogger
 import org.json.JSONObject
 import java.util.Collections
