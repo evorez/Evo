@@ -300,9 +300,7 @@ object VideoJsBridge {
             var pipCurrentTargetOrigin = '';
             var pipSavedScrollX = 0;
             var pipSavedScrollY = 0;
-            var pipStyleObserver = null;
             var pipResizeListener = null;
-            var pipApplyingGuard = false;
             var pipTargetEl = null;
 
             var evoPipActive = false;
@@ -405,6 +403,8 @@ object VideoJsBridge {
                                     hidden: document.hidden,
                                     vis: document.visibilityState,
                                     hasFocus: (typeof document.hasFocus === 'function') ? document.hasFocus() : null,
+                                    op: (this.offsetParent !== null),
+                                    pOp: !!(this.parentElement && this.parentElement.offsetParent !== null),
                                     pip: evoPipActive,
                                     keepAlive: keepAliveArmed,
                                     userPaused: pipUserPaused,
@@ -663,55 +663,6 @@ object VideoJsBridge {
                 return frames[0];
             }
 
-            function enforceTargetPipStyle(target) {
-                if (!target || !pipIsolationActive) return;
-                try {
-                    var cs = target.style;
-                    if (cs &&
-                        cs.getPropertyValue('position') === 'fixed' &&
-                        cs.getPropertyValue('width') === '100vw' &&
-                        cs.getPropertyValue('height') === '100vh' &&
-                        cs.getPropertyValue('object-fit') === 'contain' &&
-                        cs.getPropertyValue('z-index') === '2147483647'
-                    ) {
-                        return;
-                    }
-                } catch (_) {}
-                pipApplyingGuard = true;
-                try {
-                    if (typeof target.__evoSavedStyleAttr === 'undefined') {
-                        target.__evoSavedStyleAttr = target.getAttribute('style');
-                    }
-                    var st = target.style;
-                    st.setProperty('position', 'fixed', 'important');
-                    st.setProperty('inset', '0', 'important');
-                    st.setProperty('top', '0', 'important');
-                    st.setProperty('left', '0', 'important');
-                    st.setProperty('right', '0', 'important');
-                    st.setProperty('bottom', '0', 'important');
-                    st.setProperty('width', '100vw', 'important');
-                    st.setProperty('height', '100vh', 'important');
-                    st.setProperty('min-width', '0', 'important');
-                    st.setProperty('max-width', '100vw', 'important');
-                    st.setProperty('min-height', '0', 'important');
-                    st.setProperty('max-height', '100vh', 'important');
-                    st.setProperty('margin', '0', 'important');
-                    st.setProperty('padding', '0', 'important');
-                    st.setProperty('border', '0', 'important');
-                    st.setProperty('border-radius', '0', 'important');
-                    st.setProperty('transform', 'none', 'important');
-                    st.setProperty('translate', 'none', 'important');
-                    st.setProperty('scale', 'none', 'important');
-                    st.setProperty('object-fit', 'contain', 'important');
-                    st.setProperty('background', '#000000', 'important');
-                    st.setProperty('opacity', '1', 'important');
-                    st.setProperty('visibility', 'visible', 'important');
-                    st.setProperty('display', 'block', 'important');
-                    st.setProperty('z-index', '2147483647', 'important');
-                } catch (_) {}
-                pipApplyingGuard = false;
-            }
-
             function ensurePipStyleSheet() {
                 var existing = document.getElementById('__evo_pip_style');
                 if (existing) return existing;
@@ -720,10 +671,6 @@ object VideoJsBridge {
                 styleEl.textContent =
                     'html, body {' +
                         'background: #000000 !important;' +
-                        'margin: 0 !important;' +
-                        'padding: 0 !important;' +
-                        'width: 100vw !important;' +
-                        'height: 100vh !important;' +
                         'overflow: hidden !important;' +
                         'scrollbar-width: none !important;' +
                     '}' +
@@ -733,39 +680,21 @@ object VideoJsBridge {
                         'height: 0 !important;' +
                     '}' +
                     '[data-evo-pip-ancestor="1"] {' +
-                        'position: fixed !important;' +
-                        'inset: 0 !important;' +
-                        'top: 0 !important;' +
-                        'left: 0 !important;' +
-                        'right: 0 !important;' +
-                        'bottom: 0 !important;' +
-                        'width: 100vw !important;' +
-                        'height: 100vh !important;' +
-                        'min-width: 0 !important;' +
-                        'max-width: 100vw !important;' +
-                        'min-height: 0 !important;' +
-                        'max-height: 100vh !important;' +
-                        'margin: 0 !important;' +
-                        'padding: 0 !important;' +
-                        'border: 0 !important;' +
-                        'border-radius: 0 !important;' +
                         'transform: none !important;' +
                         'translate: none !important;' +
                         'scale: none !important;' +
                         'filter: none !important;' +
                         'backdrop-filter: none !important;' +
+                        'perspective: none !important;' +
                         'contain: none !important;' +
                         'clip-path: none !important;' +
-                        'overflow: hidden !important;' +
-                        'background: #000000 !important;' +
+                        'mask: none !important;' +
+                        '-webkit-mask: none !important;' +
+                        'isolation: auto !important;' +
+                        'overflow: visible !important;' +
                         'opacity: 1 !important;' +
                         'visibility: visible !important;' +
-                        'z-index: 2147483646 !important;' +
-                    '}' +
-                    '[data-evo-pip-ancestor="1"] > :not([data-evo-pip-ancestor="1"]):not([data-evo-pip-target="1"]) {' +
-                        'visibility: hidden !important;' +
-                        'opacity: 0 !important;' +
-                        'pointer-events: none !important;' +
+                        'z-index: 2147483647 !important;' +
                     '}' +
                     'video[data-evo-pip-target="1"], iframe[data-evo-pip-target="1"] {' +
                         'position: fixed !important;' +
@@ -805,16 +734,6 @@ object VideoJsBridge {
 
             function clearPipMarkersAndRestoreTargets() {
                 document.querySelectorAll('[data-evo-pip-target="1"]').forEach(function(el) {
-                    try {
-                        if (typeof el.__evoSavedStyleAttr !== 'undefined') {
-                            if (el.__evoSavedStyleAttr === null) {
-                                el.removeAttribute('style');
-                            } else {
-                                el.setAttribute('style', el.__evoSavedStyleAttr);
-                            }
-                            delete el.__evoSavedStyleAttr;
-                        }
-                    } catch (_) {}
                     el.removeAttribute('data-evo-pip-target');
                 });
                 document.querySelectorAll('[data-evo-pip-ancestor="1"]').forEach(function(el) {
@@ -834,7 +753,7 @@ object VideoJsBridge {
                 if (!target) return;
 
                 if (pipIsolationActive && pipTargetEl === target && document.contains(target)) {
-                    enforceTargetPipStyle(target);
+                    ensurePipStyleSheet();
                     return;
                 }
 
@@ -855,27 +774,11 @@ object VideoJsBridge {
                     p.setAttribute('data-evo-pip-ancestor', '1');
                     p = p.parentElement;
                 }
-                enforceTargetPipStyle(target);
-
-                if (pipStyleObserver) {
-                    try { pipStyleObserver.disconnect(); } catch (_) {}
-                }
-                try {
-                    pipStyleObserver = new MutationObserver(function() {
-                        if (!pipIsolationActive || pipApplyingGuard) return;
-                        if (pipTargetEl && document.contains(pipTargetEl)) {
-                            enforceTargetPipStyle(pipTargetEl);
-                        }
-                    });
-                    pipStyleObserver.observe(target, { attributes: true, attributeFilter: ['style'] });
-                } catch (_) {}
 
                 if (!pipResizeListener) {
                     pipResizeListener = function() {
                         if (!pipIsolationActive) return;
-                        if (pipTargetEl && document.contains(pipTargetEl)) {
-                            enforceTargetPipStyle(pipTargetEl);
-                        } else {
+                        if (!pipTargetEl || !document.contains(pipTargetEl)) {
                             applyPipIsolation(pipCurrentRole, pipCurrentTargetOrigin);
                         }
                     };
@@ -887,10 +790,6 @@ object VideoJsBridge {
                 var wasActive = pipIsolationActive;
                 pipIsolationActive = false;
                 pipTargetEl = null;
-                if (pipStyleObserver) {
-                    try { pipStyleObserver.disconnect(); } catch (_) {}
-                    pipStyleObserver = null;
-                }
                 if (pipResizeListener) {
                     try { window.removeEventListener('resize', pipResizeListener, true); } catch (_) {}
                     pipResizeListener = null;
@@ -1451,7 +1350,7 @@ object VideoJsBridge {
                 if (!s) {
                     s = document.createElement('style');
                     s.id = '__evo_pip_style';
-                    s.textContent = 'html,body{background:#000!important;margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;overflow:hidden!important}[data-evo-pip-ancestor="1"]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;transform:none!important;overflow:hidden!important;background:#000!important;z-index:2147483646!important}[data-evo-pip-ancestor="1"]>:not([data-evo-pip-ancestor="1"]):not([data-evo-pip-target="1"]){visibility:hidden!important;opacity:0!important;pointer-events:none!important}video[data-evo-pip-target="1"]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;transform:none!important;object-fit:contain!important;background:#000!important;display:block!important;visibility:visible!important;opacity:1!important;z-index:2147483647!important}';
+                    s.textContent = 'html,body{background:#000!important;overflow:hidden!important}[data-evo-pip-ancestor="1"]{transform:none!important;filter:none!important;backdrop-filter:none!important;contain:none!important;clip-path:none!important;overflow:visible!important;opacity:1!important;visibility:visible!important;z-index:2147483647!important}video[data-evo-pip-target="1"]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;transform:none!important;object-fit:contain!important;background:#000!important;display:block!important;visibility:visible!important;opacity:1!important;z-index:2147483647!important}';
                     (document.head || document.documentElement).appendChild(s);
                 }
                 target.setAttribute('data-evo-pip-target', '1');
@@ -1602,7 +1501,7 @@ object VideoJsBridge {
         val msgType = json.optString("type")
         if (msgType == "diagPause" || msgType == "diagPlay" || msgType == "diagMsAction" || msgType == "diagEvent" || msgType == "diagDomPause") {
             val detail = when (msgType) {
-                "diagPause" -> "evt=${json.optString("evt")},rafAge=${json.optInt("rafAge")},rect=${json.optString("rect")},win=${json.optString("win")},rs=${json.optInt("rs")},ns=${json.optInt("ns")},ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")} | stack=${json.optString("stack")}"
+                "diagPause" -> "evt=${json.optString("evt")},rafAge=${json.optInt("rafAge")},rect=${json.optString("rect")},win=${json.optString("win")},rs=${json.optInt("rs")},ns=${json.optInt("ns")},focus=${json.opt("hasFocus")},op=${json.optBoolean("op")},pOp=${json.optBoolean("pOp")},ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")} | stack=${json.optString("stack")}"
                 "diagPlay" -> "ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")} | stack=${json.optString("stack")}"
                 "diagMsAction" -> "action=${json.optString("action")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"
                 "diagEvent" -> "evt=${json.optString("event")},target=${json.optString("target")},blocked=${json.optBoolean("blocked")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"

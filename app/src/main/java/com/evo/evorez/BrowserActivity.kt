@@ -463,7 +463,17 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     wv === inlineWv ||
                     ((wv === activeWv || wv === mediaWv) && (prefs.backgroundAudioEnabled || inPipOrFullscreen))
                 )
-            (wv as? EvoWebView)?.keepVisibleInBackground = keepVis
+            val keepFocus = !isFinishing && (isAnyPipActive() || pipWv != null) && (
+                wv === pipWv ||
+                    wv === customWv ||
+                    wv === inlineWv ||
+                    wv === activeWv ||
+                    wv === mediaWv
+                )
+            (wv as? EvoWebView)?.let { evoWv ->
+                evoWv.keepVisibleInBackground = keepVis
+                evoWv.keepFocusedInPip = keepFocus
+            }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) continue
             try {
                 if (isImportant) {
