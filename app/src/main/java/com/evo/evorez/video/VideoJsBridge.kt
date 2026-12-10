@@ -303,14 +303,10 @@ object VideoJsBridge {
             var pipApplyingGuard = false;
             var pipTargetEl = null;
 
-            var pipTransitionGuardActive = false;
-            var pipGuardPersistent = false;
-            var pipGuardExpectPlaying = false;
+            var evoPipActive = false;
+            var evoUserIntentPlaying = false;
             var pipUserPaused = false;
             var keepAliveArmed = false;
-            var pipSavedRate = 1.0;
-            var pipGuardTimer = null;
-            var pipGuardStartedAt = 0;
             var pipVisibilityHookInstalled = false;
             var lastUserGestureAt = 0;
 
@@ -323,152 +319,131 @@ object VideoJsBridge {
                 } catch (_) {}
             });
 
-            function setVisibilitySpoof(enabled) {
+            // Install document-start visibility descriptors backed by native Document.prototype
+            // so PiP can keep document.hidden=false / visibilityState='visible' without races
+            // and cleanly restore native behavior as soon as PiP exits.
+            (function installDocumentVisibilityDescriptors() {
+                if (document.__evoVisDescriptorsInstalled) return;
+                document.__evoVisDescriptorsInstalled = true;
                 try {
-                    if (enabled) {
-                        if (!document.__evoVisSpoofed) {
-                            Object.defineProperty(document, 'hidden', {
-                                configurable: true,
-                                get: function() { return false; }
-                            });
-                            Object.defineProperty(document, 'visibilityState', {
-                                configurable: true,
-                                get: function() { return 'visible'; }
-                            });
-                            try {
-                                Object.defineProperty(document, 'webkitHidden', {
-                                    configurable: true,
-                                    get: function() { return false; }
-                                });
-                                Object.defineProperty(document, 'webkitVisibilityState', {
-                                    configurable: true,
-                                    get: function() { return 'visible'; }
-                                });
-                            } catch (_) {}
-                            try {
-                                if (typeof document.hasFocus === 'function' && !document.__evoOrigHasFocus) {
-                                    document.__evoOrigHasFocus = document.hasFocus;
-                                    document.hasFocus = function() { return true; };
-                                }
-                            } catch (_) {}
-                            document.__evoVisSpoofed = true;
-                        }
-                    } else if (document.__evoVisSpoofed) {
-                        try { delete document.hidden; } catch (_) {}
-                        try { delete document.visibilityState; } catch (_) {}
-                        try { delete document.webkitHidden; } catch (_) {}
-                        try { delete document.webkitVisibilityState; } catch (_) {}
-                        try {
-                            if (document.__evoOrigHasFocus) {
-                                document.hasFocus = document.__evoOrigHasFocus;
-                                delete document.__evoOrigHasFocus;
+                    var docProto = (typeof Document !== 'undefined' && Document.prototype) ? Document.prototype : null;
+                    var origHiddenDesc = docProto ? Object.getOwnPropertyDescriptor(docProto, 'hidden') : null;
+                    var origVisDesc = docProto ? Object.getOwnPropertyDescriptor(docProto, 'visibilityState') : null;
+                    var origWebkitHiddenDesc = docProto ? Object.getOwnPropertyDescriptor(docProto, 'webkitHidden') : null;
+                    var origWebkitVisDesc = docProto ? Object.getOwnPropertyDescriptor(docProto, 'webkitVisibilityState') : null;
+                    var origHasFocus = (docProto && typeof docProto.hasFocus === 'function')
+                        ? docProto.hasFocus
+                        : (typeof document.hasFocus === 'function' ? document.hasFocus : null);
+
+                    function isPipVisForced() {
+                        return !!(evoPipActive || window.__evoFallbackPipActive);
+                    }
+
+                    if (origHiddenDesc && origHiddenDesc.get) {
+                        Object.defineProperty(document, 'hidden', {
+                            configurable: true,
+                            get: function() {
+                                return isPipVisForced() ? false : origHiddenDesc.get.call(this);
                             }
-                        } catch (_) {}
-                        document.__evoVisSpoofed = false;
+                        });
+                    }
+                    if (origVisDesc && origVisDesc.get) {
+                        Object.defineProperty(document, 'visibilityState', {
+                            configurable: true,
+                            get: function() {
+                                return isPipVisForced() ? 'visible' : origVisDesc.get.call(this);
+                            }
+                        });
+                    }
+                    if (origWebkitHiddenDesc && origWebkitHiddenDesc.get) {
+                        Object.defineProperty(document, 'webkitHidden', {
+                            configurable: true,
+                            get: function() {
+                                return isPipVisForced() ? false : origWebkitHiddenDesc.get.call(this);
+                            }
+                        });
+                    }
+                    if (origWebkitVisDesc && origWebkitVisDesc.get) {
+                        Object.defineProperty(document, 'webkitVisibilityState', {
+                            configurable: true,
+                            get: function() {
+                                return isPipVisForced() ? 'visible' : origWebkitVisDesc.get.call(this);
+                            }
+                        });
+                    }
+                    if (origHasFocus) {
+                        document.hasFocus = function() {
+                            return isPipVisForced() ? true : origHasFocus.call(this);
+                        };
                     }
                 } catch (_) {}
-            }
+            })();
 
             function installVisibilityHook() {
                 if (pipVisibilityHookInstalled) return;
                 pipVisibilityHookInstalled = true;
-                var swallowIfGuarded = function(e) {
-                    var activeKeepAlive = false;
-                    if (keepAliveArmed && !pipUserPaused) {
+                var swallowIfInPip = function(e) {
+                    if (!evoPipActive && !window.__evoFallbackPipActive && keepAliveArmed && !pipUserPaused) {
                         var activeNow = pickActiveMedia();
                         if (activeNow && !activeNow.paused && !activeNow.ended && activeNow.readyState > 0) {
-                            activeKeepAlive = true;
-                            if (!pipTransitionGuardActive) {
-                                pipGuardStartedAt = Date.now();
-                                pipGuardExpectPlaying = true;
-                                pipTransitionGuardActive = true;
-                                if (!pipGuardPersistent && !pipGuardTimer) {
-                                    pipGuardTimer = setTimeout(function() {
-                                        endPipTransitionGuard();
-                                    }, 2000);
-                                }
-                            }
-                            setVisibilitySpoof(true);
+                            evoPipActive = true;
+                            evoUserIntentPlaying = true;
                         }
                     }
-                    if (activeKeepAlive ||
-                        (pipTransitionGuardActive && pipGuardExpectPlaying && !pipUserPaused) ||
-                        (window.__evoFallbackPipGuard && window.__evoFallbackPipExpect && !window.__evoFallbackPipUserPaused)) {
+                    if (evoPipActive || window.__evoFallbackPipActive) {
                         try { e.stopImmediatePropagation(); } catch (_) {}
+                        try { e.stopPropagation(); } catch (_) {}
                     }
                 };
                 ['visibilitychange', 'webkitvisibilitychange', 'blur', 'focusout', 'pagehide', 'freeze'].forEach(function(evtName) {
-                    try { window.addEventListener(evtName, swallowIfGuarded, true); } catch (_) {}
-                    try { document.addEventListener(evtName, swallowIfGuarded, true); } catch (_) {}
+                    try { window.addEventListener(evtName, swallowIfInPip, true); } catch (_) {}
+                    try { document.addEventListener(evtName, swallowIfInPip, true); } catch (_) {}
                 });
             }
             installVisibilityHook();
 
-            function beginPipTransitionGuard(expectPlaying, durationMs, persistent) {
+            function beginPipVisibility(expectPlaying) {
                 installVisibilityHook();
-                if (pipGuardTimer) {
-                    clearTimeout(pipGuardTimer);
-                    pipGuardTimer = null;
-                }
-                lastUserGestureAt = 0;
-                pipGuardStartedAt = Date.now();
-                pipGuardPersistent = !!persistent;
-                pipGuardExpectPlaying = !!expectPlaying;
+                evoPipActive = true;
+                evoUserIntentPlaying = !!expectPlaying;
                 pipUserPaused = !expectPlaying;
-                pipTransitionGuardActive = true;
-                if (pipGuardExpectPlaying) {
-                    var active = pickActiveMedia();
-                    if (active && typeof active.playbackRate === 'number' && isFinite(active.playbackRate) && active.playbackRate > 0.05) {
-                        pipSavedRate = active.playbackRate;
-                    }
-                    setVisibilitySpoof(true);
-                    if (active && active.paused && !active.ended) {
-                        resumeGuardedMediaIfNeeded(active, pipSavedRate);
-                    }
-                } else {
-                    setVisibilitySpoof(false);
-                }
-                if (!pipGuardPersistent) {
-                    var ms = Math.max(400, Math.min(4000, Number(durationMs) || 1600));
-                    pipGuardTimer = setTimeout(function() {
-                        endPipTransitionGuard();
-                    }, ms);
-                }
             }
 
-            function endPipTransitionGuard() {
-                if (pipGuardTimer) {
-                    clearTimeout(pipGuardTimer);
-                    pipGuardTimer = null;
-                }
-                pipGuardPersistent = false;
-                pipTransitionGuardActive = false;
-                setVisibilitySpoof(false);
+            function endPipVisibility() {
+                evoPipActive = false;
+                window.__evoFallbackPipActive = false;
             }
 
-            function resumeGuardedMediaIfNeeded(el, expectedRate) {
-                var target = el || pickActiveMedia();
-                if (!target || target.ended || pipUserPaused) return;
-                if (pipTransitionGuardActive && pipGuardExpectPlaying) {
-                    setVisibilitySpoof(true);
+            function getYtPlayer() {
+                try {
+                    var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+                    if (mp && (typeof mp.playVideo === 'function' || typeof mp.pauseVideo === 'function')) {
+                        return mp;
+                    }
+                } catch (_) {}
+                return null;
+            }
+
+            function playTargetClean(el) {
+                if (!el) return null;
+                var mp = getYtPlayer();
+                if (mp && typeof mp.playVideo === 'function') {
+                    try { mp.playVideo(); } catch (_) {}
                 }
-                var rate = (typeof expectedRate === 'number' && isFinite(expectedRate) && expectedRate > 0.05)
-                    ? expectedRate
-                    : pipSavedRate;
-                if (typeof rate === 'number' && isFinite(rate) && rate > 0.05 && Math.abs((target.playbackRate || 1) - rate) > 0.01) {
-                    try { target.playbackRate = rate; } catch (_) {}
+                if (el.paused || el.ended) {
+                    try { return el.play(); } catch (_) {}
                 }
-                if (target.paused) {
-                    try {
-                        var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
-                        if (mp && typeof mp.playVideo === 'function') {
-                            mp.playVideo();
-                        }
-                    } catch (_) {}
-                    try {
-                        var pr = target.play();
-                        if (pr && typeof pr.catch === 'function') pr.catch(function() {});
-                    } catch (_) {}
+                return null;
+            }
+
+            function pauseTargetClean(el) {
+                if (!el) return;
+                var mp = getYtPlayer();
+                if (mp && typeof mp.pauseVideo === 'function') {
+                    try { mp.pauseVideo(); } catch (_) {}
+                }
+                if (!el.paused) {
+                    try { el.pause(); } catch (_) {}
                 }
             }
 
@@ -800,19 +775,11 @@ object VideoJsBridge {
                     return;
                 }
                 if (action === 'beginPipTransition') {
-                    beginPipTransitionGuard(!!cmd.expectPlaying, cmd.durationMs, !!cmd.persistent);
+                    beginPipVisibility(!!cmd.expectPlaying);
                     return;
                 }
                 if (action === 'endPipTransition') {
-                    endPipTransitionGuard();
-                    return;
-                }
-                if (action === 'ensurePipPlaying') {
-                    if (!pipUserPaused) {
-                        pipGuardExpectPlaying = true;
-                        resumeGuardedMediaIfNeeded(el, Number(cmd.expectedRate));
-                    }
-                    postState(true, cmd.reqId || null);
+                    endPipVisibility();
                     return;
                 }
                 if (action === 'setVolume') {
@@ -838,30 +805,29 @@ object VideoJsBridge {
                     var deferredPost = false;
                     if (action === 'play') {
                         pipUserPaused = false;
-                        pipGuardExpectPlaying = true;
-                        var p = el.play();
+                        evoUserIntentPlaying = true;
+                        var p = playTargetClean(el);
                         if (p && typeof p.catch === 'function') p.catch(function() {});
                     } else if (action === 'pause') {
                         pipUserPaused = true;
-                        pipGuardExpectPlaying = false;
-                        endPipTransitionGuard();
-                        el.pause();
+                        evoUserIntentPlaying = false;
+                        pauseTargetClean(el);
                     } else if (action === 'pauseAll') {
                         pipUserPaused = true;
-                        pipGuardExpectPlaying = false;
-                        endPipTransitionGuard();
+                        evoUserIntentPlaying = false;
+                        endPipVisibility();
                         document.querySelectorAll('video, audio').forEach(function(item) {
-                            try { item.pause(); } catch (_) {}
+                            try { pauseTargetClean(item); } catch (_) {}
                         });
                     } else if (action === 'toggle') {
                         if (el.paused || el.ended) {
                             pipUserPaused = false;
-                            pipGuardExpectPlaying = true;
+                            evoUserIntentPlaying = true;
                             deferredPost = true;
                             var finishToggle = function() {
                                 postState(true, cmd.reqId || null);
                             };
-                            var pr = el.play();
+                            var pr = playTargetClean(el);
                             if (pr && typeof pr.then === 'function') {
                                 pr.then(function() {
                                     if (el.readyState > 0) {
@@ -887,9 +853,8 @@ object VideoJsBridge {
                             }
                         } else {
                             pipUserPaused = true;
-                            pipGuardExpectPlaying = false;
-                            endPipTransitionGuard();
-                            el.pause();
+                            evoUserIntentPlaying = false;
+                            pauseTargetClean(el);
                         }
                     } else if (action === 'seekBy') {
                         var delta = Number(cmd.delta) || 0;
@@ -914,9 +879,9 @@ object VideoJsBridge {
             document.addEventListener('play', function(e) {
                 if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {
                     bindMedia(e.target);
-                    pipUserPaused = false;
-                    if (typeof e.target.playbackRate === 'number' && isFinite(e.target.playbackRate) && e.target.playbackRate > 0.05) {
-                        pipSavedRate = e.target.playbackRate;
+                    if ((Date.now() - lastUserGestureAt) < 1000) {
+                        pipUserPaused = false;
+                        evoUserIntentPlaying = true;
                     }
                     if (pipIsolationActive && e.target.tagName === 'VIDEO' && e.target !== pipTargetEl) {
                         applyPipIsolation(pipCurrentRole, pipCurrentTargetOrigin);
@@ -925,31 +890,13 @@ object VideoJsBridge {
                 }
             }, true);
 
+            // Never call play() as a reaction to a 'pause' event; only track explicit user intent and report state.
             document.addEventListener('pause', function(e) {
                 if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {
                     bindMedia(e.target);
-                    var pausedTarget = e.target;
-                    var nowMs = Date.now();
-                    var genuineWebUserTap = !pipGuardPersistent &&
-                        lastUserGestureAt > (pipGuardStartedAt + 150) &&
-                        (nowMs - lastUserGestureAt) < 450;
-                    if (pipTransitionGuardActive && pipGuardExpectPlaying && !pipUserPaused && !pausedTarget.ended && !genuineWebUserTap) {
-                        setTimeout(function() {
-                            if (pipTransitionGuardActive && pipGuardExpectPlaying && !pipUserPaused && !pausedTarget.ended) {
-                                resumeGuardedMediaIfNeeded(pausedTarget, pipSavedRate);
-                            }
-                        }, 40);
-                        setTimeout(function() {
-                            if (pipTransitionGuardActive && pipGuardExpectPlaying && !pipUserPaused && !pausedTarget.ended) {
-                                resumeGuardedMediaIfNeeded(pickActiveMedia() || pausedTarget, pipSavedRate);
-                            }
-                        }, 180);
-                    } else if (!pipTransitionGuardActive && (nowMs - lastUserGestureAt) < 450) {
+                    if ((Date.now() - lastUserGestureAt) < 1000) {
                         pipUserPaused = true;
-                        pipGuardExpectPlaying = false;
-                    } else if (genuineWebUserTap) {
-                        pipUserPaused = true;
-                        pipGuardExpectPlaying = false;
+                        evoUserIntentPlaying = false;
                     }
                     postState(true);
                 }
@@ -1113,8 +1060,16 @@ object VideoJsBridge {
         if (webView == null) return
         val session = sessions[webView]
         val sentToFrames = dispatchFrameCommand(session, JSONObject().put("action", "play"))
-        if (!sentToFrames || session?.latestState?.isIframe != true) {
-            runMainFrameJs(webView, "var el = $ACTIVE_MEDIA_JS; if (el) { var p = el.play(); if (p && p.catch) p.catch(function(){}); }")
+        if (!sentToFrames) {
+            runMainFrameJs(
+                webView,
+                """
+                var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+                if (mp && typeof mp.playVideo === 'function') { try { mp.playVideo(); } catch(_) {} }
+                var el = $ACTIVE_MEDIA_JS;
+                if (el && (el.paused || el.ended)) { var p = el.play(); if (p && p.catch) p.catch(function(){}); }
+                """.trimIndent()
+            )
         }
     }
 
@@ -1122,8 +1077,16 @@ object VideoJsBridge {
         if (webView == null) return
         val session = sessions[webView]
         val sentToFrames = dispatchFrameCommand(session, JSONObject().put("action", "pause"))
-        if (!sentToFrames || session?.latestState?.isIframe != true) {
-            runMainFrameJs(webView, "var el = $ACTIVE_MEDIA_JS; if (el) el.pause();")
+        if (!sentToFrames) {
+            runMainFrameJs(
+                webView,
+                """
+                var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+                if (mp && typeof mp.pauseVideo === 'function') { try { mp.pauseVideo(); } catch(_) {} }
+                var el = $ACTIVE_MEDIA_JS;
+                if (el && !el.paused) el.pause();
+                """.trimIndent()
+            )
         }
     }
 
@@ -1131,8 +1094,17 @@ object VideoJsBridge {
         if (webView == null) return
         MediaDebugLogger.logBridgeCall(webView.context, "pauseAll", caller)
         val session = sessions[webView]
-        dispatchFrameCommand(session, JSONObject().put("action", "pauseAll"))
-        runMainFrameJs(webView, "document.querySelectorAll('video, audio').forEach(function(m){ try{ m.pause(); }catch(_){} });")
+        val sentToFrames = dispatchFrameCommand(session, JSONObject().put("action", "pauseAll"))
+        if (!sentToFrames) {
+            runMainFrameJs(
+                webView,
+                """
+                var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+                if (mp && typeof mp.pauseVideo === 'function') { try { mp.pauseVideo(); } catch(_) {} }
+                document.querySelectorAll('video, audio').forEach(function(m){ try{ m.pause(); }catch(_){} });
+                """.trimIndent()
+            )
+        }
     }
 
     fun setVolumeMultiplier(webView: WebView?, multiplier01: Float) {
@@ -1381,45 +1353,7 @@ object VideoJsBridge {
         runMainFrameJs(
             webView,
             """
-            if (!window.__evoFallbackPipHooks) {
-                window.__evoFallbackPipHooks = true;
-                var swallow = function(e) {
-                    if (window.__evoFallbackPipGuard && window.__evoFallbackPipExpect && !window.__evoFallbackPipUserPaused) {
-                        try { e.stopImmediatePropagation(); } catch (_) {}
-                    }
-                };
-                ['visibilitychange', 'webkitvisibilitychange', 'blur', 'focusout', 'pagehide'].forEach(function(ev) {
-                    try { window.addEventListener(ev, swallow, true); } catch (_) {}
-                    try { document.addEventListener(ev, swallow, true); } catch (_) {}
-                });
-            }
-            window.__evoFallbackPipExpect = $expectPlaying;
-            window.__evoFallbackPipUserPaused = ${!expectPlaying};
-            window.__evoFallbackPipPersistent = $persistent;
-            window.__evoFallbackPipGuard = true;
-            if (window.__evoFallbackPipTimer) {
-                clearTimeout(window.__evoFallbackPipTimer);
-                window.__evoFallbackPipTimer = null;
-            }
-            if ($expectPlaying) {
-                try {
-                    if (!document.__evoVisSpoofed) {
-                        Object.defineProperty(document, 'hidden', { configurable: true, get: function() { return false; } });
-                        Object.defineProperty(document, 'visibilityState', { configurable: true, get: function() { return 'visible'; } });
-                        document.__evoVisSpoofed = true;
-                    }
-                } catch (_) {}
-                var activeEl = $ACTIVE_MEDIA_JS;
-                if (activeEl && activeEl.paused && !activeEl.ended) {
-                    var rp = activeEl.play();
-                    if (rp && rp.catch) rp.catch(function(){});
-                }
-            }
-            if (!$persistent) {
-                window.__evoFallbackPipTimer = setTimeout(function() {
-                    window.__evoFallbackPipGuard = false;
-                }, $durationMs);
-            }
+            window.__evoFallbackPipActive = true;
             """.trimIndent()
         )
     }
@@ -1431,63 +1365,9 @@ object VideoJsBridge {
         runMainFrameJs(
             webView,
             """
-            if (window.__evoFallbackPipTimer) {
-                clearTimeout(window.__evoFallbackPipTimer);
-                window.__evoFallbackPipTimer = null;
-            }
-            window.__evoFallbackPipPersistent = false;
-            window.__evoFallbackPipGuard = false;
-            window.__evoFallbackPipExpect = false;
-            try {
-                if (document.__evoVisSpoofed) {
-                    delete document.hidden;
-                    delete document.visibilityState;
-                    delete document.webkitHidden;
-                    delete document.webkitVisibilityState;
-                    if (document.__evoOrigHasFocus) {
-                        document.hasFocus = document.__evoOrigHasFocus;
-                        delete document.__evoOrigHasFocus;
-                    }
-                    document.__evoVisSpoofed = false;
-                }
-            } catch (_) {}
+            window.__evoFallbackPipActive = false;
             """.trimIndent()
         )
-    }
-
-    fun ensurePipPlayingIfNeeded(webView: WebView?, expectedRate: Float = 1.0f) {
-        if (webView == null) return
-        val safeRate = if (expectedRate.isFinite() && expectedRate > 0.05f) expectedRate else 1.0f
-        val session = sessions[webView]
-        val sent = dispatchFrameCommand(
-            session,
-            JSONObject()
-                .put("action", "ensurePipPlaying")
-                .put("expectedRate", safeRate.toDouble())
-        )
-        if (!sent || session?.latestState?.isIframe != true) {
-            runMainFrameJs(
-                webView,
-                """
-                var el = $ACTIVE_MEDIA_JS;
-                if (el && !el.ended && !window.__evoFallbackPipUserPaused) {
-                    if ($safeRate > 0.05 && Math.abs((el.playbackRate || 1) - $safeRate) > 0.01) {
-                        el.playbackRate = $safeRate;
-                    }
-                    if (el.paused) {
-                        try {
-                            var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
-                            if (mp && typeof mp.playVideo === 'function') {
-                                mp.playVideo();
-                            }
-                        } catch (_) {}
-                        var p = el.play();
-                        if (p && p.catch) p.catch(function(){});
-                    }
-                }
-                """.trimIndent()
-            )
-        }
     }
 
     fun requestFullscreen(webView: WebView?, callback: (String) -> Unit) {
