@@ -340,7 +340,6 @@ class CustomTabActivity : AppCompatActivity() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             runCatching {
                 WebViewCompatAddScriptCompat.addDocumentStart(webView, AdBlockEngine.buildDocumentStartScript())
-                WebViewCompatAddScriptCompat.addDocumentStart(webView, VideoJsBridge.VIDEO_QUALITY_1080P60_SCRIPT)
             }
         }
 

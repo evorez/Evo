@@ -6869,7 +6869,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             WebViewCompat.addDocumentStartJavaScript(wv, documentStartScript, setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(wv, scrollCaptureScript, setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(wv, blobFilenameCaptureScript, setOf("*"))
-            WebViewCompat.addDocumentStartJavaScript(wv, VideoJsBridge.VIDEO_QUALITY_1080P60_SCRIPT, setOf("*"))
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
@@ -7022,7 +7021,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                     view?.evaluateJavascript(documentStartScript, null)
                     view?.evaluateJavascript(scrollCaptureScript, null)
-                    view?.evaluateJavascript(VideoJsBridge.VIDEO_QUALITY_1080P60_SCRIPT, null)
                 }
                 if (tabRef.groupId != null && tabRef.groupId == activeTab()?.groupId) {
                     updateGroupTabChipState(tabRef)
