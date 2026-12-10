@@ -319,6 +319,32 @@ object VideoJsBridge {
             var diagMsCount = 0;
             var diagEventCount = 0;
             var diagDomPauseCount = 0;
+            var lastRafAt = 0;
+            var rafProbeRunning = false;
+
+            function tickRafProbe() {
+                if (!evoPipActive && !keepAliveArmed && !window.__evoFallbackPipActive) {
+                    rafProbeRunning = false;
+                    return;
+                }
+                lastRafAt = Date.now();
+                try {
+                    if (typeof requestAnimationFrame === 'function') {
+                        requestAnimationFrame(tickRafProbe);
+                    } else {
+                        rafProbeRunning = false;
+                    }
+                } catch (_) {
+                    rafProbeRunning = false;
+                }
+            }
+
+            function ensureRafProbe() {
+                if (rafProbeRunning) return;
+                if (!evoPipActive && !keepAliveArmed && !window.__evoFallbackPipActive) return;
+                rafProbeRunning = true;
+                tickRafProbe();
+            }
 
             function sendDiag(payload) {
                 try {
@@ -341,7 +367,7 @@ object VideoJsBridge {
                 return out.join(' <- ').slice(0, 950);
             }
 
-            // Step 1 diagnostic: wrap HTMLMediaElement.prototype.pause & .play to capture exact JS stack trace.
+            // Step 1 diagnostic: wrap HTMLMediaElement.prototype.pause & .play to capture exact JS stack trace + DOM event.
             (function installPauseStackDiag() {
                 try {
                     if (typeof HTMLMediaElement === 'undefined' || !HTMLMediaElement.prototype) return;
@@ -351,13 +377,34 @@ object VideoJsBridge {
                     var origPause = proto.pause;
                     proto.pause = function() {
                         try {
-                            if (diagPauseCount < 15 && !this.ended) {
+                            if (diagPauseCount < 5 && !this.ended) {
                                 diagPauseCount++;
                                 var st = '';
                                 try { st = compactStack(new Error('evo_pause_trace').stack); } catch (_) {}
+                                var evtType = 'none';
+                                var evtTarget = 'none';
+                                try {
+                                    var we = window.event;
+                                    if (we) {
+                                        evtType = String(we.type || 'none');
+                                        var wt = we.target;
+                                        evtTarget = (wt === window) ? 'win' : ((wt === document) ? 'doc' : ((wt && wt.tagName) ? wt.tagName : 'obj'));
+                                    }
+                                } catch (_) {}
+                                var rectStr = '0x0';
+                                try {
+                                    var r = this.getBoundingClientRect();
+                                    rectStr = Math.round(r.width) + 'x' + Math.round(r.height) + '@' + Math.round(r.left) + ',' + Math.round(r.top);
+                                } catch (_) {}
                                 sendDiag({
                                     type: 'diagPause',
                                     stack: st,
+                                    evt: evtType + '@' + evtTarget,
+                                    rafAge: lastRafAt ? (Date.now() - lastRafAt) : -1,
+                                    rect: rectStr,
+                                    win: window.innerWidth + 'x' + window.innerHeight,
+                                    rs: this.readyState,
+                                    ns: this.networkState,
                                     hidden: document.hidden,
                                     vis: document.visibilityState,
                                     hasFocus: (typeof document.hasFocus === 'function') ? document.hasFocus() : null,
@@ -373,7 +420,7 @@ object VideoJsBridge {
                     var origPlay = proto.play;
                     proto.play = function() {
                         try {
-                            if (diagPlayCount < 15 && (evoPipActive || keepAliveArmed || window.__evoFallbackPipActive)) {
+                            if (diagPlayCount < 5 && (evoPipActive || keepAliveArmed || window.__evoFallbackPipActive)) {
                                 diagPlayCount++;
                                 var st = '';
                                 try { st = compactStack(new Error('evo_play_trace').stack); } catch (_) {}
@@ -529,6 +576,7 @@ object VideoJsBridge {
                 evoPipActive = true;
                 evoUserIntentPlaying = !!expectPlaying;
                 pipUserPaused = !expectPlaying;
+                ensureRafProbe();
                 if (!wasAlreadyActive) {
                     lastUserGestureAt = 0;
                     pipWasPlayingBeforeEntry = !!expectPlaying;
@@ -903,6 +951,7 @@ object VideoJsBridge {
                 }
                 if (action === 'setKeepAlive') {
                     keepAliveArmed = !!cmd.enabled;
+                    if (keepAliveArmed) ensureRafProbe();
                     return;
                 }
                 if (action === 'enterPipIsolation') {
@@ -1600,7 +1649,7 @@ object VideoJsBridge {
         val msgType = json.optString("type")
         if (msgType == "diagPause" || msgType == "diagPlay" || msgType == "diagMsAction" || msgType == "diagEvent" || msgType == "diagDomPause") {
             val detail = when (msgType) {
-                "diagPause" -> "ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")},vis=${json.optString("vis")},focus=${json.opt("hasFocus")} | stack=${json.optString("stack")}"
+                "diagPause" -> "evt=${json.optString("evt")},rafAge=${json.optInt("rafAge")},rect=${json.optString("rect")},win=${json.optString("win")},rs=${json.optInt("rs")},ns=${json.optInt("ns")},ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")} | stack=${json.optString("stack")}"
                 "diagPlay" -> "ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")} | stack=${json.optString("stack")}"
                 "diagMsAction" -> "action=${json.optString("action")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"
                 "diagEvent" -> "evt=${json.optString("event")},target=${json.optString("target")},blocked=${json.optBoolean("blocked")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"
