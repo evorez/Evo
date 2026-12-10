@@ -2059,7 +2059,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             } else if (!isFullscreenVideoActive()) {
                 setImmersiveSystemBars(false)
             }
-        } else {
+        } else if (!isInPictureInPictureMode) {
             clearWindowBrightnessOverride()
         }
     }
@@ -2118,6 +2118,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             val activeWv = activeWebView()
             VideoJsBridge.setBackgroundKeepAlive(activeWv, false)
             VideoJsBridge.endPipTransition(activeWv)
+            if (!pipSessionActive && activeWv != null) {
+                VideoJsBridge.pauseAll(activeWv, caller = "BrowserActivity.onStopNonPip")
+            }
         }
         if (pipSessionActive) {
             pipUserIntentPlaying = false
@@ -8247,14 +8250,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     persistent = true
                 )
             }
+            binding.browserFrameWrapper.visibility = View.VISIBLE
+            binding.webContainer.visibility = View.VISIBLE
+            binding.fullscreenVideoContainer.bringToFront()
             hideAllChromeForPip()
             val params = buildPipParams(computePipAspectRatio(), sourceRect, isPlaying)
             val entered = enterPictureInPictureMode(params)
-            if (entered) {
-                binding.browserFrameWrapper.visibility = View.VISIBLE
-                binding.webContainer.visibility = View.VISIBLE
-                binding.fullscreenVideoContainer.bringToFront()
-            } else {
+            if (!entered) {
                 pipTransitionOwnerWebView = null
                 pipUserIntentPlaying = false
                 lastAppliedPipPlayingState = null
@@ -8630,6 +8632,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         activeTab()?.let { prev ->
             if (prev !== targetTab && !prev.isHome && prev.webView != null) {
                 captureTabThumbnail(prev)
+                if (!prefs.backgroundAudioEnabled &&
+                    prev !== inlinePipOwnerTab &&
+                    prev !== customVideoOwnerTab
+                ) {
+                    VideoJsBridge.pauseAll(prev.webView, caller = "BrowserActivity.switchToTab")
+                }
             }
         }
         activeTabIndex = index

@@ -309,6 +309,9 @@ object VideoJsBridge {
             var keepAliveArmed = false;
             var pipVisibilityHookInstalled = false;
             var lastUserGestureAt = 0;
+            var pipWasPlayingBeforeEntry = false;
+            var pipSafetyNetUsed = false;
+            var pipSafetyNetDeadline = 0;
 
             function markUserGesture() {
                 lastUserGestureAt = Date.now();
@@ -319,76 +322,70 @@ object VideoJsBridge {
                 } catch (_) {}
             });
 
-            // Install document-start visibility descriptors backed by native Document.prototype
-            // so PiP can keep document.hidden=false / visibilityState='visible' without races
-            // and cleanly restore native behavior as soon as PiP exits.
-            (function installDocumentVisibilityDescriptors() {
+            // Always-on document-start visibility spoof (runs via WebViewCompat.addDocumentStartJavaScript
+            // before any page/YouTube script on every page load, preventing any PiP-entry visibility race).
+            (function installDocumentVisibilitySpoof() {
                 if (document.__evoVisDescriptorsInstalled) return;
                 document.__evoVisDescriptorsInstalled = true;
                 try {
                     var docProto = (typeof Document !== 'undefined' && Document.prototype) ? Document.prototype : null;
-                    var origHiddenDesc = docProto ? Object.getOwnPropertyDescriptor(docProto, 'hidden') : null;
-                    var origVisDesc = docProto ? Object.getOwnPropertyDescriptor(docProto, 'visibilityState') : null;
-                    var origWebkitHiddenDesc = docProto ? Object.getOwnPropertyDescriptor(docProto, 'webkitHidden') : null;
-                    var origWebkitVisDesc = docProto ? Object.getOwnPropertyDescriptor(docProto, 'webkitVisibilityState') : null;
-                    var origHasFocus = (docProto && typeof docProto.hasFocus === 'function')
-                        ? docProto.hasFocus
-                        : (typeof document.hasFocus === 'function' ? document.hasFocus : null);
 
-                    function isPipVisForced() {
-                        return !!(evoPipActive || window.__evoFallbackPipActive);
+                    function defineVisProp(target, prop, getter) {
+                        if (!target) return;
+                        try {
+                            var desc = Object.getOwnPropertyDescriptor(target, prop);
+                            if (!desc || desc.configurable) {
+                                Object.defineProperty(target, prop, {
+                                    configurable: true,
+                                    get: getter
+                                });
+                            }
+                        } catch (_) {}
                     }
 
-                    if (origHiddenDesc && origHiddenDesc.get) {
-                        Object.defineProperty(document, 'hidden', {
-                            configurable: true,
-                            get: function() {
-                                return isPipVisForced() ? false : origHiddenDesc.get.call(this);
-                            }
-                        });
+                    var getFalse = function() { return false; };
+                    var getVisible = function() { return 'visible'; };
+                    var alwaysHasFocus = function() { return true; };
+
+                    defineVisProp(docProto, 'hidden', getFalse);
+                    defineVisProp(docProto, 'webkitHidden', getFalse);
+                    defineVisProp(docProto, 'visibilityState', getVisible);
+                    defineVisProp(docProto, 'webkitVisibilityState', getVisible);
+                    if (docProto) {
+                        try { docProto.hasFocus = alwaysHasFocus; } catch (_) {}
                     }
-                    if (origVisDesc && origVisDesc.get) {
-                        Object.defineProperty(document, 'visibilityState', {
-                            configurable: true,
-                            get: function() {
-                                return isPipVisForced() ? 'visible' : origVisDesc.get.call(this);
-                            }
-                        });
-                    }
-                    if (origWebkitHiddenDesc && origWebkitHiddenDesc.get) {
-                        Object.defineProperty(document, 'webkitHidden', {
-                            configurable: true,
-                            get: function() {
-                                return isPipVisForced() ? false : origWebkitHiddenDesc.get.call(this);
-                            }
-                        });
-                    }
-                    if (origWebkitVisDesc && origWebkitVisDesc.get) {
-                        Object.defineProperty(document, 'webkitVisibilityState', {
-                            configurable: true,
-                            get: function() {
-                                return isPipVisForced() ? 'visible' : origWebkitVisDesc.get.call(this);
-                            }
-                        });
-                    }
-                    if (origHasFocus) {
-                        document.hasFocus = function() {
-                            return isPipVisForced() ? true : origHasFocus.call(this);
-                        };
-                    }
+
+                    defineVisProp(document, 'hidden', getFalse);
+                    defineVisProp(document, 'webkitHidden', getFalse);
+                    defineVisProp(document, 'visibilityState', getVisible);
+                    defineVisProp(document, 'webkitVisibilityState', getVisible);
+                    try { document.hasFocus = alwaysHasFocus; } catch (_) {}
                 } catch (_) {}
             })();
+
+            function hasActivePlayingVideo() {
+                try {
+                    var all = document.querySelectorAll('video');
+                    for (var i = 0; i < all.length; i++) {
+                        var v = all[i];
+                        if (v && !v.paused && !v.ended && v.readyState > 0) return true;
+                    }
+                } catch (_) {}
+                return false;
+            }
 
             function installVisibilityHook() {
                 if (pipVisibilityHookInstalled) return;
                 pipVisibilityHookInstalled = true;
                 var swallowIfInPip = function(e) {
-                    if (!evoPipActive && !window.__evoFallbackPipActive && keepAliveArmed && !pipUserPaused) {
-                        var activeNow = pickActiveMedia();
-                        if (activeNow && !activeNow.paused && !activeNow.ended && activeNow.readyState > 0) {
-                            evoPipActive = true;
-                            evoUserIntentPlaying = true;
-                        }
+                    var inFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
+                    if (!evoPipActive && !window.__evoFallbackPipActive && !pipUserPaused &&
+                        (keepAliveArmed || inFullscreen) && hasActivePlayingVideo()) {
+                        evoPipActive = true;
+                        evoUserIntentPlaying = true;
+                        pipWasPlayingBeforeEntry = true;
+                        pipSafetyNetUsed = false;
+                        pipSafetyNetDeadline = Date.now() + 1000;
                     }
                     if (evoPipActive || window.__evoFallbackPipActive) {
                         try { e.stopImmediatePropagation(); } catch (_) {}
@@ -404,14 +401,31 @@ object VideoJsBridge {
 
             function beginPipVisibility(expectPlaying) {
                 installVisibilityHook();
+                var wasAlreadyActive = evoPipActive;
                 evoPipActive = true;
                 evoUserIntentPlaying = !!expectPlaying;
                 pipUserPaused = !expectPlaying;
+                if (!wasAlreadyActive) {
+                    pipWasPlayingBeforeEntry = !!expectPlaying;
+                    pipSafetyNetUsed = false;
+                    pipSafetyNetDeadline = Date.now() + 1000;
+                }
+                if (expectPlaying && !pipUserPaused && !pipSafetyNetUsed) {
+                    var activeEl = pickActiveMedia();
+                    if (activeEl && activeEl.paused && !activeEl.ended) {
+                        pipSafetyNetUsed = true;
+                        var p = playTargetClean(activeEl);
+                        if (p && typeof p.catch === 'function') p.catch(function() {});
+                    }
+                }
             }
 
             function endPipVisibility() {
                 evoPipActive = false;
                 window.__evoFallbackPipActive = false;
+                pipWasPlayingBeforeEntry = false;
+                pipSafetyNetUsed = false;
+                pipSafetyNetDeadline = 0;
             }
 
             function getYtPlayer() {
@@ -810,10 +824,12 @@ object VideoJsBridge {
                         if (p && typeof p.catch === 'function') p.catch(function() {});
                     } else if (action === 'pause') {
                         pipUserPaused = true;
+                        pipSafetyNetUsed = true;
                         evoUserIntentPlaying = false;
                         pauseTargetClean(el);
                     } else if (action === 'pauseAll') {
                         pipUserPaused = true;
+                        pipSafetyNetUsed = true;
                         evoUserIntentPlaying = false;
                         endPipVisibility();
                         document.querySelectorAll('video, audio').forEach(function(item) {
@@ -853,6 +869,7 @@ object VideoJsBridge {
                             }
                         } else {
                             pipUserPaused = true;
+                            pipSafetyNetUsed = true;
                             evoUserIntentPlaying = false;
                             pauseTargetClean(el);
                         }
@@ -890,13 +907,27 @@ object VideoJsBridge {
                 }
             }, true);
 
-            // Never call play() as a reaction to a 'pause' event; only track explicit user intent and report state.
+            // One-time safety net: if a video that was playing right before entering PiP gets paused
+            // within 1s of PiP entry without a user tap, call play() at most ONCE per PiP entry.
             document.addEventListener('pause', function(e) {
                 if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {
                     bindMedia(e.target);
-                    if ((Date.now() - lastUserGestureAt) < 1000) {
+                    var nowMs = Date.now();
+                    var userTapped = (nowMs - lastUserGestureAt) < 1000;
+                    if (userTapped) {
                         pipUserPaused = true;
+                        pipSafetyNetUsed = true;
                         evoUserIntentPlaying = false;
+                    } else if ((evoPipActive || window.__evoFallbackPipActive) &&
+                        pipWasPlayingBeforeEntry &&
+                        !pipUserPaused &&
+                        !pipSafetyNetUsed &&
+                        nowMs <= pipSafetyNetDeadline &&
+                        !e.target.ended
+                    ) {
+                        pipSafetyNetUsed = true;
+                        var pr = playTargetClean(e.target);
+                        if (pr && typeof pr.catch === 'function') pr.catch(function() {});
                     }
                     postState(true);
                 }
