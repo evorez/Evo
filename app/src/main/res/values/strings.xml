@@ -379,6 +379,7 @@
     <string name="pip_disabled_in_settings">Picture-in-Picture is turned off in Media &amp; playback settings.</string>
     <string name="pip_blocked_for_site">Picture-in-Picture is blocked for this site.</string>
     <string name="pip_no_video_found">No active video found on this page.</string>
+    <string name="pip_fullscreen_required">Enter fullscreen video first to open Picture-in-Picture.</string>
     <string name="media_settings_title">Media &amp; playback</string>
     <string name="media_settings_subtitle">Picture-in-Picture, background playback, and website media rules.</string>
 </resources>

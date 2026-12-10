@@ -285,7 +285,7 @@ object VideoJsBridge {
                 var now = Date.now();
                 var el = pickActiveMedia();
                 var st = readState(el);
-                if (!force && !reqId && st.isPlaying === lastSentPlaying && (now - lastSentAt) < 400) {
+                if (!force && !reqId && st.isPlaying === lastSentPlaying && (now - lastSentAt) < 2000) {
                     return;
                 }
                 lastSentAt = now;
@@ -303,7 +303,7 @@ object VideoJsBridge {
                     el.__evoBaseVol = el.volume;
                     try { el.volume = Math.max(0, Math.min(1, el.__evoBaseVol * volumeScale)); } catch (_) {}
                 }
-                ['play', 'playing', 'pause', 'ended', 'loadedmetadata', 'emptied'].forEach(function(evt) {
+                ['play', 'playing', 'pause', 'ended', 'loadedmetadata', 'seeked', 'emptied'].forEach(function(evt) {
                     el.addEventListener(evt, function() { postState(true); }, true);
                 });
                 el.addEventListener('timeupdate', function() { postState(false); }, true);

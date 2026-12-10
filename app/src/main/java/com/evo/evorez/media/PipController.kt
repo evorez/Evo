@@ -27,6 +27,11 @@ import com.evo.evorez.video.VideoJsBridge
 /**
  * Coordinates Android native Picture-in-Picture (API 26+, Auto-Enter API 31+),
  * RemoteActions, fullscreen restoration, screen-lock handling, and WebView visibility.
+ *
+ * Video-only guarantee:
+ * PiP entry is strictly gated on a mounted HTML5 fullscreen custom video View
+ * (`WebChromeClient.onShowCustomView` -> `fullscreenVideoContainer`), preventing the
+ * underlying webpage, headers, URL bars, or recommendations from rendering in PiP.
  */
 class PipController(
     private val host: Host,
@@ -52,13 +57,27 @@ class PipController(
         fun onPipBlockedMessage(message: String)
     }
 
+    private data class PipParamsSignature(
+        val isPlaying: Boolean,
+        val isSeekable: Boolean,
+        val seekIntervalSec: Int,
+        val autoEnterEnabled: Boolean,
+        val aspectNum: Int,
+        val aspectDen: Int,
+        val rectLeft: Int,
+        val rectTop: Int,
+        val rectRight: Int,
+        val rectBottom: Int
+    )
+
     val sessionManager = PipSessionManager()
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingManualPipTabId: String? = null
     private var screenReceiverRegistered = false
+    private var lastAppliedSignature: PipParamsSignature? = null
 
-    private val pendingInlineFallbackRunnable = Runnable {
+    private val pendingFullscreenTimeoutRunnable = Runnable {
         val tabId = pendingManualPipTabId ?: return@Runnable
         pendingManualPipTabId = null
         if (host.activity.isFinishing || host.activity.isDestroyed) return@Runnable
@@ -66,7 +85,8 @@ class PipController(
         if (host.customVideoView() != null) {
             enterPipForFullscreen(tabId)
         } else {
-            enterPipForInline(tabId)
+            MediaDiagnostics.record("pip_manual", "fullscreen_promotion_timeout")
+            host.onPipBlockedMessage(host.activity.getString(R.string.pip_fullscreen_required))
         }
     }
 
@@ -107,8 +127,9 @@ class PipController(
     }
 
     fun unregisterLifecycleReceivers() {
-        mainHandler.removeCallbacks(pendingInlineFallbackRunnable)
+        mainHandler.removeCallbacks(pendingFullscreenTimeoutRunnable)
         pendingManualPipTabId = null
+        lastAppliedSignature = null
         if (!screenReceiverRegistered) return
         try {
             host.activity.unregisterReceiver(screenReceiver)
@@ -144,29 +165,30 @@ class PipController(
         if (ownerId == tabId || (ownerId == null && tabId == host.activeTabId())) {
             sessionManager.onPlaybackStateUpdated(state.isPlaying)
         }
-        if (tabId == host.activeTabId() || ownerId == tabId) {
-            syncAutoEnterParams()
-        }
         if (sessionManager.isActive() && ownerId == tabId) {
             updateActivePipParams(webView, state)
+        } else if (tabId == host.activeTabId() || ownerId == tabId) {
+            syncAutoEnterParams()
         }
     }
 
     fun onUserPlayPauseIntent(expectPlaying: Boolean) {
         sessionManager.onUserPlayPauseCommand(expectPlaying)
-        syncAutoEnterParams()
         if (sessionManager.isActive()) {
             val ownerId = sessionManager.current().owner?.tabId ?: return
             val wv = host.tabForId(ownerId)?.first ?: return
             updateActivePipParams(wv, VideoJsBridge.getCachedPlaybackState(wv))
+        } else {
+            syncAutoEnterParams()
         }
     }
 
     fun onFullscreenVideoEntered(tabId: String) {
         sessionManager.onFullscreenStateChanged(true)
+        lastAppliedSignature = null
         MediaDiagnostics.record("pip_fs", "fullscreen_entered")
         if (pendingManualPipTabId == tabId) {
-            mainHandler.removeCallbacks(pendingInlineFallbackRunnable)
+            mainHandler.removeCallbacks(pendingFullscreenTimeoutRunnable)
             pendingManualPipTabId = null
             enterPipForFullscreen(tabId)
             return
@@ -176,6 +198,7 @@ class PipController(
 
     fun onFullscreenVideoExited() {
         sessionManager.onFullscreenStateChanged(false)
+        lastAppliedSignature = null
         MediaDiagnostics.record("pip_fs", "fullscreen_exited")
         syncAutoEnterParams()
     }
@@ -211,29 +234,21 @@ class PipController(
             return
         }
 
+        // Video-only enforcement: request native HTML5 fullscreen once so Chromium mounts the
+        // dedicated video custom View. Never fall back to rendering the full webpage inside PiP.
         val profile = WebsiteMediaAdapter.classifyHost(tabHost, host.activeTabUrl())
         VideoJsBridge.clearDisablePipIfNeeded(wv, profile)
-
-        // When activation mode prefers fullscreen (recommended default), promote once on explicit click
-        // so Chromium renders via Hardware-accelerated CustomView; fall back cleanly to inline PiP if needed.
-        if (settings.pipActivationMode == MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY ||
-            WebsiteMediaAdapter.shouldPreferFullscreenPromotionOnManualPip(profile)
-        ) {
-            if (settings.pipActivationMode != MediaSettingsRepository.PipActivationMode.ANY_ELIGIBLE_VIDEO) {
-                pendingManualPipTabId = tabId
-                mainHandler.removeCallbacks(pendingInlineFallbackRunnable)
-                mainHandler.postDelayed(pendingInlineFallbackRunnable, FULLSCREEN_PROMOTION_TIMEOUT_MS)
-                VideoJsBridge.requestFullscreenForPip(wv, profile) { result ->
-                    if (result == "none" && pendingManualPipTabId == tabId) {
-                        mainHandler.removeCallbacks(pendingInlineFallbackRunnable)
-                        pendingManualPipTabId = null
-                        enterPipForInline(tabId)
-                    }
-                }
-                return
+        pendingManualPipTabId = tabId
+        mainHandler.removeCallbacks(pendingFullscreenTimeoutRunnable)
+        mainHandler.postDelayed(pendingFullscreenTimeoutRunnable, FULLSCREEN_PROMOTION_TIMEOUT_MS)
+        VideoJsBridge.requestFullscreenForPip(wv, profile) { result ->
+            MediaDiagnostics.record("pip_manual", "request_fs_result=$result")
+            if (result == "none" && pendingManualPipTabId == tabId) {
+                mainHandler.removeCallbacks(pendingFullscreenTimeoutRunnable)
+                pendingManualPipTabId = null
+                host.onPipBlockedMessage(host.activity.getString(R.string.pip_fullscreen_required))
             }
         }
-        enterPipForInline(tabId)
     }
 
     fun onUserLeaveHint() {
@@ -250,25 +265,29 @@ class PipController(
         val tabHost = host.activeTabHost()
         if (!settings.isPipAllowedForHost(tabHost)) return
 
+        // Strictly require a mounted fullscreen custom video View so webpages never leak into PiP.
         val inFullscreen = host.customVideoView() != null
         val wv = host.activeWebView() ?: return
         val state = VideoJsBridge.getCachedPlaybackState(wv)
         if (!isEligibleForAutomaticPip(inFullscreen, state)) return
 
-        if (inFullscreen) {
-            enterPipForFullscreen(tabId)
-        } else {
-            enterPipForInline(tabId)
-        }
+        enterPipForFullscreen(tabId)
     }
 
     fun onPictureInPictureModeChanged(isInPip: Boolean, newConfig: Configuration?) {
         val now = SystemClock.elapsedRealtime()
-        MediaDiagnostics.record("pip_mode", "isInPip=$isInPip,state=${sessionManager.current().state}")
+        MediaDiagnostics.record(
+            "pip_mode",
+            "isInPip=$isInPip,state=${sessionManager.current().state},hasFsView=${host.customVideoView() != null}"
+        )
 
         if (isInPip) {
             val fallbackOwner = buildActiveOwnerCandidate()
-            val wv = (fallbackOwner?.let { host.tabForId(it.tabId)?.first }) ?: host.activeWebView()
+            if (fallbackOwner == null) {
+                MediaDiagnostics.record("pip_mode", "rejected_no_fullscreen_video")
+                return
+            }
+            val wv = host.tabForId(fallbackOwner.tabId)?.first ?: host.activeWebView()
             val state = wv?.let { VideoJsBridge.getCachedPlaybackState(it) } ?: VideoJsBridge.PlaybackState()
             val accepted = sessionManager.onSystemPipEntered(
                 fallbackOwner = fallbackOwner,
@@ -280,9 +299,6 @@ class PipController(
                 return
             }
             val owner = sessionManager.current().owner ?: return
-            if (owner.presentation == PipSessionManager.PipPresentation.INLINE_VIDEO) {
-                VideoJsBridge.enterInlinePipIsolation(wv)
-            }
             host.onPipUiChanged(active = true, presentation = owner.presentation)
             host.syncRendererPriorities()
             if (wv != null) {
@@ -301,11 +317,7 @@ class PipController(
             screenInteractive = isScreenInteractive()
         )
         MediaDiagnostics.record("pip_exit", "classification=$classification")
-
-        if (ownerBefore?.presentation == PipSessionManager.PipPresentation.INLINE_VIDEO) {
-            val ownerWv = host.tabForId(ownerBefore.tabId)?.first
-            VideoJsBridge.exitInlinePipIsolation(ownerWv)
-        }
+        lastAppliedSignature = null
 
         when (classification) {
             PipSessionManager.ExitClassification.RETURNED_TO_BROWSER -> {
@@ -318,13 +330,10 @@ class PipController(
                 syncAutoEnterParams()
             }
             PipSessionManager.ExitClassification.INTERRUPTED_BY_SCREEN_LOCK -> {
-                // Keep fullscreen / session state intact until onStop/unlock determines final disposition (#39765)
                 host.onPipUiChanged(active = false, presentation = PipSessionManager.PipPresentation.NONE)
                 host.syncRendererPriorities()
             }
             PipSessionManager.ExitClassification.DISMISSED_BY_USER -> {
-                // Final media/fullscreen action runs in onStop() once Activity finishes leaving foreground,
-                // or right away if Activity is already stopped.
                 host.onPipUiChanged(active = false, presentation = PipSessionManager.PipPresentation.NONE)
                 host.syncRendererPriorities()
             }
@@ -358,6 +367,10 @@ class PipController(
     }
 
     fun onActivityStopped() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && host.activity.isInPictureInPictureMode) {
+            MediaDiagnostics.record("pip_stop", "ignored_still_in_pip")
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         val owner = sessionManager.current().owner
         val targetTabId = owner?.tabId ?: host.activeTabId()
@@ -423,18 +436,20 @@ class PipController(
                 VideoJsBridge.pauseAll(previousWebView, caller = "PipController.onTabSwitched")
             }
         }
+        lastAppliedSignature = null
         syncAutoEnterParams()
     }
 
     fun onTabClosed(tabId: String) {
         if (pendingManualPipTabId == tabId) {
             pendingManualPipTabId = null
-            mainHandler.removeCallbacks(pendingInlineFallbackRunnable)
+            mainHandler.removeCallbacks(pendingFullscreenTimeoutRunnable)
         }
         val wasOwner = sessionManager.onTabClosedOrNavigated(tabId)
         if (wasOwner && host.customVideoOwnerTabId() == tabId) {
             host.exitFullscreenVideo()
         }
+        lastAppliedSignature = null
         syncAutoEnterParams()
     }
 
@@ -450,26 +465,26 @@ class PipController(
         val state = wv?.let { VideoJsBridge.getCachedPlaybackState(it) } ?: VideoJsBridge.PlaybackState()
 
         val allowAutoEnter = !isHome &&
+            inFullscreen &&
             settings.isAutomaticPipEffective() &&
             settings.isPipAllowedForHost(tabHost) &&
             caps.isAppOpsPipAllowed &&
             !sessionManager.isWithinExitReentryCooldown(SystemClock.elapsedRealtime()) &&
             isEligibleForAutomaticPip(inFullscreen, state)
 
-        try {
-            val params = buildPipParams(
-                webView = wv,
-                state = state,
-                inFullscreen = inFullscreen,
-                autoEnterEnabled = allowAutoEnter
-            )
-            host.activity.setPictureInPictureParams(params)
-        } catch (_: Throwable) {
-        }
+        applyPipParamsIfChanged(
+            state = state,
+            inFullscreen = inFullscreen,
+            autoEnterEnabled = allowAutoEnter
+        )
     }
 
     private fun enterPipForFullscreen(tabId: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (host.customVideoView() == null) {
+            host.onPipBlockedMessage(host.activity.getString(R.string.pip_fullscreen_required))
+            return
+        }
         val wv = host.tabForId(tabId)?.first ?: host.activeWebView()
         val state = wv?.let { VideoJsBridge.getCachedPlaybackState(it) } ?: VideoJsBridge.PlaybackState()
         val tabHost = host.tabForId(tabId)?.second ?: host.activeTabHost().orEmpty()
@@ -480,31 +495,10 @@ class PipController(
         )
         if (!sessionManager.requestEnter(owner, state.isPlaying, SystemClock.elapsedRealtime())) return
         val params = buildPipParams(
-            webView = wv,
             state = state,
             inFullscreen = true,
             autoEnterEnabled = settings.isAutomaticPipEffective()
-        )
-        launchPlatformPip(params)
-    }
-
-    private fun enterPipForInline(tabId: String) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val wv = host.tabForId(tabId)?.first ?: host.activeWebView() ?: return
-        val state = VideoJsBridge.getCachedPlaybackState(wv)
-        val tabHost = host.tabForId(tabId)?.second ?: host.activeTabHost().orEmpty()
-        val owner = PipSessionManager.PipOwner(
-            tabId = tabId,
-            host = tabHost,
-            presentation = PipSessionManager.PipPresentation.INLINE_VIDEO
-        )
-        if (!sessionManager.requestEnter(owner, state.isPlaying, SystemClock.elapsedRealtime())) return
-        val params = buildPipParams(
-            webView = wv,
-            state = state,
-            inFullscreen = false,
-            autoEnterEnabled = settings.isAutomaticPipEffective()
-        )
+        ).first
         launchPlatformPip(params)
     }
 
@@ -524,29 +518,47 @@ class PipController(
 
     private fun updateActivePipParams(webView: WebView, state: VideoJsBridge.PlaybackState) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val inFs = host.customVideoView() != null
+        applyPipParamsIfChanged(
+            state = state,
+            inFullscreen = inFs,
+            autoEnterEnabled = settings.isAutomaticPipEffective()
+        )
+    }
+
+    private fun applyPipParamsIfChanged(
+        state: VideoJsBridge.PlaybackState,
+        inFullscreen: Boolean,
+        autoEnterEnabled: Boolean
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val (params, signature) = buildPipParams(state, inFullscreen, autoEnterEnabled)
+        if (signature == lastAppliedSignature) return
+        lastAppliedSignature = signature
         try {
-            val inFs = host.customVideoView() != null
-            val params = buildPipParams(
-                webView = webView,
-                state = state,
-                inFullscreen = inFs,
-                autoEnterEnabled = settings.isAutomaticPipEffective()
-            )
             host.activity.setPictureInPictureParams(params)
+            MediaDiagnostics.record(
+                "pip_params",
+                "updated auto=$autoEnterEnabled,playing=${state.isPlaying},aspect=${signature.aspectNum}:${signature.aspectDen}"
+            )
         } catch (_: Throwable) {
         }
     }
 
     private fun buildPipParams(
-        webView: WebView?,
         state: VideoJsBridge.PlaybackState,
         inFullscreen: Boolean,
         autoEnterEnabled: Boolean
-    ): PictureInPictureParams {
-        val builder = PictureInPictureParams.Builder()
-            .setAspectRatio(computeAspectRatio(state, inFullscreen))
+    ): Pair<PictureInPictureParams, PipParamsSignature> {
+        val aspect = computeAspectRatio(state, inFullscreen)
+        val rect = computeSourceRectHint(inFullscreen)
+        val seekSec = settings.seekIntervalSeconds
+        val seekable = state.isSeekable()
 
-        computeSourceRectHint(webView, state, inFullscreen)?.let { rect ->
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(aspect)
+
+        if (rect != null) {
             builder.setSourceRectHint(rect)
         }
 
@@ -559,7 +571,20 @@ class PipController(
             builder.setAutoEnterEnabled(autoEnterEnabled)
             builder.setSeamlessResizeEnabled(true)
         }
-        return builder.build()
+
+        val signature = PipParamsSignature(
+            isPlaying = state.isPlaying,
+            isSeekable = seekable,
+            seekIntervalSec = seekSec,
+            autoEnterEnabled = autoEnterEnabled,
+            aspectNum = aspect.numerator,
+            aspectDen = aspect.denominator,
+            rectLeft = rect?.left ?: 0,
+            rectTop = rect?.top ?: 0,
+            rectRight = rect?.right ?: 0,
+            rectBottom = rect?.bottom ?: 0
+        )
+        return builder.build() to signature
     }
 
     private fun buildPipRemoteActions(state: VideoJsBridge.PlaybackState): List<RemoteAction> {
@@ -656,45 +681,23 @@ class PipController(
         }
     }
 
-    private fun computeSourceRectHint(
-        webView: WebView?,
-        state: VideoJsBridge.PlaybackState,
-        inFullscreen: Boolean
-    ): Rect? {
-        if (inFullscreen) {
-            val container = host.fullscreenContainer()
-            if (container.width > 0 && container.height > 0) {
-                val rect = Rect()
-                if (container.getGlobalVisibleRect(rect) && !rect.isEmpty) {
-                    return rect
-                }
-            }
-        }
-        val wv = webView ?: return null
-        if (wv.width <= 0 || wv.height <= 0) return null
-        val wvRect = Rect()
-        if (!wv.getGlobalVisibleRect(wvRect) || wvRect.isEmpty) return null
-        val hasNormRect = state.rectRightNorm > state.rectLeftNorm &&
-            state.rectBottomNorm > state.rectTopNorm
-        if (!hasNormRect) return wvRect
-        val left = (wvRect.left + state.rectLeftNorm * wvRect.width()).toInt()
-        val top = (wvRect.top + state.rectTopNorm * wvRect.height()).toInt()
-        val right = (wvRect.left + state.rectRightNorm * wvRect.width()).toInt()
-        val bottom = (wvRect.top + state.rectBottomNorm * wvRect.height()).toInt()
-        if (right - left < 32 || bottom - top < 32) return wvRect
-        return Rect(left, top, right, bottom)
+    private fun computeSourceRectHint(inFullscreen: Boolean): Rect? {
+        if (!inFullscreen) return null
+        val container = host.fullscreenContainer()
+        if (container.width <= 0 || container.height <= 0) return null
+        val rect = Rect()
+        return if (container.getGlobalVisibleRect(rect) && !rect.isEmpty) rect else null
     }
 
     private fun isEligibleForAutomaticPip(
         inFullscreen: Boolean,
         state: VideoJsBridge.PlaybackState
     ): Boolean {
+        if (!inFullscreen) return false
         return when (settings.pipActivationMode) {
-            MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY ->
-                inFullscreen && (state.isPlaying || !state.hasAnyMedia())
+            MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY,
             MediaSettingsRepository.PipActivationMode.ANY_ELIGIBLE_VIDEO ->
-                (inFullscreen && (state.isPlaying || !state.hasAnyMedia())) ||
-                    (state.hasVideo && state.isPlaying && state.isVideoActive)
+                state.isPlaying || !state.hasAnyMedia()
             MediaSettingsRepository.PipActivationMode.MANUAL_ONLY -> false
         }
     }
@@ -709,12 +712,7 @@ class PipController(
                 presentation = PipSessionManager.PipPresentation.FULLSCREEN_CUSTOM_VIEW
             )
         }
-        val tabId = host.activeTabId() ?: return null
-        return PipSessionManager.PipOwner(
-            tabId = tabId,
-            host = host.activeTabHost().orEmpty(),
-            presentation = PipSessionManager.PipPresentation.INLINE_VIDEO
-        )
+        return null
     }
 
     private fun isScreenInteractive(): Boolean {
@@ -730,7 +728,7 @@ class PipController(
     companion object {
         private const val MIN_ASPECT_RATIO = 1f / 2.39f
         private const val MAX_ASPECT_RATIO = 2.39f
-        private const val FULLSCREEN_PROMOTION_TIMEOUT_MS = 500L
+        private const val FULLSCREEN_PROMOTION_TIMEOUT_MS = 650L
         private const val REQ_PIP_REWIND = 9201
         private const val REQ_PIP_PLAY_PAUSE = 9202
         private const val REQ_PIP_FAST_FORWARD = 9203

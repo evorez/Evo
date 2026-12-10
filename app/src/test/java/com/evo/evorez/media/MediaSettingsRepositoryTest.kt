@@ -78,6 +78,9 @@ class MediaSettingsRepositoryTest {
         repo.pipActivationMode = MediaSettingsRepository.PipActivationMode.MANUAL_ONLY
         assertFalse(repo.isAutomaticPipEffective())
 
+        repo.pipActivationMode = MediaSettingsRepository.PipActivationMode.ANY_ELIGIBLE_VIDEO
+        assertEquals(MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY, repo.pipActivationMode)
+
         repo.pipActivationMode = MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY
         repo.pipEnabled = false
         assertFalse(repo.isAutomaticPipEffective())

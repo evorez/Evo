@@ -89,8 +89,8 @@ class MediaSettingsActivity : AppCompatActivity() {
         binding.rowPipActivationMode.isEnabled = pipAllowed
         binding.rowPipActivationMode.alpha = if (pipAllowed) 1f else 0.5f
         binding.tvPipActivationValue.text = when (mediaSettings.pipActivationMode) {
-            MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY -> "Fullscreen videos only (recommended)"
-            MediaSettingsRepository.PipActivationMode.ANY_ELIGIBLE_VIDEO -> "Any eligible playing video"
+            MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY,
+            MediaSettingsRepository.PipActivationMode.ANY_ELIGIBLE_VIDEO -> "Fullscreen videos only (recommended)"
             MediaSettingsRepository.PipActivationMode.MANUAL_ONLY -> "Manual activation only"
         }
 
@@ -308,12 +308,10 @@ class MediaSettingsActivity : AppCompatActivity() {
     private fun showActivationModeDialog() {
         val modes = arrayOf(
             MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY,
-            MediaSettingsRepository.PipActivationMode.ANY_ELIGIBLE_VIDEO,
             MediaSettingsRepository.PipActivationMode.MANUAL_ONLY
         )
         val labels = arrayOf(
             "Fullscreen videos only",
-            "Any eligible playing video",
             "Manual activation only"
         )
         val currentIdx = modes.indexOf(mediaSettings.pipActivationMode).coerceAtLeast(0)

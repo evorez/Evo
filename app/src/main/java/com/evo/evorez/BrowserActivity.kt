@@ -59,6 +59,7 @@ import android.text.format.DateUtils
 import android.text.style.ForegroundColorSpan
 import android.util.Patterns
 import android.util.TypedValue
+import android.view.FrameMetrics
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -430,6 +431,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private lateinit var pipController: PipController
     private var isInlinePipUiActive: Boolean = false
     private var lastManualPipBtnVisible: Boolean = false
+    private var pipFrameMetricsListener: android.view.Window.OnFrameMetricsAvailableListener? = null
+    private var pipTotalFrames: Int = 0
+    private var pipJankyFrames: Int = 0
 
     private var displayRefreshListener: DisplayManager.DisplayListener? = null
 
@@ -1977,6 +1981,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (::mediaSettings.isInitialized) {
             MediaDiagnostics.enabled = mediaSettings.diagnosticsEnabled
         }
+        MediaDiagnostics.record("lifecycle", "onResume inPip=$isInPictureInPictureMode,inFs=${isFullscreenVideoActive()}")
         syncBackdropVideoPlaybackPulse()
         MediaPlaybackCoordinator.setAppForeground(this, true)
         if (::pipController.isInitialized) {
@@ -1984,6 +1989,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         DisplayRefreshHelper.enableMaxRefreshRate(this)
         syncWebViewRendererPriorities()
+        if (isFullscreenVideoActive() || isInPictureInPictureMode) {
+            pendingPostVideoUiRefresh = true
+            updateManualPipButtonVisibility()
+            return
+        }
         applyVisualTheme()
         applyToolbarLayout()
         val resumeTab = activeTab()
@@ -2093,6 +2103,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (isInPictureInPictureMode || (::pipController.isInitialized && pipController.isPipActiveOrEntering())) {
+            MediaDiagnostics.record("lifecycle", "onWindowFocusChanged($hasFocus) ignored_in_pip")
+            return
+        }
         if (hasFocus) {
             DisplayRefreshHelper.enableMaxRefreshRate(this)
             updateHomePasteButtonVisibility()
@@ -2108,6 +2122,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun onPause() {
         super.onPause()
+        MediaDiagnostics.record("lifecycle", "onPause inPip=$isInPictureInPictureMode,inFs=${isFullscreenVideoActive()}")
         binding.browserBackdropSource.setVideoPlaybackActive(false)
         dismissGroupChipTrashPopup()
         linkContextPopup?.dismiss()
@@ -2178,7 +2193,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         cancelIdleAutoMinimize()
         clearWindowBrightnessOverride()
-        MediaPlaybackCoordinator.setAppForeground(this, false)
+        MediaDiagnostics.record("lifecycle", "onStop inPip=$isInPictureInPictureMode,isFinishing=$isFinishing")
+        if (!isInPictureInPictureMode) {
+            MediaPlaybackCoordinator.setAppForeground(this, false)
+        }
         if (isFinishing) {
             activeFileUploadDialog?.dismiss()
             activeFileUploadDialog = null
@@ -2197,17 +2215,16 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         DisplayRefreshHelper.enableMaxRefreshRate(this)
-        if ((::pipController.isInitialized && pipController.isPipActiveOrEntering()) ||
-            isInPictureInPictureMode
-        ) {
-            return
-        }
         if (pendingVideoExitRestore && newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) {
             finishFullscreenExitUiRestore()
             return
         }
-        if (isFullscreenVideoActive()) {
+        if ((::pipController.isInitialized && pipController.isPipActiveOrEntering()) ||
+            isInPictureInPictureMode ||
+            isFullscreenVideoActive()
+        ) {
             pendingPostVideoUiRefresh = true
+            MediaDiagnostics.record("lifecycle", "onConfigurationChanged deferred_in_video_or_pip")
             return
         }
         applyVisualTheme()
@@ -7433,7 +7450,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun setupFullscreenVideoGestures() {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         binding.fullscreenVideoContainer.gesturesEnabled = {
-            isFullscreenVideoActive()
+            isFullscreenVideoActive() &&
+                !isInPictureInPictureMode &&
+                !(::pipController.isInitialized && pipController.isPipActiveOrEntering())
         }
         binding.fullscreenVideoContainer.onGestureBegin = { isLeftSide ->
             if (isLeftSide) {
@@ -7751,19 +7770,58 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         active: Boolean,
         presentation: PipSessionManager.PipPresentation
     ) {
-        isInlinePipUiActive = active && presentation == PipSessionManager.PipPresentation.INLINE_VIDEO
+        isInlinePipUiActive = false
         if (active) {
+            binding.browserFrameWrapper.visibility = View.INVISIBLE
             binding.bottomSheetMenuOverlay.visibility = View.GONE
             binding.tabSwitcherOverlay.visibility = View.GONE
             binding.findInPageBar.visibility = View.GONE
             binding.browserProgress.visibility = View.GONE
             binding.punchHoleDownloadIndicator.visibility = View.GONE
+            binding.videoGestureHud.animate().cancel()
             binding.videoGestureHud.visibility = View.GONE
+            binding.videoGestureHud.alpha = 0f
+            binding.fullscreenVideoContainer.visibility = View.VISIBLE
+            binding.fullscreenVideoContainer.bringToFront()
+            attachPipFrameMetricsIfEnabled()
         } else {
-            applyToolbarLayout()
+            detachPipFrameMetrics()
+            binding.browserFrameWrapper.visibility = View.VISIBLE
+            if (!isFullscreenVideoActive()) {
+                applyToolbarLayout()
+            }
         }
         updateBarVisibilityForActiveTab()
         updateManualPipButtonVisibility()
+    }
+
+    private fun attachPipFrameMetricsIfEnabled() {
+        if (!MediaDiagnostics.enabled || pipFrameMetricsListener != null) return
+        pipTotalFrames = 0
+        pipJankyFrames = 0
+        val listener = android.view.Window.OnFrameMetricsAvailableListener { _, frameMetrics, dropCountSinceLastInvocation ->
+            pipTotalFrames += 1 + dropCountSinceLastInvocation.coerceAtLeast(0)
+            val totalNs = frameMetrics.getMetric(FrameMetrics.TOTAL_DURATION)
+            if (totalNs > 16_666_667L) {
+                pipJankyFrames++
+            }
+        }
+        pipFrameMetricsListener = listener
+        try {
+            window.addOnFrameMetricsAvailableListener(listener, mainHandler)
+        } catch (_: Throwable) {
+            pipFrameMetricsListener = null
+        }
+    }
+
+    private fun detachPipFrameMetrics() {
+        val listener = pipFrameMetricsListener ?: return
+        pipFrameMetricsListener = null
+        try {
+            window.removeOnFrameMetricsAvailableListener(listener)
+        } catch (_: Throwable) {
+        }
+        MediaDiagnostics.record("pip_frames", "total=$pipTotalFrames,janky=$pipJankyFrames")
     }
 
     private fun updateManualPipButtonVisibility() {
@@ -18752,6 +18810,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     override fun onDestroy() {
+        detachPipFrameMetrics()
         MediaPlaybackCoordinator.setPlaybackIntentListener(null)
         if (::pipController.isInitialized) {
             pipController.unregisterLifecycleReceivers()

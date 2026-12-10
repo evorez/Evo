@@ -60,9 +60,23 @@ class MediaSettingsRepository(
     var pipActivationMode: PipActivationMode
         get() {
             val raw = globalStore.getString(KEY_PIP_ACTIVATION_MODE, PipActivationMode.FULLSCREEN_ONLY.name)
-            return PipActivationMode.entries.firstOrNull { it.name == raw } ?: PipActivationMode.FULLSCREEN_ONLY
+            val parsed = PipActivationMode.entries.firstOrNull { it.name == raw } ?: PipActivationMode.FULLSCREEN_ONLY
+            // Inline webpage PiP cannot reliably isolate the video element across complex sites in WebView;
+            // coerce legacy ANY_ELIGIBLE_VIDEO values to FULLSCREEN_ONLY so PiP always shows video only.
+            return if (parsed == PipActivationMode.ANY_ELIGIBLE_VIDEO) {
+                PipActivationMode.FULLSCREEN_ONLY
+            } else {
+                parsed
+            }
         }
-        set(value) = globalStore.putString(KEY_PIP_ACTIVATION_MODE, value.name)
+        set(value) {
+            val safe = if (value == PipActivationMode.ANY_ELIGIBLE_VIDEO) {
+                PipActivationMode.FULLSCREEN_ONLY
+            } else {
+                value
+            }
+            globalStore.putString(KEY_PIP_ACTIVATION_MODE, safe.name)
+        }
 
     var seekIntervalSeconds: Int
         get() {
