@@ -42,9 +42,6 @@ class EvoWebView @JvmOverloads constructor(
     @Volatile
     var keepVisibleInBackground: Boolean = false
 
-    @Volatile
-    var keepFocusedInPip: Boolean = false
-
     override fun onWindowVisibilityChanged(visibility: Int) {
         val overridden = keepVisibleInBackground && visibility != View.VISIBLE
         super.onWindowVisibilityChanged(if (overridden) View.VISIBLE else visibility)
@@ -53,11 +50,6 @@ class EvoWebView @JvmOverloads constructor(
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         val overridden = keepVisibleInBackground && visibility != View.VISIBLE
         super.onVisibilityChanged(changedView, if (overridden) View.VISIBLE else visibility)
-    }
-
-    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
-        val overridden = keepFocusedInPip && !hasWindowFocus
-        super.onWindowFocusChanged(if (overridden) true else hasWindowFocus)
     }
 
     override fun startActionMode(callback: ActionMode.Callback?): ActionMode? {

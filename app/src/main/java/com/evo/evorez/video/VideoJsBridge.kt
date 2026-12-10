@@ -327,75 +327,29 @@ object VideoJsBridge {
                 return out.join(' <- ').slice(0, 950);
             }
 
-            // Document-start Page Visibility, focus & lifecycle event guard (active only while PiP is active).
-            (function installDocumentStartPipVisibilityGuard() {
-                if (window.__evoPipVisibilityInstalled) return;
-                window.__evoPipVisibilityInstalled = true;
-                if (typeof window.__evoPipVisibilityActive === 'undefined') {
-                    window.__evoPipVisibilityActive = false;
+            // Passive diagnostic observer during PiP: never spoofs visibility or blocks events.
+            (function installPipDiagObservers() {
+                if (window.__evoPipDiagObserversInstalled) return;
+                window.__evoPipDiagObserversInstalled = true;
+                if (typeof window.__evoPipDiagActive === 'undefined') {
+                    window.__evoPipDiagActive = false;
                 }
-                try {
-                    var docProto = (typeof Document !== 'undefined' && Document.prototype) ? Document.prototype : null;
-                    function defineVisGetter(target, prop, spoofValue) {
-                        if (!target) return;
-                        try {
-                            var desc = Object.getOwnPropertyDescriptor(target, prop) ||
-                                (docProto ? Object.getOwnPropertyDescriptor(docProto, prop) : null);
-                            if (desc && !desc.configurable) return;
-                            var origGet = (desc && typeof desc.get === 'function') ? desc.get : null;
-                            Object.defineProperty(target, prop, {
-                                configurable: true,
-                                get: function() {
-                                    if (window.__evoPipVisibilityActive) return spoofValue;
-                                    return origGet ? origGet.call(this) : undefined;
-                                }
-                            });
-                        } catch (_) {}
-                    }
-                    defineVisGetter(docProto, 'hidden', false);
-                    defineVisGetter(docProto, 'webkitHidden', false);
-                    defineVisGetter(docProto, 'visibilityState', 'visible');
-                    defineVisGetter(docProto, 'webkitVisibilityState', 'visible');
-                    defineVisGetter(document, 'hidden', false);
-                    defineVisGetter(document, 'webkitHidden', false);
-                    defineVisGetter(document, 'visibilityState', 'visible');
-                    defineVisGetter(document, 'webkitVisibilityState', 'visible');
-                    var origHasFocus = (docProto && typeof docProto.hasFocus === 'function')
-                        ? docProto.hasFocus
-                        : (typeof document.hasFocus === 'function' ? document.hasFocus.bind(document) : null);
-                    if (origHasFocus) {
-                        var focusWrapper = function() {
-                            if (window.__evoPipVisibilityActive) return true;
-                            return origHasFocus.call(this);
-                        };
-                        if (docProto) {
-                            try { docProto.hasFocus = focusWrapper; } catch (_) {}
-                        }
-                        try { document.hasFocus = focusWrapper; } catch (_) {}
-                    }
-                    var blockInPip = function(e) {
-                        var blocked = !!window.__evoPipVisibilityActive;
-                        if (blocked && diagEventCount < 10) {
-                            diagEventCount++;
-                            sendDiag({
-                                type: 'diagEvent',
-                                event: e ? e.type : '?',
-                                target: (e && e.target === window) ? 'window' : ((e && e.target === document) ? 'document' : 'other'),
-                                blocked: blocked,
-                                hidden: document.hidden,
-                                vis: document.visibilityState
-                            });
-                        }
-                        if (blocked) {
-                            try { e.stopImmediatePropagation(); } catch (_) {}
-                            try { e.stopPropagation(); } catch (_) {}
-                        }
-                    };
-                    ['visibilitychange', 'webkitvisibilitychange', 'blur', 'focusout', 'pagehide', 'freeze'].forEach(function(evtName) {
-                        try { document.addEventListener(evtName, blockInPip, true); } catch (_) {}
-                        try { window.addEventListener(evtName, blockInPip, true); } catch (_) {}
+                var logLifecycleEvt = function(e) {
+                    if (!window.__evoPipDiagActive || diagEventCount >= 10) return;
+                    diagEventCount++;
+                    sendDiag({
+                        type: 'diagEvent',
+                        event: e ? e.type : '?',
+                        target: (e && e.target === window) ? 'window' : ((e && e.target === document) ? 'document' : 'other'),
+                        blocked: false,
+                        hidden: document.hidden,
+                        vis: document.visibilityState
                     });
-                } catch (_) {}
+                };
+                ['visibilitychange', 'webkitvisibilitychange', 'blur', 'focusout', 'pagehide', 'freeze'].forEach(function(evtName) {
+                    try { document.addEventListener(evtName, logLifecycleEvt, true); } catch (_) {}
+                    try { window.addEventListener(evtName, logLifecycleEvt, true); } catch (_) {}
+                });
             })();
 
             // Diagnostic hook during PiP: captures exact JS caller + base.js snippet if pause() is invoked.
@@ -408,7 +362,7 @@ object VideoJsBridge {
                     var origPause = proto.pause;
                     proto.pause = function() {
                         try {
-                            if (window.__evoPipVisibilityActive && diagPauseCount < 5 && !this.ended) {
+                            if (window.__evoPipDiagActive && diagPauseCount < 5 && !this.ended) {
                                 diagPauseCount++;
                                 var rawStack = '';
                                 try { rawStack = String(new Error('evo_pause_trace').stack || ''); } catch (_) {}
@@ -473,7 +427,7 @@ object VideoJsBridge {
                                     hasFocus: (typeof document.hasFocus === 'function') ? document.hasFocus() : null,
                                     op: (this.offsetParent !== null),
                                     pOp: !!(this.parentElement && this.parentElement.offsetParent !== null),
-                                    pip: !!window.__evoPipVisibilityActive,
+                                    pip: !!window.__evoPipDiagActive,
                                     ct: Number((this.currentTime || 0).toFixed(2))
                                 });
                             }
@@ -495,7 +449,7 @@ object VideoJsBridge {
                         if (typeof handler === 'function' && (action === 'pause' || action === 'stop' || action === 'play')) {
                             var wrapped = function() {
                                 try {
-                                    if (window.__evoPipVisibilityActive && diagMsCount < 15) {
+                                    if (window.__evoPipDiagActive && diagMsCount < 15) {
                                         diagMsCount++;
                                         sendDiag({ type: 'diagMsAction', action: String(action) });
                                     }
@@ -747,8 +701,8 @@ object VideoJsBridge {
                     postState(true, cmd.reqId || null);
                     return;
                 }
-                if (action === 'setPipVisibilityActive') {
-                    window.__evoPipVisibilityActive = !!cmd.active;
+                if (action === 'setPipDiagActive') {
+                    window.__evoPipDiagActive = !!cmd.active;
                     if (cmd.active) {
                         diagPauseCount = 0;
                         diagEventCount = 0;
@@ -1280,16 +1234,16 @@ object VideoJsBridge {
         )
     }
 
-    fun setPipVisibilityActive(webView: WebView?, active: Boolean) {
+    fun setPipDiagActive(webView: WebView?, active: Boolean) {
         if (webView == null) return
         val session = sessions[webView]
         dispatchToAllFrames(
             session,
-            JSONObject().put("action", "setPipVisibilityActive").put("active", active)
+            JSONObject().put("action", "setPipDiagActive").put("active", active)
         )
         runMainFrameJs(
             webView,
-            "window.__evoPipVisibilityActive = ${if (active) "true" else "false"};"
+            "window.__evoPipDiagActive = ${if (active) "true" else "false"};"
         )
     }
 
