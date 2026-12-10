@@ -38,6 +38,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import com.evo.evorez.video.VideoJsBridge
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.webkit.UserAgentMetadata
@@ -333,9 +334,13 @@ class CustomTabActivity : AppCompatActivity() {
         }
         applyWebViewColorScheme(isDarkUi())
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             runCatching {
                 WebViewCompatAddScriptCompat.addDocumentStart(webView, AdBlockEngine.buildDocumentStartScript())
+                WebViewCompatAddScriptCompat.addDocumentStart(webView, VideoJsBridge.VIDEO_QUALITY_1080P60_SCRIPT)
             }
         }
 

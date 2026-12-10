@@ -500,6 +500,18 @@ object VideoJsBridge {
 
             function enforceTargetPipStyle(target) {
                 if (!target || !pipIsolationActive) return;
+                try {
+                    var cs = target.style;
+                    if (cs &&
+                        cs.getPropertyValue('position') === 'fixed' &&
+                        cs.getPropertyValue('width') === '100vw' &&
+                        cs.getPropertyValue('height') === '100vh' &&
+                        cs.getPropertyValue('object-fit') === 'contain' &&
+                        cs.getPropertyValue('z-index') === '2147483647'
+                    ) {
+                        return;
+                    }
+                } catch (_) {}
                 pipApplyingGuard = true;
                 try {
                     if (typeof target.__evoSavedStyleAttr === 'undefined') {
@@ -1584,6 +1596,226 @@ object VideoJsBridge {
             }
         }
     }
+
+    const val VIDEO_QUALITY_1080P60_SCRIPT: String = """
+        (function() {
+            if (window.__evoQuality1080p60Init) return;
+            window.__evoQuality1080p60Init = true;
+
+            var proto = (location && location.protocol) ? location.protocol.toLowerCase() : '';
+            if (proto !== 'https:' && proto !== 'http:') return;
+
+            var host = (location && location.hostname) ? location.hostname.toLowerCase() : '';
+            var isYouTube = host === 'youtube.com' ||
+                host === 'www.youtube.com' ||
+                host === 'm.youtube.com' ||
+                host === 'music.youtube.com' ||
+                host === 'youtube-nocookie.com' ||
+                host === 'www.youtube-nocookie.com' ||
+                host.endsWith('.youtube.com');
+            var isTwitch = host === 'twitch.tv' || host === 'www.twitch.tv' || host === 'm.twitch.tv' || host.endsWith('.twitch.tv');
+
+            // 1. Seed player quality preferences at document-start before player boot
+            if (isYouTube) {
+                try {
+                    var rawYt = localStorage.getItem('yt-player-quality');
+                    var shouldSeedYt = true;
+                    if (rawYt) {
+                        try {
+                            var parsedOuter = JSON.parse(rawYt);
+                            var parsedInner = parsedOuter && parsedOuter.data ? JSON.parse(parsedOuter.data) : null;
+                            if (parsedInner && Number(parsedInner.quality) >= 1080) {
+                                shouldSeedYt = false;
+                            }
+                        } catch (_) {}
+                    }
+                    if (shouldSeedYt) {
+                        var nowMs = Date.now();
+                        var expMs = nowMs + 30 * 24 * 60 * 60 * 1000;
+                        localStorage.setItem('yt-player-quality', JSON.stringify({
+                            data: JSON.stringify({ quality: 1080, previousQuality: 1080 }),
+                            expiration: expMs,
+                            creation: nowMs
+                        }));
+                    }
+                } catch (_) {}
+            } else if (isTwitch) {
+                try {
+                    var rawTw = localStorage.getItem('video-quality');
+                    if (!rawTw || rawTw.indexOf('1080') === -1) {
+                        localStorage.setItem('video-quality', JSON.stringify({ default: '1080p60' }));
+                    }
+                } catch (_) {}
+            }
+
+            if (!isYouTube) return;
+
+            var manualOverrideKey = '';
+            var appliedVideoKey = '';
+            var retryTimers = [];
+
+            function clearRetryTimers() {
+                for (var i = 0; i < retryTimers.length; i++) {
+                    clearTimeout(retryTimers[i]);
+                }
+                retryTimers.length = 0;
+            }
+
+            function currentYtVideoKey(player) {
+                try {
+                    if (player && typeof player.getVideoData === 'function') {
+                        var vd = player.getVideoData();
+                        if (vd && vd.video_id) return String(vd.video_id);
+                    }
+                } catch (_) {}
+                try {
+                    var u = new URL(location.href);
+                    var v = u.searchParams.get('v');
+                    if (v) return v;
+                    if (u.pathname && u.pathname.indexOf('/shorts/') === 0) {
+                        return u.pathname;
+                    }
+                } catch (_) {}
+                return location.pathname + location.search;
+            }
+
+            function pickTargetYtQuality(player) {
+                if (!player) return null;
+                var preferredOrder = ['hd1080', 'hd720', 'large', 'medium', 'small'];
+                try {
+                    if (typeof player.getAvailableQualityData === 'function') {
+                        var qData = player.getAvailableQualityData();
+                        if (Array.isArray(qData) && qData.length > 0) {
+                            var playable = qData.filter(function(item) {
+                                return item && item.quality && item.isPlayable !== false;
+                            });
+                            if (playable.length > 0) {
+                                var q1080_60 = playable.find(function(item) {
+                                    return item.quality === 'hd1080' &&
+                                        String(item.qualityLabel || '').indexOf('60') !== -1;
+                                });
+                                if (q1080_60) return q1080_60.quality;
+                                var q1080 = playable.find(function(item) {
+                                    return item.quality === 'hd1080';
+                                });
+                                if (q1080) return q1080.quality;
+                                for (var i = 0; i < preferredOrder.length; i++) {
+                                    var match = playable.find(function(item) {
+                                        return item.quality === preferredOrder[i];
+                                    });
+                                    if (match) return match.quality;
+                                }
+                                return playable[0].quality;
+                            }
+                        }
+                    }
+                } catch (_) {}
+
+                try {
+                    if (typeof player.getAvailableQualityLevels === 'function') {
+                        var levels = player.getAvailableQualityLevels();
+                        if (Array.isArray(levels) && levels.length > 0) {
+                            for (var j = 0; j < preferredOrder.length; j++) {
+                                if (levels.indexOf(preferredOrder[j]) !== -1) {
+                                    return preferredOrder[j];
+                                }
+                            }
+                            return levels[0];
+                        }
+                    }
+                } catch (_) {}
+                return null;
+            }
+
+            function applyYtDefault1080p60(forceRetry) {
+                var player = document.getElementById('movie_player') ||
+                    document.querySelector('.html5-video-player');
+                if (!player) return false;
+
+                var key = currentYtVideoKey(player);
+                if (!key) return false;
+                if (manualOverrideKey && manualOverrideKey === key) return true;
+                if (!forceRetry && appliedVideoKey === key) return true;
+
+                var targetQ = pickTargetYtQuality(player);
+                if (!targetQ) return false;
+
+                try {
+                    var currentQ = typeof player.getPlaybackQuality === 'function'
+                        ? player.getPlaybackQuality()
+                        : '';
+                    if (currentQ !== targetQ) {
+                        if (typeof player.setPlaybackQualityRange === 'function') {
+                            player.setPlaybackQualityRange(targetQ, targetQ);
+                        }
+                        if (typeof player.setPlaybackQuality === 'function') {
+                            player.setPlaybackQuality(targetQ);
+                        }
+                    }
+                    appliedVideoKey = key;
+                    return true;
+                } catch (_) {
+                    return false;
+                }
+            }
+
+            function scheduleYtQualityApply() {
+                clearRetryTimers();
+                if (applyYtDefault1080p60(true)) {
+                    // Re-verify once after stream manifests settle
+                    retryTimers.push(setTimeout(function() { applyYtDefault1080p60(true); }, 650));
+                    return;
+                }
+                [150, 450, 1000, 2000].forEach(function(delay) {
+                    retryTimers.push(setTimeout(function() {
+                        applyYtDefault1080p60(true);
+                    }, delay));
+                });
+            }
+
+            // Respect user's explicit selection from YouTube's quality menu for the current video
+            document.addEventListener('click', function(e) {
+                var t = e && e.target;
+                if (!t || !t.closest) return;
+                if (t.closest('.ytp-quality-menu, .ytp-settings-menu, ytm-bottom-sheet-renderer, [role="menuitemradio"]')) {
+                    var player = document.getElementById('movie_player') ||
+                        document.querySelector('.html5-video-player');
+                    manualOverrideKey = currentYtVideoKey(player);
+                }
+            }, true);
+
+            ['yt-navigate-finish', 'yt-page-data-updated', 'yt-player-updated'].forEach(function(ev) {
+                window.addEventListener(ev, function() {
+                    appliedVideoKey = '';
+                    manualOverrideKey = '';
+                    scheduleYtQualityApply();
+                }, true);
+            });
+
+            document.addEventListener('loadedmetadata', function(e) {
+                if (e && e.target && e.target.tagName === 'VIDEO') {
+                    scheduleYtQualityApply();
+                }
+            }, true);
+
+            document.addEventListener('playing', function(e) {
+                if (e && e.target && e.target.tagName === 'VIDEO') {
+                    var player = document.getElementById('movie_player') ||
+                        document.querySelector('.html5-video-player');
+                    var key = currentYtVideoKey(player);
+                    if (key && appliedVideoKey !== key && manualOverrideKey !== key) {
+                        scheduleYtQualityApply();
+                    }
+                }
+            }, true);
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', scheduleYtQualityApply, { once: true });
+            } else {
+                scheduleYtQualityApply();
+            }
+        })();
+    """
 
     private fun parsePlaybackJson(raw: String?, fallback: PlaybackState?): PlaybackState {
         if (raw.isNullOrBlank() || raw == "null") {

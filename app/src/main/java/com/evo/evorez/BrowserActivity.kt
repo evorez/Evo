@@ -37,6 +37,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
+import android.hardware.display.DisplayManager
 import com.evo.evorez.databinding.ItemFavoriteSquircleBinding
 import android.media.AudioManager
 import android.net.Uri
@@ -88,6 +89,7 @@ import com.evo.evorez.net.SecureDnsEngine
 import com.evo.evorez.profiles.ProfileManager
 import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.AddressBarMorphController
+import com.evo.evorez.ui.DisplayRefreshHelper
 import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.GroupTabChipView
 import com.evo.evorez.ui.PillProgressBorderDrawable
@@ -452,9 +454,45 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         return isInPictureInPictureMode || isInlinePipSession || pipSessionActive
     }
 
+    private var displayRefreshListener: DisplayManager.DisplayListener? = null
+
+    private fun syncWebViewRendererPriorities() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val activeWv = activeWebView()
+        val pipWv = pipTransitionOwnerWebView
+        val customWv = customVideoOwnerTab?.webView
+        val inlineWv = inlinePipOwnerTab?.webView
+        val mediaWv = MediaPlaybackCoordinator.getActiveWebView()
+        val inPipOrFullscreen = isAnyPipActive() || customVideoView != null
+
+        for (tab in tabs) {
+            val wv = tab.webView ?: continue
+            val isImportant = wv === activeWv ||
+                wv === pipWv ||
+                wv === customWv ||
+                wv === inlineWv ||
+                wv === mediaWv
+            try {
+                if (isImportant) {
+                    val waiveWhenNotVisible = !inPipOrFullscreen &&
+                        !prefs.backgroundAudioEnabled &&
+                        wv !== activeWv
+                    wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, waiveWhenNotVisible)
+                } else {
+                    wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun hideAllChromeForPip() {
         cancelIdleAutoMinimize()
         mainHandler.removeCallbacks(appModeHideRunnable)
+        binding.browserBackdropSource.setVideoPlaybackActive(false)
+        binding.blurOmniboxPill.setBlurAutoUpdate(false)
+        binding.blurFlushBarSurface.setBlurAutoUpdate(false)
+        binding.blurExpandedNavRow.setBlurAutoUpdate(false)
         binding.evoToolbarContainer.animate().cancel()
         binding.btnMiniToolbarPill.animate().cancel()
         addressBarMorphController.setExpanded(true, animated = false)
@@ -1942,6 +1980,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         }
         MediaPlaybackCoordinator.setAppForeground(this, true)
+        DisplayRefreshHelper.enableMaxRefreshRate(this)
+        syncWebViewRendererPriorities()
         applyVisualTheme()
         applyToolbarLayout()
         val resumeTab = activeTab()
@@ -1978,6 +2018,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun onStart() {
         super.onStart()
+        DisplayRefreshHelper.enableMaxRefreshRate(this)
+        if (displayRefreshListener == null) {
+            displayRefreshListener = DisplayRefreshHelper.registerDisplayListener(this) {
+                if (!isFinishing && !isDestroyed) {
+                    DisplayRefreshHelper.enableMaxRefreshRate(this)
+                }
+            }
+        }
         if (!powerSaveReceiverRegistered) {
             try {
                 ContextCompat.registerReceiver(
@@ -2031,6 +2079,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
+            DisplayRefreshHelper.enableMaxRefreshRate(this)
             updateHomePasteButtonVisibility()
             if ((isSiteFullscreen && prefs.immersiveMode) || isAppModeFullscreenActive) {
                 hideSystemBars()
@@ -2070,6 +2119,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun onStop() {
         super.onStop()
+        DisplayRefreshHelper.unregisterDisplayListener(this, displayRefreshListener)
+        displayRefreshListener = null
         if (powerSaveReceiverRegistered) {
             try {
                 unregisterReceiver(powerSaveReceiver)
@@ -2169,6 +2220,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         newConfig: Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        DisplayRefreshHelper.enableMaxRefreshRate(this)
+        syncWebViewRendererPriorities()
         if (isInPictureInPictureMode) {
             binding.browserBackdropSource.setVideoPlaybackActive(false)
             pipSessionActive = true
@@ -2201,9 +2254,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     mainHandler.postDelayed(pipPlaybackVerifyRunnable, 2400L)
                 }
             } else {
-                // Keep browserFrameWrapper INVISIBLE (never GONE) so the underlying WebView
-                // retains its layout surface and Chromium does not suspend active video playback.
-                binding.browserFrameWrapper.visibility = View.INVISIBLE
+                // Keep browserFrameWrapper & webContainer VISIBLE behind the opaque fullscreenVideoContainer
+                // so Chromium never treats the host WebView as hidden or throttles decoder/compositor FPS.
+                binding.browserFrameWrapper.visibility = View.VISIBLE
+                binding.webContainer.visibility = View.VISIBLE
                 binding.fullscreenVideoContainer.visibility = View.VISIBLE
                 binding.fullscreenVideoContainer.bringToFront()
                 if (pipExpectedPlaying && !pipUserToggledPause) {
@@ -2236,6 +2290,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             pipTransitionOwnerWebView = null
             pipExpectedPlaying = false
             pipUserToggledPause = false
+            syncWebViewRendererPriorities()
             binding.webContainer.setBackgroundColor(Color.TRANSPARENT)
             if (wasInline) {
                 VideoJsBridge.exitInlinePipPresentation(inlineWv)
@@ -2248,12 +2303,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             if (customVideoView != null) {
                 if (isInAppMiniplayerActive) {
                     binding.browserFrameWrapper.visibility = View.VISIBLE
+                    binding.webContainer.visibility = View.VISIBLE
                     binding.fullscreenVideoContainer.visibility = View.GONE
                     binding.inAppMiniPlayerCard.visibility = View.VISIBLE
                     binding.inAppMiniPlayerCard.bringToFront()
+                    applyVisualTheme()
                     updateBarVisibilityForActiveTab()
                 } else {
                     binding.browserFrameWrapper.visibility = View.INVISIBLE
+                    binding.webContainer.visibility = View.INVISIBLE
                     binding.fullscreenVideoContainer.visibility = View.VISIBLE
                     binding.btnVideoPip.visibility = if (isPipSupported() || prefs.popupVideoMode == PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER) {
                         View.VISIBLE
@@ -2273,6 +2331,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (wasInline) {
                     applyVisualTheme()
                     renderGroupTabStrip()
+                } else {
+                    applyGlassBarSurfaceForActiveTab()
                 }
                 flushPendingPostVideoUiRefresh()
             }
@@ -2292,6 +2352,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        DisplayRefreshHelper.enableMaxRefreshRate(this)
         if (pendingVideoExitRestore && newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) {
             finishFullscreenExitUiRestore()
             return
@@ -6801,6 +6862,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             WebViewCompat.addDocumentStartJavaScript(wv, documentStartScript, setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(wv, scrollCaptureScript, setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(wv, blobFilenameCaptureScript, setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(wv, VideoJsBridge.VIDEO_QUALITY_1080P60_SCRIPT, setOf("*"))
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         }
         VideoJsBridge.attachToWebView(wv) { state ->
             handleTabMediaStateChanged(tabRef, wv, state)
@@ -6950,6 +7015,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                     view?.evaluateJavascript(documentStartScript, null)
                     view?.evaluateJavascript(scrollCaptureScript, null)
+                    view?.evaluateJavascript(VideoJsBridge.VIDEO_QUALITY_1080P60_SCRIPT, null)
                 }
                 if (tabRef.groupId != null && tabRef.groupId == activeTab()?.groupId) {
                     updateGroupTabChipState(tabRef)
@@ -7948,8 +8014,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.inAppMiniPlayerHost.removeAllViews()
         binding.inAppMiniPlayerCard.visibility = View.GONE
 
-        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_NONE, null)
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
         binding.fullscreenVideoContainer.addView(
             view,
             0,
@@ -8103,6 +8169,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             if (ownerTab != null) {
                 MediaPlaybackCoordinator.registerActiveMediaTarget(ownerTab.id, wv)
             }
+            syncWebViewRendererPriorities()
             VideoJsBridge.beginPipTransition(
                 wv,
                 expectPlaying = state.isPlaying,
@@ -8239,6 +8306,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             if (ownerTab != null && ownerWv != null) {
                 MediaPlaybackCoordinator.registerActiveMediaTarget(ownerTab.id, ownerWv)
             }
+            syncWebViewRendererPriorities()
             if (ownerWv != null) {
                 VideoJsBridge.beginPipTransition(
                     ownerWv,
@@ -8251,7 +8319,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             val params = buildPipParams(computePipAspectRatio(), sourceRect, isPlaying)
             val entered = enterPictureInPictureMode(params)
             if (entered) {
-                binding.browserFrameWrapper.visibility = View.INVISIBLE
+                binding.browserFrameWrapper.visibility = View.VISIBLE
+                binding.webContainer.visibility = View.VISIBLE
+                binding.fullscreenVideoContainer.bringToFront()
             } else {
                 pipTransitionOwnerWebView = null
                 pipExpectedPlaying = false
@@ -8340,9 +8410,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         customVideoCallback = callback
         customVideoOwnerTab = activeTab()
 
-        // 1. Hardware-accelerate container & custom view and swap immediately before orientation flip
-        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // Keep LAYER_TYPE_NONE so Chromium's SurfaceView/TextureView composites directly via HWC without FBO copy
+        binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_NONE, null)
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
         binding.videoGestureHud.visibility = View.GONE
         binding.videoGestureHud.alpha = 0f
         if (binding.btnVideoPip.background == null) {
@@ -8661,6 +8731,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 wv.bringToFront()
             }
         }
+        syncWebViewRendererPriorities()
 
         if (active.isHome) {
             binding.browserHomeView.visibility = View.VISIBLE
