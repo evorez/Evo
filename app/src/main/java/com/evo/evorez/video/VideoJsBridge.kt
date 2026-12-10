@@ -311,9 +311,6 @@ object VideoJsBridge {
             var keepAliveArmed = false;
             var pipVisibilityHookInstalled = false;
             var lastUserGestureAt = 0;
-            var pipWasPlayingBeforeEntry = false;
-            var pipSafetyNetUsed = false;
-            var pipSafetyNetDeadline = 0;
             var diagPauseCount = 0;
             var diagPlayCount = 0;
             var diagMsCount = 0;
@@ -479,44 +476,58 @@ object VideoJsBridge {
                 } catch (_) {}
             });
 
-            // Always-on document-start visibility spoof (runs via WebViewCompat.addDocumentStartJavaScript
-            // before any page/YouTube script on every page load, preventing any PiP-entry visibility race).
+            function shouldSpoofVisibility() {
+                return !!(evoPipActive || keepAliveArmed || window.__evoFallbackPipActive);
+            }
+
+            // Document-start visibility & focus spoof (active during PiP or background keep-alive,
+            // delegating cleanly to native getters otherwise).
             (function installDocumentVisibilitySpoof() {
                 if (document.__evoVisDescriptorsInstalled) return;
                 document.__evoVisDescriptorsInstalled = true;
                 try {
                     var docProto = (typeof Document !== 'undefined' && Document.prototype) ? Document.prototype : null;
+                    var origHasFocus = (docProto && typeof docProto.hasFocus === 'function')
+                        ? docProto.hasFocus
+                        : (typeof document.hasFocus === 'function' ? document.hasFocus.bind(document) : function() { return true; });
 
-                    function defineVisProp(target, prop, getter) {
+                    function defineVisProp(target, prop, spoofFn) {
                         if (!target) return;
                         try {
-                            var desc = Object.getOwnPropertyDescriptor(target, prop);
-                            if (!desc || desc.configurable) {
-                                Object.defineProperty(target, prop, {
-                                    configurable: true,
-                                    get: getter
-                                });
-                            }
+                            var desc = Object.getOwnPropertyDescriptor(target, prop) ||
+                                (docProto ? Object.getOwnPropertyDescriptor(docProto, prop) : null);
+                            if (desc && !desc.configurable) return;
+                            var origGet = desc && typeof desc.get === 'function' ? desc.get : null;
+                            Object.defineProperty(target, prop, {
+                                configurable: true,
+                                get: function() {
+                                    if (shouldSpoofVisibility()) return spoofFn();
+                                    return origGet ? origGet.call(this) : undefined;
+                                }
+                            });
                         } catch (_) {}
                     }
 
                     var getFalse = function() { return false; };
                     var getVisible = function() { return 'visible'; };
-                    var alwaysHasFocus = function() { return true; };
+                    var focusFn = function() {
+                        if (shouldSpoofVisibility()) return true;
+                        return origHasFocus.call(this);
+                    };
 
                     defineVisProp(docProto, 'hidden', getFalse);
                     defineVisProp(docProto, 'webkitHidden', getFalse);
                     defineVisProp(docProto, 'visibilityState', getVisible);
                     defineVisProp(docProto, 'webkitVisibilityState', getVisible);
                     if (docProto) {
-                        try { docProto.hasFocus = alwaysHasFocus; } catch (_) {}
+                        try { docProto.hasFocus = focusFn; } catch (_) {}
                     }
 
                     defineVisProp(document, 'hidden', getFalse);
                     defineVisProp(document, 'webkitHidden', getFalse);
                     defineVisProp(document, 'visibilityState', getVisible);
                     defineVisProp(document, 'webkitVisibilityState', getVisible);
-                    try { document.hasFocus = alwaysHasFocus; } catch (_) {}
+                    try { document.hasFocus = focusFn; } catch (_) {}
                 } catch (_) {}
             })();
 
@@ -540,12 +551,9 @@ object VideoJsBridge {
                         (keepAliveArmed || inFullscreen) && hasActivePlayingVideo()) {
                         evoPipActive = true;
                         evoUserIntentPlaying = true;
-                        pipWasPlayingBeforeEntry = true;
-                        pipSafetyNetUsed = false;
-                        pipSafetyNetDeadline = Date.now() + 1000;
                     }
-                    var blocked = !!(evoPipActive || window.__evoFallbackPipActive);
-                    if (diagEventCount < 25) {
+                    var blocked = shouldSpoofVisibility();
+                    if (diagEventCount < 10) {
                         diagEventCount++;
                         sendDiag({
                             type: 'diagEvent',
@@ -579,26 +587,12 @@ object VideoJsBridge {
                 ensureRafProbe();
                 if (!wasAlreadyActive) {
                     lastUserGestureAt = 0;
-                    pipWasPlayingBeforeEntry = !!expectPlaying;
-                    pipSafetyNetUsed = false;
-                    pipSafetyNetDeadline = Date.now() + 1000;
-                }
-                if (expectPlaying && !pipUserPaused && !pipSafetyNetUsed) {
-                    var activeEl = pickActiveMedia();
-                    if (activeEl && activeEl.paused && !activeEl.ended) {
-                        pipSafetyNetUsed = true;
-                        var p = playTargetClean(activeEl);
-                        if (p && typeof p.catch === 'function') p.catch(function() {});
-                    }
                 }
             }
 
             function endPipVisibility() {
                 evoPipActive = false;
                 window.__evoFallbackPipActive = false;
-                pipWasPlayingBeforeEntry = false;
-                pipSafetyNetUsed = false;
-                pipSafetyNetDeadline = 0;
             }
 
             function getYtPlayer() {
@@ -998,12 +992,10 @@ object VideoJsBridge {
                         if (p && typeof p.catch === 'function') p.catch(function() {});
                     } else if (action === 'pause') {
                         pipUserPaused = true;
-                        pipSafetyNetUsed = true;
                         evoUserIntentPlaying = false;
                         pauseTargetClean(el);
                     } else if (action === 'pauseAll') {
                         pipUserPaused = true;
-                        pipSafetyNetUsed = true;
                         evoUserIntentPlaying = false;
                         endPipVisibility();
                         document.querySelectorAll('video, audio').forEach(function(item) {
@@ -1043,7 +1035,6 @@ object VideoJsBridge {
                             }
                         } else {
                             pipUserPaused = true;
-                            pipSafetyNetUsed = true;
                             evoUserIntentPlaying = false;
                             pauseTargetClean(el);
                         }
@@ -1081,14 +1072,12 @@ object VideoJsBridge {
                 }
             }, true);
 
-            // One-time safety net: if a video that was playing right before entering PiP gets paused
-            // within 1s of PiP entry without a user tap, call play() at most ONCE per PiP entry.
             document.addEventListener('pause', function(e) {
                 if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {
                     bindMedia(e.target);
                     var nowMs = Date.now();
                     var userTapped = (nowMs - lastUserGestureAt) < 1000;
-                    if (diagDomPauseCount < 15) {
+                    if (diagDomPauseCount < 5) {
                         diagDomPauseCount++;
                         sendDiag({
                             type: 'diagDomPause',
@@ -1096,7 +1085,6 @@ object VideoJsBridge {
                             userTapped: userTapped,
                             pip: evoPipActive,
                             keepAlive: keepAliveArmed,
-                            safetyUsed: pipSafetyNetUsed,
                             hidden: document.hidden,
                             vis: document.visibilityState,
                             ct: Number((e.target.currentTime || 0).toFixed(2))
@@ -1104,18 +1092,7 @@ object VideoJsBridge {
                     }
                     if (userTapped) {
                         pipUserPaused = true;
-                        pipSafetyNetUsed = true;
                         evoUserIntentPlaying = false;
-                    } else if ((evoPipActive || window.__evoFallbackPipActive) &&
-                        pipWasPlayingBeforeEntry &&
-                        !pipUserPaused &&
-                        !pipSafetyNetUsed &&
-                        nowMs <= pipSafetyNetDeadline &&
-                        !e.target.ended
-                    ) {
-                        pipSafetyNetUsed = true;
-                        var pr = playTargetClean(e.target);
-                        if (pr && typeof pr.catch === 'function') pr.catch(function() {});
                     }
                     postState(true);
                 }
@@ -1653,10 +1630,9 @@ object VideoJsBridge {
                 "diagPlay" -> "ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")} | stack=${json.optString("stack")}"
                 "diagMsAction" -> "action=${json.optString("action")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"
                 "diagEvent" -> "evt=${json.optString("event")},target=${json.optString("target")},blocked=${json.optBoolean("blocked")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"
-                else -> "ended=${json.optBoolean("ended")},tap=${json.optBoolean("userTapped")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")},safety=${json.optBoolean("safetyUsed")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},ct=${json.optDouble("ct")}"
+                else -> "ended=${json.optBoolean("ended")},tap=${json.optBoolean("userTapped")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},ct=${json.optDouble("ct")}"
             }
             MediaDebugLogger.log(session.appContext, msgType, detail)
-            LocalDebugLog.recordMessage(session.appContext, "EvoMediaDiag", msgType, detail)
             return
         }
         if (msgType == "state") {
