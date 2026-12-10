@@ -2216,10 +2216,17 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             binding.browserBackdropSource.setVideoPlaybackActive(false)
             val alreadyTransitioning = pipTransitionOwnerWebView != null
             pipSessionActive = true
+            val pipOwnerWv = pipTransitionOwnerWebView
+                ?: inlinePipOwnerTab?.webView
+                ?: customVideoOwnerTab?.webView
+                ?: activeWebView()
+            val pipPlaying = VideoJsBridge.getCachedPlaybackState(pipOwnerWv).isPlaying
+            val audioMgr = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val audioActive = audioMgr?.isMusicActive == true
             MediaDebugLogger.log(
                 applicationContext,
-                "pip_enter",
-                if (isInlinePipSession && customVideoView == null) "inline" else "fullscreen"
+                "PiP",
+                "[PiP] enterPictureInPictureMode -> onPictureInPictureModeChanged(true) -> isPlaying=$pipPlaying -> audioFocus=${if (audioActive) "active" else "inactive"} (mode=${if (isInlinePipSession && customVideoView == null) "inline" else "fullscreen"})"
             )
             mainHandler.removeCallbacks(hideVideoGestureHudRunnable)
             binding.videoGestureHud.animate().cancel()
@@ -8153,6 +8160,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 webRect
             }
             hideAllChromeForPip()
+            MediaDebugLogger.log(
+                applicationContext,
+                "PiP",
+                "[PiP] enterPictureInPictureMode(inline=true,isPlaying=${state.isPlaying})"
+            )
             val entered = enterPictureInPictureMode(buildPipParams(aspect, sourceRect, state.isPlaying))
             if (!entered) {
                 isInlinePipSession = false
@@ -8272,6 +8284,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             binding.fullscreenVideoContainer.bringToFront()
             hideAllChromeForPip()
             val params = buildPipParams(computePipAspectRatio(), sourceRect, isPlaying)
+            MediaDebugLogger.log(
+                applicationContext,
+                "PiP",
+                "[PiP] enterPictureInPictureMode(inline=false,isPlaying=$isPlaying)"
+            )
             val entered = enterPictureInPictureMode(params)
             if (!entered) {
                 pipTransitionOwnerWebView = null
