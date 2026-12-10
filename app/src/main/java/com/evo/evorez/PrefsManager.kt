@@ -163,7 +163,6 @@ class PrefsManager(context: Context) {
         READER,
         SETTINGS,
         TRANSLATE,
-        POPUP_VIDEO,
         SCREENSHOT,
         VIEW_SOURCE,
         AUTO_FULLSCREEN_SITE,
@@ -206,11 +205,6 @@ class PrefsManager(context: Context) {
         MINIMIZE,
         HIDE,
         OFF
-    }
-
-    enum class PopupVideoMode {
-        IN_APP_MINIPLAYER,
-        SYSTEM_PIP_ON_EXIT
     }
 
     enum class DownloadMode {
@@ -587,20 +581,9 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_TAB_BAR_DOCK_EDGE, value.name).apply()
 
-    var popupVideoMode: PopupVideoMode
-        get() {
-            val raw = prefs.getString(KEY_POPUP_VIDEO_MODE, PopupVideoMode.IN_APP_MINIPLAYER.name)
-            return PopupVideoMode.entries.firstOrNull { it.name == raw } ?: PopupVideoMode.IN_APP_MINIPLAYER
-        }
-        set(value) = prefs.edit().putString(KEY_POPUP_VIDEO_MODE, value.name).apply()
-
     var backgroundAudioEnabled: Boolean
         get() = prefs.getBoolean(KEY_BACKGROUND_AUDIO_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_BACKGROUND_AUDIO_ENABLED, value).apply()
-
-    var minimizeVideoPipEnabled: Boolean
-        get() = prefs.getBoolean(KEY_MINIMIZE_VIDEO_PIP_ENABLED, true)
-        set(value) = prefs.edit().putBoolean(KEY_MINIMIZE_VIDEO_PIP_ENABLED, value).apply()
 
     var themeMode: ThemeMode
         get() {
@@ -1741,7 +1724,6 @@ class PrefsManager(context: Context) {
             SheetTileId.READER,
             SheetTileId.SETTINGS,
             SheetTileId.TRANSLATE,
-            SheetTileId.POPUP_VIDEO,
             SheetTileId.SCREENSHOT,
             SheetTileId.VIEW_SOURCE,
             SheetTileId.AUTO_FULLSCREEN_SITE,
@@ -1768,9 +1750,7 @@ class PrefsManager(context: Context) {
         private const val KEY_SINGLE_SURFACE_SYNC_DONE = "single_surface_sync_done"
         const val KEY_BAR_STYLE = "bar_style"
         private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
-        private const val KEY_POPUP_VIDEO_MODE = "popup_video_mode"
         private const val KEY_BACKGROUND_AUDIO_ENABLED = "media_background_audio"
-        private const val KEY_MINIMIZE_VIDEO_PIP_ENABLED = "media_minimize_video_pip"
         private const val KEY_THEME_MODE = "theme_mode"
         const val KEY_SURFACE_LOOK = "surface_look"
         private const val KEY_ACCENT_THEME = "accent_theme"

@@ -203,10 +203,6 @@
     <string name="pref_wallpaper_remove">Remove wallpaper</string>
     <string name="start_page_settings_title">Customize Start Page</string>
     <string name="start_page_settings_subtitle">Profile, header, section order, search bar, favorites, and background.</string>
-    <string name="pref_popup_video_mode_title">Pop-up Video Mode</string>
-    <string name="pref_popup_video_mode_desc">Choose whether Pop-up Video docks inside Evo or enters Android Picture-in-Picture when leaving the app.</string>
-    <string name="popup_video_in_app">In-App Miniplayer</string>
-    <string name="popup_video_system_pip">System PiP on Exit</string>
 
     <string name="sheet_edit">Edit</string>
     <string name="sheet_done">Done</string>
@@ -344,8 +340,6 @@
     <string name="media_notif_incognito_subtitle">Incognito tab</string>
     <string name="pref_bg_audio_title">Background audio (screen off)</string>
     <string name="pref_bg_audio_desc">Keep web audio playing when Evo is minimized or the screen turns off. Foreground service runs only while media plays and stops after 5 min idle.</string>
-    <string name="pref_minimize_pip_title">Picture-in-Picture on minimize (screen on)</string>
-    <string name="pref_minimize_pip_desc">Automatically pop playing video into System PiP when leaving Evo while the screen is on.</string>
     <string name="pref_media_honest_note">What works / what does not: Standard HTML5 audio and video players stay active, and Play/Pause + Close appear in the notification. Prev/Next buttons are omitted unless a page exposes playlist controls.</string>
     <string name="pref_surface_look_title">Evo Blur</string>
     <string name="pref_surface_look_desc">Full bend effect needs Android 13+. Android 8-12 gets frosted glass without the bend.</string>

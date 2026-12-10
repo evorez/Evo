@@ -13,12 +13,11 @@ enum class MediaPauseReason {
     IDLE_TIMER,
     JS_PAUSE,
     USER,
-    PIP_ENTER,
     SERVICE_STOP
 }
 
 /**
- * Debug-build-only telemetry for Evo background media playback & PiP.
+ * Debug-build-only telemetry for Evo background media playback.
  * Never logs page titles, URLs, hosts, or favicons (safe for Incognito).
  */
 object MediaDebugLogger {

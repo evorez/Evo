@@ -35,9 +35,9 @@ class EvoWebView @JvmOverloads constructor(
     var selectionActionModeHost: SelectionActionModeHost? = null
 
     /**
-     * When true (during PiP, fullscreen custom video, or background audio playback),
+     * When true (during fullscreen custom video or background audio playback),
      * keeps Chromium's native WebContents visibility as View.VISIBLE so C++
-     * WebMediaPlayerImpl/AwContents does not suspend media in background or PiP.
+     * WebMediaPlayerImpl/AwContents does not suspend media in background.
      */
     @Volatile
     var keepVisibleInBackground: Boolean = false

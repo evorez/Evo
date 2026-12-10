@@ -239,13 +239,11 @@ class SetupActivity : AppCompatActivity() {
         val swipeLabel = if (prefs.swipeNavigationEnabled) "Swipe nav" else "No swipe nav"
         binding.tvBrowsingSummary.text = "${prefs.fontSizePercent}% zoom · $swipeLabel · Downloads"
 
-        val bgAudioLabel = if (prefs.backgroundAudioEnabled) "Background audio" else "Standard audio"
-        val pipLabel = when {
-            prefs.minimizeVideoPipEnabled -> "Auto PiP"
-            prefs.popupVideoMode == PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT -> "System PiP"
-            else -> "In-app miniplayer"
+        binding.tvMediaSummary.text = if (prefs.backgroundAudioEnabled) {
+            "Background audio enabled"
+        } else {
+            "Standard audio"
         }
-        binding.tvMediaSummary.text = "$bgAudioLabel · $pipLabel"
 
         val perfMode = if (prefs.liteModeEnabled) "Lite Mode On" else "Standard"
         val saverLabel = if (prefs.dataSaverEnabled) "Data Saver On" else "Data Saver Off"

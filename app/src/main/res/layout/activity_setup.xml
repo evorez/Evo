@@ -535,7 +535,7 @@
                             android:ellipsize="end"
                             android:maxLines="1"
                             android:tag="secondary"
-                            android:text="Background audio · System PiP"
+                            android:text="Background audio"
                             android:textSize="13sp" />
                     </LinearLayout>
 

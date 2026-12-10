@@ -42,11 +42,6 @@ class MediaSettingsActivity : AppCompatActivity() {
     private fun bindState() {
         isBindingState = true
         binding.switchBackgroundAudio.isChecked = prefs.backgroundAudioEnabled
-        binding.switchMinimizeVideoPip.isChecked = prefs.minimizeVideoPipEnabled
-        when (prefs.popupVideoMode) {
-            PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER -> binding.togglePopupVideoMode.check(R.id.btnPopupInApp)
-            PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT -> binding.togglePopupVideoMode.check(R.id.btnPopupSystemPip)
-        }
         isBindingState = false
     }
 
@@ -61,7 +56,6 @@ class MediaSettingsActivity : AppCompatActivity() {
             theme = theme
         )
         binding.cardMediaPlayback.background = SettingsDesign.makeSectionContainer(this, theme)
-        binding.cardPopupVideo.background = SettingsDesign.makeSectionContainer(this, theme)
         SettingsDesign.applyHierarchy(binding.mediaContent, theme)
     }
 
@@ -70,19 +64,6 @@ class MediaSettingsActivity : AppCompatActivity() {
 
         binding.switchBackgroundAudio.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) prefs.backgroundAudioEnabled = isChecked
-        }
-
-        binding.switchMinimizeVideoPip.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) prefs.minimizeVideoPipEnabled = isChecked
-        }
-
-        binding.togglePopupVideoMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.popupVideoMode = when (checkedId) {
-                R.id.btnPopupSystemPip -> PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT
-                else -> PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER
-            }
-            applyVisualTheme()
         }
     }
 }
