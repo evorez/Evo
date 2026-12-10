@@ -47,6 +47,13 @@ jobs:
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "apk_name=Evo-v${VERSION_NAME}-vc${VERSION_CODE}.apk" >> "$GITHUB_OUTPUT"
 
+      - name: Run Unit Tests
+        run: |
+          if ! gradle testDebugUnitTest --no-daemon > test.log 2>&1; then
+            cat test.log
+            exit 1
+          fi
+
       - name: Build Debug APK
         run: |
           if ! gradle assembleDebug -PevoVersionCode="${{ steps.ver.outputs.version_code }}" --no-daemon > build.log 2>&1; then
