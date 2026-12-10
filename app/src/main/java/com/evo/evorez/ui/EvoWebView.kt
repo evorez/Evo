@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.AttributeSet
 import android.view.ActionMode
+import android.view.View
 import android.webkit.WebView
 
 /**
@@ -32,6 +33,37 @@ class EvoWebView @JvmOverloads constructor(
     }
 
     var selectionActionModeHost: SelectionActionModeHost? = null
+
+    /**
+     * When true (during PiP, fullscreen custom video, or background audio playback),
+     * keeps Chromium's native WebContents visibility as View.VISIBLE so C++
+     * WebMediaPlayerImpl/AwContents does not suspend media in background or PiP.
+     */
+    @Volatile
+    var keepVisibleInBackground: Boolean = false
+
+    @Volatile
+    var onVisibilityEventDiagnostic: ((String) -> Unit)? = null
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        val overridden = keepVisibleInBackground && visibility != View.VISIBLE
+        if (visibility != View.VISIBLE) {
+            onVisibilityEventDiagnostic?.invoke(
+                "onWindowVisibilityChanged(vis=$visibility,keep=$keepVisibleInBackground,overridden=$overridden)"
+            )
+        }
+        super.onWindowVisibilityChanged(if (overridden) View.VISIBLE else visibility)
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        val overridden = keepVisibleInBackground && visibility != View.VISIBLE
+        if (visibility != View.VISIBLE) {
+            onVisibilityEventDiagnostic?.invoke(
+                "onVisibilityChanged(self=${changedView === this},vis=$visibility,keep=$keepVisibleInBackground,overridden=$overridden)"
+            )
+        }
+        super.onVisibilityChanged(changedView, if (overridden) View.VISIBLE else visibility)
+    }
 
     override fun startActionMode(callback: ActionMode.Callback?): ActionMode? {
         return super.startActionMode(callback)

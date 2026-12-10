@@ -1,5 +1,6 @@
 package com.evo.evorez.video
 
+import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -77,6 +78,7 @@ object VideoJsBridge {
     )
 
     private class WebViewSession(
+        val appContext: Context,
         @Volatile var onStateChanged: ((PlaybackState) -> Unit)? = null
     ) {
         val frames = CopyOnWriteArrayList<FrameEntry>()
@@ -312,6 +314,47 @@ object VideoJsBridge {
             var pipWasPlayingBeforeEntry = false;
             var pipSafetyNetUsed = false;
             var pipSafetyNetDeadline = 0;
+            var diagPauseCount = 0;
+            var diagEventCount = 0;
+            var diagDomPauseCount = 0;
+
+            function sendDiag(payload) {
+                try {
+                    channel.postMessage(JSON.stringify(payload));
+                } catch (_) {}
+            }
+
+            // Step 1 diagnostic: wrap HTMLMediaElement.prototype.pause to capture exact JS stack trace.
+            (function installPauseStackDiag() {
+                try {
+                    if (typeof HTMLMediaElement === 'undefined' || !HTMLMediaElement.prototype) return;
+                    var proto = HTMLMediaElement.prototype;
+                    if (proto.__evoPauseDiagInstalled) return;
+                    proto.__evoPauseDiagInstalled = true;
+                    var origPause = proto.pause;
+                    proto.pause = function() {
+                        try {
+                            if (diagPauseCount < 15 && !this.ended) {
+                                diagPauseCount++;
+                                var st = '';
+                                try { st = String(new Error('evo_pause_trace').stack || ''); } catch (_) {}
+                                sendDiag({
+                                    type: 'diagPause',
+                                    stack: st.slice(0, 700),
+                                    hidden: document.hidden,
+                                    vis: document.visibilityState,
+                                    hasFocus: (typeof document.hasFocus === 'function') ? document.hasFocus() : null,
+                                    pip: evoPipActive,
+                                    keepAlive: keepAliveArmed,
+                                    userPaused: pipUserPaused,
+                                    ct: Number((this.currentTime || 0).toFixed(2))
+                                });
+                            }
+                        } catch (_) {}
+                        return origPause.apply(this, arguments);
+                    };
+                } catch (_) {}
+            })();
 
             function markUserGesture() {
                 lastUserGestureAt = Date.now();
@@ -387,7 +430,21 @@ object VideoJsBridge {
                         pipSafetyNetUsed = false;
                         pipSafetyNetDeadline = Date.now() + 1000;
                     }
-                    if (evoPipActive || window.__evoFallbackPipActive) {
+                    var blocked = !!(evoPipActive || window.__evoFallbackPipActive);
+                    if (diagEventCount < 25) {
+                        diagEventCount++;
+                        sendDiag({
+                            type: 'diagEvent',
+                            event: e ? e.type : '?',
+                            target: (e && e.target === window) ? 'window' : ((e && e.target === document) ? 'document' : 'other'),
+                            blocked: blocked,
+                            hidden: document.hidden,
+                            vis: document.visibilityState,
+                            pip: evoPipActive,
+                            keepAlive: keepAliveArmed
+                        });
+                    }
+                    if (blocked) {
                         try { e.stopImmediatePropagation(); } catch (_) {}
                         try { e.stopPropagation(); } catch (_) {}
                     }
@@ -914,6 +971,20 @@ object VideoJsBridge {
                     bindMedia(e.target);
                     var nowMs = Date.now();
                     var userTapped = (nowMs - lastUserGestureAt) < 1000;
+                    if (diagDomPauseCount < 15) {
+                        diagDomPauseCount++;
+                        sendDiag({
+                            type: 'diagDomPause',
+                            ended: !!e.target.ended,
+                            userTapped: userTapped,
+                            pip: evoPipActive,
+                            keepAlive: keepAliveArmed,
+                            safetyUsed: pipSafetyNetUsed,
+                            hidden: document.hidden,
+                            vis: document.visibilityState,
+                            ct: Number((e.target.currentTime || 0).toFixed(2))
+                        });
+                    }
                     if (userTapped) {
                         pipUserPaused = true;
                         pipSafetyNetUsed = true;
@@ -989,7 +1060,7 @@ object VideoJsBridge {
             return
         }
 
-        val session = WebViewSession(onStateChanged)
+        val session = WebViewSession(webView.context.applicationContext, onStateChanged)
         sessions[webView] = session
 
         val docStartSupported = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
@@ -1458,7 +1529,18 @@ object VideoJsBridge {
             session.frames.add(entry)
         }
 
-        if (json.optString("type") == "state") {
+        val msgType = json.optString("type")
+        if (msgType == "diagPause" || msgType == "diagEvent" || msgType == "diagDomPause") {
+            val detail = when (msgType) {
+                "diagPause" -> "hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},focus=${json.opt("hasFocus")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")},userPaused=${json.optBoolean("userPaused")},ct=${json.optDouble("ct")} | stack=${json.optString("stack").replace('\n', ' ')}"
+                "diagEvent" -> "evt=${json.optString("event")},target=${json.optString("target")},blocked=${json.optBoolean("blocked")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"
+                else -> "ended=${json.optBoolean("ended")},tap=${json.optBoolean("userTapped")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")},safety=${json.optBoolean("safetyUsed")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},ct=${json.optDouble("ct")}"
+            }
+            MediaDebugLogger.log(session.appContext, msgType, detail)
+            LocalDebugLog.recordMessage(session.appContext, "EvoMediaDiag", msgType, detail)
+            return
+        }
+        if (msgType == "state") {
             val state = PlaybackState(
                 isPlaying = json.optBoolean("isPlaying", false),
                 currentTimeSec = json.optDouble("currentTime", 0.0).toFloat().coerceAtLeast(0f),

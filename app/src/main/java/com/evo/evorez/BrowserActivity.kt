@@ -443,7 +443,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private var displayRefreshListener: DisplayManager.DisplayListener? = null
 
     private fun syncWebViewRendererPriorities() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val activeWv = activeWebView()
         val pipWv = pipTransitionOwnerWebView
         val customWv = customVideoOwnerTab?.webView
@@ -458,6 +457,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 wv === customWv ||
                 wv === inlineWv ||
                 wv === mediaWv
+            val keepVis = !isFinishing && (
+                wv === pipWv ||
+                    wv === customWv ||
+                    wv === inlineWv ||
+                    ((wv === activeWv || wv === mediaWv) && (prefs.backgroundAudioEnabled || inPipOrFullscreen))
+                )
+            (wv as? EvoWebView)?.keepVisibleInBackground = keepVis
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) continue
             try {
                 if (isImportant) {
                     val waiveWhenNotVisible = !inPipOrFullscreen &&
@@ -2066,6 +2073,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun onPause() {
         super.onPause()
+        val pauseDetail = "pip=$isInPictureInPictureMode,pipSession=$pipSessionActive,bgAudio=${prefs.backgroundAudioEnabled},fs=${customVideoView != null}"
+        MediaDebugLogger.log(applicationContext, "native_onPause", pauseDetail)
+        LocalDebugLog.recordMessage(applicationContext, "EvoMediaDiag", "native_onPause", pauseDetail)
         binding.browserBackdropSource.setVideoPlaybackActive(false)
         dismissGroupChipTrashPopup()
         linkContextPopup?.dismiss()
@@ -2094,6 +2104,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun onStop() {
         super.onStop()
+        syncWebViewRendererPriorities()
+        val stopDetail = "pip=$isInPictureInPictureMode,pipSession=$pipSessionActive,bgAudio=${prefs.backgroundAudioEnabled},finishing=$isFinishing"
+        MediaDebugLogger.log(applicationContext, "native_onStop", stopDetail)
+        LocalDebugLog.recordMessage(applicationContext, "EvoMediaDiag", "native_onStop", stopDetail)
         persistTabsNow()
         // When in PiP, never pause WebView timers, clear keep-alive, or tear down PiP playback.
         if (isInPictureInPictureMode) return
@@ -2202,6 +2216,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         newConfig: Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        val pipDiag = "inPip=$isInPictureInPictureMode,inline=$isInlinePipSession,fs=${customVideoView != null},intentPlay=$pipUserIntentPlaying"
+        MediaDebugLogger.log(applicationContext, "native_onPipChanged", pipDiag)
+        LocalDebugLog.recordMessage(applicationContext, "EvoMediaDiag", "native_onPipChanged", pipDiag)
         DisplayRefreshHelper.enableMaxRefreshRate(this)
         syncWebViewRendererPriorities()
         if (isInPictureInPictureMode) {
@@ -6819,6 +6836,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         }
+        wv.onVisibilityEventDiagnostic = { msg ->
+            MediaDebugLogger.log(applicationContext, "wv_vis", msg)
+            LocalDebugLog.recordMessage(applicationContext, "EvoMediaDiag", "wv_vis", msg)
+        }
         VideoJsBridge.attachToWebView(wv) { state ->
             handleTabMediaStateChanged(tabRef, wv, state)
         }
@@ -8343,6 +8364,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         customVideoView = view
         customVideoCallback = callback
         customVideoOwnerTab = activeTab()
+        syncWebViewRendererPriorities()
 
         // Keep LAYER_TYPE_NONE so Chromium's SurfaceView/TextureView composites directly via HWC without FBO copy
         binding.fullscreenVideoContainer.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -8442,6 +8464,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         (view.parent as? ViewGroup)?.removeView(view)
         view.setLayerType(View.LAYER_TYPE_NONE, null)
         customVideoView = null
+        syncWebViewRendererPriorities()
 
         // 2. Clear brightness override, restore keep-screen-on, and system bars directly
         clearWindowBrightnessOverride()
