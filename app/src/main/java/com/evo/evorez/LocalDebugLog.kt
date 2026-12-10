@@ -86,7 +86,7 @@ object LocalDebugLog {
     }
 
     fun recordMessage(context: Context, tag: String, category: String, detail: String) {
-        record(context, tag, RuntimeException("$category: ${sanitize(detail)}"), maxMsgLen = 650)
+        record(context, tag, RuntimeException("$category: ${sanitize(detail)}"))
     }
 
     fun count(context: Context): Int {
