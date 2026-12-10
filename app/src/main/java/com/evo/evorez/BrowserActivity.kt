@@ -8241,6 +8241,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun injectPipVisibilitySpoof(view: WebView?, active: Boolean = isAnyPipActive()) {
         if (view == null) return
+        VideoJsBridge.setPipVisibilityActive(view, active)
         try {
             view.evaluateJavascript(buildPipVisibilitySpoofScript(active), null)
         } catch (_: Throwable) {
