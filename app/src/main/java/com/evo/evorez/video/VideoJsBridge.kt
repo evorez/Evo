@@ -598,14 +598,9 @@ object VideoJsBridge {
                         'z-index: 2147483646 !important;' +
                     '}' +
                     '[data-evo-pip-ancestor="1"] > :not([data-evo-pip-ancestor="1"]):not([data-evo-pip-target="1"]) {' +
-                        'display: none !important;' +
                         'visibility: hidden !important;' +
                         'opacity: 0 !important;' +
                         'pointer-events: none !important;' +
-                    '}' +
-                    '* {' +
-                        'animation: none !important;' +
-                        'transition: none !important;' +
                     '}' +
                     'video[data-evo-pip-target="1"], iframe[data-evo-pip-target="1"] {' +
                         'position: fixed !important;' +
