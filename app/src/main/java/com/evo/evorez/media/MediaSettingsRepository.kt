@@ -2,7 +2,6 @@ package com.evo.evorez.media
 
 import android.content.Context
 import com.evo.evorez.PrefsManager
-import com.evo.evorez.profiles.ProfileManager
 import java.util.Locale
 
 /**
@@ -304,17 +303,11 @@ class MediaSettingsRepository(
         const val KEY_SITE_BG_BLOCKED_HOSTS = "media_site_bg_blocked_hosts"
 
         fun fromContext(context: Context): MediaSettingsRepository {
-            val appCtx = context.applicationContext
-            val globalPrefs = appCtx.getSharedPreferences(PrefsManager.PREFS_NAME, Context.MODE_PRIVATE)
+            val prefsMgr = PrefsManager(context.applicationContext)
             return MediaSettingsRepository(
-                globalStore = SharedPrefsStore(globalPrefs),
+                globalStore = SharedPrefsStore(prefsMgr.globalSharedPrefs()),
                 profileStoreProvider = {
-                    val profileId = ProfileManager.getActiveProfileId(appCtx)
-                    val profilePrefs = appCtx.getSharedPreferences(
-                        ProfileManager.profileDataPrefsName(profileId),
-                        Context.MODE_PRIVATE
-                    )
-                    SharedPrefsStore(profilePrefs)
+                    SharedPrefsStore(prefsMgr.activeProfileSharedPrefs())
                 }
             )
         }

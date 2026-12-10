@@ -7754,19 +7754,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         isInlinePipUiActive = active && presentation == PipSessionManager.PipPresentation.INLINE_VIDEO
         if (active) {
             binding.bottomSheetMenuOverlay.visibility = View.GONE
-            binding.blurTabSwitcherOverlay.visibility = View.GONE
+            binding.tabSwitcherOverlay.visibility = View.GONE
             binding.findInPageBar.visibility = View.GONE
             binding.browserProgress.visibility = View.GONE
             binding.punchHoleDownloadIndicator.visibility = View.GONE
             binding.videoGestureHud.visibility = View.GONE
-            if (isInlinePipUiActive) {
-                binding.evoTabBarContainer.visibility = View.GONE
-                binding.browserRoot.fitsSystemWindows = false
-            }
         } else {
-            if (shouldShowTabBar()) {
-                binding.evoTabBarContainer.visibility = View.VISIBLE
-            }
             applyToolbarLayout()
         }
         updateBarVisibilityForActiveTab()
@@ -8657,6 +8650,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val shouldHide = active == null ||
             group == null ||
             isFullscreenVideoActive() ||
+            isInlinePipUiActive ||
             shouldHideBarForIme() ||
             binding.tabSwitcherOverlay.visibility == View.VISIBLE ||
             binding.bottomSheetMenuOverlay.visibility == View.VISIBLE ||

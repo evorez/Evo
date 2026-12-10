@@ -268,6 +268,10 @@ class PrefsManager(context: Context) {
     private val prefs: SharedPreferences =
         appContext.getSharedPreferences("evo_prefs", Context.MODE_PRIVATE)
 
+    fun globalSharedPrefs(): SharedPreferences = prefs
+
+    fun activeProfileSharedPrefs(): SharedPreferences = profileDataPrefs()
+
     private fun profileDataPrefs(
         profileId: String = com.evo.evorez.profiles.ProfileManager.getActiveProfileId(appContext)
     ): SharedPreferences {
