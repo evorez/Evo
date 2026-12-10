@@ -43,6 +43,12 @@ object MediaPlaybackCoordinator {
     private var serviceStarted: Boolean = false
 
     @Volatile
+    private var lastServiceUpdateElapsedMs: Long = 0L
+
+    @Volatile
+    private var lastServiceSnapshot: Snapshot = Snapshot()
+
+    @Volatile
     private var pausedByTransientFocusLoss: Boolean = false
 
     @Volatile
@@ -161,11 +167,32 @@ object MediaPlaybackCoordinator {
             return
         }
 
+        val nowMs = SystemClock.elapsedRealtime()
+        val lastSvc = lastServiceSnapshot
+        val semanticChanged = !serviceStarted ||
+            lastSvc.tabId != snap.tabId ||
+            lastSvc.isPlaying != snap.isPlaying ||
+            lastSvc.isVideo != snap.isVideo ||
+            lastSvc.isIncognito != snap.isIncognito ||
+            lastSvc.title != snap.title ||
+            lastSvc.host != snap.host ||
+            kotlin.math.abs(lastSvc.durationSec - snap.durationSec) > 1.0f ||
+            kotlin.math.abs(lastSvc.positionSec - snap.positionSec) > 5.0f ||
+            (nowMs - lastServiceUpdateElapsedMs) >= 15_000L
+
+        if (!semanticChanged) {
+            return
+        }
+
         if (state.isPlaying) {
             if (appInForeground || serviceStarted) {
+                lastServiceUpdateElapsedMs = nowMs
+                lastServiceSnapshot = snap
                 startOrUpdateService(appContext, MediaPlaybackService.CMD_UPDATE)
             }
         } else if (serviceStarted) {
+            lastServiceUpdateElapsedMs = nowMs
+            lastServiceSnapshot = snap
             startOrUpdateService(appContext, MediaPlaybackService.CMD_UPDATE)
         }
     }
@@ -293,6 +320,7 @@ object MediaPlaybackCoordinator {
 
     internal fun markServiceStopped() {
         serviceStarted = false
+        lastServiceUpdateElapsedMs = 0L
     }
 
     private fun startOrUpdateService(appContext: Context, command: String) {
@@ -328,6 +356,7 @@ object MediaPlaybackCoordinator {
     private fun stopServiceOnly(appContext: Context) {
         val wasStarted = serviceStarted
         serviceStarted = false
+        lastServiceUpdateElapsedMs = 0L
         try {
             appContext.stopService(Intent(appContext, MediaPlaybackService::class.java))
             if (wasStarted) {

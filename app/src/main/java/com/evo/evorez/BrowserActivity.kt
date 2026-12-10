@@ -490,9 +490,20 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         cancelIdleAutoMinimize()
         mainHandler.removeCallbacks(appModeHideRunnable)
         binding.browserBackdropSource.setVideoPlaybackActive(false)
+        binding.browserFrameWrapper.setLightOuterGlowEnabled(false)
+        binding.browserFrameWrapper.configureGroupTabBarGlow(false, 21f)
         binding.blurOmniboxPill.setBlurAutoUpdate(false)
         binding.blurFlushBarSurface.setBlurAutoUpdate(false)
         binding.blurExpandedNavRow.setBlurAutoUpdate(false)
+        listOf(
+            binding.blurFindInPageBar,
+            binding.blurSuggestionsCard,
+            binding.tabSwitcherOverlay
+        ).forEach { bv ->
+            if (bv.getTag(R.id.tag_blur_initialized) == true) {
+                bv.setBlurAutoUpdate(false)
+            }
+        }
         binding.evoToolbarContainer.animate().cancel()
         binding.btnMiniToolbarPill.animate().cancel()
         addressBarMorphController.setExpanded(true, animated = false)
@@ -2243,6 +2254,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.webContainer.setBackgroundColor(Color.BLACK)
                 updateWebContainerBounds()
                 val inlineWv = inlinePipOwnerTab?.webView ?: activeWebView()
+                try {
+                    inlineWv?.onResume()
+                    inlineWv?.resumeTimers()
+                } catch (_: Throwable) {
+                }
                 VideoJsBridge.enterInlinePipPresentation(inlineWv)
                 if (pipExpectedPlaying && !pipUserToggledPause) {
                     VideoJsBridge.beginPipTransition(inlineWv, expectPlaying = true, durationMs = 0L, persistent = true)
@@ -2254,14 +2270,22 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     mainHandler.postDelayed(pipPlaybackVerifyRunnable, 2400L)
                 }
             } else {
-                // Keep browserFrameWrapper & webContainer VISIBLE behind the opaque fullscreenVideoContainer
-                // so Chromium never treats the host WebView as hidden or throttles decoder/compositor FPS.
-                binding.browserFrameWrapper.visibility = View.VISIBLE
-                binding.webContainer.visibility = View.VISIBLE
+                // Keep browserFrameWrapper & webContainer INVISIBLE (not GONE) behind fullscreenVideoContainer
+                // so HWUI/Chromium composites only FullScreenView without double-rendering EvoWebView.
+                binding.browserFrameWrapper.visibility = View.INVISIBLE
+                binding.webContainer.visibility = View.INVISIBLE
                 binding.fullscreenVideoContainer.visibility = View.VISIBLE
                 binding.fullscreenVideoContainer.bringToFront()
+                val ownerWv = pipTransitionOwnerWebView ?: customVideoOwnerTab?.webView ?: activeWebView()
+                try {
+                    ownerWv?.onResume()
+                    ownerWv?.resumeTimers()
+                } catch (_: Throwable) {
+                }
+                // Strip player HTML control overlays inside FullScreenView during PiP so Chromium can
+                // promote <video> directly to a hardware SurfaceView overlay at full framerate.
+                VideoJsBridge.enterInlinePipPresentation(ownerWv)
                 if (pipExpectedPlaying && !pipUserToggledPause) {
-                    val ownerWv = pipTransitionOwnerWebView ?: customVideoOwnerTab?.webView ?: activeWebView()
                     VideoJsBridge.beginPipTransition(ownerWv, expectPlaying = true, durationMs = 0L, persistent = true)
                     mainHandler.removeCallbacks(pipPlaybackVerifyRunnable)
                     mainHandler.postDelayed(pipPlaybackVerifyRunnable, 120L)
@@ -2292,9 +2316,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             pipUserToggledPause = false
             syncWebViewRendererPriorities()
             binding.webContainer.setBackgroundColor(Color.TRANSPARENT)
-            if (wasInline) {
-                VideoJsBridge.exitInlinePipPresentation(inlineWv)
-            }
+            VideoJsBridge.exitInlinePipPresentation(inlineWv)
             MediaDebugLogger.log(
                 applicationContext,
                 "pip_exit",
@@ -2328,12 +2350,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 updateWebContainerBounds()
                 reconcileFullscreenForActiveTab(animated = false)
                 updateBarVisibilityForActiveTab()
-                if (wasInline) {
-                    applyVisualTheme()
-                    renderGroupTabStrip()
-                } else {
-                    applyGlassBarSurfaceForActiveTab()
-                }
+                applyVisualTheme()
+                renderGroupTabStrip()
                 flushPendingPostVideoUiRefresh()
             }
             if (shouldPreservePlayOnExit && inlineWv != null) {
@@ -8212,6 +8230,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 VideoJsBridge.endPipTransition(wv)
                 VideoJsBridge.exitInlinePipPresentation(wv)
                 updateBarVisibilityForActiveTab()
+                applyVisualTheme()
+                renderGroupTabStrip()
                 scheduleIdleAutoMinimize()
             }
             entered
@@ -8225,6 +8245,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             VideoJsBridge.endPipTransition(wv)
             VideoJsBridge.exitInlinePipPresentation(wv)
             updateBarVisibilityForActiveTab()
+            applyVisualTheme()
+            renderGroupTabStrip()
             scheduleIdleAutoMinimize()
             false
         }
