@@ -412,7 +412,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         persistTabsNow()
     }
     private val appModeHideRunnable = Runnable {
-        if (!isFinishing && !isDestroyed && isAppModeFullscreenActive && canAutoHideAppModeBar()) {
+        if (!isFinishing && !isDestroyed && !isAnyPipActive() && !isFullscreenVideoActive() &&
+            isAppModeFullscreenActive && canAutoHideAppModeBar()
+        ) {
             isAppModeBarTemporarilyRevealed = false
             updateBarVisibilityForActiveTab()
         }
@@ -430,6 +432,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private var pipSavedPlaybackRate: Float = 1.0f
     private var pipUserToggledPause: Boolean = false
     private var pipTransitionOwnerWebView: WebView? = null
+    private var pipResumeRetryCount: Int = 0
+    private var pipLastResumeAttemptMs: Long = 0L
     private val pipPlaybackVerifyRunnable = Runnable {
         if (isFinishing || isDestroyed || !isInPictureInPictureMode) return@Runnable
         if (!pipExpectedPlaying || pipUserToggledPause) return@Runnable
@@ -442,6 +446,34 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (!st.isPlaying) {
             VideoJsBridge.ensurePipPlayingIfNeeded(targetWv, pipSavedPlaybackRate)
         }
+    }
+
+    private fun isAnyPipActive(): Boolean {
+        return isInPictureInPictureMode || isInlinePipSession || pipSessionActive
+    }
+
+    private fun hideAllChromeForPip() {
+        cancelIdleAutoMinimize()
+        mainHandler.removeCallbacks(appModeHideRunnable)
+        binding.evoToolbarContainer.animate().cancel()
+        binding.btnMiniToolbarPill.animate().cancel()
+        addressBarMorphController.setExpanded(true, animated = false)
+        binding.evoToolbarContainer.translationY = 0f
+        binding.evoToolbarContainer.alpha = 1f
+        binding.evoToolbarContainer.visibility = View.GONE
+        binding.btnBarEdgeHandle.visibility = View.GONE
+        binding.btnMiniToolbarPill.visibility = View.GONE
+        binding.groupTabStripBar.visibility = View.GONE
+        binding.tabBarDockHandle.visibility = View.GONE
+        binding.browserProgress.visibility = View.GONE
+        binding.blurFindInPageBar.visibility = View.GONE
+        binding.blurSuggestionsCard.visibility = View.GONE
+        binding.undoCloseTabBanner.visibility = View.GONE
+        binding.shieldsOverlay.visibility = View.GONE
+        binding.managerOverlay.visibility = View.GONE
+        binding.tabSwitcherOverlay.visibility = View.GONE
+        binding.bottomSheetMenuOverlay.visibility = View.GONE
+        binding.browserHomeView.visibility = View.GONE
     }
     private var routedToCustomTabOnLaunch: Boolean = false
     private var isProfileSwitching: Boolean = false
@@ -492,7 +524,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private var isOmniboxEditing: Boolean = false
     private var isToolbarOrSheetTouchActive: Boolean = false
     private val idleAutoMinimizeRunnable = Runnable {
-        if (isFinishing || isDestroyed) return@Runnable
+        if (isFinishing || isDestroyed || isAnyPipActive() || isFullscreenVideoActive()) return@Runnable
         if (isSiteFullscreen && isImmersiveBarExplicitlyExpanded && !isOmniboxEditing && !binding.etBrowserUrl.hasFocus()) {
             collapseSiteFullscreenBar(animated = true)
         } else if (!isBarHiddenByScroll && canAutoHideIdleToolbar()) {
@@ -1350,6 +1382,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (isFinishing || isDestroyed) return@post
                 pipExpectedPlaying = expectPlaying
                 pipUserToggledPause = !expectPlaying
+                pipResumeRetryCount = 0
                 if (!expectPlaying) {
                     mainHandler.removeCallbacks(pipPlaybackVerifyRunnable)
                     val targetWv = pipTransitionOwnerWebView
@@ -1357,6 +1390,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         ?: inlinePipOwnerTab?.webView
                         ?: activeWebView()
                     VideoJsBridge.endPipTransition(targetWv)
+                } else if (isInPictureInPictureMode) {
+                    val targetWv = pipTransitionOwnerWebView
+                        ?: customVideoOwnerTab?.webView
+                        ?: inlinePipOwnerTab?.webView
+                        ?: activeWebView()
+                    if (targetWv != null) {
+                        VideoJsBridge.beginPipTransition(
+                            targetWv,
+                            expectPlaying = true,
+                            durationMs = 0L,
+                            persistent = true
+                        )
+                    }
                 }
                 if (isInPictureInPictureMode) {
                     refreshActivePipActions(expectPlaying)
@@ -1896,8 +1942,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (!isInPictureInPictureMode) {
             isInlinePipSession = false
             inlinePipOwnerTab = null
+            pipTransitionOwnerWebView = null
+            pipExpectedPlaying = false
+            pipUserToggledPause = false
+            pipResumeRetryCount = 0
             binding.webContainer.setBackgroundColor(Color.TRANSPARENT)
             if (pendingInlineWv != null) {
+                VideoJsBridge.endPipTransition(pendingInlineWv)
                 VideoJsBridge.exitInlinePipPresentation(pendingInlineWv)
             }
         }
@@ -2050,8 +2101,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             mainHandler.removeCallbacks(pipPlaybackVerifyRunnable)
             pipExpectedPlaying = false
             pipUserToggledPause = false
+            pipResumeRetryCount = 0
+            pipLastResumeAttemptMs = 0L
             val wasInlinePip = isInlinePipSession
-            val inlineWv = inlinePipOwnerTab?.webView ?: activeWebView()
+            val inlineWv = pipTransitionOwnerWebView
+                ?: inlinePipOwnerTab?.webView
+                ?: customVideoOwnerTab?.webView
+                ?: activeWebView()
             pipSessionActive = false
             isInlinePipSession = false
             inlinePipOwnerTab = null
@@ -2137,30 +2193,23 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             binding.videoGestureHud.visibility = View.GONE
             binding.btnVideoPip.visibility = View.GONE
             binding.inAppMiniPlayerCard.visibility = View.GONE
-            binding.bottomSheetMenuOverlay.visibility = View.GONE
+            hideAllChromeForPip()
             if (isInlinePipSession && customVideoView == null) {
                 binding.browserFrameWrapper.visibility = View.VISIBLE
                 binding.webContainer.visibility = View.VISIBLE
                 binding.browserRoot.setBackgroundColor(Color.BLACK)
                 binding.webContainer.setBackgroundColor(Color.BLACK)
-                binding.browserProgress.visibility = View.GONE
-                binding.evoToolbarContainer.visibility = View.GONE
-                binding.groupTabStripBar.visibility = View.GONE
-                binding.tabBarDockHandle.visibility = View.GONE
-                binding.btnBarEdgeHandle.visibility = View.GONE
-                binding.btnMiniToolbarPill.visibility = View.GONE
-                binding.shieldsOverlay.visibility = View.GONE
-                binding.managerOverlay.visibility = View.GONE
-                binding.tabSwitcherOverlay.visibility = View.GONE
-                binding.undoCloseTabBanner.visibility = View.GONE
-                binding.browserHomeView.visibility = View.GONE
                 updateWebContainerBounds()
                 val inlineWv = inlinePipOwnerTab?.webView ?: activeWebView()
                 VideoJsBridge.enterInlinePipPresentation(inlineWv)
                 if (pipExpectedPlaying && !pipUserToggledPause) {
+                    VideoJsBridge.beginPipTransition(inlineWv, expectPlaying = true, durationMs = 0L, persistent = true)
                     mainHandler.removeCallbacks(pipPlaybackVerifyRunnable)
-                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 150L)
-                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 450L)
+                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 120L)
+                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 350L)
+                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 750L)
+                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 1400L)
+                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 2400L)
                 }
             } else {
                 // Keep browserFrameWrapper INVISIBLE (never GONE) so the underlying WebView
@@ -2169,20 +2218,27 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.fullscreenVideoContainer.visibility = View.VISIBLE
                 binding.fullscreenVideoContainer.bringToFront()
                 if (pipExpectedPlaying && !pipUserToggledPause) {
+                    val ownerWv = pipTransitionOwnerWebView ?: customVideoOwnerTab?.webView ?: activeWebView()
+                    VideoJsBridge.beginPipTransition(ownerWv, expectPlaying = true, durationMs = 0L, persistent = true)
                     mainHandler.removeCallbacks(pipPlaybackVerifyRunnable)
-                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 150L)
-                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 450L)
+                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 120L)
+                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 350L)
+                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 750L)
+                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 1400L)
+                    mainHandler.postDelayed(pipPlaybackVerifyRunnable, 2400L)
                 }
             }
         } else {
             mainHandler.removeCallbacks(pipPlaybackVerifyRunnable)
+            pipResumeRetryCount = 0
+            pipLastResumeAttemptMs = 0L
             val wasInline = isInlinePipSession
             val inlineWv = inlinePipOwnerTab?.webView ?: customVideoOwnerTab?.webView ?: activeWebView()
             val shouldPreservePlayOnExit = pipExpectedPlaying && !pipUserToggledPause &&
                 VideoJsBridge.getCachedPlaybackState(inlineWv).isPlaying
             val rateBeforeExit = pipSavedPlaybackRate
             if (shouldPreservePlayOnExit) {
-                VideoJsBridge.beginPipTransition(inlineWv, expectPlaying = true, durationMs = 900L)
+                VideoJsBridge.beginPipTransition(inlineWv, expectPlaying = true, durationMs = 900L, persistent = false)
             } else {
                 VideoJsBridge.endPipTransition(inlineWv)
             }
@@ -2532,7 +2588,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun canAutoHideActiveTab(): Boolean {
         if (!prefs.scrollMinimizeToolbar) return false
         val tab = activeTab() ?: return false
-        if (tab.isHome || isAppModeFullscreenActive || isFullscreenVideoActive()) return false
+        if (tab.isHome || isAppModeFullscreenActive || isFullscreenVideoActive() || isAnyPipActive()) return false
         if (activePermissionPromptCount > 0) return false
         if (lastImeBottomPx > 0) return false
         if (binding.etBrowserUrl.hasFocus()) return false
@@ -2552,6 +2608,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun canAutoHideIdleToolbar(): Boolean {
+        if (isAnyPipActive() || isFullscreenVideoActive()) return false
         if (isOmniboxEditing || isToolbarOrSheetTouchActive) return false
         if (binding.toolsFolderOverlay.visibility == View.VISIBLE) return false
         if (binding.dnsSheetOverlay.visibility == View.VISIBLE) return false
@@ -2560,7 +2617,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (binding.blurSuggestionsCard.visibility == View.VISIBLE) return false
         if (isSiteFullscreen && isImmersiveBarExplicitlyExpanded) {
             val tab = activeTab() ?: return false
-            return !tab.isHome && !isFullscreenVideoActive() && lastImeBottomPx == 0 && !binding.etBrowserUrl.hasFocus()
+            return !tab.isHome && !isFullscreenVideoActive() && !isAnyPipActive() && lastImeBottomPx == 0 && !binding.etBrowserUrl.hasFocus()
         }
         if (!prefs.autoMinimizeToolbarIdle) return false
         return canAutoHideActiveTab()
@@ -2572,7 +2629,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun scheduleIdleAutoMinimize() {
         cancelIdleAutoMinimize()
-        if (isFinishing || isDestroyed) return
+        if (isFinishing || isDestroyed || isAnyPipActive() || isFullscreenVideoActive()) return
         val shouldScheduleForFullscreen = isSiteFullscreen && isImmersiveBarExplicitlyExpanded
         if ((!shouldScheduleForFullscreen && isBarHiddenByScroll) || !canAutoHideIdleToolbar()) return
         mainHandler.postDelayed(idleAutoMinimizeRunnable, 4000L)
@@ -2785,6 +2842,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun updateEdgeHandleVisibility() {
+        if (isFullscreenVideoActive() || isAnyPipActive()) {
+            binding.btnMiniToolbarPill.animate().cancel()
+            binding.btnMiniToolbarPill.visibility = View.GONE
+            binding.btnBarEdgeHandle.visibility = View.GONE
+            return
+        }
         val tab = activeTab()
         val scrollMode = prefs.scrollToolbarMode
         val immersiveLockedMini = (isImmersiveFullscreenLocked || isSiteFullscreen) &&
@@ -2835,6 +2898,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun restoreToolbar(animated: Boolean = true) {
+        if (isFullscreenVideoActive() || isAnyPipActive()) return
         if (isImmersiveFullscreenLocked || isSiteFullscreen) {
             isImmersiveBarExplicitlyExpanded = true
             isBarHiddenByScroll = false
@@ -2855,7 +2919,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun collapseSiteFullscreenBar(animated: Boolean = true) {
-        if (!isSiteFullscreen) return
+        if (!isSiteFullscreen || isFullscreenVideoActive() || isAnyPipActive()) return
         cancelIdleAutoMinimize()
         isImmersiveBarExplicitlyExpanded = false
         val tab = activeTab()
@@ -2906,8 +2970,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun handleScrollDirectionInput(dyPx: Int, isAtTop: Boolean, allowHide: Boolean) {
-        // Strict scroll freeze while Tools Menu Fullscreen is active: scrolling must NEVER expand or animate the bar.
-        if (isImmersiveFullscreenLocked || isSiteFullscreen) {
+        // Strict scroll freeze while Tools Menu Fullscreen or PiP is active: scrolling must NEVER expand or animate the bar.
+        if (isImmersiveFullscreenLocked || isSiteFullscreen || isFullscreenVideoActive() || isAnyPipActive()) {
             resetScrollMorphSequence()
             return
         }
@@ -2966,6 +3030,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun setBarHiddenByScroll(hidden: Boolean, animate: Boolean = true) {
+        if (isFullscreenVideoActive() || isAnyPipActive()) return
         if ((isImmersiveFullscreenLocked || isSiteFullscreen) &&
             !hidden &&
             !isImmersiveBarExplicitlyExpanded &&
@@ -3964,6 +4029,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             dockTopInsetPx = dockTopInsetPx
         )
         applyHomeContentPadding()
+        if (isAnyPipActive()) {
+            hideAllChromeForPip()
+        }
         updateWebContainerBounds()
     }
 
@@ -8185,11 +8253,32 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isIncognito = tab.isIncognito,
             state = state
         )
-        if (isInPictureInPictureMode &&
-            tab == (customVideoOwnerTab ?: activeTab()) &&
-            pipControlsPlaying != state.isPlaying
-        ) {
-            refreshActivePipActions(state.isPlaying)
+        val pipOwnerTab = inlinePipOwnerTab ?: customVideoOwnerTab ?: activeTab()
+        if (isInPictureInPictureMode && tab == pipOwnerTab) {
+            if (state.isPlaying) {
+                pipResumeRetryCount = 0
+                if (!pipControlsPlaying) {
+                    refreshActivePipActions(true)
+                }
+            } else {
+                val naturallyEnded = state.durationSec > 0f && state.currentTimeSec >= (state.durationSec - 0.35f)
+                if (pipExpectedPlaying && !pipUserToggledPause && !naturallyEnded && pipResumeRetryCount < 6) {
+                    val nowMs = SystemClock.elapsedRealtime()
+                    if (nowMs - pipLastResumeAttemptMs >= 180L) {
+                        pipLastResumeAttemptMs = nowMs
+                        pipResumeRetryCount++
+                        mainHandler.removeCallbacks(pipPlaybackVerifyRunnable)
+                        mainHandler.postDelayed(pipPlaybackVerifyRunnable, 80L)
+                    }
+                } else {
+                    if (naturallyEnded) {
+                        pipExpectedPlaying = false
+                    }
+                    if (pipControlsPlaying) {
+                        refreshActivePipActions(false)
+                    }
+                }
+            }
         }
         if (tab == activeTab()) {
             syncBackdropVideoPlaybackPulse()
@@ -8267,10 +8356,17 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             pipExpectedPlaying = state.isPlaying
             pipSavedPlaybackRate = state.playbackRate.takeIf { it > 0.05f } ?: 1.0f
             pipUserToggledPause = !state.isPlaying
+            pipResumeRetryCount = 0
+            pipLastResumeAttemptMs = 0L
             if (ownerTab != null) {
                 MediaPlaybackCoordinator.registerActiveMediaTarget(ownerTab.id, wv)
             }
-            VideoJsBridge.beginPipTransition(wv, expectPlaying = state.isPlaying, durationMs = 1600L)
+            VideoJsBridge.beginPipTransition(
+                wv,
+                expectPlaying = state.isPlaying,
+                durationMs = 0L,
+                persistent = true
+            )
             VideoJsBridge.enterInlinePipPresentation(wv)
             val ratio = if (state.videoWidth > 0 && state.videoHeight > 0) {
                 (state.videoWidth.toFloat() / state.videoHeight.toFloat()).coerceIn(0.45f, 2.39f)
@@ -8295,6 +8391,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             } else {
                 webRect
             }
+            hideAllChromeForPip()
             val entered = enterPictureInPictureMode(buildPipParams(aspect, sourceRect, state.isPlaying))
             if (!entered) {
                 isInlinePipSession = false
@@ -8302,8 +8399,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 pipTransitionOwnerWebView = null
                 pipExpectedPlaying = false
                 pipUserToggledPause = false
+                pipResumeRetryCount = 0
                 VideoJsBridge.endPipTransition(wv)
                 VideoJsBridge.exitInlinePipPresentation(wv)
+                updateBarVisibilityForActiveTab()
+                scheduleIdleAutoMinimize()
             }
             entered
         } catch (_: Exception) {
@@ -8312,8 +8412,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             pipTransitionOwnerWebView = null
             pipExpectedPlaying = false
             pipUserToggledPause = false
+            pipResumeRetryCount = 0
             VideoJsBridge.endPipTransition(wv)
             VideoJsBridge.exitInlinePipPresentation(wv)
+            updateBarVisibilityForActiveTab()
+            scheduleIdleAutoMinimize()
             false
         }
     }
@@ -8347,6 +8450,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         View.GONE
                     }
                     binding.btnVideoPip.bringToFront()
+                    updateBarVisibilityForActiveTab()
                 }
             }
         }
@@ -8388,12 +8492,20 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             pipExpectedPlaying = cachedState.hasAnyMedia() && cachedState.isPlaying
             pipSavedPlaybackRate = cachedState.playbackRate.takeIf { it > 0.05f } ?: 1.0f
             pipUserToggledPause = cachedState.hasAnyMedia() && !cachedState.isPlaying
+            pipResumeRetryCount = 0
+            pipLastResumeAttemptMs = 0L
             if (ownerTab != null && ownerWv != null) {
                 MediaPlaybackCoordinator.registerActiveMediaTarget(ownerTab.id, ownerWv)
             }
             if (ownerWv != null) {
-                VideoJsBridge.beginPipTransition(ownerWv, expectPlaying = pipExpectedPlaying, durationMs = 1600L)
+                VideoJsBridge.beginPipTransition(
+                    ownerWv,
+                    expectPlaying = pipExpectedPlaying,
+                    durationMs = 0L,
+                    persistent = true
+                )
             }
+            hideAllChromeForPip()
             val params = buildPipParams(computePipAspectRatio(), sourceRect, isPlaying)
             val entered = enterPictureInPictureMode(params)
             if (entered) {
