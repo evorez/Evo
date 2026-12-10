@@ -225,10 +225,11 @@ class CustomTabActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (::webView.isInitialized && !isInPictureInPictureMode) {
+        runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode) return
+        if (::webView.isInitialized) {
             webView.onPause()
         }
-        runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
     }
 
     override fun onDestroy() {
