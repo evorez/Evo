@@ -315,6 +315,8 @@ object VideoJsBridge {
             var pipSafetyNetUsed = false;
             var pipSafetyNetDeadline = 0;
             var diagPauseCount = 0;
+            var diagPlayCount = 0;
+            var diagMsCount = 0;
             var diagEventCount = 0;
             var diagDomPauseCount = 0;
 
@@ -324,7 +326,22 @@ object VideoJsBridge {
                 } catch (_) {}
             }
 
-            // Step 1 diagnostic: wrap HTMLMediaElement.prototype.pause to capture exact JS stack trace.
+            function compactStack(raw) {
+                if (!raw) return '';
+                var lines = String(raw).split('\n');
+                var out = [];
+                for (var i = 1; i < lines.length && out.length < 16; i++) {
+                    var ln = lines[i].replace(/^\s*at\s+/, '').trim();
+                    if (!ln) continue;
+                    // Strip full URLs down to file basename:line:col so all 16 frames fit without redaction truncation
+                    ln = ln.replace(/https?:\/\/[^\/\s)]+\/(?:[^\/\s)]+\/)*/g, '');
+                    ln = ln.replace(/\?[^\s:)]+/g, '');
+                    out.push(ln);
+                }
+                return out.join(' <- ').slice(0, 950);
+            }
+
+            // Step 1 diagnostic: wrap HTMLMediaElement.prototype.pause & .play to capture exact JS stack trace.
             (function installPauseStackDiag() {
                 try {
                     if (typeof HTMLMediaElement === 'undefined' || !HTMLMediaElement.prototype) return;
@@ -337,10 +354,10 @@ object VideoJsBridge {
                             if (diagPauseCount < 15 && !this.ended) {
                                 diagPauseCount++;
                                 var st = '';
-                                try { st = String(new Error('evo_pause_trace').stack || ''); } catch (_) {}
+                                try { st = compactStack(new Error('evo_pause_trace').stack); } catch (_) {}
                                 sendDiag({
                                     type: 'diagPause',
-                                    stack: st.slice(0, 700),
+                                    stack: st,
                                     hidden: document.hidden,
                                     vis: document.visibilityState,
                                     hasFocus: (typeof document.hasFocus === 'function') ? document.hasFocus() : null,
@@ -352,6 +369,56 @@ object VideoJsBridge {
                             }
                         } catch (_) {}
                         return origPause.apply(this, arguments);
+                    };
+                    var origPlay = proto.play;
+                    proto.play = function() {
+                        try {
+                            if (diagPlayCount < 15 && (evoPipActive || keepAliveArmed || window.__evoFallbackPipActive)) {
+                                diagPlayCount++;
+                                var st = '';
+                                try { st = compactStack(new Error('evo_play_trace').stack); } catch (_) {}
+                                sendDiag({
+                                    type: 'diagPlay',
+                                    stack: st,
+                                    pip: evoPipActive,
+                                    keepAlive: keepAliveArmed,
+                                    ct: Number((this.currentTime || 0).toFixed(2))
+                                });
+                            }
+                        } catch (_) {}
+                        return origPlay.apply(this, arguments);
+                    };
+                } catch (_) {}
+            })();
+
+            // Step 1 diagnostic: detect if Chromium's MediaSession dispatches 'pause'/'stop' to the page in PiP/bg.
+            (function installMediaSessionDiag() {
+                try {
+                    if (typeof MediaSession === 'undefined' || !MediaSession.prototype) return;
+                    var msProto = MediaSession.prototype;
+                    if (msProto.__evoMsDiagInstalled) return;
+                    msProto.__evoMsDiagInstalled = true;
+                    var origSetHandler = msProto.setActionHandler;
+                    if (typeof origSetHandler !== 'function') return;
+                    msProto.setActionHandler = function(action, handler) {
+                        if (typeof handler === 'function' && (action === 'pause' || action === 'stop' || action === 'play')) {
+                            var wrapped = function() {
+                                try {
+                                    if (diagMsCount < 15 && (evoPipActive || keepAliveArmed || window.__evoFallbackPipActive)) {
+                                        diagMsCount++;
+                                        sendDiag({
+                                            type: 'diagMsAction',
+                                            action: String(action),
+                                            pip: evoPipActive,
+                                            keepAlive: keepAliveArmed
+                                        });
+                                    }
+                                } catch (_) {}
+                                return handler.apply(this, arguments);
+                            };
+                            return origSetHandler.call(this, action, wrapped);
+                        }
+                        return origSetHandler.apply(this, arguments);
                     };
                 } catch (_) {}
             })();
@@ -463,6 +530,7 @@ object VideoJsBridge {
                 evoUserIntentPlaying = !!expectPlaying;
                 pipUserPaused = !expectPlaying;
                 if (!wasAlreadyActive) {
+                    lastUserGestureAt = 0;
                     pipWasPlayingBeforeEntry = !!expectPlaying;
                     pipSafetyNetUsed = false;
                     pipSafetyNetDeadline = Date.now() + 1000;
@@ -1530,9 +1598,11 @@ object VideoJsBridge {
         }
 
         val msgType = json.optString("type")
-        if (msgType == "diagPause" || msgType == "diagEvent" || msgType == "diagDomPause") {
+        if (msgType == "diagPause" || msgType == "diagPlay" || msgType == "diagMsAction" || msgType == "diagEvent" || msgType == "diagDomPause") {
             val detail = when (msgType) {
-                "diagPause" -> "hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},focus=${json.opt("hasFocus")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")},userPaused=${json.optBoolean("userPaused")},ct=${json.optDouble("ct")} | stack=${json.optString("stack").replace('\n', ' ')}"
+                "diagPause" -> "ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")},vis=${json.optString("vis")},focus=${json.opt("hasFocus")} | stack=${json.optString("stack")}"
+                "diagPlay" -> "ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")} | stack=${json.optString("stack")}"
+                "diagMsAction" -> "action=${json.optString("action")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"
                 "diagEvent" -> "evt=${json.optString("event")},target=${json.optString("target")},blocked=${json.optBoolean("blocked")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"
                 else -> "ended=${json.optBoolean("ended")},tap=${json.optBoolean("userTapped")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")},safety=${json.optBoolean("safetyUsed")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},ct=${json.optDouble("ct")}"
             }

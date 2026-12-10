@@ -31,7 +31,7 @@ object LocalDebugLog {
         val stackLines: List<String>
     )
 
-    fun record(context: Context, tag: String, throwable: Throwable) {
+    fun record(context: Context, tag: String, throwable: Throwable, maxMsgLen: Int = 300) {
         val safeTag = tag.take(40)
         val cls = throwable::class.java.name
         val rawMsg = buildString {
@@ -46,7 +46,7 @@ object LocalDebugLog {
                 }
             }
         }
-        val safeMsg = sanitize(rawMsg).take(300)
+        val safeMsg = sanitize(rawMsg).take(maxMsgLen.coerceIn(100, 1500))
         val stack = throwable.stackTrace
             .take(5)
             .map { frame ->
@@ -86,7 +86,7 @@ object LocalDebugLog {
     }
 
     fun recordMessage(context: Context, tag: String, category: String, detail: String) {
-        record(context, tag, RuntimeException("$category: ${sanitize(detail)}"))
+        record(context, tag, RuntimeException("$category: ${sanitize(detail)}"), maxMsgLen = 1200)
     }
 
     fun count(context: Context): Int {
