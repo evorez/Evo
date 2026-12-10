@@ -1105,30 +1105,7 @@ object AdBlockEngine {
 
     fun injectCosmeticRules(webView: WebView?, url: String?, prefs: PrefsManager) {
         if (webView == null || !prefs.adBlockEnabled || !prefs.adBlockCosmeticEnabled) return
-        val lowerUrl = url?.lowercase(Locale.US).orEmpty()
-        val isYouTubeWatch = lowerUrl.contains("youtube.com") && !lowerUrl.contains("/shorts")
         val quotedCss = JSONObject.quote(cosmeticCss)
-
-        val ytSkipScript = if (isYouTubeWatch) {
-            """
-            if (!window.__evoYtAdSkipper && location.pathname.indexOf('/shorts') !== 0) {
-                window.__evoYtAdSkipper = true;
-                var adClass = document.getElementsByClassName('ad-showing');
-                setInterval(function() {
-                    if (document.visibilityState !== 'visible' || location.pathname.indexOf('/shorts') === 0) return;
-                    if (adClass.length === 0) return;
-                    var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern');
-                    if (skipBtn) skipBtn.click();
-                    var video = document.querySelector('video');
-                    if (video && isFinite(video.duration) && video.duration > 0) {
-                        video.currentTime = video.duration;
-                    }
-                }, 1200);
-            }
-            """.trimIndent()
-        } else {
-            ""
-        }
 
         val script = """
             (function() {
@@ -1142,7 +1119,6 @@ object AdBlockEngine {
                         target.appendChild(el);
                     }
                 }
-                $ytSkipScript
             })();
         """.trimIndent()
 

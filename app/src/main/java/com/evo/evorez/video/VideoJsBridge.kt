@@ -595,22 +595,8 @@ object VideoJsBridge {
                 window.__evoFallbackPipActive = false;
             }
 
-            function getYtPlayer() {
-                try {
-                    var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
-                    if (mp && (typeof mp.playVideo === 'function' || typeof mp.pauseVideo === 'function')) {
-                        return mp;
-                    }
-                } catch (_) {}
-                return null;
-            }
-
             function playTargetClean(el) {
                 if (!el) return null;
-                var mp = getYtPlayer();
-                if (mp && typeof mp.playVideo === 'function') {
-                    try { mp.playVideo(); } catch (_) {}
-                }
                 if (el.paused || el.ended) {
                     try { return el.play(); } catch (_) {}
                 }
@@ -619,10 +605,6 @@ object VideoJsBridge {
 
             function pauseTargetClean(el) {
                 if (!el) return;
-                var mp = getYtPlayer();
-                if (mp && typeof mp.pauseVideo === 'function') {
-                    try { mp.pauseVideo(); } catch (_) {}
-                }
                 if (!el.paused) {
                     try { el.pause(); } catch (_) {}
                 }
@@ -1260,8 +1242,6 @@ object VideoJsBridge {
             runMainFrameJs(
                 webView,
                 """
-                var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
-                if (mp && typeof mp.playVideo === 'function') { try { mp.playVideo(); } catch(_) {} }
                 var el = $ACTIVE_MEDIA_JS;
                 if (el && (el.paused || el.ended)) { var p = el.play(); if (p && p.catch) p.catch(function(){}); }
                 """.trimIndent()
@@ -1277,8 +1257,6 @@ object VideoJsBridge {
             runMainFrameJs(
                 webView,
                 """
-                var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
-                if (mp && typeof mp.pauseVideo === 'function') { try { mp.pauseVideo(); } catch(_) {} }
                 var el = $ACTIVE_MEDIA_JS;
                 if (el && !el.paused) el.pause();
                 """.trimIndent()
@@ -1295,8 +1273,6 @@ object VideoJsBridge {
             runMainFrameJs(
                 webView,
                 """
-                var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
-                if (mp && typeof mp.pauseVideo === 'function') { try { mp.pauseVideo(); } catch(_) {} }
                 document.querySelectorAll('video, audio').forEach(function(m){ try{ m.pause(); }catch(_){} });
                 """.trimIndent()
             )
@@ -1573,11 +1549,11 @@ object VideoJsBridge {
         }
         val js = """
             (function() {
-                var ytBtn = document.querySelector('.ytp-fullscreen-button, button[aria-label*="Full screen" i], button[aria-label*="Fullscreen" i]');
+                var fsBtn = document.querySelector('button[aria-label*="Full screen" i], button[aria-label*="Fullscreen" i]');
                 var target = $ACTIVE_VIDEO_JS;
-                if (!target && !ytBtn) return 'none';
+                if (!target && !fsBtn) return 'none';
                 try {
-                    if (ytBtn) { ytBtn.click(); return 'clicked'; }
+                    if (fsBtn) { fsBtn.click(); return 'clicked'; }
                     if (target.requestFullscreen) { target.requestFullscreen(); return 'fs'; }
                     if (target.webkitRequestFullscreen) { target.webkitRequestFullscreen(); return 'fs'; }
                     if (target.webkitEnterFullscreen) { target.webkitEnterFullscreen(); return 'fs'; }
@@ -1633,6 +1609,9 @@ object VideoJsBridge {
                 else -> "ended=${json.optBoolean("ended")},tap=${json.optBoolean("userTapped")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},ct=${json.optDouble("ct")}"
             }
             MediaDebugLogger.log(session.appContext, msgType, detail)
+            if (msgType == "diagPause" || msgType == "diagEvent") {
+                LocalDebugLog.recordMessage(session.appContext, "EvoMediaDiag", msgType, detail)
+            }
             return
         }
         if (msgType == "state") {

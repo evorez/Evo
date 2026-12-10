@@ -346,7 +346,7 @@
     <string name="pref_bg_audio_desc">Keep web audio playing when Evo is minimized or the screen turns off. Foreground service runs only while media plays and stops after 5 min idle.</string>
     <string name="pref_minimize_pip_title">Picture-in-Picture on minimize (screen on)</string>
     <string name="pref_minimize_pip_desc">Automatically pop playing video into System PiP when leaving Evo while the screen is on.</string>
-    <string name="pref_media_honest_note">What works / what does not: Standard HTML5 audio and video players stay active, and Play/Pause + Close appear in the notification. Some sites (such as YouTube mobile web) pause themselves when hidden, and Prev/Next buttons are omitted unless a page exposes playlist controls.</string>
+    <string name="pref_media_honest_note">What works / what does not: Standard HTML5 audio and video players stay active, and Play/Pause + Close appear in the notification. Prev/Next buttons are omitted unless a page exposes playlist controls.</string>
     <string name="pref_surface_look_title">Evo Blur</string>
     <string name="pref_surface_look_desc">Full bend effect needs Android 13+. Android 8-12 gets frosted glass without the bend.</string>
     <string name="pref_surface_look_degraded">Reduced because Lite Mode / Battery Saver is on.</string>
