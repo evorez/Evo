@@ -2,8 +2,6 @@ package com.evo.evorez.media
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,36 +39,5 @@ class MediaSessionAndAdapterTest {
         assertEquals("Incognito tab", meta.artist)
         assertEquals(-1L, meta.durationMs)
         assertFalse(meta.includeArtwork)
-    }
-
-    @Test
-    fun websiteAdapterClassifiesHostsAndAvoidsVisibilityOrFixedHacks() {
-        assertEquals(
-            WebsiteMediaAdapter.SiteProfile.YOUTUBE_MOBILE,
-            WebsiteMediaAdapter.classifyHost("m.youtube.com")
-        )
-        assertEquals(
-            WebsiteMediaAdapter.SiteProfile.YOUTUBE_DESKTOP,
-            WebsiteMediaAdapter.classifyHost("www.youtube.com")
-        )
-        assertEquals(
-            WebsiteMediaAdapter.SiteProfile.VIMEO,
-            WebsiteMediaAdapter.classifyHost("player.vimeo.com")
-        )
-        assertEquals(
-            WebsiteMediaAdapter.SiteProfile.DIRECT_MEDIA,
-            WebsiteMediaAdapter.classifyHost("cdn.example.org", "https://cdn.example.org/video.mp4?token=1")
-        )
-
-        val ytScript = WebsiteMediaAdapter.buildClearDisablePipScript(WebsiteMediaAdapter.SiteProfile.YOUTUBE_MOBILE)
-        assertNotNull(ytScript)
-        assertTrue(ytScript!!.contains("disablePictureInPicture"))
-        assertFalse(ytScript.contains("setInterval"))
-        assertFalse(ytScript.contains("visibilityState"))
-
-        assertNull(WebsiteMediaAdapter.buildClearDisablePipScript(WebsiteMediaAdapter.SiteProfile.GENERIC_HTML5))
-
-        assertTrue(WebsiteMediaAdapter.INLINE_PIP_ISOLATION_CSS.contains("position: absolute"))
-        assertFalse(WebsiteMediaAdapter.INLINE_PIP_ISOLATION_CSS.contains("position: fixed"))
     }
 }

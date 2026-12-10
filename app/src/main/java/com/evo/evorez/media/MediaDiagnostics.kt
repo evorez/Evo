@@ -1,28 +1,21 @@
 package com.evo.evorez.media
 
-import android.app.AppOpsManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Process
 import android.os.SystemClock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Privacy-safe diagnostics & Android PiP capability inspector.
+ * Privacy-safe diagnostics & media playback inspector.
  * Never records page URLs, titles, hosts, cookies, or authentication tokens.
  */
 object MediaDiagnostics {
 
     data class DeviceCapabilities(
         val androidSdk: Int,
-        val androidRelease: String,
-        val hasPipFeature: Boolean,
-        val isAppOpsPipAllowed: Boolean,
-        val supportsAutoEnter: Boolean,
-        val supportsSeamlessResize: Boolean
+        val androidRelease: String
     )
 
     data class Entry(
@@ -69,10 +62,6 @@ object MediaDiagnostics {
         val entries = snapshot()
         return buildString {
             appendLine("Device SDK: ${caps.androidSdk} (Android ${caps.androidRelease})")
-            appendLine("System PiP feature: ${caps.hasPipSystemSummary()}")
-            appendLine("AppOps PiP permission: ${if (caps.isAppOpsPipAllowed) "Allowed" else "Denied"}")
-            appendLine("Auto-Enter API (12+): ${if (caps.supportsAutoEnter) "Supported" else "Fallback onUserLeaveHint"}")
-            appendLine("Seamless Resize (12+): ${if (caps.supportsSeamlessResize) "Supported" else "No"}")
             appendLine("---")
             if (entries.isEmpty()) {
                 appendLine("(No diagnostic events captured yet)")
@@ -86,51 +75,12 @@ object MediaDiagnostics {
         }
     }
 
-    fun inspectCapabilities(context: Context): DeviceCapabilities {
-        val hasPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-        val appOpsAllowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            isAppOpsPipAllowed(context)
-        } else {
-            false
-        }
+    fun inspectCapabilities(@Suppress("UNUSED_PARAMETER") context: Context): DeviceCapabilities {
         return DeviceCapabilities(
             androidSdk = Build.VERSION.SDK_INT,
-            androidRelease = Build.VERSION.RELEASE ?: "unknown",
-            hasPipFeature = hasPip,
-            isAppOpsPipAllowed = appOpsAllowed,
-            supportsAutoEnter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hasPip,
-            supportsSeamlessResize = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hasPip
+            androidRelease = Build.VERSION.RELEASE ?: "unknown"
         )
     }
-
-    fun isAppOpsPipAllowed(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-        return try {
-            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
-                ?: return true
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                appOps.unsafeCheckOpNoThrow(
-                    AppOpsManager.OPSTR_PICTURE_IN_PICTURE,
-                    Process.myUid(),
-                    context.packageName
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                appOps.checkOpNoThrow(
-                    AppOpsManager.OPSTR_PICTURE_IN_PICTURE,
-                    Process.myUid(),
-                    context.packageName
-                )
-            }
-            mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_DEFAULT
-        } catch (_: Throwable) {
-            true
-        }
-    }
-
-    private fun DeviceCapabilities.hasPipSystemSummary(): String =
-        if (hasPipFeature) "Available" else "Not supported"
 
     private fun sanitize(raw: String, maxLen: Int): String {
         return raw

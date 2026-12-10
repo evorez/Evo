@@ -240,9 +240,9 @@ class SetupActivity : AppCompatActivity() {
         binding.tvBrowsingSummary.text = "${prefs.fontSizePercent}% zoom · $swipeLabel · Downloads"
 
         val mediaRepo = com.evo.evorez.media.MediaSettingsRepository.fromContext(this)
-        val pipSummary = if (mediaRepo.pipEnabled) "PiP On" else "PiP Off"
         val bgSummary = if (mediaRepo.backgroundPlaybackEnabled) "Background On" else "Background Off"
-        binding.tvMediaSummary.text = "$pipSummary · $bgSummary"
+        val notifSummary = if (mediaRepo.mediaNotificationsEnabled) "Controls On" else "Controls Off"
+        binding.tvMediaSummary.text = "$bgSummary · $notifSummary"
 
         val perfMode = if (prefs.liteModeEnabled) "Lite Mode On" else "Standard"
         val saverLabel = if (prefs.dataSaverEnabled) "Data Saver On" else "Data Saver Off"

@@ -839,18 +839,6 @@
                                 app:tint="?android:attr/textColorSecondary" />
 
                             <ImageButton
-                                android:id="@+id/btnBrowserPip"
-                                android:layout_width="40dp"
-                                android:layout_height="match_parent"
-                                android:background="?attr/selectableItemBackgroundBorderless"
-                                android:contentDescription="@string/pip_action_label"
-                                android:padding="9.5dp"
-                                android:src="@drawable/ic_pip"
-                                android:tag="secondary"
-                                android:visibility="gone"
-                                app:tint="?android:attr/textColorSecondary" />
-
-                            <ImageButton
                                 android:id="@+id/btnOmniboxShare"
                                 android:layout_width="40dp"
                                 android:layout_height="match_parent"

@@ -122,13 +122,13 @@ object MediaNotificationHelper {
         if (isSeekable) {
             val rewindAction = Notification.Action.Builder(
                 Icon.createWithResource(context, R.drawable.ic_fast_rewind),
-                context.getString(R.string.pip_action_rewind_fmt, seekIntervalSeconds),
-                actionPendingIntent(context, MediaActionReceiver.ACTION_PIP_REWIND, 9112)
+                context.getString(R.string.media_action_rewind_fmt, seekIntervalSeconds),
+                actionPendingIntent(context, MediaActionReceiver.ACTION_REWIND, 9112)
             ).build()
             val forwardAction = Notification.Action.Builder(
                 Icon.createWithResource(context, R.drawable.ic_fast_forward),
-                context.getString(R.string.pip_action_forward_fmt, seekIntervalSeconds),
-                actionPendingIntent(context, MediaActionReceiver.ACTION_PIP_FAST_FORWARD, 9113)
+                context.getString(R.string.media_action_forward_fmt, seekIntervalSeconds),
+                actionPendingIntent(context, MediaActionReceiver.ACTION_FAST_FORWARD, 9113)
             ).build()
             builder.addAction(rewindAction)
             builder.addAction(toggleAction)

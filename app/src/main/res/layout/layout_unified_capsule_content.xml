@@ -171,7 +171,7 @@
             android:textSize="14.2sp" />
     </LinearLayout>
 
-    <!-- Right Wing (Default): [ PiP ] [ 🛡️ EVO ] [ 🔄 ] [ ••• ] -->
+    <!-- Right Wing (Default): [ 🛡️ EVO ] [ 🔄 ] [ ••• ] -->
     <LinearLayout
         android:id="@+id/unifiedRightCluster"
         android:layout_width="wrap_content"
@@ -182,34 +182,6 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
-
-        <FrameLayout
-            android:id="@+id/btnCapsulePip"
-            android:layout_width="34dp"
-            android:layout_height="match_parent"
-            android:clickable="true"
-            android:contentDescription="@string/pip_action_label"
-            android:focusable="true"
-            android:visibility="gone">
-
-            <FrameLayout
-                android:id="@+id/capsulePipCircleBg"
-                android:layout_width="33.5dp"
-                android:layout_height="33.5dp"
-                android:layout_gravity="center">
-
-                <ImageView
-                    android:id="@+id/ivCapsulePipIcon"
-                    android:layout_width="19dp"
-                    android:layout_height="19dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:padding="1dp"
-                    android:src="@drawable/ic_pip"
-                    android:tag="secondary"
-                    app:tint="?android:attr/textColorPrimary" />
-            </FrameLayout>
-        </FrameLayout>
 
         <FrameLayout
             android:id="@+id/btnUnifiedShield"

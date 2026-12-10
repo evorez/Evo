@@ -3,11 +3,7 @@ package com.evo.evorez
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -58,65 +54,15 @@ class MediaSettingsActivity : AppCompatActivity() {
     private fun bindState() {
         isBindingState = true
         val caps = MediaDiagnostics.inspectCapabilities(this)
-        val pipSupported = caps.hasPipFeature
-        val pipAllowed = pipSupported && mediaSettings.pipEnabled
         val bgEnabled = mediaSettings.backgroundPlaybackEnabled
 
-        // 1. Picture-in-Picture
-        binding.switchPipEnabled.isEnabled = pipSupported
-        binding.switchPipEnabled.isChecked = pipAllowed
-        binding.tvPipEnabledDesc.text = if (pipSupported) {
-            "Float active videos in a native Android Picture-in-Picture window."
-        } else {
-            getString(R.string.pip_unavailable_device)
-        }
-
-        val autoSelectable = pipAllowed &&
-            mediaSettings.pipActivationMode != MediaSettingsRepository.PipActivationMode.MANUAL_ONLY
-        binding.switchAutoPip.isEnabled = autoSelectable
-        binding.switchAutoPip.isChecked = mediaSettings.automaticPipEnabled
-        binding.tvAutoPipDesc.text = when {
-            !pipSupported -> getString(R.string.pip_unavailable_device)
-            !mediaSettings.pipEnabled -> "Turn on Picture-in-Picture above to use automatic PiP."
-            mediaSettings.pipActivationMode == MediaSettingsRepository.PipActivationMode.MANUAL_ONLY ->
-                "Disabled while activation mode is set to Manual activation only."
-            else -> "Automatically enter Picture-in-Picture when navigating away or switching apps."
-        }
-
-        binding.switchManualPipButton.isEnabled = pipAllowed
-        binding.switchManualPipButton.isChecked = mediaSettings.manualPipButtonEnabled
-
-        binding.rowPipActivationMode.isEnabled = pipAllowed
-        binding.rowPipActivationMode.alpha = if (pipAllowed) 1f else 0.5f
-        binding.tvPipActivationValue.text = when (mediaSettings.pipActivationMode) {
-            MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY,
-            MediaSettingsRepository.PipActivationMode.ANY_ELIGIBLE_VIDEO -> "Fullscreen videos only (recommended)"
-            MediaSettingsRepository.PipActivationMode.MANUAL_ONLY -> "Manual activation only"
-        }
-
-        binding.rowPipSeekInterval.isEnabled = pipAllowed
-        binding.rowPipSeekInterval.alpha = if (pipAllowed) 1f else 0.5f
-        binding.tvPipSeekIntervalValue.text = "${mediaSettings.seekIntervalSeconds} seconds"
-
-        binding.rowPipDismissBehavior.isEnabled = pipAllowed
-        binding.rowPipDismissBehavior.alpha = if (pipAllowed) 1f else 0.5f
-        binding.tvPipDismissBehaviorValue.text = when (mediaSettings.pipDismissBehavior) {
-            MediaSettingsRepository.PipDismissBehavior.STOP_PLAYBACK -> "Stop playback"
-            MediaSettingsRepository.PipDismissBehavior.CONTINUE_BACKGROUND_AUDIO ->
-                if (bgEnabled) {
-                    "Continue background audio"
-                } else {
-                    "Continue background audio (requires Background playback ON)"
-                }
-        }
-
-        // 2. Background playback
+        // 1. Background playback
         binding.switchBackgroundAudio.isChecked = bgEnabled
 
         binding.switchScreenLockPlayback.isEnabled = bgEnabled
         binding.switchScreenLockPlayback.isChecked = mediaSettings.continueOnScreenLock
         binding.tvScreenLockDesc.text = if (bgEnabled) {
-            "Allow background media and PiP sessions to keep playing when the device screen locks."
+            "Allow background media sessions to keep playing when the device screen locks."
         } else {
             "Enable background media playback above to allow screen-off playback."
         }
@@ -129,43 +75,28 @@ class MediaSettingsActivity : AppCompatActivity() {
             "Enable background media playback above to display media notifications."
         }
 
+        binding.tvSeekIntervalValue.text = "${mediaSettings.seekIntervalSeconds} seconds"
+
         binding.switchPauseHeadphones.isChecked = mediaSettings.pauseOnHeadphonesDisconnect
         binding.switchResumeInterruption.isChecked = mediaSettings.resumeAfterAudioInterruption
 
-        // 3. Website permissions
-        val pipOverrides = mediaSettings.getAllSitePipOverrides()
+        // 2. Website permissions
         val bgOverrides = mediaSettings.getAllSiteBackgroundOverrides()
         binding.tvWebsiteMediaSummary.text =
-            "Defaults: PiP ${if (mediaSettings.pipEnabled) "Allowed" else "Blocked"} · " +
-                "Background playback ${if (bgEnabled) "Allowed" else "Blocked"}. " +
+            "Default: Background playback ${if (bgEnabled) "Allowed" else "Blocked"}. " +
                 "You can also toggle rules per site from Page Info."
-        binding.tvSitePipRulesSummary.text = if (pipOverrides.isEmpty()) {
-            "No custom site rules"
-        } else {
-            "${pipOverrides.size} site override(s) configured"
-        }
         binding.tvSiteBgRulesSummary.text = if (bgOverrides.isEmpty()) {
             "No custom site rules"
         } else {
             "${bgOverrides.size} site override(s) configured"
         }
-        binding.btnResetSiteMediaPrefs.isEnabled = pipOverrides.isNotEmpty() || bgOverrides.isNotEmpty()
+        binding.btnResetSiteMediaPrefs.isEnabled = bgOverrides.isNotEmpty()
 
-        // 4. Advanced
+        // 3. Advanced
         binding.switchDiagnostics.isChecked = mediaSettings.diagnosticsEnabled
         MediaDiagnostics.enabled = mediaSettings.diagnosticsEnabled
 
-        binding.tvAndroidPipPermissionStatus.text = when {
-            !caps.hasPipFeature -> "Not supported by Android on this device"
-            caps.isAppOpsPipAllowed -> "Allowed in Android system settings (tap to open)"
-            else -> "Denied in Android system settings — tap to allow"
-        }
-        binding.tvDeviceCapabilities.text = buildString {
-            append("Android ${caps.androidRelease} (API ${caps.androidSdk})")
-            append(" · PiP feature: ").append(if (caps.hasPipFeature) "Yes" else "No")
-            append("\nAuto-Enter API (12+): ").append(if (caps.supportsAutoEnter) "Supported" else "Fallback onUserLeaveHint")
-            append(" · Seamless Resize: ").append(if (caps.supportsSeamlessResize) "Yes" else "No")
-        }
+        binding.tvDeviceCapabilities.text = "Android ${caps.androidRelease} (API ${caps.androidSdk})"
 
         isBindingState = false
     }
@@ -181,7 +112,6 @@ class MediaSettingsActivity : AppCompatActivity() {
             theme = theme
         )
         val sectionBg = { SettingsDesign.makeSectionContainer(this, theme) }
-        binding.cardPipSettings.background = sectionBg()
         binding.cardMediaPlayback.background = sectionBg()
         binding.cardWebsiteMedia.background = sectionBg()
         binding.cardMediaAdvanced.background = sectionBg()
@@ -190,36 +120,6 @@ class MediaSettingsActivity : AppCompatActivity() {
 
     private fun setupListeners() {
         binding.btnBack.setOnClickListener { finish() }
-
-        binding.switchPipEnabled.setOnCheckedChangeListener { _, isChecked ->
-            if (isBindingState) return@setOnCheckedChangeListener
-            mediaSettings.pipEnabled = isChecked
-            bindState()
-        }
-
-        binding.switchAutoPip.setOnCheckedChangeListener { _, isChecked ->
-            if (isBindingState) return@setOnCheckedChangeListener
-            mediaSettings.automaticPipEnabled = isChecked
-            bindState()
-        }
-
-        binding.switchManualPipButton.setOnCheckedChangeListener { _, isChecked ->
-            if (isBindingState) return@setOnCheckedChangeListener
-            mediaSettings.manualPipButtonEnabled = isChecked
-            bindState()
-        }
-
-        binding.rowPipActivationMode.setOnClickListener {
-            showActivationModeDialog()
-        }
-
-        binding.rowPipSeekInterval.setOnClickListener {
-            showSeekIntervalDialog()
-        }
-
-        binding.rowPipDismissBehavior.setOnClickListener {
-            showDismissBehaviorDialog()
-        }
 
         binding.switchBackgroundAudio.setOnCheckedChangeListener { _, isChecked ->
             if (isBindingState) return@setOnCheckedChangeListener
@@ -239,6 +139,10 @@ class MediaSettingsActivity : AppCompatActivity() {
             bindState()
         }
 
+        binding.rowSeekInterval.setOnClickListener {
+            showSeekIntervalDialog()
+        }
+
         binding.switchPauseHeadphones.setOnCheckedChangeListener { _, isChecked ->
             if (isBindingState) return@setOnCheckedChangeListener
             mediaSettings.pauseOnHeadphonesDisconnect = isChecked
@@ -249,18 +153,14 @@ class MediaSettingsActivity : AppCompatActivity() {
             mediaSettings.resumeAfterAudioInterruption = isChecked
         }
 
-        binding.rowSitePipRules.setOnClickListener {
-            showSiteRulesDialog(isPip = true)
-        }
-
         binding.rowSiteBgRules.setOnClickListener {
-            showSiteRulesDialog(isPip = false)
+            showSiteRulesDialog()
         }
 
         binding.btnResetSiteMediaPrefs.setOnClickListener {
             val dlg = MaterialAlertDialogBuilder(this)
                 .setTitle("Reset website media preferences?")
-                .setMessage("Remove all per-site Picture-in-Picture and background playback overrides?")
+                .setMessage("Remove all per-site background playback overrides?")
                 .setPositiveButton("Reset") { _, _ ->
                     mediaSettings.resetWebsiteMediaPreferences()
                     bindState()
@@ -284,14 +184,10 @@ class MediaSettingsActivity : AppCompatActivity() {
             showDiagnosticsDialog()
         }
 
-        binding.rowAndroidPipPermission.setOnClickListener {
-            openAndroidPipSettings()
-        }
-
         binding.btnResetAllMediaSettings.setOnClickListener {
             val dlg = MaterialAlertDialogBuilder(this)
                 .setTitle("Reset media settings?")
-                .setMessage("Restore all Picture-in-Picture, background playback, diagnostics, and site rules to recommended defaults?")
+                .setMessage("Restore all background playback, diagnostics, and site rules to recommended defaults?")
                 .setPositiveButton("Reset") { _, _ ->
                     mediaSettings.resetAllMediaSettings()
                     MediaDiagnostics.enabled = mediaSettings.diagnosticsEnabled
@@ -303,28 +199,6 @@ class MediaSettingsActivity : AppCompatActivity() {
                 .show()
             FontManager.applyToDialog(dlg, this, "MediaSettingsActivity.ResetAll")
         }
-    }
-
-    private fun showActivationModeDialog() {
-        val modes = arrayOf(
-            MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY,
-            MediaSettingsRepository.PipActivationMode.MANUAL_ONLY
-        )
-        val labels = arrayOf(
-            "Fullscreen videos only",
-            "Manual activation only"
-        )
-        val currentIdx = modes.indexOf(mediaSettings.pipActivationMode).coerceAtLeast(0)
-        val dlg = MaterialAlertDialogBuilder(this)
-            .setTitle("PiP activation mode")
-            .setSingleChoiceItems(labels, currentIdx) { d, which ->
-                mediaSettings.pipActivationMode = modes[which]
-                bindState()
-                d.dismiss()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        FontManager.applyToDialog(dlg, this, "MediaSettingsActivity.ActivationMode")
     }
 
     private fun showSeekIntervalDialog() {
@@ -343,48 +217,17 @@ class MediaSettingsActivity : AppCompatActivity() {
         FontManager.applyToDialog(dlg, this, "MediaSettingsActivity.SeekInterval")
     }
 
-    private fun showDismissBehaviorDialog() {
-        val options = arrayOf(
-            MediaSettingsRepository.PipDismissBehavior.STOP_PLAYBACK,
-            MediaSettingsRepository.PipDismissBehavior.CONTINUE_BACKGROUND_AUDIO
-        )
-        val labels = arrayOf(
-            "Stop playback",
-            "Continue background audio"
-        )
-        val currentIdx = options.indexOf(mediaSettings.pipDismissBehavior).coerceAtLeast(0)
-        val dlg = MaterialAlertDialogBuilder(this)
-            .setTitle("PiP dismissal behavior")
-            .setSingleChoiceItems(labels, currentIdx) { d, which ->
-                mediaSettings.pipDismissBehavior = options[which]
-                bindState()
-                d.dismiss()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        FontManager.applyToDialog(dlg, this, "MediaSettingsActivity.DismissBehavior")
-    }
-
-    private fun showSiteRulesDialog(isPip: Boolean) {
-        val overrides = if (isPip) {
-            mediaSettings.getAllSitePipOverrides()
-        } else {
-            mediaSettings.getAllSiteBackgroundOverrides()
-        }
-        val title = if (isPip) {
-            "Per-site Picture-in-Picture rules"
-        } else {
-            "Per-site background playback rules"
-        }
+    private fun showSiteRulesDialog() {
+        val overrides = mediaSettings.getAllSiteBackgroundOverrides()
         val items = overrides.entries.map { (host, policy) ->
             val label = if (policy == MediaSettingsRepository.SiteMediaPolicy.ALLOW) "Allow" else "Block"
             "$host — $label"
         }.toTypedArray()
 
         val builder = MaterialAlertDialogBuilder(this)
-            .setTitle(title)
+            .setTitle("Per-site background playback rules")
             .setPositiveButton("Add site") { _, _ ->
-                showAddSiteRuleDialog(isPip)
+                showAddSiteRuleDialog()
             }
             .setNegativeButton(android.R.string.cancel, null)
 
@@ -394,14 +237,14 @@ class MediaSettingsActivity : AppCompatActivity() {
             val hosts = overrides.keys.toList()
             builder.setItems(items) { _, index ->
                 val selectedHost = hosts[index]
-                showSingleSitePolicyDialog(selectedHost, isPip)
+                showSingleSitePolicyDialog(selectedHost)
             }
         }
         val dlg = builder.show()
         FontManager.applyToDialog(dlg, this, "MediaSettingsActivity.SiteRules")
     }
 
-    private fun showAddSiteRuleDialog(isPip: Boolean) {
+    private fun showAddSiteRuleDialog() {
         val pad = (20 * resources.displayMetrics.density).toInt()
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -414,27 +257,19 @@ class MediaSettingsActivity : AppCompatActivity() {
         container.addView(input)
 
         val dlg = MaterialAlertDialogBuilder(this)
-            .setTitle(if (isPip) "Add site PiP rule" else "Add site background rule")
+            .setTitle("Add site background rule")
             .setView(container)
             .setPositiveButton("Allow") { _, _ ->
                 val norm = MediaSettingsRepository.normalizeHost(input.text?.toString())
                 if (norm != null) {
-                    if (isPip) {
-                        mediaSettings.setSitePipPolicy(norm, MediaSettingsRepository.SiteMediaPolicy.ALLOW)
-                    } else {
-                        mediaSettings.setSiteBackgroundPolicy(norm, MediaSettingsRepository.SiteMediaPolicy.ALLOW)
-                    }
+                    mediaSettings.setSiteBackgroundPolicy(norm, MediaSettingsRepository.SiteMediaPolicy.ALLOW)
                     bindState()
                 }
             }
             .setNeutralButton("Block") { _, _ ->
                 val norm = MediaSettingsRepository.normalizeHost(input.text?.toString())
                 if (norm != null) {
-                    if (isPip) {
-                        mediaSettings.setSitePipPolicy(norm, MediaSettingsRepository.SiteMediaPolicy.BLOCK)
-                    } else {
-                        mediaSettings.setSiteBackgroundPolicy(norm, MediaSettingsRepository.SiteMediaPolicy.BLOCK)
-                    }
+                    mediaSettings.setSiteBackgroundPolicy(norm, MediaSettingsRepository.SiteMediaPolicy.BLOCK)
                     bindState()
                 }
             }
@@ -443,23 +278,19 @@ class MediaSettingsActivity : AppCompatActivity() {
         FontManager.applyToDialog(dlg, this, "MediaSettingsActivity.AddSiteRule")
     }
 
-    private fun showSingleSitePolicyDialog(host: String, isPip: Boolean) {
+    private fun showSingleSitePolicyDialog(host: String) {
         val policies = arrayOf(
             MediaSettingsRepository.SiteMediaPolicy.ALLOW,
             MediaSettingsRepository.SiteMediaPolicy.BLOCK,
             MediaSettingsRepository.SiteMediaPolicy.INHERIT
         )
         val labels = arrayOf("Allow", "Block", "Use default (remove override)")
-        val current = if (isPip) mediaSettings.getSitePipPolicy(host) else mediaSettings.getSiteBackgroundPolicy(host)
+        val current = mediaSettings.getSiteBackgroundPolicy(host)
         val currentIdx = policies.indexOf(current).coerceAtLeast(0)
         val dlg = MaterialAlertDialogBuilder(this)
             .setTitle(host)
             .setSingleChoiceItems(labels, currentIdx) { d, which ->
-                if (isPip) {
-                    mediaSettings.setSitePipPolicy(host, policies[which])
-                } else {
-                    mediaSettings.setSiteBackgroundPolicy(host, policies[which])
-                }
+                mediaSettings.setSiteBackgroundPolicy(host, policies[which])
                 bindState()
                 d.dismiss()
             }
@@ -471,7 +302,7 @@ class MediaSettingsActivity : AppCompatActivity() {
     private fun showDiagnosticsDialog() {
         val report = MediaDiagnostics.formatReport(this)
         val dlg = MaterialAlertDialogBuilder(this)
-            .setTitle("Media & PiP diagnostics")
+            .setTitle("Media diagnostics")
             .setMessage(report)
             .setPositiveButton("Copy") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -485,33 +316,5 @@ class MediaSettingsActivity : AppCompatActivity() {
             .setNegativeButton(android.R.string.ok, null)
             .show()
         FontManager.applyToDialog(dlg, this, "MediaSettingsActivity.Diagnostics")
-    }
-
-    private fun openAndroidPipSettings() {
-        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Intent(
-                "android.settings.PICTURE_IN_PICTURE_SETTINGS",
-                Uri.parse("package:$packageName")
-            )
-        } else {
-            Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:$packageName")
-            )
-        }
-        try {
-            startActivity(intent)
-        } catch (_: Throwable) {
-            try {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:$packageName")
-                    )
-                )
-            } catch (_: Throwable) {
-                EvoToast.show(this, "Unable to open system PiP settings", Toast.LENGTH_SHORT)
-            }
-        }
     }
 }

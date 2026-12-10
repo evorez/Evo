@@ -12,11 +12,11 @@ class MediaActionReceiver : BroadcastReceiver() {
             ACTION_TOGGLE_PLAY_PAUSE -> {
                 MediaPlaybackCoordinator.togglePlayPause(appContext, source = "user_toggle")
             }
-            ACTION_PIP_REWIND -> {
+            ACTION_REWIND -> {
                 val interval = MediaSettingsRepository.fromContext(appContext).seekIntervalSeconds
                 MediaPlaybackCoordinator.seekBy(appContext, -interval.toFloat())
             }
-            ACTION_PIP_FAST_FORWARD -> {
+            ACTION_FAST_FORWARD -> {
                 val interval = MediaSettingsRepository.fromContext(appContext).seekIntervalSeconds
                 MediaPlaybackCoordinator.seekBy(appContext, interval.toFloat())
             }
@@ -28,8 +28,8 @@ class MediaActionReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_TOGGLE_PLAY_PAUSE = "com.evo.evorez.media.ACTION_TOGGLE_PLAY_PAUSE"
-        const val ACTION_PIP_REWIND = "com.evo.evorez.media.ACTION_PIP_REWIND"
-        const val ACTION_PIP_FAST_FORWARD = "com.evo.evorez.media.ACTION_PIP_FAST_FORWARD"
+        const val ACTION_REWIND = "com.evo.evorez.media.ACTION_REWIND"
+        const val ACTION_FAST_FORWARD = "com.evo.evorez.media.ACTION_FAST_FORWARD"
         const val ACTION_CLOSE = "com.evo.evorez.media.ACTION_CLOSE"
     }
 }

@@ -40,13 +40,7 @@ class MediaSettingsRepositoryTest {
     @Test
     fun recommendedDefaultsMatchSpecification() {
         val repo = createRepo()
-        assertTrue(repo.pipEnabled)
-        assertTrue(repo.automaticPipEnabled)
-        assertTrue(repo.manualPipButtonEnabled)
-        assertEquals(MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY, repo.pipActivationMode)
         assertEquals(10, repo.seekIntervalSeconds)
-        assertEquals(MediaSettingsRepository.PipDismissBehavior.STOP_PLAYBACK, repo.pipDismissBehavior)
-
         assertFalse(repo.backgroundPlaybackEnabled)
         assertFalse(repo.continueOnScreenLock)
         assertTrue(repo.mediaNotificationsEnabled)
@@ -71,20 +65,7 @@ class MediaSettingsRepositoryTest {
     @Test
     fun dependentEffectiveFlagsRespectParentSettings() {
         val repo = createRepo()
-        assertTrue(repo.isAutomaticPipEffective())
-        assertTrue(repo.isManualPipButtonEffective())
         assertFalse(repo.isContinueOnScreenLockEffective())
-
-        repo.pipActivationMode = MediaSettingsRepository.PipActivationMode.MANUAL_ONLY
-        assertFalse(repo.isAutomaticPipEffective())
-
-        repo.pipActivationMode = MediaSettingsRepository.PipActivationMode.ANY_ELIGIBLE_VIDEO
-        assertEquals(MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY, repo.pipActivationMode)
-
-        repo.pipActivationMode = MediaSettingsRepository.PipActivationMode.FULLSCREEN_ONLY
-        repo.pipEnabled = false
-        assertFalse(repo.isAutomaticPipEffective())
-        assertFalse(repo.isManualPipButtonEffective())
 
         repo.continueOnScreenLock = true
         assertFalse(repo.isContinueOnScreenLockEffective())
@@ -95,39 +76,33 @@ class MediaSettingsRepositoryTest {
     @Test
     fun perSitePoliciesNormalizeHostsAndOverrideGlobalDefaults() {
         val repo = createRepo()
-        assertTrue(repo.isPipAllowedForHost("https://www.YouTube.com/watch?v=123"))
         assertFalse(repo.isBackgroundPlaybackAllowedForHost("youtube.com"))
 
-        repo.setSitePipPolicy("www.youtube.com", MediaSettingsRepository.SiteMediaPolicy.BLOCK)
         repo.setSiteBackgroundPolicy("https://music.youtube.com/watch", MediaSettingsRepository.SiteMediaPolicy.ALLOW)
 
-        assertFalse(repo.isPipAllowedForHost("youtube.com"))
         assertTrue(repo.isBackgroundPlaybackAllowedForHost("music.youtube.com"))
-        assertEquals(1, repo.getAllSitePipOverrides().size)
         assertEquals(1, repo.getAllSiteBackgroundOverrides().size)
 
         repo.resetWebsiteMediaPreferences()
-        assertTrue(repo.getAllSitePipOverrides().isEmpty())
         assertTrue(repo.getAllSiteBackgroundOverrides().isEmpty())
-        assertTrue(repo.isPipAllowedForHost("youtube.com"))
         assertFalse(repo.isBackgroundPlaybackAllowedForHost("music.youtube.com"))
     }
 
     @Test
     fun resetAllRestoresGlobalsAndSiteOverrides() {
         val repo = createRepo()
-        repo.pipEnabled = false
         repo.seekIntervalSeconds = 30
         repo.backgroundPlaybackEnabled = true
+        repo.continueOnScreenLock = true
         repo.diagnosticsEnabled = true
-        repo.setSitePipPolicy("vimeo.com", MediaSettingsRepository.SiteMediaPolicy.BLOCK)
+        repo.setSiteBackgroundPolicy("example.com", MediaSettingsRepository.SiteMediaPolicy.ALLOW)
 
         repo.resetAllMediaSettings()
 
-        assertTrue(repo.pipEnabled)
         assertEquals(10, repo.seekIntervalSeconds)
         assertFalse(repo.backgroundPlaybackEnabled)
+        assertFalse(repo.continueOnScreenLock)
         assertFalse(repo.diagnosticsEnabled)
-        assertTrue(repo.getAllSitePipOverrides().isEmpty())
+        assertTrue(repo.getAllSiteBackgroundOverrides().isEmpty())
     }
 }

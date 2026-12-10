@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/mediaRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -56,201 +55,12 @@
             android:paddingEnd="16dp"
             android:paddingBottom="32dp">
 
-            <!-- 1. Picture-in-Picture -->
+            <!-- 1. Background Playback -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:layout_marginTop="4dp"
-                android:layout_marginBottom="8dp"
-                android:tag="section_label"
-                android:text="Picture-in-Picture"
-                android:textSize="12.5sp" />
-
-            <LinearLayout
-                android:id="@+id/cardPipSettings"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchPipEnabled"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:minHeight="48dp"
-                    android:text="Enable Picture-in-Picture"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:id="@+id/tvPipEnabledDesc"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:tag="secondary"
-                    android:text="Float active videos in a native Android Picture-in-Picture window."
-                    android:textSize="12.5sp" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginBottom="10dp"
-                    android:tag="divider" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchAutoPip"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:minHeight="48dp"
-                    android:text="Automatic Picture-in-Picture"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:id="@+id/tvAutoPipDesc"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:tag="secondary"
-                    android:text="Automatically enter Picture-in-Picture when navigating away or switching apps."
-                    android:textSize="12.5sp" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginBottom="10dp"
-                    android:tag="divider" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchManualPipButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:minHeight="48dp"
-                    android:text="Manual PiP toolbar button"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:id="@+id/tvManualPipDesc"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:tag="secondary"
-                    android:text="Show a Picture-in-Picture button in the address bar when an eligible video is active."
-                    android:textSize="12.5sp" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginBottom="6dp"
-                    android:tag="divider" />
-
-                <LinearLayout
-                    android:id="@+id/rowPipActivationMode"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:minHeight="52dp"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="PiP activation mode"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/tvPipActivationValue"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:tag="secondary"
-                        android:textSize="12.5sp" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginTop="4dp"
-                    android:layout_marginBottom="6dp"
-                    android:tag="divider" />
-
-                <LinearLayout
-                    android:id="@+id/rowPipSeekInterval"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:minHeight="52dp"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Seek interval"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/tvPipSeekIntervalValue"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:tag="secondary"
-                        android:textSize="12.5sp" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginTop="4dp"
-                    android:layout_marginBottom="6dp"
-                    android:tag="divider" />
-
-                <LinearLayout
-                    android:id="@+id/rowPipDismissBehavior"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:minHeight="52dp"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="4dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="PiP dismissal behavior"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/tvPipDismissBehaviorValue"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:tag="secondary"
-                        android:textSize="12.5sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- 2. Background Playback -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_marginTop="18dp"
                 android:layout_marginBottom="8dp"
                 android:tag="section_label"
                 android:text="Background playback"
@@ -301,7 +111,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="10dp"
                     android:tag="secondary"
-                    android:text="Allow background media and PiP sessions to keep playing when the device screen locks."
+                    android:text="Allow background media sessions to keep playing when the device screen locks."
                     android:textSize="12.5sp" />
 
                 <View
@@ -331,6 +141,41 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
+                    android:layout_marginBottom="6dp"
+                    android:tag="divider" />
+
+                <LinearLayout
+                    android:id="@+id/rowSeekInterval"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:minHeight="52dp"
+                    android:orientation="vertical"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Seek interval"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvSeekIntervalValue"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:tag="secondary"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="4dp"
                     android:layout_marginBottom="10dp"
                     android:tag="divider" />
 
@@ -374,7 +219,7 @@
                     android:textSize="12.5sp" />
             </LinearLayout>
 
-            <!-- 3. Website Permissions -->
+            <!-- 2. Website Permissions -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -403,41 +248,6 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginBottom="6dp"
-                    android:tag="divider" />
-
-                <LinearLayout
-                    android:id="@+id/rowSitePipRules"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:minHeight="52dp"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Per-site Picture-in-Picture rules"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/tvSitePipRulesSummary"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:tag="secondary"
-                        android:textSize="12.5sp" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginTop="4dp"
                     android:layout_marginBottom="6dp"
                     android:tag="divider" />
 
@@ -478,7 +288,7 @@
                     android:text="Reset website media preferences" />
             </LinearLayout>
 
-            <!-- 4. Advanced -->
+            <!-- 3. Advanced -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -510,7 +320,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="8dp"
                     android:tag="secondary"
-                    android:text="Capture privacy-safe PiP and media state transitions without recording URLs, titles, or cookies."
+                    android:text="Capture privacy-safe media state transitions without recording URLs, titles, or cookies."
                     android:textSize="12.5sp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -524,41 +334,6 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginBottom="6dp"
-                    android:tag="divider" />
-
-                <LinearLayout
-                    android:id="@+id/rowAndroidPipPermission"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:minHeight="52dp"
-                    android:orientation="vertical"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Android Picture-in-Picture permission"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/tvAndroidPipPermissionStatus"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:tag="secondary"
-                        android:textSize="12.5sp" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginTop="4dp"
                     android:layout_marginBottom="10dp"
                     android:tag="divider" />
 
@@ -566,7 +341,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
-                    android:text="Device capability info"
+                    android:text="Device info"
                     android:textSize="15sp" />
 
                 <TextView
@@ -585,16 +360,6 @@
                     android:layout_height="wrap_content"
                     android:text="Reset media settings" />
             </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_marginTop="14dp"
-                android:layout_marginEnd="6dp"
-                android:tag="secondary"
-                android:text="WebView note: Some embedded or DRM-protected players may restrict Picture-in-Picture or background audio at the website level."
-                android:textSize="12sp" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>
