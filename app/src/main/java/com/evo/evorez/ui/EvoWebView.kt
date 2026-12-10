@@ -42,26 +42,13 @@ class EvoWebView @JvmOverloads constructor(
     @Volatile
     var keepVisibleInBackground: Boolean = false
 
-    @Volatile
-    var onVisibilityEventDiagnostic: ((String) -> Unit)? = null
-
     override fun onWindowVisibilityChanged(visibility: Int) {
         val overridden = keepVisibleInBackground && visibility != View.VISIBLE
-        if (visibility != View.VISIBLE) {
-            onVisibilityEventDiagnostic?.invoke(
-                "onWindowVisibilityChanged(vis=$visibility,keep=$keepVisibleInBackground,overridden=$overridden)"
-            )
-        }
         super.onWindowVisibilityChanged(if (overridden) View.VISIBLE else visibility)
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         val overridden = keepVisibleInBackground && visibility != View.VISIBLE
-        if (visibility != View.VISIBLE) {
-            onVisibilityEventDiagnostic?.invoke(
-                "onVisibilityChanged(self=${changedView === this},vis=$visibility,keep=$keepVisibleInBackground,overridden=$overridden)"
-            )
-        }
         super.onVisibilityChanged(changedView, if (overridden) View.VISIBLE else visibility)
     }
 

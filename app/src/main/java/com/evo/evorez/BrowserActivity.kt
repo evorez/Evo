@@ -2073,9 +2073,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun onPause() {
         super.onPause()
-        val pauseDetail = "pip=$isInPictureInPictureMode,pipSession=$pipSessionActive,bgAudio=${prefs.backgroundAudioEnabled},fs=${customVideoView != null}"
-        MediaDebugLogger.log(applicationContext, "native_onPause", pauseDetail)
-        LocalDebugLog.recordMessage(applicationContext, "EvoMediaDiag", "native_onPause", pauseDetail)
         binding.browserBackdropSource.setVideoPlaybackActive(false)
         dismissGroupChipTrashPopup()
         linkContextPopup?.dismiss()
@@ -2105,9 +2102,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     override fun onStop() {
         super.onStop()
         syncWebViewRendererPriorities()
-        val stopDetail = "pip=$isInPictureInPictureMode,pipSession=$pipSessionActive,bgAudio=${prefs.backgroundAudioEnabled},finishing=$isFinishing"
-        MediaDebugLogger.log(applicationContext, "native_onStop", stopDetail)
-        LocalDebugLog.recordMessage(applicationContext, "EvoMediaDiag", "native_onStop", stopDetail)
         persistTabsNow()
         // When in PiP, never pause WebView timers, clear keep-alive, or tear down PiP playback.
         if (isInPictureInPictureMode) return
@@ -2216,13 +2210,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         newConfig: Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        val pipDiag = "inPip=$isInPictureInPictureMode,inline=$isInlinePipSession,fs=${customVideoView != null},intentPlay=$pipUserIntentPlaying"
-        MediaDebugLogger.log(applicationContext, "native_onPipChanged", pipDiag)
-        LocalDebugLog.recordMessage(applicationContext, "EvoMediaDiag", "native_onPipChanged", pipDiag)
         DisplayRefreshHelper.enableMaxRefreshRate(this)
         syncWebViewRendererPriorities()
         if (isInPictureInPictureMode) {
             binding.browserBackdropSource.setVideoPlaybackActive(false)
+            val alreadyTransitioning = pipTransitionOwnerWebView != null
             pipSessionActive = true
             MediaDebugLogger.log(
                 applicationContext,
@@ -2241,14 +2233,16 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.browserRoot.setBackgroundColor(Color.BLACK)
                 binding.webContainer.setBackgroundColor(Color.BLACK)
                 updateWebContainerBounds()
-                val inlineWv = inlinePipOwnerTab?.webView ?: activeWebView()
-                VideoJsBridge.enterInlinePipPresentation(inlineWv)
-                VideoJsBridge.beginPipTransition(
-                    inlineWv,
-                    expectPlaying = pipUserIntentPlaying,
-                    durationMs = 0L,
-                    persistent = true
-                )
+                if (!alreadyTransitioning) {
+                    val inlineWv = inlinePipOwnerTab?.webView ?: activeWebView()
+                    VideoJsBridge.enterInlinePipPresentation(inlineWv)
+                    VideoJsBridge.beginPipTransition(
+                        inlineWv,
+                        expectPlaying = pipUserIntentPlaying,
+                        durationMs = 0L,
+                        persistent = true
+                    )
+                }
             } else {
                 // Keep browserFrameWrapper & webContainer VISIBLE behind the opaque fullscreenVideoContainer
                 // so Chromium never treats the host WebView as hidden or throttles decoder/compositor FPS.
@@ -2256,13 +2250,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.webContainer.visibility = View.VISIBLE
                 binding.fullscreenVideoContainer.visibility = View.VISIBLE
                 binding.fullscreenVideoContainer.bringToFront()
-                val ownerWv = pipTransitionOwnerWebView ?: customVideoOwnerTab?.webView ?: activeWebView()
-                VideoJsBridge.beginPipTransition(
-                    ownerWv,
-                    expectPlaying = pipUserIntentPlaying,
-                    durationMs = 0L,
-                    persistent = true
-                )
+                if (!alreadyTransitioning) {
+                    val ownerWv = customVideoOwnerTab?.webView ?: activeWebView()
+                    VideoJsBridge.beginPipTransition(
+                        ownerWv,
+                        expectPlaying = pipUserIntentPlaying,
+                        durationMs = 0L,
+                        persistent = true
+                    )
+                }
             }
         } else {
             val wasInline = isInlinePipSession
@@ -6836,10 +6832,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         }
-        wv.onVisibilityEventDiagnostic = { msg ->
-            MediaDebugLogger.log(applicationContext, "wv_vis", msg)
-            LocalDebugLog.recordMessage(applicationContext, "EvoMediaDiag", "wv_vis", msg)
-        }
         VideoJsBridge.attachToWebView(wv) { state ->
             handleTabMediaStateChanged(tabRef, wv, state)
         }
@@ -8034,15 +8026,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             state = state
         )
         val pipOwnerTab = inlinePipOwnerTab ?: customVideoOwnerTab ?: activeTab()
+        val isPipOwner = isAnyPipActive() && tab == pipOwnerTab
         if (isInPictureInPictureMode && tab == pipOwnerTab) {
             refreshActivePipActions(state.isPlaying)
         }
-        if (tab == activeTab()) {
-            val allowKeepAlive = state.hasAnyMedia() &&
-                state.isPlaying &&
-                (prefs.minimizeVideoPipEnabled || prefs.backgroundAudioEnabled || isInPictureInPictureMode)
+        if (tab == activeTab() || isPipOwner) {
+            val allowKeepAlive = state.hasAnyMedia() && (
+                isPipOwner ||
+                    (state.isPlaying && (prefs.minimizeVideoPipEnabled || prefs.backgroundAudioEnabled))
+                )
             VideoJsBridge.setBackgroundKeepAlive(wv, allowKeepAlive)
-            syncBackdropVideoPlaybackPulse()
+            if (tab == activeTab()) {
+                syncBackdropVideoPlaybackPulse()
+            }
         }
     }
 
