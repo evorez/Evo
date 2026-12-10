@@ -735,17 +735,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     }
                 }
             }
-            in PrefsManager.CHROME_CUSTOMIZATION_KEYS -> {
-                mainHandler.post {
-                    if (!isFinishing && !isDestroyed) {
-                        applyToolbarLayout()
-                        applyGlassBarSurfaceForActiveTab()
-                        addressBarMorphController.notifyWingOrderChanged()
-                        renderGroupTabStrip()
-                        updateWebContainerBounds()
-                    }
-                }
-            }
             PrefsManager.KEY_SECURE_DNS_PROVIDER,
             PrefsManager.KEY_SECURE_DNS_CUSTOM_URL -> {
                 SecureDnsEngine.apply(this@BrowserActivity)
@@ -2525,22 +2514,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun maximizedBarEnvelopeHeightPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
         val density = resources.displayMetrics.density
-        val maxPillH = (prefs.effectiveAddressBarHeightDp() * density).roundToInt()
-        val navRowH = (prefs.effectiveToolbarHeightDp() * density).roundToInt()
+        val maxPillH = AddressBarMorphController.maximizedHeightPx(density)
         val isDock = prefs.barStyle == PrefsManager.BarStyle.DOCK
-        val customVPad = if (prefs.toolbarVerticalPaddingDp == PrefsManager.DEFAULT_TOOLBAR_V_PADDING_DP &&
-            prefs.chromeScalePercent == PrefsManager.DEFAULT_CHROME_SCALE_PERCENT
-        ) {
-            (3f * density).roundToInt()
-        } else {
-            (prefs.effectiveToolbarVerticalPaddingDp() * density).roundToInt()
-        }
-        val dockPad = if (isDock) customVPad else 0
-        val extraFloatingVPad = if (!isDock && prefs.toolbarVerticalPaddingDp != PrefsManager.DEFAULT_TOOLBAR_V_PADDING_DP) {
-            ((prefs.effectiveToolbarVerticalPaddingDp() - PrefsManager.DEFAULT_TOOLBAR_V_PADDING_DP).coerceAtLeast(0f) * density).roundToInt()
-        } else {
-            0
-        }
+        val dockPad = if (isDock) (3f * density).roundToInt() else 0
         val navGap = if (isDock) (6f * density).roundToInt() else (8f * density).roundToInt()
         val dockInset = if (!isDock) {
             0
@@ -2552,9 +2528,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             lastInsetBottomPx
         }
         return when (layoutMode) {
-            PrefsManager.BrowserBarLayout.TOP -> maxPillH + (dockPad + extraFloatingVPad) * 2 + dockInset
-            PrefsManager.BrowserBarLayout.COMPACT -> maxPillH + (dockPad + extraFloatingVPad) * 2 + dockInset
-            PrefsManager.BrowserBarLayout.BOTTOM -> maxPillH + navRowH + navGap + (dockPad + extraFloatingVPad) * 2 + dockInset
+            PrefsManager.BrowserBarLayout.TOP -> maxPillH + dockPad * 2 + dockInset
+            PrefsManager.BrowserBarLayout.COMPACT -> maxPillH + dockPad * 2 + dockInset
+            PrefsManager.BrowserBarLayout.BOTTOM -> (maxPillH * 2) + navGap + dockPad * 2 + dockInset
         }
     }
 
@@ -3342,8 +3318,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         uc.tvCapsuleReloadLabel.visibility = vis
         uc.tvCapsuleMenuLabel.visibility = vis
 
-        val circleSize = (32f * density).roundToInt()
-        val circleCompactH = if (show) (26f * density).roundToInt() else circleSize
+        val circleSize = (33.6f * density).roundToInt()
+        val circleCompactH = if (show) (27.3f * density).roundToInt() else circleSize
         listOf(
             uc.capsuleTabsCircleBg,
             uc.capsuleShareCircleBg,
@@ -3359,13 +3335,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         }
 
-        val minTapW = if (show) (42f * density).roundToInt() else 0
+        val minTapW = if (show) (44f * density).roundToInt() else 0
         val edgePad = if (show) (4f * density).roundToInt() else 0
         val btnTargets = listOf(
-            uc.btnCapsuleTabs to (36f * density).roundToInt(),
-            uc.btnCapsuleShare to (34f * density).roundToInt(),
-            uc.btnCapsuleReload to (34f * density).roundToInt(),
-            uc.btnCapsuleMenu to (36f * density).roundToInt()
+            uc.btnCapsuleTabs to (37.8f * density).roundToInt(),
+            uc.btnCapsuleShare to (35.7f * density).roundToInt(),
+            uc.btnCapsuleReload to (35.7f * density).roundToInt(),
+            uc.btnCapsuleMenu to (37.8f * density).roundToInt()
         )
         btnTargets.forEach { (btn, defaultW) ->
             btn.minimumWidth = minTapW
@@ -3375,197 +3351,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (lp.width != targetW) {
                     lp.width = targetW
                     btn.layoutParams = lp
-                }
-            }
-        }
-    }
-
-    private fun applyCustomChromeDimensions(isDockStyle: Boolean) {
-        val density = resources.displayMetrics.density
-        val addrHeightDp = prefs.effectiveAddressBarHeightDp()
-        val navHeightDp = prefs.effectiveToolbarHeightDp()
-        val addrHeightPx = (addrHeightDp * density).roundToInt()
-
-        addressBarMorphController.customMaxAddressHeightDp = addrHeightDp
-        addressBarMorphController.customMinAddressHeightDp =
-            (addrHeightDp * (AddressBarMorphController.MINIMAL_HEIGHT_DP / AddressBarMorphController.MAXIMIZED_HEIGHT_DP))
-                .coerceIn(28f, addrHeightDp)
-        addressBarMorphController.customAddressCornerRadiusDp =
-            prefs.effectiveAddressCornerRadiusDp(floating = !isDockStyle)
-        addressBarMorphController.customNavCornerRadiusDp =
-            prefs.effectiveToolbarCornerRadiusDp(floating = !isDockStyle)
-
-        // URL text size (never affects webpage zoom)
-        val urlSp = prefs.effectiveUrlTextSizeSp()
-        binding.etBrowserUrl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, urlSp)
-        binding.tvBrowserUrlDisplay.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, urlSp)
-        binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextSize(
-            android.util.TypedValue.COMPLEX_UNIT_SP,
-            urlSp
-        )
-
-        val tabsIconPx = (prefs.effectiveTabsIconDp() * density).roundToInt()
-        val shareIconPx = (prefs.effectiveShareIconDp() * density).roundToInt()
-        val shieldIconPx = (prefs.effectiveShieldIconDp() * density).roundToInt()
-        val legacyShieldPx = (prefs.effectiveLegacyShieldIconDp() * density).roundToInt()
-        val reloadIconPx = (prefs.effectiveReloadIconDp() * density).roundToInt()
-        val menuIconPx = (prefs.effectiveMenuIconDp() * density).roundToInt()
-        val lockIconPx = (prefs.effectiveLockIconDp() * density).roundToInt()
-        val navIconPx = (prefs.effectiveNavIconDp() * density).roundToInt()
-        val utilIconPx = (prefs.effectiveAddressBarIconDp() * density).roundToInt()
-
-        fun setExactSize(view: View, w: Int, h: Int = w) {
-            val lp = view.layoutParams ?: return
-            if (lp.width != w || lp.height != h) {
-                lp.width = w
-                lp.height = h
-                view.layoutParams = lp
-            }
-        }
-
-        val uc = binding.unifiedCapsuleContent
-        val addrHPadPx = ((prefs.effectiveAddressBarHorizontalPaddingDp() - PrefsManager.DEFAULT_ADDR_H_PADDING_DP)
-            .coerceAtLeast(0f) * density).roundToInt()
-        uc.capsuleContentRow.updatePadding(left = addrHPadPx, right = addrHPadPx)
-
-        val elemGapDeltaPx = ((prefs.effectiveAddressBarElementSpacingDp() - PrefsManager.DEFAULT_ADDR_ELEMENT_SPACING_DP) * density).roundToInt()
-        val elemGapPx = (prefs.effectiveAddressBarElementSpacingDp() * density).roundToInt()
-
-        // Scale capsule icons + circle backgrounds without clipping
-        setExactSize(uc.ivCapsuleTabsIcon, tabsIconPx)
-        (uc.ivCapsuleTabsIcon.parent as? View)?.let { setExactSize(it, tabsIconPx) }
-        uc.tvCapsuleTabCount.setTextSize(
-            android.util.TypedValue.COMPLEX_UNIT_SP,
-            (prefs.effectiveTabsIconDp() * 0.47f).coerceIn(7f, 13f)
-        )
-        setExactSize(uc.ivCapsuleShareIcon, shareIconPx)
-        setExactSize(uc.ivUnifiedOmniboxIcon, lockIconPx)
-        setExactSize(uc.ivUnifiedShield, shieldIconPx)
-        uc.tvUnifiedEvoLabel.setTextSize(
-            android.util.TypedValue.COMPLEX_UNIT_SP,
-            (prefs.effectiveShieldIconDp() * 0.24f).coerceIn(5.2f, 9.5f)
-        )
-        setExactSize(uc.ivCapsuleReloadIcon, reloadIconPx)
-        setExactSize(uc.ivCapsuleMenuIcon, menuIconPx)
-
-        val maxCircleH = (addrHeightPx - (4f * density).roundToInt()).coerceAtLeast((24f * density).roundToInt())
-        fun circleSizeFor(iconPx: Int): Int =
-            maxOf((28f * density).roundToInt(), iconPx + (10f * density).roundToInt()).coerceAtMost(maxCircleH)
-        setExactSize(uc.capsuleTabsCircleBg, circleSizeFor(tabsIconPx))
-        setExactSize(uc.capsuleShareCircleBg, circleSizeFor(shareIconPx))
-        setExactSize(uc.capsuleReloadCircleBg, circleSizeFor(reloadIconPx))
-        setExactSize(uc.capsuleMenuCircleBg, circleSizeFor(menuIconPx))
-
-        fun setCapsuleBtnWidth(btn: View, baseDp: Float, iconPx: Int, spacingPx: Int = 0) {
-            val minW = maxOf((baseDp * density).roundToInt(), iconPx + (12f * density).roundToInt())
-            val lp = btn.layoutParams ?: return
-            if (lp.width != minW) {
-                lp.width = minW
-                btn.layoutParams = lp
-            }
-            if (btn is ViewGroup) {
-                btn.clipChildren = false
-            }
-            (btn.layoutParams as? ViewGroup.MarginLayoutParams)?.let { mlp ->
-                if (mlp.marginEnd != spacingPx && btn === uc.btnCapsuleShare) {
-                    mlp.marginEnd = spacingPx
-                    btn.layoutParams = mlp
-                }
-            }
-        }
-        setCapsuleBtnWidth(uc.btnCapsuleTabs, 36f, tabsIconPx)
-        setCapsuleBtnWidth(uc.btnCapsuleShare, 34f, shareIconPx)
-        setCapsuleBtnWidth(uc.btnUnifiedShield, 34f, shieldIconPx)
-        setCapsuleBtnWidth(uc.btnCapsuleReload, 34f, reloadIconPx)
-        setCapsuleBtnWidth(uc.btnCapsuleMenu, 36f, menuIconPx)
-
-        (uc.ivUnifiedOmniboxIcon.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-            val lockMargin = (4f * density).roundToInt() + elemGapPx
-            if (lp.marginStart != lockMargin || lp.marginEnd != lockMargin) {
-                lp.marginStart = lockMargin
-                lp.marginEnd = lockMargin
-                uc.ivUnifiedOmniboxIcon.layoutParams = lp
-            }
-        }
-        (uc.btnCapsuleShare.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-            val shareGap = elemGapDeltaPx.coerceAtLeast(0)
-            if (lp.marginStart != shareGap) {
-                lp.marginStart = shareGap
-                uc.btnCapsuleShare.layoutParams = lp
-            }
-        }
-        (uc.btnCapsuleReload.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-            val reloadGap = elemGapDeltaPx.coerceAtLeast(0)
-            if (lp.marginStart != reloadGap || lp.marginEnd != reloadGap) {
-                lp.marginStart = reloadGap
-                lp.marginEnd = reloadGap
-                uc.btnCapsuleReload.layoutParams = lp
-            }
-        }
-
-        // Legacy / editing omnibox icons
-        val outerInnerPad = (prefs.effectiveAddressBarHorizontalPaddingDp() * density).roundToInt()
-        binding.omniboxLeftGroup.updatePadding(left = outerInnerPad + (2f * density).roundToInt())
-        binding.omniboxRightGroup.updatePadding(right = outerInnerPad + (1f * density).roundToInt())
-        setExactSize(binding.ivShield, legacyShieldPx)
-        setExactSize(binding.ivOmniboxIcon, (lockIconPx * 0.72f).roundToInt().coerceAtLeast((11f * density).roundToInt()))
-        val legacyBtnW = maxOf((38f * density).roundToInt(), utilIconPx + (14f * density).roundToInt())
-        val legacyIconPad = ((legacyBtnW - utilIconPx) / 2).coerceAtLeast((4f * density).roundToInt())
-        listOf(
-            binding.btnUrlClear,
-            binding.btnOmniboxPaste,
-            binding.btnVoiceSearch,
-            binding.btnOmniboxShare,
-            binding.btnBrowserReload
-        ).forEach { btn ->
-            btn.setPadding(legacyIconPad, legacyIconPad, legacyIconPad, legacyIconPad)
-            btn.layoutParams?.let { lp ->
-                if (lp.width != legacyBtnW) {
-                    lp.width = legacyBtnW
-                    btn.layoutParams = lp
-                }
-            }
-        }
-        binding.btnShield.layoutParams?.let { lp ->
-            val shieldBtnW = maxOf((38f * density).roundToInt(), legacyShieldPx + (14f * density).roundToInt())
-            if (lp.width != shieldBtnW) {
-                lp.width = shieldBtnW
-                binding.btnShield.layoutParams = lp
-            }
-        }
-
-        // Navigation toolbar icons & compact side pills
-        setExactSize(binding.ivCompactTabsIcon, navIconPx)
-        (binding.ivCompactTabsIcon.parent as? View)?.let { setExactSize(it, navIconPx) }
-        binding.tvCompactTabCount.setTextSize(
-            android.util.TypedValue.COMPLEX_UNIT_SP,
-            (prefs.effectiveNavIconDp() * 0.45f).coerceIn(7f, 13f)
-        )
-        setExactSize(binding.ivCompactMenuIcon, navIconPx)
-
-        setExactSize(binding.ivNavBarTabsIcon, navIconPx)
-        (binding.ivNavBarTabsIcon.parent as? View)?.let { setExactSize(it, navIconPx) }
-        binding.tvNavBarTabCount.setTextSize(
-            android.util.TypedValue.COMPLEX_UNIT_SP,
-            (prefs.effectiveNavIconDp() * 0.45f).coerceIn(7f, 13f)
-        )
-        setExactSize(binding.ivNavBarForwardIcon, navIconPx)
-        setExactSize(binding.ivNavBarHomeIcon, navIconPx)
-        setExactSize(binding.ivNavBarMenuIcon, navIconPx)
-
-        // Toolbar button spacing on expanded nav row
-        val btnHalfSpace = ((prefs.effectiveToolbarButtonSpacingDp() * density) * 0.5f).roundToInt()
-        listOf(
-            binding.btnNavBarTabs,
-            binding.btnNavBarForward,
-            binding.btnNavBarHome,
-            binding.btnNavBarMenu
-        ).forEach { navBtn ->
-            (navBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-                if (lp.marginStart != btnHalfSpace || lp.marginEnd != btnHalfSpace) {
-                    lp.marginStart = btnHalfSpace
-                    lp.marginEnd = btnHalfSpace
-                    navBtn.layoutParams = lp
                 }
             }
         }
@@ -3588,54 +3373,22 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
         val screenWidthPx = binding.browserFrameWrapper.width.takeIf { it > 0 }
             ?: resources.displayMetrics.widthPixels
-        val floatingHorizontalMarginPx = (prefs.effectiveToolbarHorizontalPaddingDp() * density).roundToInt()
+        val floatingHorizontalMarginPx = (14f * density).roundToInt()
         val safeHorizontalReserve = maxOf(lastInsetLeftPx, lastInsetRightPx) * 2 + floatingHorizontalMarginPx * 2
         val maxSafeToolbarWidth = (screenWidthPx - safeHorizontalReserve)
             .coerceAtLeast((220f * density).roundToInt())
-        val widthFraction = if (isEditingNow) 1f else (prefs.addressBarWidthPercent / 100f).coerceIn(0.65f, 1f)
         val compactToolbarWidthPx = when {
             isDockStyle || isEditingNow -> ViewGroup.LayoutParams.MATCH_PARENT
-            widthFraction >= 0.999f -> maxSafeToolbarWidth
-            else -> (maxSafeToolbarWidth * widthFraction).roundToInt().coerceAtLeast((200f * density).roundToInt())
-        }
-        (binding.evoBottomChrome.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            val desiredChromeW = if (isDockStyle && !isEditingNow && widthFraction < 0.999f) {
-                (maxSafeToolbarWidth * widthFraction).roundToInt().coerceAtLeast((200f * density).roundToInt())
-            } else {
-                ViewGroup.LayoutParams.MATCH_PARENT
-            }
-            if (lp.width != desiredChromeW || lp.gravity != Gravity.CENTER_HORIZONTAL) {
-                lp.width = desiredChromeW
-                lp.gravity = Gravity.CENTER_HORIZONTAL
-                binding.evoBottomChrome.layoutParams = lp
-            }
+            else -> maxSafeToolbarWidth
         }
         val sideChromePad = (8f * density).roundToInt()
-        val dockSideChromePad = ((prefs.effectiveToolbarHorizontalPaddingDp() - 6f).coerceAtLeast(0f) * density).roundToInt()
-        val basePillHeightPx = (prefs.effectiveAddressBarHeightDp() * density).roundToInt()
-        val navRowHeightPx = (prefs.effectiveToolbarHeightDp() * density).roundToInt()
-        applyCustomChromeDimensions(isDockStyle)
+        val dockSideChromePad = (8f * density).roundToInt()
+        val basePillHeightPx = AddressBarMorphController.maximizedHeightPx(density)
 
         dedicatedPillBottomInsetPx = 0
         dedicatedPillTopInsetPx = 0
 
-        val customDockVPad = if (prefs.toolbarVerticalPaddingDp == PrefsManager.DEFAULT_TOOLBAR_V_PADDING_DP &&
-            prefs.chromeScalePercent == PrefsManager.DEFAULT_CHROME_SCALE_PERCENT
-        ) {
-            (3f * density).roundToInt()
-        } else {
-            (prefs.effectiveToolbarVerticalPaddingDp() * density).roundToInt()
-        }
-        val dockInnerVerticalPad = if (isDockStyle) {
-            customDockVPad
-        } else if (prefs.toolbarVerticalPaddingDp != PrefsManager.DEFAULT_TOOLBAR_V_PADDING_DP) {
-            ((prefs.effectiveToolbarVerticalPaddingDp() - PrefsManager.DEFAULT_TOOLBAR_V_PADDING_DP).coerceAtLeast(0f) * density).roundToInt()
-        } else {
-            0
-        }
-        val navRowInnerVPad = (prefs.effectiveToolbarVerticalPaddingDp() * density).roundToInt()
-            .coerceAtMost((navRowHeightPx / 4).coerceAtLeast(0))
-        val btnGapPx = ((6f + prefs.effectiveToolbarButtonSpacingDp()) * density).roundToInt()
+        val dockInnerVerticalPad = if (isDockStyle) (3f * density).roundToInt() else 0
         val dockBottomInsetPx = if (isDockStyle && layoutMode != PrefsManager.BrowserBarLayout.TOP && lastImeBottomPx == 0) {
             lastInsetBottomPx
         } else {
@@ -3759,19 +3512,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 tabsPillLp?.let {
-                    it.width = navRowHeightPx
-                    it.height = navRowHeightPx
-                    binding.blurTabsPill.minimumWidth = navRowHeightPx
+                    it.width = pillHeight
+                    it.height = pillHeight
+                    binding.blurTabsPill.minimumWidth = pillHeight
                     binding.blurTabsPill.layoutParams = it
                 }
                 binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
                 omniboxSlotLp?.let {
                     it.height = pillHeight
-                    val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || !isDockStyle) {
-                        if (!hideSidePills) 0 else btnGapPx
-                    } else {
-                        btnGapPx
-                    }
+                    val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || !isDockStyle) 0 else (6 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
                     binding.omniboxSlot.layoutParams = it
@@ -3792,9 +3541,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 binding.blurOmniboxPill.updatePadding(top = 0, bottom = pillBottomPad)
                 menuPillLp?.let {
-                    it.width = navRowHeightPx
-                    it.height = navRowHeightPx
-                    binding.blurMenuPill.minimumWidth = navRowHeightPx
+                    it.width = pillHeight
+                    it.height = pillHeight
+                    binding.blurMenuPill.minimumWidth = pillHeight
                     binding.blurMenuPill.layoutParams = it
                 }
                 binding.blurMenuPill.updatePadding(top = 0, bottom = pillBottomPad)
@@ -3862,7 +3611,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 binding.blurMenuPill.updatePadding(top = 0, bottom = 0)
                 expandedNavLp?.let {
-                    it.height = navRowHeightPx
+                    it.height = basePillHeightPx
                     val navMargin = when {
                         isDockStyle -> dockSideChromePad
                         AddressBarMorphController.UNIFIED_CAPSULE_BAR -> 0
@@ -3874,7 +3623,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     binding.blurExpandedNavRow.layoutParams = it
                 }
                 binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
-                binding.expandedNavRowContent.updatePadding(left = 0, top = navRowInnerVPad, right = 0, bottom = navRowInnerVPad)
+                binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
                     AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing -> 0
@@ -3957,19 +3706,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
                 tabsPillLp?.let {
-                    it.width = navRowHeightPx
-                    it.height = navRowHeightPx
-                    binding.blurTabsPill.minimumWidth = navRowHeightPx
+                    it.width = pillHeight
+                    it.height = pillHeight
+                    binding.blurTabsPill.minimumWidth = pillHeight
                     binding.blurTabsPill.layoutParams = it
                 }
                 binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
                 omniboxSlotLp?.let {
                     it.height = pillHeight
-                    val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || !isDockStyle) {
-                        if (!hideSidePills) 0 else btnGapPx
-                    } else {
-                        btnGapPx
-                    }
+                    val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || !isDockStyle) 0 else (6 * density).toInt()
                     it.marginStart = gapPx
                     it.marginEnd = gapPx
                     binding.omniboxSlot.layoutParams = it
@@ -3990,9 +3735,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 binding.blurOmniboxPill.updatePadding(top = pillTopPad, bottom = 0)
                 menuPillLp?.let {
-                    it.width = navRowHeightPx
-                    it.height = navRowHeightPx
-                    binding.blurMenuPill.minimumWidth = navRowHeightPx
+                    it.width = pillHeight
+                    it.height = pillHeight
+                    binding.blurMenuPill.minimumWidth = pillHeight
                     binding.blurMenuPill.layoutParams = it
                 }
                 binding.blurMenuPill.updatePadding(top = pillTopPad, bottom = 0)
@@ -5100,9 +4845,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         )
 
         val isTopDock = layoutMode == PrefsManager.BrowserBarLayout.TOP
-        val customDockCornerDp = prefs.effectiveToolbarCornerRadiusDp(floating = false)
-        val dockTopCornerDp = if (isTopDock) 0f else customDockCornerDp
-        val dockBottomCornerDp = if (isTopDock) customDockCornerDp else 0f
+        val dockTopCornerDp = if (isTopDock) 0f else 18f
+        val dockBottomCornerDp = if (isTopDock) 18f else 0f
         val dockBorderMode = if (isTopDock) {
             FrostedBackdropView.BorderMode.BOTTOM_AND_SIDES
         } else {
@@ -5161,14 +4905,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.blurFlushBarSurface.clearLoadingProgress()
         updateBarProgressForMorphState()
 
-        val floatingAddressRadiusDp = prefs.effectiveAddressCornerRadiusDp(floating = true)
-        val floatingToolbarRadiusDp = prefs.effectiveToolbarCornerRadiusDp(floating = true)
         listOf(
-            binding.blurTabsPill to floatingToolbarRadiusDp,
-            binding.blurOmniboxPill to floatingAddressRadiusDp,
-            binding.blurMenuPill to floatingToolbarRadiusDp,
-            binding.blurExpandedNavRow to floatingToolbarRadiusDp
-        ).forEach { (pill, cornerDp) ->
+            binding.blurTabsPill,
+            binding.blurOmniboxPill,
+            binding.blurMenuPill,
+            binding.blurExpandedNavRow
+        ).forEach { pill ->
             pill.background = null
             applyLiquidGlassFrostedSurface(
                 view = pill,
@@ -5178,8 +4920,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 isIncognito = isIncognito,
                 opaqueSurfaceColor = opaqueColor,
                 blurRadiusDp = 28f,
-                topCornerRadiusDp = cornerDp,
-                bottomCornerRadiusDp = cornerDp,
+                topCornerRadiusDp = 999f,
+                bottomCornerRadiusDp = 999f,
                 borderMode = FrostedBackdropView.BorderMode.ALL,
                 accentTintColor = accentTint,
                 forceLiquidGlass = useLiquidSearchBar
@@ -5190,8 +4932,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             enabled = lightBarOuterGlow,
             unifiedDock = false,
             topLayout = isTopDock,
-            dockTopCornerDp = floatingAddressRadiusDp,
-            dockBottomCornerDp = floatingAddressRadiusDp
+            dockTopCornerDp = 999f,
+            dockBottomCornerDp = 999f
         )
     }
 

@@ -127,15 +127,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         binding.seekBlurTransparency.progress = transparency
         binding.tvBlurTransparencyValue.text = "$transparency%"
         binding.switchGlow.isChecked = prefs.opaqueRimGlowEnabled
-        val presetName = when (prefs.detectChromePreset()) {
-            PrefsManager.ChromePreset.COMPACT -> "Compact"
-            PrefsManager.ChromePreset.DEFAULT -> "Default"
-            PrefsManager.ChromePreset.COMFORTABLE -> "Comfortable"
-            null -> "Custom"
-        }
-        val posLabel = if (prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP) "Top" else "Bottom"
-        binding.tvToolbarAppearanceSummary.text =
-            "$presetName · $posLabel · ${prefs.addressBarHeightDp}dp bar · ${prefs.chromeScalePercent}%"
         isBindingState = false
     }
 
@@ -153,8 +144,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             binding.appearancePreviewCard.cardToolbarLivePreview,
             binding.cardThemeColor,
             binding.cardSurfaces,
-            binding.cardTypography,
-            binding.cardToolbarAddressBarLink
+            binding.cardTypography
         ).forEach { card ->
             card.background = SettingsDesign.makeSectionContainer(this, theme)
         }
@@ -395,10 +385,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             applyFontUiState(applyTree = true)
             renderPreview(animated = false)
             EvoToast.show(this, "Reset to System Default font", Toast.LENGTH_SHORT)
-        }
-
-        binding.rowToolbarAppearance.setOnClickListener {
-            startActivity(android.content.Intent(this, ToolbarAppearanceActivity::class.java))
         }
     }
 

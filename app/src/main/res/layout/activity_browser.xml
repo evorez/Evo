@@ -716,7 +716,7 @@
                                 android:singleLine="true"
                                 android:textColor="?android:attr/textColorPrimary"
                                 android:textColorHint="?android:attr/textColorSecondary"
-                                android:textSize="13.5sp" />
+                                android:textSize="14.2sp" />
 
                             <TextView
                                 android:id="@+id/tvBrowserUrlDisplay"
@@ -732,7 +732,7 @@
                                 android:paddingBottom="4dp"
                                 android:singleLine="true"
                                 android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="13.5sp"
+                                android:textSize="14.2sp"
                                 android:visibility="gone" />
                         </FrameLayout>
 
@@ -749,7 +749,7 @@
 
                             <FrameLayout
                                 android:id="@+id/btnShield"
-                                android:layout_width="38dp"
+                                android:layout_width="40dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:clickable="true"
@@ -758,8 +758,8 @@
 
                                 <ImageView
                                     android:id="@+id/ivShield"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
+                                    android:layout_width="21dp"
+                                    android:layout_height="21dp"
                                     android:layout_gravity="center"
                                     android:contentDescription="@null"
                                     android:padding="2dp"
@@ -776,14 +776,14 @@
                                     android:layout_marginEnd="1dp"
                                     android:tag="keep"
                                     android:textColor="#10B981"
-                                    android:textSize="7.5sp"
+                                    android:textSize="8sp"
                                     android:visibility="gone" />
                             </FrameLayout>
 
                             <ImageView
                                 android:id="@+id/ivOmniboxIcon"
-                                android:layout_width="13dp"
-                                android:layout_height="13dp"
+                                android:layout_width="13.7dp"
+                                android:layout_height="13.7dp"
                                 android:layout_marginStart="2dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_lock"
@@ -804,11 +804,11 @@
 
                             <ImageButton
                                 android:id="@+id/btnUrlClear"
-                                android:layout_width="38dp"
+                                android:layout_width="40dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_clear_list"
-                                android:padding="9dp"
+                                android:padding="9.5dp"
                                 android:src="@drawable/ic_close"
                                 android:tag="secondary"
                                 android:visibility="gone"
@@ -816,11 +816,11 @@
 
                             <ImageButton
                                 android:id="@+id/btnOmniboxPaste"
-                                android:layout_width="38dp"
+                                android:layout_width="40dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_paste"
-                                android:padding="9dp"
+                                android:padding="9.5dp"
                                 android:src="@drawable/ic_paste"
                                 android:tag="secondary"
                                 android:visibility="gone"
@@ -828,11 +828,11 @@
 
                             <ImageButton
                                 android:id="@+id/btnVoiceSearch"
-                                android:layout_width="38dp"
+                                android:layout_width="40dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_voice_search"
-                                android:padding="9dp"
+                                android:padding="9.5dp"
                                 android:src="@drawable/ic_mic"
                                 android:tag="secondary"
                                 android:visibility="gone"
@@ -840,22 +840,22 @@
 
                             <ImageButton
                                 android:id="@+id/btnOmniboxShare"
-                                android:layout_width="38dp"
+                                android:layout_width="40dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_share"
-                                android:padding="9dp"
+                                android:padding="9.5dp"
                                 android:src="@drawable/ic_share"
                                 android:tag="secondary"
                                 app:tint="?android:attr/textColorSecondary" />
 
                             <ImageButton
                                 android:id="@+id/btnBrowserReload"
-                                android:layout_width="38dp"
+                                android:layout_width="40dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/menu_refresh"
-                                android:padding="9dp"
+                                android:padding="9.5dp"
                                 android:src="@drawable/ic_refresh"
                                 android:tag="secondary"
                                 app:tint="?android:attr/textColorSecondary" />

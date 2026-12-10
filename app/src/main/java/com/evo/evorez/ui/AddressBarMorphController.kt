@@ -115,10 +115,6 @@ class AddressBarMorphController(
     private var animEndFraction: Float = 1f
     private var animTargetExpanded: Boolean = true
     private var isFullscreenMode: Boolean = false
-    var customMaxAddressHeightDp: Float = MAXIMIZED_HEIGHT_DP
-    var customMinAddressHeightDp: Float = MINIMAL_HEIGHT_DP
-    var customAddressCornerRadiusDp: Float = -1f
-    var customNavCornerRadiusDp: Float = -1f
     private var fullscreenFactor: Float = 0f
     private var animStartFullscreenFactor: Float = 0f
     private var animEndFullscreenFactor: Float = 0f
@@ -162,10 +158,10 @@ class AddressBarMorphController(
         get() = pillContainer.resources.displayMetrics.density
 
     private val fullscreenMinHeightPx: Int
-        get() = (customMinAddressHeightDp * density).roundToInt().coerceAtLeast(1)
+        get() = minimalHeightPx(density)
 
     private val maxHeightPx: Int
-        get() = (customMaxAddressHeightDp * density).roundToInt().coerceAtLeast(1)
+        get() = maximizedHeightPx(density)
 
     private val dockFloatingMarginPx: Int
         get() = (6f * density).roundToInt()
@@ -720,7 +716,7 @@ class AddressBarMorphController(
 
         cachedRowDropPx = when {
             isTopPlacement && isDockStyle -> -dockInnerVerticalPadPx.toFloat()
-            isTwoRowBottom -> (cachedNavRowH + navRowGapPx + dockInnerVerticalPadPx)
+            isTwoRowBottom -> (cachedMaxH + navRowGapPx + dockInnerVerticalPadPx)
             isDockStyle -> dockInnerVerticalPadPx.toFloat()
             else -> 0f
         }
@@ -829,11 +825,7 @@ class AddressBarMorphController(
         val effectiveMinH = lerpFloat(cachedMaxH, cachedFullscreenMinH, fullscreenFactor)
         val curW = lerpFloat(minW, pillW, morphFraction)
         val curH = lerpFloat(effectiveMinH.coerceAtMost(pillH), pillH, morphFraction)
-        val capsuleRadiusPx = if (customAddressCornerRadiusDp >= 0f && customAddressCornerRadiusDp < 900f) {
-            minOf(customAddressCornerRadiusDp * density, minOf(curW, curH) * 0.5f)
-        } else {
-            minOf(curW, curH) * 0.5f
-        }
+        val capsuleRadiusPx = minOf(curW, curH) * 0.5f
 
         val drawLeft = (pillW - curW) * 0.5f
         val drawRight = drawLeft + curW
@@ -883,12 +875,7 @@ class AddressBarMorphController(
                     flushBottom = lerpFloat((flushH - dockBottomInsetPx).coerceAtLeast(flushCurH), flushH, morphFraction)
                     flushTop = (flushBottom - flushCurH).coerceAtLeast(0f)
                 }
-                val dockTargetCorner = if (customNavCornerRadiusDp >= 0f && customNavCornerRadiusDp < 900f) {
-                    customNavCornerRadiusDp * density
-                } else {
-                    18f * density
-                }
-                val flushCorner = lerpFloat(minOf(flushCurW, flushCurH) * 0.5f, dockTargetCorner, morphFraction)
+                val flushCorner = lerpFloat(minOf(flushCurW, flushCurH) * 0.5f, 18f * density, morphFraction)
                 flushSurface.setMorphDrawBounds(
                     left = flushLeft,
                     top = flushTop,
@@ -950,12 +937,7 @@ class AddressBarMorphController(
                         navRow.clearMorphDrawBounds()
                     } else {
                         val clipH = (navH * morphFraction).coerceAtLeast(0f)
-                        val navRadius = if (customNavCornerRadiusDp >= 0f && customNavCornerRadiusDp < 900f) {
-                            minOf(customNavCornerRadiusDp * density, minOf(navW, clipH) * 0.5f)
-                        } else {
-                            minOf(navW, clipH) * 0.5f
-                        }
-                        navRow.setMorphDrawBounds(0f, 0f, navW, clipH, navRadius)
+                        navRow.setMorphDrawBounds(0f, 0f, navW, clipH, minOf(navW, clipH) * 0.5f)
                     }
                 }
             } else {

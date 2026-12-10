@@ -327,60 +327,6 @@
                         android:text="@string/pref_swap_tabs_menu_desc"
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="12sp" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="0.5dp"
-                        android:layout_marginTop="14dp"
-                        android:layout_marginBottom="6dp"
-                        android:background="#268E8E93"
-                        android:tag="divider" />
-
-                    <LinearLayout
-                        android:id="@+id/rowToolbarSizeCustomization"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="52dp"
-                        android:orientation="horizontal"
-                        android:paddingTop="8dp"
-                        android:paddingBottom="8dp">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="sans-serif-medium"
-                                android:text="Customize size, spacing &amp; icons"
-                                android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="14sp" />
-
-                            <TextView
-                                android:id="@+id/tvToolbarSizeCustomSummary"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:tag="secondary"
-                                android:text="Height, width, radius, padding, presets &amp; icon sizes"
-                                android:textColor="?android:attr/textColorSecondary"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_settings_chevron"
-                            android:tag="chevron" />
-                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- 1b. 3-Dots Toolbar -->

@@ -56,8 +56,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             key == "bottom_search_bar_surface_style" ||
             key == "glass_tint_mode" ||
             key == "accent_theme" ||
-            key == "theme_mode" ||
-            key in PrefsManager.CHROME_CUSTOMIZATION_KEYS
+            key == "theme_mode"
         ) {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
@@ -378,10 +377,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
         binding.rowAutoFullscreenSites.setOnClickListener {
             showManageAutoFullscreenSitesDialog()
-        }
-
-        binding.rowToolbarSizeCustomization.setOnClickListener {
-            startActivity(android.content.Intent(this, ToolbarAppearanceActivity::class.java))
         }
     }
 
