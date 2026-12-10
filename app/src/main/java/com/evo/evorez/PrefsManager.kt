@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
+import com.evo.evorez.media.MediaSettingsRepository
 import java.io.File
 import java.util.Locale
 
@@ -582,8 +583,8 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putString(KEY_TAB_BAR_DOCK_EDGE, value.name).apply()
 
     var backgroundAudioEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BACKGROUND_AUDIO_ENABLED, true)
-        set(value) = prefs.edit().putBoolean(KEY_BACKGROUND_AUDIO_ENABLED, value).apply()
+        get() = prefs.getBoolean(MediaSettingsRepository.KEY_BG_PLAYBACK_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(MediaSettingsRepository.KEY_BG_PLAYBACK_ENABLED, value).apply()
 
     var themeMode: ThemeMode
         get() {

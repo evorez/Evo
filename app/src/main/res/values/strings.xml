@@ -366,4 +366,19 @@
     <string name="custom_tab_shields">Evo Shields</string>
     <string name="pref_custom_tab_webview_title">Open external links in in-app WebView</string>
     <string name="pref_custom_tab_webview_desc">Open links from other apps in a Chrome/Brave-style Custom Tab WebView with options to open in Evo or another app.</string>
+
+    <!-- PiP 2.0 & Enhanced Media Playback -->
+    <string name="pip_action_label">Picture-in-Picture</string>
+    <string name="pip_action_rewind_fmt">Rewind %1$ds</string>
+    <string name="pip_action_forward_fmt">Forward %1$ds</string>
+    <string name="media_action_play">Play</string>
+    <string name="media_action_pause">Pause</string>
+    <string name="media_action_close">Close</string>
+    <string name="pip_unavailable_device">Picture-in-Picture is not supported on this device.</string>
+    <string name="pip_permission_denied">Picture-in-Picture permission is disabled for Evo in Android settings.</string>
+    <string name="pip_disabled_in_settings">Picture-in-Picture is turned off in Media &amp; playback settings.</string>
+    <string name="pip_blocked_for_site">Picture-in-Picture is blocked for this site.</string>
+    <string name="pip_no_video_found">No active video found on this page.</string>
+    <string name="media_settings_title">Media &amp; playback</string>
+    <string name="media_settings_subtitle">Picture-in-Picture, background playback, and website media rules.</string>
 </resources>

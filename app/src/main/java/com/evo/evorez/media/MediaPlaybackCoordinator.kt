@@ -224,6 +224,19 @@ object MediaPlaybackCoordinator {
         VideoJsBridge.play(wv)
     }
 
+    fun seekBy(context: Context, deltaSeconds: Float) {
+        val wv = activeWebViewRef?.get() ?: return
+        MediaDiagnostics.record("media_seek", "delta=$deltaSeconds")
+        VideoJsBridge.seekBy(wv, deltaSeconds)
+    }
+
+    fun seekTo(context: Context, positionMs: Long) {
+        val wv = activeWebViewRef?.get() ?: return
+        val sec = (positionMs.coerceAtLeast(0L) / 1000f)
+        MediaDiagnostics.record("media_seek_to", "sec=$sec")
+        VideoJsBridge.seekToSeconds(wv, sec)
+    }
+
     fun pause(
         context: Context,
         fromTransientFocusLoss: Boolean = false,

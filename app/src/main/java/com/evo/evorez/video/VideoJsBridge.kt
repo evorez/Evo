@@ -12,6 +12,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.evo.evorez.LocalDebugLog
 import com.evo.evorez.media.MediaDebugLogger
+import com.evo.evorez.media.WebsiteMediaAdapter
 import org.json.JSONObject
 import java.util.Collections
 import java.util.WeakHashMap
@@ -34,7 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  *   1. In-script protocol gate: ignores non-HTTP(S) documents (file://, content://, data:).
  *   2. Early closure capture: the document-start IIFE grabs window.__evoVideoMsg before page
  *      scripts execute and deletes the global reference when configurable.
- *   3. Fixed command allowlist: only play/pause/pauseAll/toggle/seekBy/seekPercent/setVolume/query
+ *   3. Fixed command allowlist: only play/pause/pauseAll/toggle/seekBy/seekTo/seekPercent/setVolume/query
  *      are handled (never eval or arbitrary DOM/JS execution).
  */
 object VideoJsBridge {
@@ -64,10 +65,13 @@ object VideoJsBridge {
         val rectRightNorm: Float = 0f,
         val rectBottomNorm: Float = 0f,
         val mediaTitle: String = "",
+        val mediaArtist: String = "",
+        val artworkUrl: String = "",
         val isIframe: Boolean = false,
         val updatedAtMs: Long = 0L
     ) {
         fun hasAnyMedia(): Boolean = hasVideo || hasAudio
+        fun isSeekable(): Boolean = durationSec > 0f && durationSec.isFinite()
     }
 
     private data class FrameEntry(
@@ -232,11 +236,27 @@ object VideoJsBridge {
                     }
                 }
                 var mTitle = '';
+                var mArtist = '';
+                var mArtwork = '';
                 try {
-                    if (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.title) {
-                        mTitle = String(navigator.mediaSession.metadata.title);
-                    } else if (!isIframe && document.title) {
+                    if (navigator.mediaSession && navigator.mediaSession.metadata) {
+                        var md = navigator.mediaSession.metadata;
+                        if (md.title) mTitle = String(md.title);
+                        if (md.artist) mArtist = String(md.artist);
+                        if (md.artwork && md.artwork.length) {
+                            var bestArt = md.artwork[md.artwork.length - 1];
+                            if (bestArt && bestArt.src) mArtwork = String(bestArt.src);
+                        }
+                    }
+                    if (!mTitle && !isIframe && document.title) {
                         mTitle = String(document.title);
+                    }
+                    if (!mArtwork && isVid && el.poster) {
+                        mArtwork = String(el.poster);
+                    }
+                    if (!mArtwork && !isIframe) {
+                        var ogImg = document.querySelector('meta[property="og:image"]');
+                        if (ogImg && ogImg.content) mArtwork = String(ogImg.content);
                     }
                 } catch (_) {}
                 return {
@@ -255,6 +275,8 @@ object VideoJsBridge {
                     rectRightNorm: rN,
                     rectBottomNorm: bN,
                     mediaTitle: mTitle,
+                    mediaArtist: mArtist,
+                    artworkUrl: mArtwork,
                     isIframe: isIframe
                 };
             }
@@ -390,6 +412,12 @@ object VideoJsBridge {
                         var delta = Number(cmd.delta) || 0;
                         var dur = (isFinite(el.duration) && el.duration > 0) ? el.duration : Infinity;
                         el.currentTime = Math.max(0, Math.min(dur, (el.currentTime || 0) + delta));
+                    } else if (action === 'seekTo') {
+                        var targetSec = Number(cmd.positionSec);
+                        if (isFinite(targetSec) && targetSec >= 0) {
+                            var durTo = (isFinite(el.duration) && el.duration > 0) ? el.duration : Infinity;
+                            el.currentTime = Math.max(0, Math.min(durTo, targetSec));
+                        }
                     } else if (action === 'seekPercent') {
                         var pct = Math.max(0, Math.min(1, Number(cmd.percent) || 0));
                         if (isFinite(el.duration) && el.duration > 0) {
@@ -706,6 +734,25 @@ object VideoJsBridge {
         }
     }
 
+    fun seekToSeconds(webView: WebView?, positionSeconds: Float) {
+        if (webView == null || !positionSeconds.isFinite() || positionSeconds < 0f) return
+        val session = sessions[webView]
+        val cmd = JSONObject().put("action", "seekTo").put("positionSec", positionSeconds.toDouble())
+        val sentToFrames = dispatchFrameCommand(session, cmd)
+        if (!sentToFrames || session?.latestState?.isIframe != true) {
+            runMainFrameJs(
+                webView,
+                """
+                var el = $ACTIVE_MEDIA_JS;
+                if (el) {
+                    var dur = (isFinite(el.duration) && el.duration > 0) ? el.duration : Infinity;
+                    el.currentTime = Math.max(0, Math.min(dur, $positionSeconds));
+                }
+                """.trimIndent()
+            )
+        }
+    }
+
     fun seekToAbsolutePercent(webView: WebView?, percent01: Float) {
         if (webView == null || !percent01.isFinite()) return
         val clamped = percent01.coerceIn(0f, 1f)
@@ -722,6 +769,150 @@ object VideoJsBridge {
                 }
                 """.trimIndent()
             )
+        }
+    }
+
+    fun requestFullscreenForPip(
+        webView: WebView?,
+        siteProfile: WebsiteMediaAdapter.SiteProfile,
+        callback: (String) -> Unit
+    ) {
+        if (webView == null) {
+            mainHandler.post { callback("none") }
+            return
+        }
+        val selectorsJson = JSONObject.quote(WebsiteMediaAdapter.buildFullscreenButtonSelectors(siteProfile))
+        val js = """
+            (function() {
+                try {
+                    var target = $ACTIVE_VIDEO_JS;
+                    var fsBtn = document.querySelector($selectorsJson);
+                    if (!target && !fsBtn) return 'none';
+                    if (target) {
+                        if (target.hasAttribute('disablepictureinpicture')) target.removeAttribute('disablepictureinpicture');
+                        if (target.disablePictureInPicture) target.disablePictureInPicture = false;
+                    }
+                    if (fsBtn && typeof fsBtn.click === 'function') {
+                        fsBtn.click();
+                        return 'clicked';
+                    }
+                    if (target) {
+                        if (target.requestFullscreen) { target.requestFullscreen(); return 'fs'; }
+                        if (target.webkitRequestFullscreen) { target.webkitRequestFullscreen(); return 'fs'; }
+                        if (target.webkitEnterFullscreen) { target.webkitEnterFullscreen(); return 'fs'; }
+                    }
+                } catch (_) {}
+                return 'none';
+            })();
+        """.trimIndent()
+        mainHandler.post {
+            try {
+                webView.evaluateJavascript(js) { res ->
+                    callback(res?.trim('"') ?: "none")
+                }
+            } catch (_: Throwable) {
+                callback("none")
+            }
+        }
+    }
+
+    fun clearDisablePipIfNeeded(webView: WebView?, siteProfile: WebsiteMediaAdapter.SiteProfile) {
+        if (webView == null) return
+        val script = WebsiteMediaAdapter.buildClearDisablePipScript(siteProfile) ?: return
+        mainHandler.post {
+            try {
+                webView.evaluateJavascript(script, null)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun enterInlinePipIsolation(webView: WebView?, callback: ((Boolean) -> Unit)? = null) {
+        if (webView == null) {
+            callback?.invoke(false)
+            return
+        }
+        val cssQuoted = JSONObject.quote(WebsiteMediaAdapter.INLINE_PIP_ISOLATION_CSS)
+        val js = """
+            (function() {
+                try {
+                    var target = $ACTIVE_VIDEO_JS;
+                    if (!target) {
+                        var iframes = Array.prototype.slice.call(document.querySelectorAll('iframe'));
+                        var best = null, bestArea = 0;
+                        for (var i = 0; i < iframes.length; i++) {
+                            var r = iframes[i].getBoundingClientRect();
+                            var a = (r && r.width > 80 && r.height > 60) ? (r.width * r.height) : 0;
+                            if (a > bestArea) { bestArea = a; best = iframes[i]; }
+                        }
+                        target = best;
+                    }
+                    if (!target) return false;
+                    if (typeof window.__evoPipSavedScrollX !== 'number') {
+                        window.__evoPipSavedScrollX = window.scrollX || 0;
+                        window.__evoPipSavedScrollY = window.scrollY || 0;
+                    }
+                    document.querySelectorAll('[data-evo-pip-target]').forEach(function(n) { n.removeAttribute('data-evo-pip-target'); });
+                    document.querySelectorAll('[data-evo-pip-ancestor]').forEach(function(n) { n.removeAttribute('data-evo-pip-ancestor'); });
+                    target.setAttribute('data-evo-pip-target', '1');
+                    if (target.tagName === 'VIDEO') {
+                        if (target.hasAttribute('disablepictureinpicture')) target.removeAttribute('disablepictureinpicture');
+                        target.disablePictureInPicture = false;
+                    }
+                    var p = target.parentElement;
+                    while (p && p !== document.documentElement) {
+                        p.setAttribute('data-evo-pip-ancestor', '1');
+                        p = p.parentElement;
+                    }
+                    var st = document.getElementById('evo-pip2-inline-style');
+                    if (!st) {
+                        st = document.createElement('style');
+                        st.id = 'evo-pip2-inline-style';
+                        (document.head || document.documentElement).appendChild(st);
+                    }
+                    st.textContent = $cssQuoted;
+                    window.scrollTo(0, 0);
+                    return true;
+                } catch (_) {
+                    return false;
+                }
+            })();
+        """.trimIndent()
+        mainHandler.post {
+            try {
+                webView.evaluateJavascript(js) { res ->
+                    callback?.invoke(res == "true")
+                }
+            } catch (_: Throwable) {
+                callback?.invoke(false)
+            }
+        }
+    }
+
+    fun exitInlinePipIsolation(webView: WebView?) {
+        if (webView == null) return
+        val js = """
+            (function() {
+                try {
+                    var st = document.getElementById('evo-pip2-inline-style');
+                    if (st && st.parentNode) st.parentNode.removeChild(st);
+                    document.querySelectorAll('[data-evo-pip-target]').forEach(function(n) { n.removeAttribute('data-evo-pip-target'); });
+                    document.querySelectorAll('[data-evo-pip-ancestor]').forEach(function(n) { n.removeAttribute('data-evo-pip-ancestor'); });
+                    if (typeof window.__evoPipSavedScrollX === 'number' || typeof window.__evoPipSavedScrollY === 'number') {
+                        var sx = window.__evoPipSavedScrollX || 0;
+                        var sy = window.__evoPipSavedScrollY || 0;
+                        delete window.__evoPipSavedScrollX;
+                        delete window.__evoPipSavedScrollY;
+                        window.scrollTo(sx, sy);
+                    }
+                } catch (_) {}
+            })();
+        """.trimIndent()
+        mainHandler.post {
+            try {
+                webView.evaluateJavascript(js, null)
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -799,6 +990,8 @@ object VideoJsBridge {
                 rectRightNorm = json.optDouble("rectRightNorm", 0.0).toFloat().coerceIn(0f, 1f),
                 rectBottomNorm = json.optDouble("rectBottomNorm", 0.0).toFloat().coerceIn(0f, 1f),
                 mediaTitle = json.optString("mediaTitle", ""),
+                mediaArtist = json.optString("mediaArtist", ""),
+                artworkUrl = json.optString("artworkUrl", ""),
                 isIframe = json.optBoolean("isIframe", !isMainFrame),
                 updatedAtMs = System.currentTimeMillis()
             )
