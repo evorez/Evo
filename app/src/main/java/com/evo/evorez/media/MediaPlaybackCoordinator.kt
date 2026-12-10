@@ -49,9 +49,6 @@ object MediaPlaybackCoordinator {
     private var lastServiceSnapshot: Snapshot = Snapshot()
 
     @Volatile
-    private var pausedByTransientFocusLoss: Boolean = false
-
-    @Volatile
     private var pendingToggleBeforePlaying: Boolean? = null
 
     @Volatile
@@ -110,7 +107,6 @@ object MediaPlaybackCoordinator {
         }
 
         if (state.isPlaying) {
-            pausedByTransientFocusLoss = false
             activeTabId = tabId
             activeWebViewRef = WeakReference(webView)
         } else if (tabId != activeTabId) {
@@ -204,7 +200,6 @@ object MediaPlaybackCoordinator {
             stopAndClose(appContext, reason = MediaPauseReason.SERVICE_STOP, detail = "source=$source")
             return
         }
-        pausedByTransientFocusLoss = false
         val beforePlaying = currentSnapshot.isPlaying
         val targetPlaying = !beforePlaying
         pendingToggleBeforePlaying = beforePlaying
@@ -220,7 +215,6 @@ object MediaPlaybackCoordinator {
 
     fun play(context: Context) {
         val wv = activeWebViewRef?.get() ?: return
-        pausedByTransientFocusLoss = false
         MediaDebugLogger.log(
             context.applicationContext,
             "play",
@@ -238,13 +232,6 @@ object MediaPlaybackCoordinator {
     ) {
         val appContext = context.applicationContext
         val wv = activeWebViewRef?.get() ?: return
-        if (fromTransientFocusLoss) {
-            if (currentSnapshot.isPlaying) {
-                pausedByTransientFocusLoss = true
-            }
-        } else {
-            pausedByTransientFocusLoss = false
-        }
         MediaDebugLogger.logPause(
             appContext,
             reason,
@@ -257,20 +244,6 @@ object MediaPlaybackCoordinator {
         if (serviceStarted) {
             startOrUpdateService(appContext, MediaPlaybackService.CMD_UPDATE)
         }
-    }
-
-    fun onAudioFocusRegained(context: Context) {
-        val wv = activeWebViewRef?.get() ?: return
-        VideoJsBridge.setVolumeMultiplier(wv, 1.0f)
-        if (pausedByTransientFocusLoss) {
-            pausedByTransientFocusLoss = false
-            play(context)
-        }
-    }
-
-    fun setDucking(ducked: Boolean) {
-        val wv = activeWebViewRef?.get() ?: return
-        VideoJsBridge.setVolumeMultiplier(wv, if (ducked) 0.25f else 1.0f)
     }
 
     fun stopAndClose(
@@ -288,7 +261,6 @@ object MediaPlaybackCoordinator {
                 "stopAndClose=true,wasPlaying=$wasPlaying,tsMs=${SystemClock.elapsedRealtime()}${if (detail.isBlank()) "" else ",$detail"}"
             )
         }
-        pausedByTransientFocusLoss = false
         pendingToggleBeforePlaying = null
         pendingToggleSource = null
         activeWebViewRef?.get()?.let { wv ->
