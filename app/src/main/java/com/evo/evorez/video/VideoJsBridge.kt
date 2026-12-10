@@ -82,6 +82,7 @@ object VideoJsBridge {
         val frames = CopyOnWriteArrayList<FrameEntry>()
         var latestState: PlaybackState = PlaybackState()
         var scriptHandlerAttached: Boolean = false
+        var keepAliveArmed: Boolean = false
     }
 
     private val sessions = Collections.synchronizedMap(WeakHashMap<WebView, WebViewSession>())
@@ -306,6 +307,7 @@ object VideoJsBridge {
             var pipGuardPersistent = false;
             var pipGuardExpectPlaying = false;
             var pipUserPaused = false;
+            var keepAliveArmed = false;
             var pipSavedRate = 1.0;
             var pipGuardTimer = null;
             var pipGuardStartedAt = 0;
@@ -371,12 +373,31 @@ object VideoJsBridge {
                 if (pipVisibilityHookInstalled) return;
                 pipVisibilityHookInstalled = true;
                 var swallowIfGuarded = function(e) {
-                    if ((pipTransitionGuardActive && pipGuardExpectPlaying && !pipUserPaused) ||
+                    var activeKeepAlive = false;
+                    if (keepAliveArmed && !pipUserPaused) {
+                        var activeNow = pickActiveMedia();
+                        if (activeNow && !activeNow.paused && !activeNow.ended && activeNow.readyState > 0) {
+                            activeKeepAlive = true;
+                            if (!pipTransitionGuardActive) {
+                                pipGuardStartedAt = Date.now();
+                                pipGuardExpectPlaying = true;
+                                pipTransitionGuardActive = true;
+                                if (!pipGuardPersistent && !pipGuardTimer) {
+                                    pipGuardTimer = setTimeout(function() {
+                                        endPipTransitionGuard();
+                                    }, 2000);
+                                }
+                            }
+                            setVisibilitySpoof(true);
+                        }
+                    }
+                    if (activeKeepAlive ||
+                        (pipTransitionGuardActive && pipGuardExpectPlaying && !pipUserPaused) ||
                         (window.__evoFallbackPipGuard && window.__evoFallbackPipExpect && !window.__evoFallbackPipUserPaused)) {
                         try { e.stopImmediatePropagation(); } catch (_) {}
                     }
                 };
-                ['visibilitychange', 'webkitvisibilitychange', 'blur', 'focusout', 'pagehide'].forEach(function(evtName) {
+                ['visibilitychange', 'webkitvisibilitychange', 'blur', 'focusout', 'pagehide', 'freeze'].forEach(function(evtName) {
                     try { window.addEventListener(evtName, swallowIfGuarded, true); } catch (_) {}
                     try { document.addEventListener(evtName, swallowIfGuarded, true); } catch (_) {}
                 });
@@ -438,6 +459,12 @@ object VideoJsBridge {
                     try { target.playbackRate = rate; } catch (_) {}
                 }
                 if (target.paused) {
+                    try {
+                        var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+                        if (mp && typeof mp.playVideo === 'function') {
+                            mp.playVideo();
+                        }
+                    } catch (_) {}
                     try {
                         var pr = target.play();
                         if (pr && typeof pr.catch === 'function') pr.catch(function() {});
@@ -758,6 +785,10 @@ object VideoJsBridge {
                 if (action === 'query') {
                     scanMedia();
                     postState(true, cmd.reqId || null);
+                    return;
+                }
+                if (action === 'setKeepAlive') {
+                    keepAliveArmed = !!cmd.enabled;
                     return;
                 }
                 if (action === 'enterPipIsolation') {
@@ -1320,6 +1351,17 @@ object VideoJsBridge {
         )
     }
 
+    fun setBackgroundKeepAlive(webView: WebView?, enabled: Boolean) {
+        if (webView == null) return
+        val session = sessions[webView] ?: return
+        if (session.keepAliveArmed == enabled) return
+        session.keepAliveArmed = enabled
+        dispatchToAllFrames(
+            session,
+            JSONObject().put("action", "setKeepAlive").put("enabled", enabled)
+        )
+    }
+
     fun beginPipTransition(
         webView: WebView?,
         expectPlaying: Boolean,
@@ -1433,6 +1475,12 @@ object VideoJsBridge {
                         el.playbackRate = $safeRate;
                     }
                     if (el.paused) {
+                        try {
+                            var mp = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+                            if (mp && typeof mp.playVideo === 'function') {
+                                mp.playVideo();
+                            }
+                        } catch (_) {}
                         var p = el.play();
                         if (p && p.catch) p.catch(function(){});
                     }

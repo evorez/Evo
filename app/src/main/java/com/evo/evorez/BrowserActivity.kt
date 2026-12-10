@@ -2148,6 +2148,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             activeFileUploadDialog = null
             deliverFileUploadResult(null)
         }
+        if (!isInPictureInPictureMode && !prefs.backgroundAudioEnabled) {
+            val activeWv = activeWebView()
+            VideoJsBridge.setBackgroundKeepAlive(activeWv, false)
+            VideoJsBridge.endPipTransition(activeWv)
+        }
         if (pipSessionActive && !isInPictureInPictureMode) {
             mainHandler.removeCallbacks(pipPlaybackVerifyRunnable)
             pipExpectedPlaying = false
@@ -8094,6 +8099,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         }
         if (tab == activeTab()) {
+            val allowKeepAlive = state.hasAnyMedia() &&
+                state.isPlaying &&
+                (prefs.minimizeVideoPipEnabled || prefs.backgroundAudioEnabled || isInPictureInPictureMode)
+            VideoJsBridge.setBackgroundKeepAlive(wv, allowKeepAlive)
             syncBackdropVideoPlaybackPulse()
         }
     }
