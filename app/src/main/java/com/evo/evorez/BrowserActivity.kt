@@ -13153,6 +13153,47 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         }
                     }
                     body.addView(swSiteShields)
+
+                    val swSitePip = androidx.appcompat.widget.SwitchCompat(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = (8 * density).toInt() }
+                        text = "Picture-in-Picture for $host"
+                        textSize = 14f
+                        setTextColor(primary)
+                        isChecked = mediaSettings.isPipAllowedForHost(host)
+                        setOnCheckedChangeListener { _, checked ->
+                            mediaSettings.setSitePipPolicy(
+                                host,
+                                if (checked) MediaSettingsRepository.SiteMediaPolicy.ALLOW
+                                else MediaSettingsRepository.SiteMediaPolicy.BLOCK
+                            )
+                            pipController.syncAutoEnterParams()
+                            updateManualPipButtonVisibility()
+                        }
+                    }
+                    body.addView(swSitePip)
+
+                    val swSiteBgAudio = androidx.appcompat.widget.SwitchCompat(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = (8 * density).toInt() }
+                        text = "Background playback for $host"
+                        textSize = 14f
+                        setTextColor(primary)
+                        isChecked = mediaSettings.isBackgroundPlaybackAllowedForHost(host)
+                        setOnCheckedChangeListener { _, checked ->
+                            mediaSettings.setSiteBackgroundPolicy(
+                                host,
+                                if (checked) MediaSettingsRepository.SiteMediaPolicy.ALLOW
+                                else MediaSettingsRepository.SiteMediaPolicy.BLOCK
+                            )
+                            syncWebViewRendererPriorities()
+                        }
+                    }
+                    body.addView(swSiteBgAudio)
                 }
 
                 val summaryText = buildString {
