@@ -314,6 +314,7 @@ object VideoJsBridge {
             var diagMsCount = 0;
             var diagEventCount = 0;
             var diagDomPauseCount = 0;
+            var diagBaseJsDone = false;
             var lastRafAt = 0;
             var rafProbeRunning = false;
 
@@ -374,8 +375,34 @@ object VideoJsBridge {
                         try {
                             if (diagPauseCount < 5 && !this.ended) {
                                 diagPauseCount++;
-                                var st = '';
-                                try { st = compactStack(new Error('evo_pause_trace').stack); } catch (_) {}
+                                var rawStack = '';
+                                try { rawStack = String(new Error('evo_pause_trace').stack || ''); } catch (_) {}
+                                var st = compactStack(rawStack);
+                                if (!diagBaseJsDone && rawStack && typeof fetch === 'function') {
+                                    var stackLines = rawStack.split('\n');
+                                    for (var si = 1; si < stackLines.length; si++) {
+                                        var sl = stackLines[si];
+                                        if (!sl || sl.indexOf('pauseVideo') !== -1 || sl.indexOf('proto.pause') !== -1 || sl.indexOf('.pause (') !== -1) continue;
+                                        var fm = sl.match(/(https?:\/\/[^\s)]+base\.js[^\s:)]*):(\d+):(\d+)/);
+                                        if (fm) {
+                                            diagBaseJsDone = true;
+                                            (function(bUrl, bLine, bCol) {
+                                                fetch(bUrl, { cache: 'force-cache' }).then(function(r) {
+                                                    return r.text();
+                                                }).then(function(txt) {
+                                                    var arr = txt.split('\n');
+                                                    var lnText = arr[bLine - 1] || '';
+                                                    var start = Math.max(0, bCol - 260);
+                                                    var snip = lnText.slice(start, start + 520);
+                                                    sendDiag({ type: 'diagBaseJs', loc: bLine + ':' + bCol, code: snip });
+                                                }).catch(function(err) {
+                                                    sendDiag({ type: 'diagBaseJs', loc: bLine + ':' + bCol, code: 'fetchErr:' + String(err && err.message ? err.message : err) });
+                                                });
+                                            })(fm[1], parseInt(fm[2], 10), parseInt(fm[3], 10));
+                                            break;
+                                        }
+                                    }
+                                }
                                 var evtType = 'none';
                                 var evtTarget = 'none';
                                 try {
@@ -670,6 +697,11 @@ object VideoJsBridge {
                 styleEl.id = '__evo_pip_style';
                 styleEl.textContent =
                     'html, body {' +
+                        'position: relative !important;' +
+                        'margin: 0 !important;' +
+                        'padding: 0 !important;' +
+                        'width: 100vw !important;' +
+                        'height: 100vh !important;' +
                         'background: #000000 !important;' +
                         'overflow: hidden !important;' +
                         'scrollbar-width: none !important;' +
@@ -678,6 +710,9 @@ object VideoJsBridge {
                         'display: none !important;' +
                         'width: 0 !important;' +
                         'height: 0 !important;' +
+                    '}' +
+                    '[data-evo-pip-ancestor="1"]:not(html):not(body) {' +
+                        'position: static !important;' +
                     '}' +
                     '[data-evo-pip-ancestor="1"] {' +
                         'transform: none !important;' +
@@ -697,7 +732,7 @@ object VideoJsBridge {
                         'z-index: 2147483647 !important;' +
                     '}' +
                     'video[data-evo-pip-target="1"], iframe[data-evo-pip-target="1"] {' +
-                        'position: fixed !important;' +
+                        'position: absolute !important;' +
                         'inset: 0 !important;' +
                         'top: 0 !important;' +
                         'left: 0 !important;' +
@@ -768,6 +803,7 @@ object VideoJsBridge {
                 pipTargetEl = target;
 
                 ensurePipStyleSheet();
+                try { window.scrollTo(0, 0); } catch (_) {}
                 target.setAttribute('data-evo-pip-target', '1');
                 var p = target.parentElement;
                 while (p) {
@@ -1350,9 +1386,10 @@ object VideoJsBridge {
                 if (!s) {
                     s = document.createElement('style');
                     s.id = '__evo_pip_style';
-                    s.textContent = 'html,body{background:#000!important;overflow:hidden!important}[data-evo-pip-ancestor="1"]{transform:none!important;filter:none!important;backdrop-filter:none!important;contain:none!important;clip-path:none!important;overflow:visible!important;opacity:1!important;visibility:visible!important;z-index:2147483647!important}video[data-evo-pip-target="1"]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;transform:none!important;object-fit:contain!important;background:#000!important;display:block!important;visibility:visible!important;opacity:1!important;z-index:2147483647!important}';
+                    s.textContent = 'html,body{position:relative!important;margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;background:#000!important;overflow:hidden!important}[data-evo-pip-ancestor="1"]:not(html):not(body){position:static!important}[data-evo-pip-ancestor="1"]{transform:none!important;filter:none!important;backdrop-filter:none!important;contain:none!important;clip-path:none!important;overflow:visible!important;opacity:1!important;visibility:visible!important;z-index:2147483647!important}video[data-evo-pip-target="1"]{position:absolute!important;inset:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;transform:none!important;object-fit:contain!important;background:#000!important;display:block!important;visibility:visible!important;opacity:1!important;z-index:2147483647!important}';
                     (document.head || document.documentElement).appendChild(s);
                 }
+                try { window.scrollTo(0, 0); } catch (_) {}
                 target.setAttribute('data-evo-pip-target', '1');
                 var p = target.parentElement;
                 while (p) { p.setAttribute('data-evo-pip-ancestor', '1'); p = p.parentElement; }
@@ -1499,16 +1536,17 @@ object VideoJsBridge {
         }
 
         val msgType = json.optString("type")
-        if (msgType == "diagPause" || msgType == "diagPlay" || msgType == "diagMsAction" || msgType == "diagEvent" || msgType == "diagDomPause") {
+        if (msgType == "diagPause" || msgType == "diagPlay" || msgType == "diagMsAction" || msgType == "diagEvent" || msgType == "diagDomPause" || msgType == "diagBaseJs") {
             val detail = when (msgType) {
                 "diagPause" -> "evt=${json.optString("evt")},rafAge=${json.optInt("rafAge")},rect=${json.optString("rect")},win=${json.optString("win")},rs=${json.optInt("rs")},ns=${json.optInt("ns")},focus=${json.opt("hasFocus")},op=${json.optBoolean("op")},pOp=${json.optBoolean("pOp")},ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")} | stack=${json.optString("stack")}"
                 "diagPlay" -> "ct=${json.optDouble("ct")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")} | stack=${json.optString("stack")}"
                 "diagMsAction" -> "action=${json.optString("action")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"
                 "diagEvent" -> "evt=${json.optString("event")},target=${json.optString("target")},blocked=${json.optBoolean("blocked")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")}"
+                "diagBaseJs" -> "loc=${json.optString("loc")} | ${json.optString("code")}"
                 else -> "ended=${json.optBoolean("ended")},tap=${json.optBoolean("userTapped")},pip=${json.optBoolean("pip")},keep=${json.optBoolean("keepAlive")},hidden=${json.optBoolean("hidden")},vis=${json.optString("vis")},ct=${json.optDouble("ct")}"
             }
             MediaDebugLogger.log(session.appContext, msgType, detail)
-            if (msgType == "diagPause" || msgType == "diagEvent") {
+            if (msgType == "diagPause" || msgType == "diagEvent" || msgType == "diagBaseJs") {
                 LocalDebugLog.recordMessage(session.appContext, "EvoMediaDiag", msgType, detail)
             }
             return
