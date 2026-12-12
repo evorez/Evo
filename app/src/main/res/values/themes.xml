@@ -15,7 +15,7 @@
     </style>
 
     <!-- Project Obsidian — True AMOLED black, Crimson accents -->
-    <style name="Theme.Evo.Obsidian" parent="Theme.Material3.NoActionBar">
+    <style name="Theme.Evo.Obsidian" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/evo_crimson</item>
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorSecondary">@color/evo_crimson</item>
