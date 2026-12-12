@@ -89,7 +89,7 @@ jobs:
           gh release create "$TAG" "dist/${APK_NAME}" \
             --target "${{ github.ref_name }}" \
             --title "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE})" \
-            --notes "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE}, signed with debug.keystore) — Project Obsidian Phase I, commit ${GITHUB_SHA} on ${GITHUB_REF_NAME}: Obsidian design tokens + selectable Crimson accent, renderer crash recovery with tab preservation, memory-pressure session flush, Shield verification (real statistics only), download process-death auto-resume, real ETA, SHA-256 copy. CI: testDebugUnitTest + assembleDebug."
+            --notes "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE}, signed with debug.keystore) — Project Obsidian Phase I, commit ${GITHUB_SHA} on ${GITHUB_REF_NAME}: Dark theme = AMOLED #000000, Light = clear white #FFFFFF, classic accents (Red/Purple/Blue/Green/Mono), renderer crash recovery with tab preservation, memory-pressure session flush, Shield verification (real statistics only), download process-death auto-resume, real ETA, SHA-256 copy. CI: testDebugUnitTest + assembleDebug."
 
       - name: Upload APK artifact
         continue-on-error: true
