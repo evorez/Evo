@@ -20,6 +20,7 @@ class PrefsManager(context: Context) {
     }
 
     enum class AccentTheme {
+        OBSIDIAN_CRIMSON,
         BLACK_RED,
         BLACK_GREEN,
         BLACK_PURPLE,
@@ -1935,8 +1936,5 @@ class PrefsManager(context: Context) {
             candidate = candidate.trim('.')
             return candidate.takeIf { it.isNotEmpty() }
         }
-    }
-}
-    }
     }
 }
