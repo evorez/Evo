@@ -12420,6 +12420,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             PrefsManager.SheetTileId.DOWNLOADS -> SheetTileSpec(id, "Downloads", R.drawable.ic_download)
             PrefsManager.SheetTileId.SAVED_PASSWORDS -> SheetTileSpec(id, getString(R.string.saved_passwords_title), R.drawable.ic_key)
             PrefsManager.SheetTileId.TIME_MACHINE -> SheetTileSpec(id, getString(R.string.time_machine_title), R.drawable.ic_fast_rewind)
+            PrefsManager.SheetTileId.DEEP_SEARCH -> SheetTileSpec(id, getString(R.string.deep_search_title), R.drawable.ic_search)
             PrefsManager.SheetTileId.SITE_SETTINGS -> SheetTileSpec(id, "Page Info & Site Settings", R.drawable.ic_info)
             PrefsManager.SheetTileId.SECURE_DNS -> SheetTileSpec(id, "Secure DNS", R.drawable.ic_shield, fixedTint = activeAccentColor())
             PrefsManager.SheetTileId.CUSTOMIZE_START_PAGE -> SheetTileSpec(id, "Customize Start Page", R.drawable.ic_appearance)
@@ -12703,6 +12704,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             PrefsManager.SheetTileId.TIME_MACHINE -> {
                 closeBottomSheetMenu()
                 showTimeMachineDialog()
+            }
+            PrefsManager.SheetTileId.DEEP_SEARCH -> {
+                closeBottomSheetMenu()
+                showDeepSearchDialog()
             }
             PrefsManager.SheetTileId.NEW_TAB -> {
                 closeBottomSheetMenu()
@@ -16748,6 +16753,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         inheritParentGroup = false
                     )
                 }
+                addAction("Inspect link", R.drawable.ic_globe, accent) {
+                    showLinkIntelligenceDialog(linkUrl, sourceTab)
+                }
                 addAction("New tab", R.drawable.ic_plus, textColor) {
                     val grp = inheritedSourceGroupId()
                     openNewTab(
@@ -16810,6 +16818,233 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         } catch (_: Throwable) {
         }
     }
+
+    // ===================== EVO LINK INTELLIGENCE =====================
+
+    private fun showLinkIntelligenceDialog(rawUrl: String, sourceTab: BrowserTab) {
+        val result = LinkSanitizer.clean(rawUrl)
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density + 0.5f).toInt()
+        val dark = isDarkUi()
+        val valueColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+        val labelColor = if (dark) Color.parseColor("#8E8E96") else Color.parseColor("#6E6E76")
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), dp(4))
+        }
+
+        fun addSection(label: String, body: String, bodyColor: Int = valueColor) {
+            container.addView(TextView(this).apply {
+                text = label
+                textSize = 11f
+                setTextColor(labelColor)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
+            })
+            container.addView(TextView(this).apply {
+                text = body
+                textSize = 13f
+                setTextIsSelectable(true)
+                setTextColor(bodyColor)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(2) }
+            })
+        }
+
+        addSection(getString(R.string.link_intel_original), result.original)
+        if (result.changed) {
+            addSection(getString(R.string.link_intel_cleaned), result.cleaned, Color.parseColor("#34C759"))
+            addSection(getString(R.string.link_intel_removed), result.removedParams.joinToString(", "))
+        } else {
+            addSection(getString(R.string.link_intel_cleaned), getString(R.string.link_intel_no_tracking))
+        }
+
+        val hostBody = if (result.isIdnSuspicious) {
+            val ascii = if (result.host != result.displayHost) "\n(${result.host})" else ""
+            getString(R.string.link_intel_host_suspicious, result.displayHost) + ascii
+        } else {
+            result.displayHost.ifEmpty { "-" }
+        }
+        addSection(
+            getString(R.string.link_intel_host),
+            hostBody,
+            if (result.isIdnSuspicious) Color.parseColor("#FF9F0A") else valueColor
+        )
+        if (result.protocolRisk == "http") {
+            addSection(
+                getString(R.string.link_intel_risk),
+                getString(R.string.link_intel_risk_http),
+                Color.parseColor("#FF453A")
+            )
+        }
+
+        container.addView(TextView(this).apply {
+            text = getString(R.string.link_intel_redirects)
+            textSize = 11f
+            setTextColor(labelColor)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        })
+        val redirectView = TextView(this).apply {
+            text = getString(R.string.link_intel_inspecting)
+            textSize = 13f
+            setTextColor(valueColor)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2) }
+        }
+        container.addView(redirectView)
+
+        val scroll = android.widget.ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            isFillViewport = true
+            addView(container)
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.link_intel_title)
+            .setView(scroll)
+            .setPositiveButton(if (result.changed) R.string.link_intel_open_cleaned else R.string.link_intel_open) { _, _ ->
+                val target = if (result.changed) result.cleaned else result.original
+                val grp = if (!sourceTab.isIncognito && prefs.linkOpenInSourceGroup) {
+                    sourceTab.groupId?.takeIf { gid -> tabGroups.any { it.id == gid } }
+                } else {
+                    null
+                }
+                openNewTab(
+                    url = target,
+                    switchTo = true,
+                    isIncognito = sourceTab.isIncognito,
+                    parentTab = sourceTab,
+                    groupId = grp,
+                    inheritParentGroup = grp != null
+                )
+            }
+            .setNeutralButton(R.string.link_intel_copy) { _, _ ->
+                val payload = if (result.changed) result.cleaned else result.original
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("URL", payload))
+                EvoToast.show(this, getString(R.string.link_intel_copied), Toast.LENGTH_SHORT)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+
+        // Redirect inspection runs locally in the background; no cookies or
+        // credentials are ever attached (LinkInspector contract).
+        lifecycleScope.launch {
+            val trace = withContext(Dispatchers.IO) { LinkInspector.inspect(result.original) }
+            if (isFinishing || isDestroyed || !redirectView.isAttachedToWindow) return@launch
+            val reason = trace.indeterminateReason
+            val finalUrl = trace.finalUrl
+            redirectView.text = when {
+                reason == LinkInspector.REASON_TIMEOUT ->
+                    getString(R.string.link_intel_timeout)
+                reason == LinkInspector.REASON_HOP_CAP ->
+                    getString(R.string.link_intel_hop_cap, LinkInspector.MAX_HOPS)
+                reason == LinkInspector.REASON_BLOCKED_SCHEME ->
+                    getString(R.string.link_intel_blocked)
+                reason == LinkInspector.REASON_MISSING_LOCATION ->
+                    getString(R.string.link_intel_missing_location)
+                reason != null ->
+                    getString(R.string.link_intel_error, reason)
+                finalUrl != null && trace.hops.size <= 1 ->
+                    getString(R.string.link_intel_no_redirects, finalUrl)
+                else -> {
+                    val chain = trace.hops.joinToString("\n") { hop ->
+                        if (hop.nextUrl != null) {
+                            "${hop.status} → ${hop.nextUrl}"
+                        } else {
+                            "${hop.status} ${hop.url}"
+                        }
+                    }
+                    val tail = finalUrl?.let { "\n→ $it" } ?: ""
+                    chain + tail
+                }
+            }
+        }
+    }
+
+    // ===================== EVO DEEP SEARCH =====================
+
+    private fun showDeepSearchDialog() {
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density + 0.5f).toInt()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val input = EditText(this).apply {
+            hint = getString(R.string.deep_search_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            setSingleLine(true)
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        container.addView(input)
+
+        val stored = prefs.deepSearchEngineNames
+        val selectedNames = stored.ifEmpty { setOf(prefs.searchEngine.name) }
+        val boxes = mutableListOf<Pair<PrefsManager.SearchEngine, android.widget.CheckBox>>()
+        for (engine in PrefsManager.SearchEngine.entries) {
+            val box = android.widget.CheckBox(this).apply {
+                text = engine.label
+                isChecked = engine.name in selectedNames
+                setPadding(dp(4), dp(2), dp(4), dp(2))
+            }
+            boxes.add(engine to box)
+            container.addView(box)
+        }
+
+        val scroll = android.widget.ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            isFillViewport = true
+            addView(container)
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.deep_search_title)
+            .setView(scroll)
+            .setPositiveButton(R.string.deep_search_go) { _, _ ->
+                val query = input.text?.toString()?.trim().orEmpty()
+                if (query.isEmpty()) {
+                    EvoToast.show(this, getString(R.string.deep_search_need_query), Toast.LENGTH_SHORT)
+                    return@setPositiveButton
+                }
+                val chosen = boxes.filter { it.second.isChecked }.map { it.first }
+                if (chosen.isEmpty()) {
+                    EvoToast.show(this, getString(R.string.deep_search_need_engine), Toast.LENGTH_SHORT)
+                    return@setPositiveButton
+                }
+                prefs.deepSearchEngineNames = chosen.map { it.name }.toSet()
+                for ((index, engine) in chosen.withIndex()) {
+                    val url = engine.searchUrl + java.net.URLEncoder.encode(query, "UTF-8")
+                    openNewTab(url = url, switchTo = index == 0)
+                }
+                EvoToast.show(
+                    this,
+                    getString(R.string.deep_search_opened, chosen.size),
+                    Toast.LENGTH_SHORT
+                )
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    // =================== END BATCH2 FEATURES ===================
 
     private fun showMenuQuickActionsPopup(anchor: View) {
         if (!anchor.isAttachedToWindow || isFinishing || isDestroyed) return
