@@ -659,7 +659,7 @@
                             android:singleLine="true"
                             android:text="@string/toolbar_label_tabs"
                             android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="12.1sp"
+                            android:textSize="12sp"
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
@@ -716,7 +716,7 @@
                                 android:singleLine="true"
                                 android:textColor="?android:attr/textColorPrimary"
                                 android:textColorHint="?android:attr/textColorSecondary"
-                                android:textSize="14.2sp" />
+                                android:textSize="16sp" />
 
                             <TextView
                                 android:id="@+id/tvBrowserUrlDisplay"
@@ -732,7 +732,7 @@
                                 android:paddingBottom="4.4dp"
                                 android:singleLine="true"
                                 android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="14.2sp"
+                                android:textSize="16sp"
                                 android:visibility="gone" />
                         </FrameLayout>
 
@@ -911,7 +911,7 @@
                             android:singleLine="true"
                             android:text="@string/toolbar_label_menu"
                             android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="12.1sp"
+                            android:textSize="12sp"
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
@@ -977,7 +977,7 @@
                                 android:includeFontPadding="false"
                                 android:text="1"
                                 android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="9.9sp"
+                                android:textSize="12sp"
                                 android:textStyle="bold" />
                         </FrameLayout>
 
