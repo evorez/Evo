@@ -335,6 +335,12 @@ class CustomTabActivity : AppCompatActivity() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
             WebSettingsCompat.setSafeBrowsingEnabled(webView.settings, true)
         }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            WebSettingsCompat.setWebAuthenticationSupport(
+                webView.settings,
+                WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER
+            )
+        }
         applyWebViewColorScheme(isDarkUi())
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1078,6 +1084,15 @@ class CustomTabActivity : AppCompatActivity() {
         }
     }
 
+    /** See BrowserActivity.cleanWebViewUserAgent — strip WebView UA markers. */
+    private fun cleanWebViewUserAgent(raw: String): String {
+        if (raw.isEmpty()) return raw
+        return raw
+            .replace(Regex("""\s*;\s*wv\b"""), "")
+            .replace(Regex("""\bVersion/[\d.]+\s*"""), "")
+            .trim()
+    }
+
     private fun applyDesktopModeSettings(settings: WebSettings, desktopEnabled: Boolean) {
         if (defaultSystemUa.isEmpty()) {
             defaultSystemUa = settings.userAgentString.orEmpty()
@@ -1109,7 +1124,7 @@ class CustomTabActivity : AppCompatActivity() {
                 WebSettingsCompat.setUserAgentMetadata(settings, targetMeta)
             }
         }
-        val targetUa = if (desktopEnabled) desktopUserAgentCache else defaultSystemUa
+        val targetUa = if (desktopEnabled) desktopUserAgentCache else cleanWebViewUserAgent(defaultSystemUa)
         if (targetUa.isNotBlank() && settings.userAgentString != targetUa) {
             settings.userAgentString = targetUa
         }
