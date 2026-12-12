@@ -89,6 +89,7 @@ import com.evo.evorez.profiles.ProfileManager
 import com.evo.evorez.security.PasswordVault
 import com.evo.evorez.ui.AddressBarMorphController
 import com.evo.evorez.ui.DisplayRefreshHelper
+import com.evo.evorez.ui.ExpandingTouchDelegate
 import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.GroupTabChipView
 import com.evo.evorez.ui.PillProgressBorderDrawable
@@ -1457,6 +1458,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         MediaDiagnostics.enabled = mediaSettings.diagnosticsEnabled
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        installAddressBarTouchTargets()
         setupTabBarDockControls()
 
         val evoBadgeText = getString(R.string.evo_shield_badge_text)
@@ -8979,6 +8981,44 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 )
             }
         }
+    }
+
+    /**
+     * M8 touch-target spec: address-bar controls (capsule, omnibox, nav row,
+     * compact tabs/menu) get >= 48x48dp touch zones via [ExpandingTouchDelegate]
+     * without changing their visual layout. Real-bound taps keep normal
+     * dispatch, so existing behaviour is untouched.
+     */
+    private fun installAddressBarTouchTargets() {
+        val minPx = (48 * resources.displayMetrics.density + 0.5f).toInt()
+        val content = findViewById<ViewGroup>(android.R.id.content) ?: return
+        val ids = intArrayOf(
+            R.id.btnCapsuleTabs,
+            R.id.btnCapsuleShare,
+            R.id.btnUnifiedShield,
+            R.id.btnCapsuleReload,
+            R.id.btnCapsuleMenu,
+            R.id.btnOmniboxPaste,
+            R.id.btnOmniboxShare,
+            R.id.btnBrowserReload,
+            R.id.btnNavBarTabs,
+            R.id.btnNavBarForward,
+            R.id.btnNavBarHome,
+            R.id.btnNavBarMenu,
+            R.id.btnCompactTabs,
+            R.id.btnBrowserMenu,
+        )
+        val zones = ids.mapNotNull { id ->
+            findViewById<View>(id)?.let { ExpandingTouchDelegate.Zone(it, minPx) }
+        }
+        if (zones.isEmpty()) return
+        val delegate = ExpandingTouchDelegate(content, zones)
+        val refresh = {
+            zones.forEach { it.refresh(content) }
+            content.touchDelegate = delegate
+        }
+        content.viewTreeObserver.addOnGlobalLayoutListener { refresh() }
+        refresh()
     }
 
     private fun setupTabBarDockControls() {

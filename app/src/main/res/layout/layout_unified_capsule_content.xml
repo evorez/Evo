@@ -21,7 +21,7 @@
 
         <FrameLayout
             android:id="@+id/btnCapsuleTabs"
-            android:layout_width="41.8dp"
+            android:layout_width="42dp"
             android:layout_height="match_parent"
             android:clickable="true"
             android:contentDescription="@string/browser_tabs"
@@ -36,8 +36,8 @@
 
                 <FrameLayout
                     android:id="@+id/capsuleTabsCircleBg"
-                    android:layout_width="36.9dp"
-                    android:layout_height="36.9dp"
+                    android:layout_width="37dp"
+                    android:layout_height="37dp"
                     android:layout_gravity="center_horizontal">
 
                     <ImageView
@@ -59,7 +59,7 @@
                         android:includeFontPadding="false"
                         android:text="1"
                         android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="10.5sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
                 </FrameLayout>
 
@@ -81,7 +81,7 @@
 
         <FrameLayout
             android:id="@+id/btnCapsuleShare"
-            android:layout_width="39.6dp"
+            android:layout_width="40dp"
             android:layout_height="match_parent"
             android:clickable="true"
             android:contentDescription="@string/browser_share"
@@ -96,8 +96,8 @@
 
                 <FrameLayout
                     android:id="@+id/capsuleShareCircleBg"
-                    android:layout_width="36.9dp"
-                    android:layout_height="36.9dp"
+                    android:layout_width="37dp"
+                    android:layout_height="37dp"
                     android:layout_gravity="center_horizontal">
 
                     <ImageView
@@ -168,7 +168,7 @@
             android:includeFontPadding="false"
             android:singleLine="true"
             android:textColor="?android:attr/textColorPrimary"
-            android:textSize="14.2sp" />
+            android:textSize="16sp" />
     </LinearLayout>
 
     <!-- Right Wing (Default): [ 🛡️ EVO ] [ 🔄 ] [ ••• ] -->
@@ -185,7 +185,7 @@
 
         <FrameLayout
             android:id="@+id/btnUnifiedShield"
-            android:layout_width="39.6dp"
+            android:layout_width="40dp"
             android:layout_height="match_parent"
             android:layout_marginStart="2dp"
             android:layout_marginEnd="2dp"
@@ -230,7 +230,7 @@
 
         <FrameLayout
             android:id="@+id/btnCapsuleReload"
-            android:layout_width="39.6dp"
+            android:layout_width="40dp"
             android:layout_height="match_parent"
             android:clickable="true"
             android:contentDescription="@string/menu_refresh"
@@ -245,8 +245,8 @@
 
                 <FrameLayout
                     android:id="@+id/capsuleReloadCircleBg"
-                    android:layout_width="36.9dp"
-                    android:layout_height="36.9dp"
+                    android:layout_width="37dp"
+                    android:layout_height="37dp"
                     android:layout_gravity="center_horizontal">
 
                     <ImageView
@@ -279,7 +279,7 @@
 
         <FrameLayout
             android:id="@+id/btnCapsuleMenu"
-            android:layout_width="41.8dp"
+            android:layout_width="42dp"
             android:layout_height="match_parent"
             android:clickable="true"
             android:contentDescription="@string/browser_menu_open"
@@ -294,8 +294,8 @@
 
                 <FrameLayout
                     android:id="@+id/capsuleMenuCircleBg"
-                    android:layout_width="36.9dp"
-                    android:layout_height="36.9dp"
+                    android:layout_width="37dp"
+                    android:layout_height="37dp"
                     android:layout_gravity="center_horizontal">
 
                     <ImageView
