@@ -178,7 +178,8 @@ class PrefsManager(context: Context) {
         CUSTOMIZE_START_PAGE,
         THEME_TOGGLE,
         PROFILES,
-        TIME_MACHINE
+        TIME_MACHINE,
+        DEEP_SEARCH
     }
 
     enum class GlassMode {
@@ -719,6 +720,21 @@ class PrefsManager(context: Context) {
             }
         }
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.name).apply()
+
+    /**
+     * EVO DEEP SEARCH — engine names the user last selected for a multi-
+     * engine search. Empty = fall back to the single default [searchEngine].
+     */
+    var deepSearchEngineNames: Set<String>
+        get() = prefs.getString(KEY_DEEP_SEARCH_ENGINES, null)
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            ?: emptySet()
+        set(value) = prefs.edit()
+            .putString(KEY_DEEP_SEARCH_ENGINES, value.joinToString(","))
+            .apply()
 
     var onboardingDone: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
@@ -1747,7 +1763,8 @@ class PrefsManager(context: Context) {
             SheetTileId.SECURE_DNS,
             SheetTileId.CUSTOMIZE_START_PAGE,
             SheetTileId.THEME_TOGGLE,
-            SheetTileId.TIME_MACHINE
+            SheetTileId.TIME_MACHINE,
+            SheetTileId.DEEP_SEARCH
         )
         private const val KEY_SHEET_MAIN_ORDER = "sheet_main_order_v1"
         private const val KEY_SHEET_TOOLS_ITEMS = "sheet_tools_folder_v1"
@@ -1788,6 +1805,7 @@ class PrefsManager(context: Context) {
             return finiteStops.minByOrNull { kotlin.math.abs(it - value) } ?: 10
         }
         private const val KEY_SEARCH_ENGINE = "search_engine"
+        private const val KEY_DEEP_SEARCH_ENGINES = "deep_search_engines"
         private const val KEY_SEARCH_ENGINE_MIGRATION_DONE = "search_engine_migration_done"
         private const val KEY_HOMEPAGE_LAYOUT = "homepage_layout"
         private const val KEY_HOME_PRESET_MIGRATION_DONE = "home_preset_migration_done"
