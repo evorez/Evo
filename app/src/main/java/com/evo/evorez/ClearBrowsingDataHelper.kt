@@ -2,10 +2,9 @@ package com.evo.evorez
 
 import android.content.Context
 import android.webkit.CookieManager
-import android.webkit.GeolocationPermissions
-import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewDatabase
+import com.evo.evorez.profiles.ProfileManager
 import com.evo.evorez.viewmodel.BrowserViewModel
 
 object ClearBrowsingDataHelper {
@@ -51,8 +50,10 @@ object ClearBrowsingDataHelper {
         viewModel: BrowserViewModel?,
         prefs: PrefsManager,
         selection: ClearSelection,
+        profileId: String = ProfileManager.getActiveProfileId(context),
         onComplete: (summaryLabels: List<String>) -> Unit
     ) {
+        val cleanProfileId = ProfileManager.sanitizeProfileId(profileId)
         val cleared = mutableListOf<String>()
 
         if (selection.history) {
@@ -80,16 +81,16 @@ object ClearBrowsingDataHelper {
 
         if (selection.siteStorage) {
             try {
-                WebStorage.getInstance().deleteAllData()
+                ProfileManager.getWebStorage(cleanProfileId).deleteAllData()
                 cleared.add("site storage")
             } catch (_: Exception) {}
         }
 
         if (selection.sitePermissions) {
             try {
-                GeolocationPermissions.getInstance().clearAll()
+                ProfileManager.getGeolocationPermissions(cleanProfileId).clearAll()
             } catch (_: Exception) {}
-            prefs.clearAllSitePermissionOverrides()
+            prefs.clearAllSitePermissionOverrides(cleanProfileId)
             cleared.add("site permissions")
         }
 
@@ -112,14 +113,14 @@ object ClearBrowsingDataHelper {
 
         if (selection.downloadList) {
             try {
-                FastDownloadEngine.clearHistoryOnly(context)
+                FastDownloadEngine.clearHistoryOnly(context, cleanProfileId)
                 cleared.add("download list")
             } catch (_: Exception) {}
         }
 
         if (selection.cookies) {
             try {
-                val cm = CookieManager.getInstance()
+                val cm = ProfileManager.getCookieManager(cleanProfileId)
                 val preserved = if (selection.keepSignedInHosts.isNotEmpty()) {
                     snapshotCookiesForHosts(cm, selection.keepSignedInHosts)
                 } else {
@@ -207,10 +208,12 @@ object ClearBrowsingDataHelper {
     fun clearSiteData(
         prefs: PrefsManager,
         host: String,
-        pageUrl: String? = null
+        pageUrl: String? = null,
+        profileId: String = ProfileManager.DEFAULT_PROFILE_ID
     ) {
         val cleanHost = host.trim().lowercase().trimEnd('.')
         if (cleanHost.isEmpty()) return
+        val cleanProfileId = ProfileManager.sanitizeProfileId(profileId)
 
         val origins = linkedSetOf(
             "https://$cleanHost",
@@ -228,8 +231,8 @@ object ClearBrowsingDataHelper {
             } catch (_: Exception) {}
         }
 
-        val storage = WebStorage.getInstance()
-        val geo = GeolocationPermissions.getInstance()
+        val storage = ProfileManager.getWebStorage(cleanProfileId)
+        val geo = ProfileManager.getGeolocationPermissions(cleanProfileId)
         origins.forEach { origin ->
             try { storage.deleteOrigin(origin) } catch (_: Exception) {}
             try { geo.clear(origin) } catch (_: Exception) {}
@@ -238,7 +241,7 @@ object ClearBrowsingDataHelper {
         prefs.setSiteShieldsEnabled(cleanHost, true)
         prefs.setAutoFullscreenSiteExcluded(cleanHost, false)
 
-        val cm = CookieManager.getInstance()
+        val cm = ProfileManager.getCookieManager(cleanProfileId)
         val bare = cleanHost.removePrefix("www.").removePrefix("m.")
         val urls = linkedSetOf<String>()
         if (!pageUrl.isNullOrBlank() && (pageUrl.startsWith("https://") || pageUrl.startsWith("http://"))) {
@@ -291,10 +294,12 @@ object ClearBrowsingDataHelper {
     fun executeClearOnExit(
         context: Context,
         webViews: List<WebView>,
-        prefs: PrefsManager
+        prefs: PrefsManager,
+        profileId: String = ProfileManager.getActiveProfileId(context)
     ) {
         if (!prefs.hasAnyClearOnExitEnabled()) return
         val appCtx = context.applicationContext
+        val cleanProfileId = ProfileManager.sanitizeProfileId(profileId)
         val keepHosts = if (prefs.keepSignedInEnabled) prefs.keepSignedInHosts else emptySet()
         val sel = ClearSelection(
             history = prefs.clearOnExitHistory,
@@ -317,7 +322,7 @@ object ClearBrowsingDataHelper {
                 try {
                     kotlinx.coroutines.runBlocking {
                         com.evo.evorez.data.db.BrowserDatabase
-                            .getInstance(appCtx)
+                            .getInstance(appCtx, cleanProfileId)
                             .browserDao()
                             .clearAllHistory()
                     }
@@ -331,6 +336,7 @@ object ClearBrowsingDataHelper {
             viewModel = null,
             prefs = prefs,
             selection = sel.copy(history = false),
+            profileId = cleanProfileId,
             onComplete = {}
         )
     }

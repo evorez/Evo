@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="tag_blur_initialized" type="id" />
+    <item name="tag_keep_font" type="id" />
+    <item name="tag_font_orig_typeface" type="id" />
+    <item name="evo_toast_text" type="id" />
+    <item name="tag_toast_swipe_attached" type="id" />
 </resources>

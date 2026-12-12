@@ -22,11 +22,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.evo.evorez.LocalDebugLog
 import com.evo.evorez.PrefsManager
-import com.evo.evorez.R
 import java.util.Collections
 import java.util.WeakHashMap
 import kotlin.math.hypot
@@ -46,6 +44,7 @@ class SheetTileGridAdapter(
     private val tileSpecProvider: (PrefsManager.SheetTileId) -> SheetTileSpec,
     private val toolsPreviewProvider: () -> List<PrefsManager.SheetTileId>,
     private val themeProvider: () -> ThemeSnapshot,
+    private val showLabelsProvider: () -> Boolean = { true },
     private val onTileClick: (PrefsManager.SheetTileId) -> Unit,
     private val onRequestStartDrag: (PrefsManager.SheetTileId, View, Float, Float, Boolean) -> Unit
 ) : RecyclerView.Adapter<SheetTileGridAdapter.TileViewHolder>() {
@@ -68,13 +67,6 @@ class SheetTileGridAdapter(
         }
     var draggedTileId: PrefsManager.SheetTileId? = null
     var toolsHoverHighlighted: Boolean = false
-        set(value) {
-            if (field != value) {
-                field = value
-                val idx = items.indexOf(PrefsManager.SheetTileId.TOOLS)
-                if (idx >= 0) notifyItemChanged(idx)
-            }
-        }
 
     var onActiveDragTouchForward: ((MotionEvent) -> Boolean)? = null
     var isDragCurrentlyActive: () -> Boolean = { false }
@@ -131,6 +123,7 @@ class SheetTileGridAdapter(
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_HORIZONTAL
             setLineSpacing(0f, 1.05f)
+            FontManager.applyTextStyle(this, context, weight = 400)
         }
         tile.addView(holder.iconBox)
         tile.addView(holder.label)
@@ -152,8 +145,8 @@ class SheetTileGridAdapter(
             id == PrefsManager.SheetTileId.TOOLS &&
             toolsHoverHighlighted
         holder.iconBox.animate().cancel()
-        holder.iconBox.scaleX = if (isToolsHover) 1.14f else 1f
-        holder.iconBox.scaleY = if (isToolsHover) 1.14f else 1f
+        holder.iconBox.scaleX = if (isToolsHover) 1.18f else 1f
+        holder.iconBox.scaleY = if (isToolsHover) 1.18f else 1f
 
         populateTileVisuals(
             iconBox = holder.iconBox,
@@ -162,7 +155,8 @@ class SheetTileGridAdapter(
             theme = theme,
             toolsPreview = if (id == PrefsManager.SheetTileId.TOOLS) toolsPreviewProvider() else emptyList(),
             isToolsHover = isToolsHover,
-            density = density
+            density = density,
+            showLabels = showLabelsProvider()
         )
 
         if (isEditMode && !isDragged) {
@@ -179,12 +173,12 @@ class SheetTileGridAdapter(
                 val currentId = holder.boundTileId ?: return@setOnClickListener
                 onTileClick(currentId)
             }
-            // TODO: Long-press gesture on bottom-sheet menu tiles is disabled to prevent crashes caused by synchronous RecyclerView rebind/detach during edit-mode drag initiation; will be re-implemented safely in a future milestone.
             holder.root.isLongClickable = true
             holder.root.setOnLongClickListener { v ->
+                if (!v.isAttachedToWindow || isDragCurrentlyActive()) return@setOnLongClickListener true
+                val currentId = holder.boundTileId ?: return@setOnLongClickListener true
                 try {
-                    if (!v.isAttachedToWindow) return@setOnLongClickListener true
-                    // Long-press disabled for now; consume event safely to prevent parent view clash.
+                    onRequestStartDrag(currentId, holder.root, 0f, 0f, true)
                 } catch (e: Exception) {
                     LocalDebugLog.record(v.context, "ToolLongPress", e)
                 }
@@ -267,6 +261,42 @@ class SheetTileGridAdapter(
         stopWobble(holder.root)
     }
 
+    fun applyToolsHoverVisual(holder: TileViewHolder, hovered: Boolean) {
+        val theme = themeProvider()
+        val density = context.resources.displayMetrics.density
+        holder.iconBox.animate().cancel()
+        holder.iconBox.animate()
+            .scaleX(if (hovered) 1.18f else 1f)
+            .scaleY(if (hovered) 1.18f else 1f)
+            .setDuration(110L)
+            .start()
+        holder.iconBox.background = if (hovered) {
+            EvoGlassHelper.makeGlassSurface(
+                context = context,
+                isDark = theme.isDark,
+                cornerDp = 14f,
+                accentColor = theme.accentColor,
+                borderAlpha = 220,
+                isIncognito = theme.isIncognito,
+                fillOverride = Color.argb(
+                    68,
+                    Color.red(theme.accentColor),
+                    Color.green(theme.accentColor),
+                    Color.blue(theme.accentColor)
+                )
+            )
+        } else {
+            EvoGlassHelper.makeMenuGroupCard(
+                context = context,
+                isDark = theme.isDark,
+                cornerDp = 14f,
+                isIncognito = theme.isIncognito
+            )
+        }
+        val pad = (6 * density).toInt()
+        holder.iconBox.getChildAt(0)?.setPadding(pad, pad, pad, pad)
+    }
+
     fun buildFloatingGhostView(
         id: PrefsManager.SheetTileId,
         widthPx: Int,
@@ -309,6 +339,7 @@ class SheetTileGridAdapter(
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_HORIZONTAL
             setLineSpacing(0f, 1.05f)
+            FontManager.applyTextStyle(this, context, weight = 400)
         }
         populateTileVisuals(
             iconBox = iconBox,
@@ -317,7 +348,8 @@ class SheetTileGridAdapter(
             theme = theme,
             toolsPreview = if (id == PrefsManager.SheetTileId.TOOLS) toolsPreviewProvider() else emptyList(),
             isToolsHover = false,
-            density = density
+            density = density,
+            showLabels = showLabelsProvider()
         )
         ghost.addView(iconBox)
         ghost.addView(label)
@@ -331,9 +363,11 @@ class SheetTileGridAdapter(
         theme: ThemeSnapshot,
         toolsPreview: List<PrefsManager.SheetTileId>,
         isToolsHover: Boolean,
-        density: Float
+        density: Float,
+        showLabels: Boolean = true
     ) {
         iconBox.removeAllViews()
+        FontManager.applyTextStyle(label, context, weight = 400)
         val activeOn = spec.isToggle && spec.isChecked
         val tileTint = when {
             activeOn -> theme.accentColor
@@ -443,6 +477,7 @@ class SheetTileGridAdapter(
 
         label.text = spec.title
         label.setTextColor(labelColor)
+        label.visibility = if (showLabels) View.VISIBLE else View.GONE
     }
 
     private fun startWobble(view: View, position: Int) {
@@ -483,6 +518,7 @@ class SheetTileDragController(
     private val mainAdapter: SheetTileGridAdapter,
     private val toolsAdapter: SheetTileGridAdapter,
     private val isToolsFolderOpen: () -> Boolean,
+    private val onEnterEditModeAfterDragStart: () -> Unit,
     private val onCloseToolsFolderMidDrag: () -> Unit,
     private val onMoveIntoTools: (PrefsManager.SheetTileId) -> Unit,
     private val onDragOutFromToolsToMain: (PrefsManager.SheetTileId, Int) -> Unit,
@@ -544,8 +580,12 @@ class SheetTileDragController(
                 evaluateMoveAt(rawX, rawY)
             }
         }
-        dragHost.onDragEnd = { _, _, cancelled ->
+        dragHost.onDragEnd = { rawX, rawY, cancelled ->
             if (isDragging) {
+                if (!cancelled) {
+                    lastRawX = rawX
+                    lastRawY = rawY
+                }
                 finishDrag(cancelled = cancelled)
             }
         }
@@ -560,39 +600,45 @@ class SheetTileDragController(
         sourceTileView: View,
         rawX: Float,
         rawY: Float,
-        fromToolsFolder: Boolean
+        fromToolsFolder: Boolean,
+        enterEditFirst: Boolean = false
     ) {
         if (isDragging || !sourceTileView.isAttachedToWindow || !dragLayer.isAttachedToWindow) return
+        val effectiveX = if (rawX == 0f && rawY == 0f) dragHost.lastTouchRawX else rawX
+        val effectiveY = if (rawX == 0f && rawY == 0f) dragHost.lastTouchRawY else rawY
         try {
             isDragging = true
             dragHost.isTileDragActive = true
             activeContainer = if (fromToolsFolder) DragContainer.TOOLS_FOLDER else DragContainer.MAIN_GRID
             draggedTileId = tileId
             hoveringToolsTile = false
-            lastRawX = rawX
-            lastRawY = rawY
+            lastRawX = effectiveX
+            lastRawY = effectiveY
 
             sourceTileView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
 
             val tileLoc = IntArray(2)
             sourceTileView.getLocationOnScreen(tileLoc)
-            grabOffsetX = rawX - tileLoc[0]
-            grabOffsetY = rawY - tileLoc[1]
+            val widthPx = sourceTileView.width.coerceAtLeast((56 * density).toInt())
+            val heightPx = sourceTileView.height.coerceAtLeast((64 * density).toInt())
+            grabOffsetX = (effectiveX - tileLoc[0]).coerceIn(0f, widthPx.toFloat())
+            grabOffsetY = (effectiveY - tileLoc[1]).coerceIn(0f, heightPx.toFloat())
 
             val activeAdapter = if (fromToolsFolder) toolsAdapter else mainAdapter
             activeAdapter.draggedTileId = tileId
-            val idx = activeAdapter.items.indexOf(tileId)
-            if (idx >= 0) activeAdapter.notifyItemChanged(idx)
 
-            val ghost = activeAdapter.buildFloatingGhostView(
-                tileId,
-                sourceTileView.width.coerceAtLeast((56 * density).toInt()),
-                sourceTileView.height.coerceAtLeast((64 * density).toInt())
-            )
+            val ghost = activeAdapter.buildFloatingGhostView(tileId, widthPx, heightPx)
             dragLayer.removeAllViews()
             dragLayer.addView(ghost)
             ghostView = ghost
-            updateGhostPosition(rawX, rawY)
+            updateGhostPosition(effectiveX, effectiveY)
+
+            if (enterEditFirst) {
+                onEnterEditModeAfterDragStart()
+            } else {
+                val idx = activeAdapter.items.indexOf(tileId)
+                if (idx >= 0) activeAdapter.notifyItemChanged(idx)
+            }
 
             if (activeContainer == DragContainer.MAIN_GRID) {
                 handler.postDelayed(autoScrollRunnable, 16L)
@@ -625,6 +671,10 @@ class SheetTileDragController(
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    lastRawX = event.rawX
+                    lastRawY = event.rawY
+                }
                 finishDrag(cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL)
                 return true
             }
@@ -681,6 +731,37 @@ class SheetTileDragController(
         }
     }
 
+    private fun isPointOverToolsTile(rawX: Float, rawY: Float): SheetTileGridAdapter.TileViewHolder? {
+        val toolsPos = mainAdapter.items.indexOf(PrefsManager.SheetTileId.TOOLS)
+        if (toolsPos < 0) return null
+        val toolsHolder = mainRecycler.findViewHolderForAdapterPosition(toolsPos) as? SheetTileGridAdapter.TileViewHolder
+            ?: return null
+        val rect = screenRect(toolsHolder.root)
+        val insetX = (4 * density).toInt()
+        val insetY = (2 * density).toInt()
+        val hit = rawX >= rect.left + insetX &&
+            rawX <= rect.right - insetX &&
+            rawY >= rect.top + insetY &&
+            rawY <= rect.bottom - insetY
+        return if (hit) toolsHolder else null
+    }
+
+    private fun setToolsHoverState(hovered: Boolean, toolsHolder: SheetTileGridAdapter.TileViewHolder?) {
+        if (hoveringToolsTile == hovered) return
+        hoveringToolsTile = hovered
+        mainAdapter.toolsHoverHighlighted = hovered
+        val holder = toolsHolder ?: run {
+            val pos = mainAdapter.items.indexOf(PrefsManager.SheetTileId.TOOLS)
+            if (pos >= 0) mainRecycler.findViewHolderForAdapterPosition(pos) as? SheetTileGridAdapter.TileViewHolder else null
+        }
+        if (holder != null) {
+            mainAdapter.applyToolsHoverVisual(holder, hovered)
+        }
+        if (hovered) {
+            mainRecycler.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
     private fun reorderInsideRecycler(
         recycler: RecyclerView,
         adapter: SheetTileGridAdapter,
@@ -689,19 +770,24 @@ class SheetTileDragController(
         rawY: Float,
         allowToolsDrop: Boolean
     ) {
+        if (allowToolsDrop) {
+            val hitToolsHolder = isPointOverToolsTile(rawX, rawY)
+            if (hitToolsHolder != null) {
+                setToolsHoverState(true, hitToolsHolder)
+                return
+            }
+            if (hoveringToolsTile) {
+                setToolsHoverState(false, null)
+            }
+        } else if (hoveringToolsTile) {
+            setToolsHoverState(false, null)
+        }
+
         val rvLoc = IntArray(2)
         recycler.getLocationOnScreen(rvLoc)
         val localX = rawX - rvLoc[0]
         val localY = rawY - rvLoc[1]
-        val child = recycler.findChildViewUnder(localX, localY)
-        if (child == null) {
-            if (hoveringToolsTile) {
-                hoveringToolsTile = false
-                mainAdapter.toolsHoverHighlighted = false
-            }
-            return
-        }
-        val targetPos = recycler.getChildAdapterPosition(child)
+        val targetPos = findTargetAdapterPosition(recycler, adapter, tileId, localX, localY)
         val fromPos = adapter.items.indexOf(tileId)
         if (targetPos == RecyclerView.NO_POSITION || fromPos < 0 || targetPos !in adapter.items.indices) {
             return
@@ -709,26 +795,7 @@ class SheetTileDragController(
 
         val targetId = adapter.items[targetPos]
         if (allowToolsDrop && targetId == PrefsManager.SheetTileId.TOOLS) {
-            val childRect = screenRect(child)
-            val centerMarginX = childRect.width() * 0.16f
-            val centerMarginY = childRect.height() * 0.16f
-            val insideCore = rawX >= childRect.left + centerMarginX &&
-                rawX <= childRect.right - centerMarginX &&
-                rawY >= childRect.top + centerMarginY &&
-                rawY <= childRect.bottom - centerMarginY
-            if (insideCore) {
-                if (!hoveringToolsTile) {
-                    hoveringToolsTile = true
-                    mainAdapter.toolsHoverHighlighted = true
-                    recycler.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                }
-                return
-            }
-        }
-
-        if (hoveringToolsTile) {
-            hoveringToolsTile = false
-            mainAdapter.toolsHoverHighlighted = false
+            return
         }
 
         if (targetPos != fromPos) {
@@ -746,6 +813,25 @@ class SheetTileDragController(
         }
     }
 
+    private fun findTargetAdapterPosition(
+        recycler: RecyclerView,
+        adapter: SheetTileGridAdapter,
+        draggedId: PrefsManager.SheetTileId,
+        localX: Float,
+        localY: Float
+    ): Int {
+        for (i in recycler.childCount - 1 downTo 0) {
+            val child = recycler.getChildAt(i) ?: continue
+            val pos = recycler.getChildAdapterPosition(child)
+            if (pos == RecyclerView.NO_POSITION || pos !in adapter.items.indices) continue
+            if (adapter.items[pos] == draggedId) continue
+            if (localX >= child.left && localX <= child.right && localY >= child.top && localY <= child.bottom) {
+                return pos
+            }
+        }
+        return RecyclerView.NO_POSITION
+    }
+
     private fun findInsertIndexInMain(rawX: Float, rawY: Float): Int {
         val rvLoc = IntArray(2)
         mainRecycler.getLocationOnScreen(rvLoc)
@@ -760,13 +846,17 @@ class SheetTileDragController(
     private fun finishDrag(cancelled: Boolean) {
         handler.removeCallbacks(autoScrollRunnable)
         val tileId = draggedTileId
-        val droppedIntoTools = !cancelled &&
+        val finalHoverHit = if (!cancelled &&
             activeContainer == DragContainer.MAIN_GRID &&
-            hoveringToolsTile &&
             tileId != null &&
             tileId != PrefsManager.SheetTileId.TOOLS
+        ) {
+            hoveringToolsTile || isPointOverToolsTile(lastRawX, lastRawY) != null
+        } else {
+            false
+        }
 
-        hoveringToolsTile = false
+        setToolsHoverState(false, null)
         mainAdapter.toolsHoverHighlighted = false
         mainAdapter.draggedTileId = null
         toolsAdapter.draggedTileId = null
@@ -778,12 +868,24 @@ class SheetTileDragController(
         activeContainer = DragContainer.NONE
         draggedTileId = null
 
-        if (droppedIntoTools && tileId != null) {
+        if (finalHoverHit && tileId != null) {
             onMoveIntoTools(tileId)
+            val toolsPos = mainAdapter.items.indexOf(PrefsManager.SheetTileId.TOOLS)
+            if (toolsPos >= 0) {
+                mainRecycler.post {
+                    val h = mainRecycler.findViewHolderForAdapterPosition(toolsPos) as? SheetTileGridAdapter.TileViewHolder
+                    h?.iconBox?.let { box ->
+                        box.animate().cancel()
+                        box.scaleX = 1.22f
+                        box.scaleY = 1.22f
+                        box.animate().scaleX(1f).scaleY(1f).setDuration(200L).start()
+                    }
+                }
+            }
+        } else {
+            mainAdapter.notifyDataSetChanged()
+            toolsAdapter.notifyDataSetChanged()
         }
-
-        mainAdapter.notifyDataSetChanged()
-        toolsAdapter.notifyDataSetChanged()
         onLayoutChangedPersist()
 
         val dropHaptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

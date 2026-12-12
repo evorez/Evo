@@ -47,25 +47,32 @@ jobs:
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "apk_name=Evo-v${VERSION_NAME}-vc${VERSION_CODE}.apk" >> "$GITHUB_OUTPUT"
 
+      - name: Run Unit Tests
+        run: |
+          if ! gradle testDebugUnitTest --no-daemon > build.log 2>&1; then
+            tail -n 60 build.log
+            exit 1
+          fi
+
       - name: Build Debug APK
         run: |
           if ! gradle assembleDebug -PevoVersionCode="${{ steps.ver.outputs.version_code }}" --no-daemon > build.log 2>&1; then
-            grep -E "e:|ERROR:|FAILURE:|What went wrong" -A 4 build.log | head -n 40 | while IFS= read -r line; do
+            exit 1
+          fi
+
+      - name: Report Build Failure
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            grep -E "^e: |error:|ERROR:|FAILURE:|What went wrong" -B 1 -A 2 build.log | head -n 30 | while IFS= read -r line; do
               echo "::error::$line"
             done
-            exit 1
           fi
 
       - name: Prepare Release APK
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk "dist/${{ steps.ver.outputs.apk_name }}"
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Evo-apk
-          path: dist/${{ steps.ver.outputs.apk_name }}
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
@@ -83,3 +90,11 @@ jobs:
             --target "${{ github.ref_name }}" \
             --title "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE})" \
             --notes "Evo v${VERSION_NAME} (versionCode: ${VERSION_CODE}, signed with debug.keystore): BarEdgeGap None edge-flush pills with internal nav/status inset, simplified toolbar navigation (Tabs in slot 1, Back removed from toolbar), horizontal swipe history navigation on expanded bottom nav pill, persistent non-incognito tabs with lazy WebView restore & Close All Tabs, simplified Clear history & cache dialog preserving user/app data, and unified fullscreen collapse."
+
+      - name: Upload APK artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Evo-apk
+          path: dist/${{ steps.ver.outputs.apk_name }}
+          retention-days: 7

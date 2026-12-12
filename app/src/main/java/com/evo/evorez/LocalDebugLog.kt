@@ -31,7 +31,7 @@ object LocalDebugLog {
         val stackLines: List<String>
     )
 
-    fun record(context: Context, tag: String, throwable: Throwable) {
+    fun record(context: Context, tag: String, throwable: Throwable, maxMsgLen: Int = 300) {
         val safeTag = tag.take(40)
         val cls = throwable::class.java.name
         val rawMsg = buildString {
@@ -46,7 +46,7 @@ object LocalDebugLog {
                 }
             }
         }
-        val safeMsg = sanitize(rawMsg).take(300)
+        val safeMsg = sanitize(rawMsg).take(maxMsgLen.coerceIn(100, 1000))
         val stack = throwable.stackTrace
             .take(5)
             .map { frame ->
@@ -118,7 +118,9 @@ object LocalDebugLog {
         } catch (_: Exception) {
             null
         }
-        val versionName = pkgInfo?.versionName ?: "?"
+        val versionName = (pkgInfo?.versionName ?: "?")
+            .replace("-debug", "", ignoreCase = true)
+            .trim()
         @Suppress("DEPRECATION")
         val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             pkgInfo?.longVersionCode ?: 0L
@@ -180,7 +182,7 @@ object LocalDebugLog {
         }
     }
 
-    private fun sanitize(raw: String): String {
+    internal fun sanitize(raw: String): String {
         if (raw.isBlank()) return ""
         var s = raw
         s = URI_SCHEME_REGEX.replace(s) { m -> "${m.groupValues[1]}://<redacted>" }

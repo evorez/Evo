@@ -1,4 +1,5 @@
 package com.evo.evorez.downloads
+import com.evo.evorez.ui.EvoToast
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -12,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.evo.evorez.FastDownloadEngine
 import com.evo.evorez.PrefsManager
+import com.evo.evorez.ui.FontManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -33,15 +35,15 @@ class ApkInstallHelper(
     fun requestInstall(downloadId: String) {
         val item = FastDownloadEngine.getItems(activity).firstOrNull { it.id == downloadId }
         if (item == null) {
-            Toast.makeText(activity, "Download record not found in Evo", Toast.LENGTH_SHORT).show()
+            EvoToast.show(activity, "Download record not found in Evo", Toast.LENGTH_SHORT)
             return
         }
         if (item.status != FastDownloadEngine.Status.COMPLETED) {
-            Toast.makeText(activity, "Download is not complete yet", Toast.LENGTH_SHORT).show()
+            EvoToast.show(activity, "Download is not complete yet", Toast.LENGTH_SHORT)
             return
         }
         if (!FastDownloadEngine.isApkDownload(item)) {
-            Toast.makeText(activity, "Only APK downloads can be installed here", Toast.LENGTH_SHORT).show()
+            EvoToast.show(activity, "Only APK downloads can be installed here", Toast.LENGTH_SHORT)
             return
         }
 
@@ -51,7 +53,7 @@ class ApkInstallHelper(
             } else {
                 "Unknown size"
             }
-            MaterialAlertDialogBuilder(activity)
+            val builder = MaterialAlertDialogBuilder(activity)
                 .setTitle("Install app package?")
                 .setMessage(
                     "Only install apps from sources you trust.\n\n" +
@@ -63,7 +65,7 @@ class ApkInstallHelper(
                     checkPermissionAndLaunch(downloadId)
                 }
                 .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            FontManager.showStyled(builder, activity, "ApkInstallHelper.ConfirmInstall")
         } else {
             checkPermissionAndLaunch(downloadId)
         }
@@ -75,17 +77,17 @@ class ApkInstallHelper(
         if (activity.packageManager.canRequestPackageInstalls()) {
             launchVerifiedInstaller(id)
         } else {
-            Toast.makeText(
+            EvoToast.show(
                 activity,
                 "Install permission denied. Enable \"Install unknown apps\" for Evo to install APKs.",
                 Toast.LENGTH_LONG
-            ).show()
+            )
         }
     }
 
     fun onInstallerResult(resultCode: Int) {
         if (resultCode == Activity.RESULT_CANCELED) {
-            Toast.makeText(activity, "Installation cancelled", Toast.LENGTH_SHORT).show()
+            EvoToast.show(activity, "Installation cancelled", Toast.LENGTH_SHORT)
         }
     }
 
@@ -96,7 +98,7 @@ class ApkInstallHelper(
         }
 
         pendingDownloadId = downloadId
-        MaterialAlertDialogBuilder(activity)
+        val permBuilder = MaterialAlertDialogBuilder(activity)
             .setTitle("Allow app installs")
             .setMessage(
                 "To install downloaded APK files directly, allow Evo to install unknown apps in system settings."
@@ -110,21 +112,21 @@ class ApkInstallHelper(
                     unknownSourcesLauncher.launch(settingsIntent)
                 } catch (_: Exception) {
                     pendingDownloadId = null
-                    Toast.makeText(
+                    EvoToast.show(
                         activity,
                         "Unable to open \"Install unknown apps\" settings",
                         Toast.LENGTH_SHORT
-                    ).show()
+                    )
                 }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ ->
                 pendingDownloadId = null
-                Toast.makeText(activity, "Install permission required", Toast.LENGTH_SHORT).show()
+                EvoToast.show(activity, "Install permission required", Toast.LENGTH_SHORT)
             }
             .setOnCancelListener {
                 pendingDownloadId = null
             }
-            .show()
+        FontManager.showStyled(permBuilder, activity, "ApkInstallHelper.UnknownSourcesPermission")
     }
 
     private fun launchVerifiedInstaller(downloadId: String) {
@@ -136,7 +138,7 @@ class ApkInstallHelper(
 
             when (result) {
                 is FastDownloadEngine.ApkPrepareResult.Error -> {
-                    Toast.makeText(activity, result.message, Toast.LENGTH_LONG).show()
+                    EvoToast.show(activity, result.message, Toast.LENGTH_LONG)
                 }
                 is FastDownloadEngine.ApkPrepareResult.Ready -> {
                     val installIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -151,17 +153,17 @@ class ApkInstallHelper(
                     try {
                         installerLauncher.launch(installIntent)
                     } catch (_: ActivityNotFoundException) {
-                        Toast.makeText(
+                        EvoToast.show(
                             activity,
                             "No system package installer available",
                             Toast.LENGTH_LONG
-                        ).show()
+                        )
                     } catch (_: SecurityException) {
-                        Toast.makeText(
+                        EvoToast.show(
                             activity,
                             "System denied package install permission",
                             Toast.LENGTH_LONG
-                        ).show()
+                        )
                     }
                 }
             }

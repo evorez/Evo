@@ -1,4 +1,4 @@
-﻿/adimages/
+/adimages/
 /ads/
 /ads/media/images/
 /adserver/
@@ -18,6 +18,8 @@
 /viewad/
 /show_ads
 /ad/third-party
+/widget/ads.
+pagead.js$domain=adblock.turtlecute.org
 ||sas816.ujikdd041o.cn^
 ||c.top267.com^
 ||cp.28acglz.com^

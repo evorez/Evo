@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.WebView
 import com.evo.evorez.PrefsManager
+import com.evo.evorez.net.SecureDnsEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -270,12 +271,19 @@ object BrowserExtrasHelper {
         }
     }
 
+    suspend fun translateSnippet(text: String, targetLangCode: String): String? =
+        withContext(Dispatchers.IO) {
+            val clean = text.trim()
+            if (clean.isEmpty()) return@withContext null
+            translateChunk(clean, targetLangCode)
+        }
+
     private fun translateChunk(text: String, targetLang: String): String? {
         return try {
             val encoded = URLEncoder.encode(text, "UTF-8")
             val endpoint =
                 "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t&q=$encoded"
-            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(endpoint).apply {
                 connectTimeout = 6_000
                 readTimeout = 8_000
                 setRequestProperty("User-Agent", "Mozilla/5.0")
@@ -306,7 +314,7 @@ object BrowserExtrasHelper {
         if (clean.length < 2 || engine.suggestUrl.isBlank()) return@withContext emptyList()
         try {
             val url = engine.suggestUrl + URLEncoder.encode(clean, "UTF-8")
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(url).apply {
                 connectTimeout = 1800
                 readTimeout = 1800
                 setRequestProperty("User-Agent", "Mozilla/5.0")

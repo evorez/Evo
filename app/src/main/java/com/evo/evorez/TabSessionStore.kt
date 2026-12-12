@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Parcel
 import android.webkit.WebView
+import com.evo.evorez.profiles.ProfileManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -14,7 +15,7 @@ import java.util.concurrent.Executors
 
 object TabSessionStore {
 
-    const val CURRENT_VERSION = 1
+    const val CURRENT_VERSION = 2
     const val MAX_RESTORED_TABS = 20
     private const val MAX_TAB_STATE_BYTES = 512 * 1024
     private const val DIR_NAME = "tabs_session"
@@ -30,13 +31,23 @@ object TabSessionStore {
         val url: String,
         val title: String,
         val parentTabId: String?,
-        val hasState: Boolean
+        val hasState: Boolean,
+        val groupId: String? = null
+    )
+
+    data class SavedGroupRecord(
+        val id: String,
+        val name: String,
+        val color: Int,
+        val isCollapsed: Boolean,
+        val tabIds: List<String>
     )
 
     data class SavedTabSession(
         val version: Int,
         val activeIndex: Int,
-        val tabs: List<SavedTabRecord>
+        val tabs: List<SavedTabRecord>,
+        val groups: List<SavedGroupRecord> = emptyList()
     )
 
     data class TabSaveEntry(
@@ -46,25 +57,37 @@ object TabSessionStore {
         val title: String,
         val parentTabId: String?,
         val marshalledState: ByteArray?,
-        val keepExistingStateFile: Boolean
+        val keepExistingStateFile: Boolean,
+        val groupId: String? = null
     )
 
     data class TabSaveSnapshot(
         val activeIndex: Int,
-        val entries: List<TabSaveEntry>
+        val entries: List<TabSaveEntry>,
+        val groups: List<SavedGroupRecord> = emptyList()
     )
 
-    private fun sessionDir(context: Context): File {
-        return File(context.applicationContext.filesDir, DIR_NAME)
+    fun sessionDirForProfile(context: Context, profileId: String): File {
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val filesDir = context.applicationContext.filesDir
+        return if (clean == ProfileManager.DEFAULT_PROFILE_ID) {
+            File(filesDir, DIR_NAME)
+        } else {
+            File(File(File(filesDir, "profiles"), clean), DIR_NAME)
+        }
     }
 
-    private fun sessionFile(context: Context): File {
-        return File(sessionDir(context), SESSION_FILE)
+    private fun sessionDir(context: Context, profileId: String): File {
+        return sessionDirForProfile(context, profileId)
     }
 
-    private fun stateFile(context: Context, tabId: String): File {
+    private fun sessionFile(context: Context, profileId: String): File {
+        return File(sessionDir(context, profileId), SESSION_FILE)
+    }
+
+    private fun stateFile(context: Context, profileId: String, tabId: String): File {
         val safeId = tabId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return File(sessionDir(context), "tab_$safeId.state")
+        return File(sessionDir(context, profileId), "tab_$safeId.state")
     }
 
     fun sanitizeRestorableUrl(raw: String?): String {
@@ -105,8 +128,12 @@ object TabSessionStore {
         }
     }
 
-    fun readTabStateBundle(context: Context, tabId: String): Bundle? {
-        val file = stateFile(context, tabId)
+    fun readTabStateBundle(
+        context: Context,
+        tabId: String,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ): Bundle? {
+        val file = stateFile(context, profileId, tabId)
         if (!file.exists() || !file.isFile) return null
         val len = file.length()
         if (len <= 0L || len > MAX_TAB_STATE_BYTES) return null
@@ -130,29 +157,64 @@ object TabSessionStore {
         }
     }
 
-    fun saveSnapshotAsync(context: Context, snapshot: TabSaveSnapshot) {
+    fun saveSnapshotAsync(
+        context: Context,
+        snapshot: TabSaveSnapshot,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ) {
         val appCtx = context.applicationContext
+        val clean = ProfileManager.sanitizeProfileId(profileId)
         ioExecutor.execute {
-            writeSnapshotSync(appCtx, snapshot)
+            writeSnapshotSync(appCtx, clean, snapshot)
         }
     }
 
-    fun clearSessionAsync(context: Context) {
+    fun saveSnapshotBlocking(
+        context: Context,
+        snapshot: TabSaveSnapshot,
+        profileId: String
+    ) {
         val appCtx = context.applicationContext
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val future = ioExecutor.submit {
+            writeSnapshotSync(appCtx, clean, snapshot)
+        }
+        runCatching { future.get() }
+    }
+
+    fun clearSessionAsync(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ) {
+        val appCtx = context.applicationContext
+        val clean = ProfileManager.sanitizeProfileId(profileId)
         ioExecutor.execute {
-            deleteAllFilesSync(appCtx)
+            deleteAllFilesSync(appCtx, clean)
         }
     }
 
-    fun loadSession(context: Context): SavedTabSession? {
-        val file = sessionFile(context)
+    fun clearSessionBlocking(context: Context, profileId: String) {
+        val appCtx = context.applicationContext
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val future = ioExecutor.submit {
+            deleteAllFilesSync(appCtx, clean)
+        }
+        runCatching { future.get() }
+    }
+
+    fun loadSession(
+        context: Context,
+        profileId: String = ProfileManager.getActiveProfileId(context)
+    ): SavedTabSession? {
+        val clean = ProfileManager.sanitizeProfileId(profileId)
+        val file = sessionFile(context, clean)
         if (!file.exists() || !file.isFile) return null
         return try {
             val raw = file.readText(Charsets.UTF_8)
             if (raw.isBlank()) return null
             val root = JSONObject(raw)
             val version = root.optInt("version", -1)
-            if (version != CURRENT_VERSION) return null
+            if (version != 1 && version != CURRENT_VERSION) return null
             val arr = root.optJSONArray("tabs") ?: return null
             val parsed = mutableListOf<SavedTabRecord>()
             val seenIds = HashSet<String>()
@@ -165,8 +227,13 @@ object TabSessionStore {
                 val isHome = isHomeRaw || safeUrl.isEmpty()
                 val title = obj.optString("title").trim()
                 val parentId = obj.optString("parentTabId").trim().takeIf { it.isNotEmpty() }
+                val groupId = if (version >= 2) {
+                    obj.optString("groupId").trim().takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
                 val hasState = !isHome && obj.optBoolean("hasState", false) &&
-                    stateFile(context, id).let { it.exists() && it.length() in 1..MAX_TAB_STATE_BYTES }
+                    stateFile(context, clean, id).let { it.exists() && it.length() in 1..MAX_TAB_STATE_BYTES }
                 parsed.add(
                     SavedTabRecord(
                         id = id,
@@ -174,7 +241,8 @@ object TabSessionStore {
                         url = safeUrl,
                         title = title,
                         parentTabId = parentId,
-                        hasState = hasState
+                        hasState = hasState,
+                        groupId = groupId
                     )
                 )
             }
@@ -189,29 +257,67 @@ object TabSessionStore {
                 parsed
             }
             val validIds = capped.map { it.id }.toHashSet()
-            val cleaned = capped.map { rec ->
-                if (rec.parentTabId != null && rec.parentTabId !in validIds) {
-                    rec.copy(parentTabId = null)
-                } else {
-                    rec
+            val parsedGroups = mutableListOf<SavedGroupRecord>()
+            val validGroupIds = HashSet<String>()
+            if (version >= 2) {
+                val groupsArr = root.optJSONArray("groups")
+                if (groupsArr != null) {
+                    val assignedTabIds = HashSet<String>()
+                    for (i in 0 until groupsArr.length()) {
+                        val gObj = groupsArr.optJSONObject(i) ?: continue
+                        val gId = gObj.optString("id").trim()
+                        if (gId.isEmpty() || !validGroupIds.add(gId)) continue
+                        val gName = gObj.optString("name").trim().ifEmpty { "Group" }
+                        val gColor = gObj.optInt("color", 0xFF0A84FF.toInt())
+                        val gCollapsed = gObj.optBoolean("collapsed", false)
+                        val tabArr = gObj.optJSONArray("tabIds")
+                        val orderedTabIds = mutableListOf<String>()
+                        if (tabArr != null) {
+                            for (j in 0 until tabArr.length()) {
+                                val tId = tabArr.optString(j).trim()
+                                if (tId in validIds && assignedTabIds.add(tId)) {
+                                    orderedTabIds.add(tId)
+                                }
+                            }
+                        }
+                        if (orderedTabIds.isNotEmpty()) {
+                            parsedGroups.add(
+                                SavedGroupRecord(
+                                    id = gId,
+                                    name = gName,
+                                    color = gColor,
+                                    isCollapsed = gCollapsed,
+                                    tabIds = orderedTabIds
+                                )
+                            )
+                        } else {
+                            validGroupIds.remove(gId)
+                        }
+                    }
                 }
             }
+            val cleaned = capped.map { rec ->
+                val cleanParent = if (rec.parentTabId != null && rec.parentTabId !in validIds) null else rec.parentTabId
+                val cleanGroup = if (rec.groupId != null && rec.groupId in validGroupIds) rec.groupId else null
+                rec.copy(parentTabId = cleanParent, groupId = cleanGroup)
+            }
             SavedTabSession(
-                version = version,
+                version = CURRENT_VERSION,
                 activeIndex = activeIdx,
-                tabs = cleaned
+                tabs = cleaned,
+                groups = parsedGroups
             )
         } catch (_: Throwable) {
             null
         }
     }
 
-    private fun writeSnapshotSync(context: Context, snapshot: TabSaveSnapshot) {
+    private fun writeSnapshotSync(context: Context, profileId: String, snapshot: TabSaveSnapshot) {
         if (snapshot.entries.isEmpty()) {
-            deleteAllFilesSync(context)
+            deleteAllFilesSync(context, profileId)
             return
         }
-        val dir = sessionDir(context)
+        val dir = sessionDir(context, profileId)
         if (!dir.exists() && !dir.mkdirs()) return
 
         val cappedEntries = if (snapshot.entries.size > MAX_RESTORED_TABS) {
@@ -229,7 +335,7 @@ object TabSessionStore {
         val jsonTabs = JSONArray()
 
         for (entry in entries) {
-            val sFile = stateFile(context, entry.id)
+            val sFile = stateFile(context, profileId, entry.id)
             var hasState = false
             if (!entry.isHome) {
                 if (entry.marshalledState != null) {
@@ -256,7 +362,26 @@ object TabSessionStore {
                     if (!entry.parentTabId.isNullOrBlank()) {
                         put("parentTabId", entry.parentTabId)
                     }
+                    if (!entry.groupId.isNullOrBlank()) {
+                        put("groupId", entry.groupId)
+                    }
                     put("hasState", hasState)
+                }
+            )
+        }
+
+        val entryIdSet = entries.mapTo(HashSet()) { it.id }
+        val jsonGroups = JSONArray()
+        for (group in snapshot.groups) {
+            val filteredTabIds = group.tabIds.filter { it in entryIdSet }
+            if (filteredTabIds.isEmpty()) continue
+            jsonGroups.put(
+                JSONObject().apply {
+                    put("id", group.id)
+                    put("name", group.name)
+                    put("color", group.color)
+                    put("collapsed", group.isCollapsed)
+                    put("tabIds", JSONArray(filteredTabIds))
                 }
             )
         }
@@ -271,12 +396,13 @@ object TabSessionStore {
             put("version", CURRENT_VERSION)
             put("activeIndex", activeIdx)
             put("tabs", jsonTabs)
+            put("groups", jsonGroups)
         }
-        atomicWriteBytes(sessionFile(context), root.toString().toByteArray(Charsets.UTF_8))
+        atomicWriteBytes(sessionFile(context, profileId), root.toString().toByteArray(Charsets.UTF_8))
     }
 
-    private fun deleteAllFilesSync(context: Context) {
-        val dir = sessionDir(context)
+    private fun deleteAllFilesSync(context: Context, profileId: String) {
+        val dir = sessionDir(context, profileId)
         if (!dir.exists()) return
         dir.listFiles()?.forEach { child ->
             runCatching { child.delete() }

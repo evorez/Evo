@@ -71,18 +71,23 @@ object EvoGlassHelper {
         }
     }
 
-    fun canUseRealBlur(context: Context, prefs: PrefsManager): Boolean {
-        return prefs.glossyBlurEnabled &&
+    fun isBlurAllowed(context: Context, prefs: PrefsManager = PrefsManager(context)): Boolean {
+        return !prefs.liteModeEnabled &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !isLowRamDevice(context) &&
             !isPowerSaveMode(context)
     }
 
+    fun canUseRealBlur(context: Context, prefs: PrefsManager): Boolean {
+        return prefs.globalSurfaceStyle.isBlurLike() &&
+            prefs.glossyBlurEnabled &&
+            isBlurAllowed(context, prefs)
+    }
+
     fun canUseSheetSnapshotBlur(context: Context, prefs: PrefsManager): Boolean {
-        return prefs.glassMode != PrefsManager.GlassMode.OFF &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !isLowRamDevice(context) &&
-            !isPowerSaveMode(context)
+        return prefs.globalSurfaceStyle.isBlurLike() &&
+            prefs.glassMode != PrefsManager.GlassMode.OFF &&
+            isBlurAllowed(context, prefs)
     }
 
     fun sheetBlurRadiusDp(mode: PrefsManager.GlassMode): Float = when (mode) {
@@ -99,6 +104,7 @@ object EvoGlassHelper {
 
     fun overlayColor(isDark: Boolean, isIncognito: Boolean = false): Int {
         return when {
+            isIncognito && !isDark -> Color.argb(176, 236, 234, 246)
             isIncognito -> Color.argb(184, 28, 22, 42)
             isDark -> Color.argb(179, 28, 28, 30)   // #1C1C1E ~70%
             else -> Color.argb(166, 255, 255, 255)    // White ~65%
@@ -107,6 +113,7 @@ object EvoGlassHelper {
 
     fun fallbackSolidTranslucentColor(isDark: Boolean, isIncognito: Boolean = false): Int {
         return when {
+            isIncognito && !isDark -> Color.argb(236, 238, 236, 248)
             isIncognito -> Color.argb(234, 26, 20, 40)
             isDark -> Color.argb(232, 28, 28, 30)   // #1C1C1E solid translucent fallback
             else -> Color.argb(232, 255, 255, 255)    // White solid translucent fallback
@@ -152,7 +159,59 @@ object EvoGlassHelper {
     }
 
     /**
-     * Flat translucent rounded drawable with 0.5dp hairline border and zero gradients.
+     * Liquid Glass surface for Start Page containers and squircle tiles:
+     * 15% white tint (#26FFFFFF) in dark mode; 72% white frosted tint (#B8FFFFFF) with subtle
+     * hairline border (#1F000000) in light mode so cards never look muddy grey-blue.
+     */
+    fun makeStartPageGlassSurface(
+        context: Context,
+        isDark: Boolean,
+        cornerDp: Float = 18f,
+        accentColor: Int? = null,
+        isIncognito: Boolean = false,
+        fillOverride: Int? = null,
+        borderColorOverride: Int? = null
+    ): Drawable {
+        val density = context.resources.displayMetrics.density
+        val strokePx = (1f * density).toInt().coerceAtLeast(1)
+        val prefs = PrefsManager(context)
+        val isOpaque = prefs.liteModeEnabled || prefs.globalSurfaceStyle == PrefsManager.SurfaceStyle.OPAQUE
+        val fill = fillOverride ?: if (isOpaque) {
+            when {
+                isIncognito && !isDark -> Color.parseColor("#ECEAF6")
+                isIncognito -> Color.parseColor("#1E192B")
+                isDark -> Color.parseColor("#1C1C1E")
+                else -> Color.parseColor("#FFFFFF")
+            }
+        } else {
+            when {
+                isIncognito && !isDark -> Color.argb(28, 88, 66, 130)
+                isIncognito -> Color.argb(40, 175, 82, 222)
+                isDark -> Color.parseColor("#26FFFFFF")
+                else -> Color.parseColor("#B8FFFFFF")
+            }
+        }
+        val stroke = borderColorOverride ?: when {
+            accentColor != null -> Color.argb(
+                110,
+                Color.red(accentColor),
+                Color.green(accentColor),
+                Color.blue(accentColor)
+            )
+            isDark -> Color.parseColor("#30FFFFFF")
+            else -> Color.parseColor("#1F000000")
+        }
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerDp * density
+            setColor(fill)
+            setStroke(strokePx, stroke)
+        }
+    }
+
+    /**
+     * Flat translucent rounded drawable with 0.5dp hairline border and zero gradients,
+     * or 100% solid opaque when Opaque mode / Lite Mode is active.
      */
     fun makeGlassSurface(
         context: Context,
@@ -167,7 +226,15 @@ object EvoGlassHelper {
     ): Drawable {
         val density = context.resources.displayMetrics.density
         val strokePx = (0.5f * density).toInt().coerceAtLeast(1)
-        val fill = fillOverride ?: fallbackSolidTranslucentColor(isDark, isIncognito)
+        val rawFill = fillOverride ?: fallbackSolidTranslucentColor(isDark, isIncognito)
+        val prefs = PrefsManager(context)
+        val fill = if (fillOverride == null &&
+            (prefs.liteModeEnabled || prefs.globalSurfaceStyle == PrefsManager.SurfaceStyle.OPAQUE)
+        ) {
+            ColorUtils.setAlphaComponent(rawFill, 255)
+        } else {
+            rawFill
+        }
         val stroke = hairlineStrokeColor(isDark, accentColor, borderAlpha)
         val cornerPx = cornerDp * density
 
@@ -196,12 +263,25 @@ object EvoGlassHelper {
         borderAlpha: Int = -1,
         isIncognito: Boolean = false
     ): Drawable {
-        val fill = when {
-            isIncognito -> Color.argb(74, 48, 34, 72)
-            isDark -> Color.argb(68, 44, 44, 48)
-            else -> Color.argb(54, 255, 255, 255)
+        val prefs = PrefsManager(context)
+        val useSolidMenuCards = prefs.liteModeEnabled ||
+            prefs.menuSheetStyle == PrefsManager.SurfaceStyle.OPAQUE
+        val fill = if (useSolidMenuCards) {
+            when {
+                isIncognito && !isDark -> Color.argb(246, 244, 242, 252)
+                isIncognito -> Color.argb(244, 34, 26, 52)
+                isDark -> Color.rgb(22, 22, 26)
+                else -> Color.rgb(243, 244, 248)
+            }
+        } else {
+            when {
+                isIncognito && !isDark -> Color.argb(88, 245, 243, 252)
+                isIncognito -> Color.argb(74, 48, 34, 72)
+                isDark -> Color.argb(68, 44, 44, 48)
+                else -> Color.argb(54, 255, 255, 255)
+            }
         }
-        val effectiveBorderAlpha = if (borderAlpha >= 0) borderAlpha else if (isDark) 34 else 24
+        val effectiveBorderAlpha = if (borderAlpha >= 0) borderAlpha else if (isDark) 38 else 24
         return makeGlassSurface(
             context = context,
             isDark = isDark,
@@ -211,6 +291,179 @@ object EvoGlassHelper {
             isIncognito = isIncognito,
             fillOverride = fill
         )
+    }
+
+    data class OpaqueInnerGlowSpec(
+        val ringColor: Int,
+        val topGlowColor: Int,
+        val bottomGlowColor: Int,
+        val rimTopColor: Int,
+        val rimMidColor: Int,
+        val rimBotColor: Int
+    )
+
+    fun opaqueInnerGlowSpec(isDark: Boolean, isIncognito: Boolean = false): OpaqueInnerGlowSpec {
+        return if (isDark) {
+            OpaqueInnerGlowSpec(
+                ringColor = if (isIncognito) Color.argb(86, 224, 200, 255) else Color.argb(86, 255, 255, 255),
+                topGlowColor = if (isIncognito) Color.argb(40, 224, 200, 255) else Color.argb(40, 255, 255, 255),
+                bottomGlowColor = if (isIncognito) Color.argb(22, 224, 200, 255) else Color.argb(22, 255, 255, 255),
+                rimTopColor = if (isIncognito) Color.argb(176, 232, 212, 255) else Color.argb(172, 255, 255, 255),
+                rimMidColor = if (isIncognito) Color.argb(92, 224, 200, 255) else Color.argb(92, 255, 255, 255),
+                rimBotColor = if (isIncognito) Color.argb(78, 224, 200, 255) else Color.argb(78, 255, 255, 255)
+            )
+        } else {
+            OpaqueInnerGlowSpec(
+                ringColor = if (isIncognito) Color.argb(110, 248, 244, 255) else Color.argb(115, 255, 255, 255),
+                topGlowColor = if (isIncognito) Color.argb(68, 248, 244, 255) else Color.argb(72, 255, 255, 255),
+                bottomGlowColor = if (isIncognito) Color.argb(38, 248, 244, 255) else Color.argb(40, 255, 255, 255),
+                rimTopColor = if (isIncognito) Color.argb(225, 248, 244, 255) else Color.argb(235, 255, 255, 255),
+                rimMidColor = if (isIncognito) Color.argb(175, 248, 244, 255) else Color.argb(180, 255, 255, 255),
+                rimBotColor = if (isIncognito) Color.argb(140, 248, 244, 255) else Color.argb(145, 255, 255, 255)
+            )
+        }
+    }
+
+    /**
+     * Solid opaque surface drawable with the same feathered internal shadow/glow and crisp rim
+     * used by Opaque FrostedBackdropViews (for ToolbarSettings preview and auxiliary BlurViews).
+     */
+    fun makeOpaqueInnerGlowDrawable(
+        density: Float,
+        fillColor: Int,
+        isDark: Boolean,
+        isIncognito: Boolean = false,
+        topCornerDp: Float = 24f,
+        bottomCornerDp: Float = 24f,
+        innerGlowEnabled: Boolean = true
+    ): Drawable {
+        val spec = if (innerGlowEnabled) opaqueInnerGlowSpec(isDark, isIncognito) else null
+        val ringColor = spec?.ringColor ?: Color.TRANSPARENT
+        val topGlow = spec?.topGlowColor ?: Color.TRANSPARENT
+        val botGlow = spec?.bottomGlowColor ?: Color.TRANSPARENT
+        val plainRim = if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(32, 0, 0, 0)
+        val rimTop = spec?.rimTopColor ?: plainRim
+        val rimMid = spec?.rimMidColor ?: plainRim
+        val rimBot = spec?.rimBotColor ?: plainRim
+
+        return object : Drawable() {
+            private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = fillColor
+            }
+            private val gradPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+            private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+            private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = (0.9f * density).coerceAtLeast(1f)
+            }
+            private val rect = RectF()
+            private val ringRect = RectF()
+            private val path = Path()
+            private val ringPath = Path()
+            private val radii = FloatArray(8)
+
+            private fun buildPath(r: RectF, insetPx: Float, out: Path) {
+                val maxR = minOf(r.width() * 0.5f, r.height() * 0.5f)
+                val tBase = if (topCornerDp >= 900f) maxR else topCornerDp * density
+                val bBase = if (bottomCornerDp >= 900f) maxR else bottomCornerDp * density
+                val tR = (tBase - insetPx).coerceIn(0f, maxR)
+                val bR = (bBase - insetPx).coerceIn(0f, maxR)
+                radii[0] = tR; radii[1] = tR
+                radii[2] = tR; radii[3] = tR
+                radii[4] = bR; radii[5] = bR
+                radii[6] = bR; radii[7] = bR
+                out.reset()
+                out.addRoundRect(r, radii, Path.Direction.CW)
+            }
+
+            override fun onBoundsChange(bounds: Rect) {
+                super.onBoundsChange(bounds)
+                rect.set(bounds)
+                if (rect.width() <= 0f || rect.height() <= 0f) return
+                gradPaint.shader = LinearGradient(
+                    0f, rect.top, 0f, rect.bottom,
+                    intArrayOf(topGlow, Color.TRANSPARENT, botGlow),
+                    floatArrayOf(0f, 0.48f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                rimPaint.shader = LinearGradient(
+                    0f, rect.top, 0f, rect.bottom,
+                    intArrayOf(rimTop, rimMid, rimBot),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+
+            override fun draw(canvas: Canvas) {
+                if (rect.width() <= 0f || rect.height() <= 0f) return
+                buildPath(rect, 0f, path)
+                canvas.drawPath(path, fillPaint)
+
+                val flatBottom = bottomCornerDp == 0f && topCornerDp > 0f
+                val flatTop = topCornerDp == 0f && bottomCornerDp > 0f
+
+                if (innerGlowEnabled) {
+                    val save = canvas.save()
+                    canvas.clipPath(path)
+                    canvas.drawRect(rect, gradPaint)
+
+                    val baseR = Color.red(ringColor)
+                    val baseG = Color.green(ringColor)
+                    val baseB = Color.blue(ringColor)
+                    val baseA = Color.alpha(ringColor)
+                    val edgePad = 10f * density
+                    val offsets = floatArrayOf(0.8f, 1.9f, 3.2f, 4.8f)
+                    val widths = floatArrayOf(1.8f, 2.2f, 2.6f, 3.0f)
+                    val alphas = floatArrayOf(1.0f, 0.58f, 0.30f, 0.14f)
+                    for (i in offsets.indices) {
+                        val inset = offsets[i] * density
+                        val a = (baseA * alphas[i]).toInt().coerceIn(0, 255)
+                        if (a <= 0) continue
+                        ringPaint.color = Color.argb(a, baseR, baseG, baseB)
+                        ringPaint.strokeWidth = (widths[i] * density).coerceAtLeast(1f)
+                        ringRect.set(
+                            rect.left + inset,
+                            if (flatTop) rect.top - edgePad else rect.top + inset,
+                            rect.right - inset,
+                            if (flatBottom) rect.bottom + edgePad else rect.bottom - inset
+                        )
+                        if (ringRect.width() > 2f && ringRect.height() > 2f) {
+                            buildPath(ringRect, inset, ringPath)
+                            canvas.drawPath(ringPath, ringPaint)
+                        }
+                    }
+                    canvas.restoreToCount(save)
+                }
+
+                val half = rimPaint.strokeWidth * 0.5f
+                ringRect.set(
+                    rect.left + half,
+                    if (flatTop) rect.top - rimPaint.strokeWidth else rect.top + half,
+                    rect.right - half,
+                    if (flatBottom) rect.bottom + rimPaint.strokeWidth else rect.bottom - half
+                )
+                buildPath(ringRect, half, ringPath)
+                canvas.drawPath(ringPath, rimPaint)
+            }
+
+            override fun setAlpha(alpha: Int) {
+                fillPaint.alpha = alpha
+                gradPaint.alpha = alpha
+                rimPaint.alpha = alpha
+                invalidateSelf()
+            }
+
+            override fun setColorFilter(colorFilter: ColorFilter?) {
+                fillPaint.colorFilter = colorFilter
+                gradPaint.colorFilter = colorFilter
+                rimPaint.colorFilter = colorFilter
+                invalidateSelf()
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        }
     }
 
     /**
@@ -230,8 +483,13 @@ object EvoGlassHelper {
         isFallbackSurface: Boolean
     ): Drawable {
         val density = context.resources.displayMetrics.density
-        val effectiveAccent = if (isIncognito) Color.parseColor("#AF52DE") else accentColor
+        val effectiveAccent = if (isIncognito) {
+            Color.parseColor(if (isDark) "#AF52DE" else "#7C3AED")
+        } else {
+            accentColor
+        }
         val neutralBase = when {
+            isIncognito && !isDark -> Color.rgb(236, 234, 246)
             isIncognito -> Color.rgb(24, 18, 38)
             isDark -> Color.rgb(16, 16, 20)
             else -> Color.rgb(242, 244, 248)
@@ -239,15 +497,15 @@ object EvoGlassHelper {
 
         val fillColor = if (glassMode == PrefsManager.GlassMode.OFF) {
             val blended = if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
-                ColorUtils.blendARGB(neutralBase, effectiveAccent, 0.14f)
+                ColorUtils.blendARGB(neutralBase, effectiveAccent, if (isDark) 0.14f else 0.08f)
             } else {
                 neutralBase
             }
             ColorUtils.setAlphaComponent(blended, 246)
         } else if (isFallbackSurface) {
-            val fallbackAlpha = if (isDark || isIncognito) 168 else 148
+            val fallbackAlpha = if (isDark) 168 else 156
             val blended = if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
-                ColorUtils.blendARGB(neutralBase, effectiveAccent, 0.18f)
+                ColorUtils.blendARGB(neutralBase, effectiveAccent, if (isDark) 0.18f else 0.10f)
             } else {
                 neutralBase
             }
@@ -255,9 +513,9 @@ object EvoGlassHelper {
         } else {
             // Single tint layer capped at 12-18% (alpha 38..44 / 255 = 14.9%..17.3%)
             if (tintMode == PrefsManager.GlassTintMode.ACCENT || isIncognito) {
-                ColorUtils.setAlphaComponent(effectiveAccent, if (isDark || isIncognito) 44 else 40)
+                ColorUtils.setAlphaComponent(effectiveAccent, if (isDark) 44 else 32)
             } else {
-                ColorUtils.setAlphaComponent(neutralBase, if (isDark || isIncognito) 44 else 38)
+                ColorUtils.setAlphaComponent(neutralBase, if (isDark) 44 else 38)
             }
         }
 
@@ -265,8 +523,8 @@ object EvoGlassHelper {
             density = density,
             cornerDp = cornerDp,
             fillColor = fillColor,
-            borderTopColor = if (isDark || isIncognito) Color.argb(77, 255, 255, 255) else Color.argb(92, 255, 255, 255),
-            borderBottomColor = if (isDark || isIncognito) Color.argb(13, 255, 255, 255) else Color.argb(16, 255, 255, 255)
+            borderTopColor = if (isDark) Color.argb(77, 255, 255, 255) else Color.argb(92, 255, 255, 255),
+            borderBottomColor = if (isDark) Color.argb(13, 255, 255, 255) else Color.argb(16, 255, 255, 255)
         )
     }
 
@@ -383,12 +641,109 @@ object EvoGlassHelper {
         }
     }
 
-    fun applySoftShadow(view: View, cornerElevationDp: Float = 3f) {
+    private val outerGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val outerEdgeGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val outerGlowPath = Path()
+    private val outerGlowRect = RectF()
+    private val outerGlowRadii = FloatArray(8)
+
+    fun drawRoundedWhiteOuterGlow(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        topCornerPx: Float,
+        bottomCornerPx: Float,
+        radiusPx: Float,
+        maxAlpha: Int = 140
+    ) {
+        if (right <= left || bottom <= top || radiusPx <= 0.5f || maxAlpha <= 0) return
+        val steps = 10
+        val strokeW = (radiusPx / 4.2f).coerceAtLeast(2f)
+        outerGlowPaint.strokeWidth = strokeW
+
+        for (i in 0 until steps) {
+            val t = i.toFloat() / (steps - 1).toFloat()
+            val expand = t * radiusPx
+            val falloff = (1f - t) * (1f - t)
+            val alpha = (maxAlpha * falloff).toInt().coerceIn(0, 255)
+            if (alpha <= 0) continue
+            outerGlowPaint.color = Color.argb(alpha, 255, 255, 255)
+
+            val tR = if (topCornerPx > 0f) topCornerPx + expand else 0f
+            val bR = if (bottomCornerPx > 0f) bottomCornerPx + expand else 0f
+            outerGlowRadii[0] = tR; outerGlowRadii[1] = tR
+            outerGlowRadii[2] = tR; outerGlowRadii[3] = tR
+            outerGlowRadii[4] = bR; outerGlowRadii[5] = bR
+            outerGlowRadii[6] = bR; outerGlowRadii[7] = bR
+
+            outerGlowRect.set(
+                left - expand,
+                top - expand,
+                right + expand,
+                bottom + expand
+            )
+            outerGlowPath.reset()
+            outerGlowPath.addRoundRect(outerGlowRect, outerGlowRadii, Path.Direction.CW)
+            canvas.drawPath(outerGlowPath, outerGlowPaint)
+        }
+    }
+
+    fun drawEdgeWhiteOuterGlow(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        isTopEdge: Boolean,
+        radiusPx: Float,
+        maxAlpha: Int = 135
+    ) {
+        if (right <= left || bottom <= top || radiusPx <= 0.5f || maxAlpha <= 0) return
+        val startColor = Color.argb(maxAlpha.coerceIn(0, 255), 255, 255, 255)
+        val midColor = Color.argb((maxAlpha * 0.40f).toInt().coerceIn(0, 255), 255, 255, 255)
+        if (isTopEdge) {
+            outerEdgeGlowPaint.shader = LinearGradient(
+                0f, bottom, 0f, bottom + radiusPx,
+                intArrayOf(startColor, midColor, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(left, bottom, right, bottom + radiusPx, outerEdgeGlowPaint)
+        } else {
+            outerEdgeGlowPaint.shader = LinearGradient(
+                0f, top, 0f, top - radiusPx,
+                intArrayOf(startColor, midColor, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(left, top - radiusPx, right, top, outerEdgeGlowPaint)
+        }
+    }
+
+    fun applySoftShadow(view: View, cornerElevationDp: Float = 3f, isDark: Boolean = true) {
+        val clampedDp = cornerElevationDp.coerceAtLeast(0f)
         val density = view.resources.displayMetrics.density
-        view.elevation = cornerElevationDp * density
+        if (!isDark) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                view.elevation = clampedDp * density
+                view.outlineAmbientShadowColor = Color.TRANSPARENT
+                view.outlineSpotShadowColor = Color.TRANSPARENT
+            } else {
+                view.elevation = 0f
+            }
+            return
+        }
+        view.elevation = clampedDp * density
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            view.outlineAmbientShadowColor = Color.argb(26, 0, 0, 0)
-            view.outlineSpotShadowColor = Color.argb(36, 0, 0, 0)
+            if (clampedDp <= 0f) {
+                view.outlineAmbientShadowColor = Color.TRANSPARENT
+                view.outlineSpotShadowColor = Color.TRANSPARENT
+            } else {
+                view.outlineAmbientShadowColor = Color.argb(26, 0, 0, 0)
+                view.outlineSpotShadowColor = Color.argb(36, 0, 0, 0)
+            }
         }
     }
 
@@ -412,14 +767,17 @@ object EvoGlassHelper {
         borderAlpha: Int = -1,
         shadowDp: Float = 3f,
         leftCornersOnly: Boolean = false,
-        topCornersOnly: Boolean = false
+        topCornersOnly: Boolean = false,
+        blurRadiusDp: Float = BLUR_RADIUS_DP
     ) {
         val context = blurView.context
-        if (blurEnabled) {
+        val effectiveBlurEnabled = blurEnabled && isBlurAllowed(context)
+        val clampedRadius = blurRadiusDp.coerceIn(4f, 25f)
+        if (effectiveBlurEnabled) {
             val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
             if (!alreadySetup) {
                 val facade = blurView.setupWith(target)
-                    .setBlurRadius(BLUR_RADIUS_DP)
+                    .setBlurRadius(clampedRadius)
                     .setBlurAutoUpdate(true)
                 if (windowBackground != null) {
                     facade.setFrameClearDrawable(windowBackground)
@@ -428,7 +786,7 @@ object EvoGlassHelper {
             }
             blurView.setBlurEnabled(true)
             blurView.setBlurAutoUpdate(true)
-            blurView.setBlurRadius(BLUR_RADIUS_DP)
+            blurView.setBlurRadius(clampedRadius)
             blurView.setOverlayColor(overlayColor(isDark, isIncognito))
             blurView.background = makeBlurOutlineDrawable(
                 context = context,
@@ -442,6 +800,7 @@ object EvoGlassHelper {
         } else {
             blurView.setBlurAutoUpdate(false)
             blurView.setBlurEnabled(false)
+            blurView.setOverlayColor(Color.TRANSPARENT)
             blurView.background = makeGlassSurface(
                 context = context,
                 isDark = isDark,
@@ -476,11 +835,11 @@ object EvoGlassHelper {
             blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
         }
         blurView.clipToOutline = true
-        applySoftShadow(blurView, shadowDp)
+        applySoftShadow(blurView, if (isDark) shadowDp else 0f, isDark = isDark)
     }
 
     fun canUseBarBackdropBlur(context: Context): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isLowRamDevice(context)
+        return isBlurAllowed(context)
     }
 
     /**
@@ -556,12 +915,17 @@ object EvoGlassHelper {
             val solidFill = when {
                 !isIncognito && lum > 0.80 -> Color.parseColor("#E5E5EA")
                 !isIncognito && lum < 0.05 -> Color.parseColor("#1C1C1E")
-                else -> ColorUtils.blendARGB(Color.parseColor("#101016"), accentColor, 0.82f)
+                else -> ColorUtils.blendARGB(
+                    Color.parseColor(if (isDark) "#101016" else "#F4F2FA"),
+                    accentColor,
+                    if (isDark) 0.82f else 0.22f
+                )
             }
-            val solidStroke = Color.argb(46, 255, 255, 255)
+            val solidStroke = if (isDark) Color.argb(46, 255, 255, 255) else Color.argb(32, 0, 0, 0)
             solidFill to solidStroke
         } else {
             val solidFill = when {
+                isIncognito && !isDark -> Color.parseColor("#ECEAF4")
                 isIncognito -> Color.parseColor("#241B35")
                 isDark -> Color.parseColor("#1C1C1E")
                 else -> Color.parseColor("#FFFFFF")
@@ -647,9 +1011,9 @@ object EvoGlassHelper {
                 density = density,
                 topCornerDp = topCornerDp,
                 bottomCornerDp = bottomCornerDp,
-                fillTopColor = Color.argb((128 + pillBoost).coerceIn(82, 140), 255, 255, 255),
-                fillMidColor = Color.argb((108 + pillBoost).coerceIn(74, 126), 240, 244, 250),
-                fillBottomColor = Color.argb((120 + pillBoost).coerceIn(80, 134), 224, 230, 240),
+                fillTopColor = Color.argb((128 + pillBoost).coerceIn(82, 140), if (isIncognito) 246 else 255, if (isIncognito) 244 else 255, 255),
+                fillMidColor = Color.argb((108 + pillBoost).coerceIn(74, 126), if (isIncognito) 236 else 240, if (isIncognito) 232 else 244, if (isIncognito) 248 else 250),
+                fillBottomColor = Color.argb((120 + pillBoost).coerceIn(80, 134), if (isIncognito) 224 else 224, if (isIncognito) 218 else 230, if (isIncognito) 242 else 240),
                 innerGlowTopColor = Color.argb(72, 255, 255, 255),
                 innerGlowBottomColor = Color.argb(20, 255, 255, 255),
                 borderTopColor = Color.argb(115, 255, 255, 255),
@@ -680,29 +1044,38 @@ object EvoGlassHelper {
         bottomCornerDp: Float = cornerDp
     ) {
         val context = blurView.context
+        val blurAllowed = isBlurAllowed(context)
+        val liteMode = PrefsManager(context).liteModeEnabled
         val effectiveMode = when {
+            liteMode -> PrefsManager.GlassBarMode.OFF
             mode == PrefsManager.GlassBarMode.OFF -> PrefsManager.GlassBarMode.OFF
-            mode == PrefsManager.GlassBarMode.BLUR && allowLiveBlur && canUseBarBackdropBlur(context) ->
-                PrefsManager.GlassBarMode.BLUR
-            else -> PrefsManager.GlassBarMode.FROSTED
+            allowLiveBlur && blurAllowed -> PrefsManager.GlassBarMode.LIQUID_GLASS
+            else -> PrefsManager.GlassBarMode.LIQUID_GLASS
         }
 
         when (effectiveMode) {
-            PrefsManager.GlassBarMode.BLUR -> {
-                val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
-                if (!alreadySetup) {
-                    val facade = blurView.setupWith(target, 2f, false)
-                        .setBlurRadius(12f)
-                        .setBlurAutoUpdate(true)
-                    if (windowBackground != null) {
-                        facade.setFrameClearDrawable(windowBackground)
+            PrefsManager.GlassBarMode.LIQUID_GLASS -> {
+                if (allowLiveBlur && blurAllowed) {
+                    val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
+                    if (!alreadySetup) {
+                        val facade = blurView.setupWith(target, 2f, false)
+                            .setBlurRadius(25f)
+                            .setBlurAutoUpdate(true)
+                        if (windowBackground != null) {
+                            facade.setFrameClearDrawable(windowBackground)
+                        }
+                        blurView.setTag(R.id.tag_blur_initialized, true)
                     }
-                    blurView.setTag(R.id.tag_blur_initialized, true)
+                    blurView.setBlurAutoUpdate(true)
+                    blurView.setBlurEnabled(true)
+                    blurView.setBlurRadius(25f)
+                    blurView.setOverlayColor(Color.TRANSPARENT)
+                } else {
+                    if (blurView.getTag(R.id.tag_blur_initialized) == true) {
+                        blurView.setBlurAutoUpdate(false)
+                    }
+                    blurView.setBlurEnabled(false)
                 }
-                blurView.setBlurAutoUpdate(true)
-                blurView.setBlurEnabled(true)
-                blurView.setBlurRadius(12f)
-                blurView.setOverlayColor(Color.TRANSPARENT)
                 blurView.background = makeLiquidGlassDrawable(
                     context = context,
                     isDark = isDark,
@@ -710,24 +1083,7 @@ object EvoGlassHelper {
                     isIncognito = isIncognito,
                     accentColor = accentColor,
                     isAccentSideButton = isAccentSideButton,
-                    isLiveBlur = true,
-                    topCornerDp = topCornerDp,
-                    bottomCornerDp = bottomCornerDp
-                )
-            }
-            PrefsManager.GlassBarMode.FROSTED -> {
-                if (blurView.getTag(R.id.tag_blur_initialized) == true) {
-                    blurView.setBlurAutoUpdate(false)
-                }
-                blurView.setBlurEnabled(false)
-                blurView.background = makeLiquidGlassDrawable(
-                    context = context,
-                    isDark = isDark,
-                    cornerDp = cornerDp,
-                    isIncognito = isIncognito,
-                    accentColor = accentColor,
-                    isAccentSideButton = isAccentSideButton,
-                    isLiveBlur = false,
+                    isLiveBlur = allowLiveBlur && blurAllowed,
                     topCornerDp = topCornerDp,
                     bottomCornerDp = bottomCornerDp
                 )
@@ -774,10 +1130,15 @@ object EvoGlassHelper {
         }
         blurView.clipToOutline = true
         val effectiveShadow = if (effectiveMode == PrefsManager.GlassBarMode.OFF) 3f else shadowDp
-        blurView.elevation = effectiveShadow * density
+        blurView.elevation = if (!isDark && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) 0f else effectiveShadow * density
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            blurView.outlineAmbientShadowColor = Color.argb(if (isDark) 60 else 38, 0, 0, 0)
-            blurView.outlineSpotShadowColor = Color.argb(if (isDark) 96 else 56, 0, 0, 0)
+            if (isDark) {
+                blurView.outlineAmbientShadowColor = Color.argb(60, 0, 0, 0)
+                blurView.outlineSpotShadowColor = Color.argb(96, 0, 0, 0)
+            } else {
+                blurView.outlineAmbientShadowColor = Color.TRANSPARENT
+                blurView.outlineSpotShadowColor = Color.TRANSPARENT
+            }
         }
     }
 
@@ -798,26 +1159,34 @@ object EvoGlassHelper {
         bottomCornerDp: Float = 0f
     ) {
         val context = blurView.context
+        val blurAllowed = isBlurAllowed(context)
+        val liteMode = PrefsManager(context).liteModeEnabled
         val effectiveMode = when {
+            liteMode -> PrefsManager.GlassBarMode.OFF
             mode == PrefsManager.GlassBarMode.OFF -> PrefsManager.GlassBarMode.OFF
-            mode == PrefsManager.GlassBarMode.BLUR && allowLiveBlur && canUseBarBackdropBlur(context) ->
-                PrefsManager.GlassBarMode.BLUR
-            else -> PrefsManager.GlassBarMode.FROSTED
+            else -> PrefsManager.GlassBarMode.LIQUID_GLASS
         }
+        val useLive = effectiveMode == PrefsManager.GlassBarMode.LIQUID_GLASS && allowLiveBlur && blurAllowed
 
         val density = context.resources.displayMetrics.density
         val fillColor = when (effectiveMode) {
-            PrefsManager.GlassBarMode.BLUR -> when {
-                isIncognito -> Color.argb(148, 28, 22, 42)
-                isDark -> Color.argb(150, 22, 22, 26)
-                else -> Color.argb(156, 246, 248, 252)
-            }
-            PrefsManager.GlassBarMode.FROSTED -> when {
-                isIncognito -> Color.argb(214, 26, 20, 40)
-                isDark -> Color.argb(214, 24, 24, 28)
-                else -> Color.argb(222, 248, 250, 253)
+            PrefsManager.GlassBarMode.LIQUID_GLASS -> if (useLive) {
+                when {
+                    isIncognito && !isDark -> Color.argb(64, 240, 238, 250)
+                    isIncognito -> Color.argb(64, 28, 22, 42)
+                    isDark -> Color.argb(64, 22, 22, 26)
+                    else -> Color.argb(64, 246, 248, 252)
+                }
+            } else {
+                when {
+                    isIncognito && !isDark -> Color.argb(222, 242, 240, 250)
+                    isIncognito -> Color.argb(214, 26, 20, 40)
+                    isDark -> Color.argb(214, 24, 24, 28)
+                    else -> Color.argb(222, 248, 250, 253)
+                }
             }
             PrefsManager.GlassBarMode.OFF -> when {
+                isIncognito && !isDark -> Color.parseColor("#ECEAF4")
                 isIncognito -> Color.parseColor("#1D162B")
                 isDark -> Color.parseColor("#141416")
                 else -> Color.parseColor("#FFFFFF")
@@ -829,11 +1198,11 @@ object EvoGlassHelper {
             Color.argb(if (effectiveMode == PrefsManager.GlassBarMode.OFF) 28 else 36, 0, 0, 0)
         }
 
-        if (effectiveMode == PrefsManager.GlassBarMode.BLUR) {
+        if (useLive) {
             val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
             if (!alreadySetup) {
                 val facade = blurView.setupWith(target, 2f, false)
-                    .setBlurRadius(12f)
+                    .setBlurRadius(25f)
                     .setBlurAutoUpdate(true)
                 if (windowBackground != null) {
                     facade.setFrameClearDrawable(windowBackground)
@@ -842,7 +1211,7 @@ object EvoGlassHelper {
             }
             blurView.setBlurAutoUpdate(true)
             blurView.setBlurEnabled(true)
-            blurView.setBlurRadius(12f)
+            blurView.setBlurRadius(25f)
             blurView.setOverlayColor(Color.TRANSPARENT)
         } else {
             if (blurView.getTag(R.id.tag_blur_initialized) == true) {
@@ -861,13 +1230,12 @@ object EvoGlassHelper {
                     topCornerDp = topCornerDp,
                     bottomCornerDp = bottomCornerDp
                 )
-                PrefsManager.GlassBarMode.BLUR,
-                PrefsManager.GlassBarMode.FROSTED -> makeLiquidGlassDrawable(
+                PrefsManager.GlassBarMode.LIQUID_GLASS -> makeLiquidGlassDrawable(
                     context = context,
                     isDark = isDark,
                     cornerDp = maxOf(topCornerDp, bottomCornerDp),
                     isIncognito = isIncognito,
-                    isLiveBlur = effectiveMode == PrefsManager.GlassBarMode.BLUR,
+                    isLiveBlur = useLive,
                     topCornerDp = topCornerDp,
                     bottomCornerDp = bottomCornerDp
                 )
@@ -930,28 +1298,12 @@ object EvoGlassHelper {
         isDark: Boolean,
         cornerDp: Float = 24f,
         isIncognito: Boolean = false
-    ): Drawable {
+    ): Drawable? {
         if (mode == PrefsManager.GlassBarMode.OFF) {
-            val fill = when {
-                isIncognito -> Color.parseColor("#2A1F40")
-                isDark -> Color.parseColor("#242428")
-                else -> Color.parseColor("#F0F1F5")
-            }
-            val stroke = if (isDark) Color.argb(36, 255, 255, 255) else Color.argb(24, 0, 0, 0)
-            return makeGlassSurface(
-                context = context,
-                isDark = isDark,
-                cornerDp = cornerDp,
-                isIncognito = isIncognito,
-                fillOverride = fill
-            ).also {
-                (it as? GradientDrawable)?.setStroke(
-                    (0.75f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1),
-                    stroke
-                )
-            }
+            return null
         }
         val fill = when {
+            isIncognito && !isDark -> Color.argb(138, 242, 238, 252)
             isIncognito -> Color.argb(92, 54, 40, 84)
             isDark -> Color.argb(88, 255, 255, 255)
             else -> Color.argb(138, 255, 255, 255)
@@ -1302,66 +1654,125 @@ object EvoGlassHelper {
         borderMode: FrostedBackdropView.BorderMode = FrostedBackdropView.BorderMode.ALL,
         accentTintColor: Int? = null
     ) {
+        val prefs = PrefsManager(view.context)
+        val tintedOpaque = if (accentTintColor != null && !isIncognito) {
+            EvoThemeTokens.tintedOpaqueFill(opaqueSurfaceColor, accentTintColor, isDark)
+        } else {
+            opaqueSurfaceColor
+        }
         val solidOpaque = Color.argb(
             255,
-            Color.red(opaqueSurfaceColor),
-            Color.green(opaqueSurfaceColor),
-            Color.blue(opaqueSurfaceColor)
+            Color.red(tintedOpaque),
+            Color.green(tintedOpaque),
+            Color.blue(tintedOpaque)
         )
 
+        val blurAlpha = EvoThemeTokens.blurTintAlpha(prefs)
         val blurTint = when {
-            isIncognito -> Color.argb(44, 34, 24, 56)
-            isDark -> Color.argb(40, 24, 24, 28)
-            else -> Color.argb(38, 255, 255, 255)
+            isIncognito && !isDark -> Color.argb(blurAlpha, 232, 228, 248)
+            isIncognito -> Color.argb(blurAlpha, 34, 24, 56)
+            isDark -> Color.argb(blurAlpha, 24, 24, 28)
+            else -> Color.argb(blurAlpha, 255, 255, 255)
         }
         val blendedBlurTint = if (accentTintColor != null && !isIncognito) {
-            val r = (Color.red(blurTint) * 0.85f + Color.red(accentTintColor) * 0.15f).toInt().coerceIn(0, 255)
-            val g = (Color.green(blurTint) * 0.85f + Color.green(accentTintColor) * 0.15f).toInt().coerceIn(0, 255)
-            val b = (Color.blue(blurTint) * 0.85f + Color.blue(accentTintColor) * 0.15f).toInt().coerceIn(0, 255)
+            val r = (Color.red(blurTint) * 0.80f + Color.red(accentTintColor) * 0.20f).toInt().coerceIn(0, 255)
+            val g = (Color.green(blurTint) * 0.80f + Color.green(accentTintColor) * 0.20f).toInt().coerceIn(0, 255)
+            val b = (Color.blue(blurTint) * 0.80f + Color.blue(accentTintColor) * 0.20f).toInt().coerceIn(0, 255)
             Color.argb(Color.alpha(blurTint), r, g, b)
         } else {
             blurTint
         }
 
         val fallbackTint = when {
+            isIncognito && !isDark -> Color.argb(232, 236, 234, 246)
             isIncognito -> Color.argb(232, 26, 20, 42)
             isDark -> Color.argb(230, 28, 28, 30)
             else -> Color.argb(230, 255, 255, 255)
         }
 
         val borderColor = when {
-            style == PrefsManager.SurfaceStyle.OPAQUE -> {
-                if (isDark || isIncognito) Color.argb(40, 255, 255, 255) else Color.argb(24, 0, 0, 0)
+            style == PrefsManager.SurfaceStyle.OPAQUE && accentTintColor != null && !isIncognito -> {
+                EvoThemeTokens.tintedOpaqueStroke(accentTintColor, isDark)
             }
-            isDark || isIncognito -> Color.argb(54, 255, 255, 255)
-            else -> Color.argb(36, 0, 0, 0)
+            style == PrefsManager.SurfaceStyle.OPAQUE -> {
+                if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(150, 255, 255, 255)
+            }
+            isDark -> Color.parseColor("#20FFFFFF")
+            else -> Color.argb(190, 255, 255, 255)
         }
 
         val windowClear = when {
-            isIncognito -> Color.parseColor("#0A0812")
+            style == PrefsManager.SurfaceStyle.OPAQUE -> solidOpaque
+            isIncognito && !isDark -> Color.parseColor("#E8E8EE")
+            isIncognito -> Color.parseColor("#121118")
             isDark -> Color.BLACK
             else -> Color.parseColor("#F2F2F7")
         }
 
-        val isBlurRequested = style == PrefsManager.SurfaceStyle.BLUR
-        val canHardwareBlur = isBlurRequested &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !isLowRamDevice(view.context) &&
-            !isPowerSaveMode(view.context)
+        val isBlurRequested = style.isBlurLike()
+        val liteMode = prefs.liteModeEnabled
+        val canHardwareBlur = isBlurRequested && isBlurAllowed(view.context)
+        val useOpaqueFallback = style == PrefsManager.SurfaceStyle.OPAQUE || liteMode
+        val useOpaqueInnerGlow = (style == PrefsManager.SurfaceStyle.OPAQUE || useOpaqueFallback) &&
+            prefs.opaqueRimGlowEnabled
+        val opaqueSpec = if (useOpaqueInnerGlow) opaqueInnerGlowSpec(isDark, isIncognito) else null
+
+        val opaqueRingColor = opaqueSpec?.ringColor ?: Color.TRANSPARENT
+        val opaqueTopGlow = opaqueSpec?.topGlowColor ?: Color.TRANSPARENT
+        val opaqueBotGlow = opaqueSpec?.bottomGlowColor ?: Color.TRANSPARENT
+        val opaqueSpecTop = opaqueSpec?.rimTopColor ?: Color.TRANSPARENT
+        val opaqueSpecBot = opaqueSpec?.rimBotColor ?: Color.TRANSPARENT
+        val effectiveBorderColor = when {
+            opaqueSpec != null && accentTintColor != null && !isIncognito ->
+                EvoThemeTokens.tintedOpaqueStroke(accentTintColor, isDark)
+            opaqueSpec != null -> opaqueSpec.rimMidColor
+            else -> borderColor
+        }
 
         view.configureSurface(
             source = if (canHardwareBlur) backdropSource else null,
             blurMode = canHardwareBlur,
             blurRadiusDp = blurRadiusDp,
             saturationBoost = 1.72f,
-            tintOverlayColor = blendedBlurTint,
-            fallbackFillColor = if (style == PrefsManager.SurfaceStyle.OPAQUE) solidOpaque else fallbackTint,
+            tintOverlayColor = if (useOpaqueFallback) Color.TRANSPARENT else blendedBlurTint,
+            fallbackFillColor = if (useOpaqueFallback) solidOpaque else fallbackTint,
             windowClearColor = windowClear,
-            borderColor = borderColor,
-            borderWidthDp = 1f,
+            borderColor = effectiveBorderColor,
+            borderWidthDp = if (useOpaqueInnerGlow) 0.9f else 0.75f,
             borderMode = borderMode,
             topCornerDp = topCornerRadiusDp,
-            bottomCornerDp = bottomCornerRadiusDp
+            bottomCornerDp = bottomCornerRadiusDp,
+            specularTopColor = opaqueSpecTop,
+            specularBottomColor = opaqueSpecBot,
+            opaqueInnerGlowEnabled = useOpaqueInnerGlow,
+            opaqueInnerGlowRingColor = opaqueRingColor,
+            opaqueInnerGlowTopColor = opaqueTopGlow,
+            opaqueInnerGlowBottomColor = opaqueBotGlow
         )
+    }
+
+    fun applyBrandLogoSurface(
+        imageView: ImageView,
+        isDark: Boolean,
+        cornerDp: Float = 8f,
+        padHdp: Float = 6f,
+        padVdp: Float = 3f
+    ) {
+        imageView.imageTintList = null
+        if (isDark) {
+            imageView.background = null
+            imageView.setPadding(0, 0, 0, 0)
+        } else {
+            val d = imageView.resources.displayMetrics.density
+            val padH = (padHdp * d).toInt().coerceAtLeast(1)
+            val padV = (padVdp * d).toInt().coerceAtLeast(1)
+            imageView.setPadding(padH, padV, padH, padV)
+            imageView.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = cornerDp * d
+                setColor(Color.argb(236, 20, 22, 27))
+                setStroke((1f * d).toInt().coerceAtLeast(1), Color.argb(38, 0, 0, 0))
+            }
+        }
     }
 }

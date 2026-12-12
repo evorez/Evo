@@ -21,6 +21,8 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.IconCompat
 import com.evo.evorez.BrowserActivity
+import com.evo.evorez.net.SecureDnsEngine
+import com.evo.evorez.profiles.ProfileManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -75,8 +77,10 @@ object SiteShortcutHelper {
         }
     }
 
-    fun shortcutIdForUrl(safeUrl: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(safeUrl.toByteArray(Charsets.UTF_8))
+    fun shortcutIdForUrl(safeUrl: String, profileId: String = ProfileManager.DEFAULT_PROFILE_ID): String {
+        val cleanProfile = ProfileManager.sanitizeProfileId(profileId)
+        val key = if (cleanProfile == ProfileManager.DEFAULT_PROFILE_ID) safeUrl else "$cleanProfile|$safeUrl"
+        val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
         val hex = digest.joinToString("") { "%02x".format(it) }
         return "site_${hex.take(16)}"
     }
@@ -92,10 +96,18 @@ object SiteShortcutHelper {
         }
     }
 
-    fun buildExplicitSiteIntent(context: Context, safeUrl: String): Intent {
+    fun buildExplicitSiteIntent(
+        context: Context,
+        safeUrl: String,
+        profileId: String = ProfileManager.DEFAULT_PROFILE_ID
+    ): Intent {
+        val cleanProfile = ProfileManager.sanitizeProfileId(profileId)
         return Intent(context, BrowserActivity::class.java).apply {
             action = BrowserActivity.ACTION_OPEN_SHORTCUT_SITE
             putExtra(BrowserActivity.EXTRA_URL, safeUrl)
+            if (cleanProfile != ProfileManager.DEFAULT_PROFILE_ID) {
+                putExtra(ProfileManager.EXTRA_PROFILE_ID, cleanProfile)
+            }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
     }
@@ -105,7 +117,8 @@ object SiteShortcutHelper {
         shortcutId: String,
         label: String,
         safeUrl: String,
-        adaptiveBitmap: Bitmap
+        adaptiveBitmap: Bitmap,
+        profileId: String = ProfileManager.DEFAULT_PROFILE_ID
     ): ShortcutInfoCompat {
         val shortLabel = label.trim().ifBlank { defaultLabelForSite(null, safeUrl) }.take(28)
         val longLabel = label.trim().ifBlank { defaultLabelForSite(null, safeUrl) }.take(64)
@@ -113,7 +126,7 @@ object SiteShortcutHelper {
             .setShortLabel(shortLabel)
             .setLongLabel(longLabel)
             .setIcon(IconCompat.createWithAdaptiveBitmap(adaptiveBitmap))
-            .setIntent(buildExplicitSiteIntent(context, safeUrl))
+            .setIntent(buildExplicitSiteIntent(context, safeUrl, profileId))
             .build()
     }
 
@@ -341,7 +354,7 @@ object SiteShortcutHelper {
 
     private fun fetchBytesBounded(urlStr: String, maxBytes: Int, timeoutMs: Int): ByteArray? {
         return try {
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(urlStr).apply {
                 instanceFollowRedirects = true
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs

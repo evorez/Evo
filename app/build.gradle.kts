@@ -12,7 +12,7 @@ android {
         applicationId = "com.evo.evorez"
         minSdk = 26
         targetSdk = 34
-        val baseVersionCode = 47
+        val baseVersionCode = 7079
         val ciVersionCode = (project.findProperty("evoVersionCode")?.toString()?.toIntOrNull()
             ?: System.getenv("EVO_VERSION_CODE")?.toIntOrNull())
             ?.coerceAtLeast(baseVersionCode)
@@ -41,7 +41,6 @@ android {
         }
         debug {
             signingConfig = signingConfigs.getByName("debug")
-            versionNameSuffix = "-debug"
         }
     }
 
@@ -78,4 +77,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.github.Dimezis:BlurView:version-4.0.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.biometric:biometric:1.1.0")
+    testImplementation("junit:junit:4.13.2")
 }

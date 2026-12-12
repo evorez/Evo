@@ -1,4 +1,5 @@
 package com.evo.evorez.downloads
+import com.evo.evorez.ui.EvoToast
 
 import android.content.Context
 import android.os.Build
@@ -7,6 +8,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.evo.evorez.FastDownloadEngine
+import com.evo.evorez.net.SecureDnsEngine
+import com.evo.evorez.ui.FontManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +42,23 @@ object EvoUpdateChecker {
         val releaseNotes: String
     )
 
+    fun cleanVersionName(context: Context): String {
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    android.content.pm.PackageManager.PackageInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            (info.versionName ?: "0.0.0").replace("-debug", "", ignoreCase = true).trim()
+        } catch (_: Exception) {
+            "2.4.11"
+        }
+    }
+
     fun currentVersionLabel(context: Context): String {
         return try {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -50,7 +70,7 @@ object EvoUpdateChecker {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-            val vName = (info.versionName ?: "0.0.0").removeSuffix("-debug")
+            val vName = (info.versionName ?: "0.0.0").replace("-debug", "", ignoreCase = true).trim()
             val vCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 info.longVersionCode
             } else {
@@ -64,29 +84,29 @@ object EvoUpdateChecker {
     }
 
     fun checkAndPrompt(activity: AppCompatActivity, apkInstallHelper: ApkInstallHelper) {
-        Toast.makeText(activity, "Checking for Evo updates…", Toast.LENGTH_SHORT).show()
+        EvoToast.show(activity, "Checking for Evo updates…", Toast.LENGTH_SHORT)
         activity.lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { fetchLatestRelease() }
             if (activity.isFinishing || activity.isDestroyed) return@launch
 
             result.onFailure { err ->
-                Toast.makeText(
+                EvoToast.show(
                     activity,
                     "Update check failed: ${err.message ?: "Network error"}",
                     Toast.LENGTH_LONG
-                ).show()
+                )
             }
 
             result.onSuccess { release ->
                 if (!isNewerThanInstalled(activity, release)) {
-                    MaterialAlertDialogBuilder(activity)
+                    val upToDateBuilder = MaterialAlertDialogBuilder(activity)
                         .setTitle("Evo is up to date")
                         .setMessage(
                             "Installed: ${currentVersionLabel(activity)}\n" +
                                 "Latest release: ${release.tagName}"
                         )
                         .setPositiveButton(android.R.string.ok, null)
-                        .show()
+                    FontManager.showStyled(upToDateBuilder, activity, "EvoUpdateChecker.UpToDate")
                     return@onSuccess
                 }
 
@@ -103,7 +123,7 @@ object EvoUpdateChecker {
                 val notesPreview = release.releaseNotes.trim().take(360)
                     .let { if (it.isNotEmpty()) "\n\n$it" else "" }
 
-                MaterialAlertDialogBuilder(activity)
+                val updateBuilder = MaterialAlertDialogBuilder(activity)
                     .setTitle("Update available: ${release.tagName}")
                     .setMessage(
                         "Current: ${currentVersionLabel(activity)}\n" +
@@ -115,7 +135,7 @@ object EvoUpdateChecker {
                         downloadAndInstall(activity, release, apkInstallHelper)
                     }
                     .setNegativeButton(android.R.string.cancel, null)
-                    .show()
+                FontManager.showStyled(updateBuilder, activity, "EvoUpdateChecker.UpdateAvailable")
             }
         }
     }
@@ -125,7 +145,7 @@ object EvoUpdateChecker {
         release: ReleaseInfo,
         apkInstallHelper: ApkInstallHelper
     ) {
-        Toast.makeText(activity, "Downloading ${release.apkName}…", Toast.LENGTH_SHORT).show()
+        EvoToast.show(activity, "Downloading ${release.apkName}…", Toast.LENGTH_SHORT)
         activity.lifecycleScope.launch {
             val prep = withContext(Dispatchers.IO) {
                 downloadAndVerify(activity, release)
@@ -133,11 +153,11 @@ object EvoUpdateChecker {
             if (activity.isFinishing || activity.isDestroyed) return@launch
 
             prep.onFailure { err ->
-                Toast.makeText(
+                EvoToast.show(
                     activity,
                     "Update download failed: ${err.message ?: "Error"}",
                     Toast.LENGTH_LONG
-                ).show()
+                )
             }
             prep.onSuccess { item ->
                 apkInstallHelper.requestInstall(item.id)
@@ -147,7 +167,7 @@ object EvoUpdateChecker {
 
     private fun fetchLatestRelease(): Result<ReleaseInfo> {
         return try {
-            val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(LATEST_RELEASE_API).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
                 setRequestProperty("Accept", "application/vnd.github+json")
@@ -224,7 +244,7 @@ object EvoUpdateChecker {
 
     private fun fetchSha256Text(url: String): String? {
         return try {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(url).apply {
                 connectTimeout = 5000
                 readTimeout = 5000
                 setRequestProperty("User-Agent", "Evo-Browser")
@@ -244,7 +264,7 @@ object EvoUpdateChecker {
     private fun downloadAndVerify(context: Context, release: ReleaseInfo): Result<FastDownloadEngine.DownloadItem> {
         val tempFile = File(context.cacheDir, "evo_update_${System.currentTimeMillis()}.apk")
         return try {
-            val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
+            val conn = SecureDnsEngine.openConnection(release.apkUrl, context).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 10000
                 readTimeout = 20000
@@ -301,7 +321,9 @@ object EvoUpdateChecker {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-            val installedName = (info.versionName ?: "0.0.0").removeSuffix("-debug").trim()
+            val installedName = (info.versionName ?: "0.0.0")
+                .replace("-debug", "", ignoreCase = true)
+                .trim()
             val cmp = compareSemVer(release.cleanVersion, installedName)
             if (cmp != 0) return cmp > 0
 

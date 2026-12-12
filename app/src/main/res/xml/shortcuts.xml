@@ -23,4 +23,16 @@
             android:targetClass="com.evo.evorez.LauncherActivity"
             android:targetPackage="com.evo.evorez" />
     </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_theme_light_dark"
+        android:shortcutId="toggle_theme"
+        android:shortcutLongLabel="@string/shortcut_theme_long"
+        android:shortcutShortLabel="@string/shortcut_theme_short">
+        <intent
+            android:action="com.evo.evorez.ACTION_TOGGLE_THEME"
+            android:targetClass="com.evo.evorez.LauncherActivity"
+            android:targetPackage="com.evo.evorez" />
+    </shortcut>
 </shortcuts>

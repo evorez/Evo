@@ -2,21 +2,19 @@ package com.evo.evorez.ui
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
-import androidx.core.graphics.ColorUtils
 import com.evo.evorez.R
 
 /**
- * Toolbar root container that renders a soft 12-16dp outer glow halo in the active theme's
- * accent color behind the opaque search bar / pills without being clipped by child outlines.
+ * Root container for the browser toolbar dock and floating action pills.
+ * Supports vertical drag interception when long-press repositioning is active,
+ * and renders a soft outer white glow in light mode behind dock/floating surfaces.
  */
 class ToolbarGlowFrameLayout @JvmOverloads constructor(
     context: Context,
@@ -24,25 +22,37 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    private var glowEnabled = false
-    private var glowAccentColor = Color.TRANSPARENT
-    private var glowRadiusDp = 14f
+    var isDragInterceptActive: Boolean = false
+    var lastDownRawY: Float = 0f
+        private set
+    var onDragTouchEvent: ((MotionEvent) -> Boolean)? = null
+
+    private var lightOuterGlowEnabled = false
     private var isUnifiedDock = true
     private var isTopLayout = false
     private var dockTopCornerDp = 0f
     private var dockBottomCornerDp = 0f
-
-    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val edgeGradPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val haloPath = Path()
-    private val haloRect = RectF()
-    private val haloRadii = FloatArray(8)
+    private var glowRadiusDp = 12f
 
     private var cachedDockView: View? = null
     private var cachedTabsPill: View? = null
     private var cachedOmniboxPill: View? = null
     private var cachedMenuPill: View? = null
     private var cachedExpandedNav: View? = null
+    private val morphRect = Rect()
+    private val tempRect = RectF()
+    private var lastGlowSignature = 0L
+    private var preDrawAttached = false
+
+    private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+        if (lightOuterGlowEnabled && isShown) {
+            val sig = computeGlowSignature()
+            if (sig != lastGlowSignature) {
+                invalidate()
+            }
+        }
+        true
+    }
 
     init {
         clipChildren = false
@@ -50,23 +60,48 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
         setWillNotDraw(false)
     }
 
-    fun configureGlow(
+    fun configureLightOuterGlow(
         enabled: Boolean,
-        accentColor: Int,
         unifiedDock: Boolean,
         topLayout: Boolean,
         dockTopCornerDp: Float,
         dockBottomCornerDp: Float,
-        radiusDp: Float = 14f
+        radiusDp: Float = 12f
     ) {
-        this.glowEnabled = enabled
-        this.glowAccentColor = accentColor
+        this.lightOuterGlowEnabled = enabled
         this.isUnifiedDock = unifiedDock
         this.isTopLayout = topLayout
         this.dockTopCornerDp = dockTopCornerDp
         this.dockBottomCornerDp = dockBottomCornerDp
         this.glowRadiusDp = radiusDp
+        syncPreDrawObserver()
         invalidate()
+    }
+
+    private fun syncPreDrawObserver() {
+        val shouldAttach = isAttachedToWindow && lightOuterGlowEnabled
+        if (shouldAttach && !preDrawAttached) {
+            viewTreeObserver.addOnPreDrawListener(preDrawListener)
+            preDrawAttached = true
+        } else if (!shouldAttach && preDrawAttached) {
+            if (viewTreeObserver.isAlive) {
+                viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+            }
+            preDrawAttached = false
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        syncPreDrawObserver()
+    }
+
+    override fun onDetachedFromWindow() {
+        if (preDrawAttached && viewTreeObserver.isAlive) {
+            viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+        }
+        preDrawAttached = false
+        super.onDetachedFromWindow()
     }
 
     private fun resolveChildViews() {
@@ -77,130 +112,197 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
         if (cachedExpandedNav == null) cachedExpandedNav = findViewById(R.id.blurExpandedNavRow)
     }
 
+    private fun computeGlowSignature(): Long {
+        resolveChildViews()
+        var h = if (isUnifiedDock) 1L else 2L
+        h = h * 31L + if (isTopLayout) 1L else 0L
+        val views = if (isUnifiedDock) {
+            listOfNotNull(cachedDockView)
+        } else {
+            listOfNotNull(cachedTabsPill, cachedOmniboxPill, cachedMenuPill, cachedExpandedNav)
+        }
+        for (v in views) {
+            var cur: View? = v
+            while (cur != null && cur !== this) {
+                h = h * 31L + cur.visibility
+                h = h * 31L + cur.left
+                h = h * 31L + cur.top
+                h = h * 31L + cur.width
+                h = h * 31L + cur.height
+                h = h * 31L + java.lang.Float.floatToIntBits(cur.translationX)
+                h = h * 31L + java.lang.Float.floatToIntBits(cur.translationY)
+                h = h * 31L + java.lang.Float.floatToIntBits(cur.scaleX)
+                h = h * 31L + java.lang.Float.floatToIntBits(cur.scaleY)
+                h = h * 31L + java.lang.Float.floatToIntBits(cur.alpha)
+                cur = cur.parent as? View
+            }
+            val backdrop = v as? FrostedBackdropView
+            if (backdrop != null && backdrop.copyMorphHitRect(morphRect)) {
+                h = h * 31L + morphRect.left
+                h = h * 31L + morphRect.top
+                h = h * 31L + morphRect.right
+                h = h * 31L + morphRect.bottom
+                h = h * 31L + java.lang.Float.floatToIntBits(backdrop.activeMorphCornerRadiusPx())
+            }
+        }
+        return h
+    }
+
+    private fun mapTargetToThis(target: View, outRect: RectF, outCornerPx: FloatArray): Float {
+        if (target.visibility != View.VISIBLE || target.width <= 0 || target.height <= 0 || target.alpha <= 0.02f) {
+            return 0f
+        }
+        val backdrop = target as? FrostedBackdropView
+        val hasMorph = backdrop?.copyMorphHitRect(morphRect) == true
+        if (hasMorph) {
+            outRect.set(
+                morphRect.left.toFloat(),
+                morphRect.top.toFloat(),
+                morphRect.right.toFloat(),
+                morphRect.bottom.toFloat()
+            )
+        } else {
+            outRect.set(0f, 0f, target.width.toFloat(), target.height.toFloat())
+        }
+        if (outRect.width() <= 0f || outRect.height() <= 0f) return 0f
+
+        var cornerPx = if (hasMorph && backdrop != null) {
+            backdrop.activeMorphCornerRadiusPx().coerceIn(0f, minOf(outRect.width(), outRect.height()) * 0.5f)
+        } else {
+            -1f
+        }
+
+        var effectiveAlpha = 1f
+        var cur: View? = target
+        while (cur != null && cur !== this) {
+            if (cur.visibility != View.VISIBLE || cur.alpha <= 0.02f) {
+                return 0f
+            }
+            effectiveAlpha *= cur.alpha
+            val sx = cur.scaleX
+            val sy = cur.scaleY
+            if (sx != 1f || sy != 1f) {
+                val px = cur.pivotX
+                val py = cur.pivotY
+                outRect.left = px + (outRect.left - px) * sx
+                outRect.right = px + (outRect.right - px) * sx
+                outRect.top = py + (outRect.top - py) * sy
+                outRect.bottom = py + (outRect.bottom - py) * sy
+                if (cornerPx > 0f) {
+                    cornerPx *= minOf(sx, sy)
+                }
+            }
+            outRect.offset(cur.left + cur.translationX, cur.top + cur.translationY)
+            cur = cur.parent as? View
+        }
+        if (cur !== this) return 0f
+        outCornerPx[0] = cornerPx
+        return effectiveAlpha.coerceIn(0f, 1f)
+    }
+
     override fun dispatchDraw(canvas: Canvas) {
-        if (glowEnabled && glowAccentColor != Color.TRANSPARENT && width > 0 && height > 0) {
-            resolveChildViews()
-            drawActiveHalo(canvas)
+        if (lightOuterGlowEnabled && width > 0 && height > 0) {
+            lastGlowSignature = computeGlowSignature()
+            drawLightOuterGlow(canvas)
         }
         super.dispatchDraw(canvas)
     }
 
-    private fun drawActiveHalo(canvas: Canvas) {
+    private fun drawLightOuterGlow(canvas: Canvas) {
         val density = resources.displayMetrics.density
         val radiusPx = glowRadiusDp * density
+        val cornerHolder = FloatArray(1)
+
         if (isUnifiedDock) {
             val dock = cachedDockView ?: return
-            if (dock.visibility != View.VISIBLE || dock.width <= 0 || dock.height <= 0) return
+            val effectiveAlpha = mapTargetToThis(dock, tempRect, cornerHolder)
+            if (effectiveAlpha <= 0.02f) return
 
-            val left = dock.left.toFloat()
-            val top = dock.top.toFloat()
-            val right = dock.right.toFloat()
-            val bottom = dock.bottom.toFloat()
-
-            if (dockTopCornerDp == 0f && dockBottomCornerDp == 0f) {
-                // Flush full-width edge bar: smooth gradient halo extending 14dp toward the page.
-                val startColor = ColorUtils.setAlphaComponent(glowAccentColor, 118)
-                val midColor = ColorUtils.setAlphaComponent(glowAccentColor, 44)
-                if (isTopLayout) {
-                    edgeGradPaint.shader = LinearGradient(
-                        0f, bottom, 0f, bottom + radiusPx,
-                        intArrayOf(startColor, midColor, Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.42f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    canvas.drawRect(left, bottom, right, bottom + radiusPx, edgeGradPaint)
-                } else {
-                    edgeGradPaint.shader = LinearGradient(
-                        0f, top, 0f, top - radiusPx,
-                        intArrayOf(startColor, midColor, Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.42f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    canvas.drawRect(left, top - radiusPx, right, top, edgeGradPaint)
-                }
+            val maxAlpha = (150 * effectiveAlpha).toInt().coerceIn(0, 255)
+            val morphCornerPx = cornerHolder[0]
+            if (morphCornerPx >= 0f) {
+                EvoGlassHelper.drawRoundedWhiteOuterGlow(
+                    canvas = canvas,
+                    left = tempRect.left,
+                    top = tempRect.top,
+                    right = tempRect.right,
+                    bottom = tempRect.bottom,
+                    topCornerPx = morphCornerPx,
+                    bottomCornerPx = morphCornerPx,
+                    radiusPx = radiusPx,
+                    maxAlpha = maxAlpha
+                )
+            } else if (dockTopCornerDp == 0f && dockBottomCornerDp == 0f) {
+                EvoGlassHelper.drawEdgeWhiteOuterGlow(
+                    canvas = canvas,
+                    left = tempRect.left,
+                    top = tempRect.top,
+                    right = tempRect.right,
+                    bottom = tempRect.bottom,
+                    isTopEdge = isTopLayout,
+                    radiusPx = radiusPx,
+                    maxAlpha = maxAlpha
+                )
             } else {
-                drawRoundedOuterHalo(
+                val maxHalf = minOf(tempRect.width(), tempRect.height()) * 0.5f
+                val topPx = if (dockTopCornerDp >= 900f) maxHalf else (dockTopCornerDp * density).coerceAtMost(maxHalf)
+                val bottomPx = if (dockBottomCornerDp >= 900f) maxHalf else (dockBottomCornerDp * density).coerceAtMost(maxHalf)
+                EvoGlassHelper.drawRoundedWhiteOuterGlow(
                     canvas = canvas,
-                    left = left,
-                    top = top,
-                    right = right,
-                    bottom = bottom,
-                    topCornerPx = dockTopCornerDp * density,
-                    bottomCornerPx = dockBottomCornerDp * density,
+                    left = tempRect.left,
+                    top = tempRect.top,
+                    right = tempRect.right,
+                    bottom = tempRect.bottom,
+                    topCornerPx = topPx,
+                    bottomCornerPx = bottomPx,
                     radiusPx = radiusPx,
-                    maxAlpha = 92
+                    maxAlpha = maxAlpha
                 )
             }
-        } else {
-            val rPx = 24f * density
-            val bottomCorner = if (isTopLayout) rPx else dockBottomCornerDp * density
-            val topCorner = if (isTopLayout) dockTopCornerDp * density else rPx
-            val pills = listOfNotNull(cachedTabsPill, cachedOmniboxPill, cachedMenuPill, cachedExpandedNav)
-            for (pill in pills) {
-                if (pill.visibility != View.VISIBLE || pill.width <= 0 || pill.height <= 0) continue
-                // Compute pill bounds relative to ToolbarGlowFrameLayout
-                var pLeft = pill.left.toFloat()
-                var pTop = pill.top.toFloat()
-                var cur = pill.parent as? View
-                while (cur != null && cur !== this) {
-                    pLeft += cur.left + cur.translationX
-                    pTop += cur.top + cur.translationY
-                    cur = cur.parent as? View
-                }
-                val isNavRow = pill === cachedExpandedNav
-                drawRoundedOuterHalo(
-                    canvas = canvas,
-                    left = pLeft,
-                    top = pTop,
-                    right = pLeft + pill.width,
-                    bottom = pTop + pill.height,
-                    topCornerPx = if (isNavRow) rPx else topCorner,
-                    bottomCornerPx = if (isNavRow) rPx else bottomCorner,
-                    radiusPx = radiusPx,
-                    maxAlpha = if (pill === cachedOmniboxPill) 98 else 78
-                )
+            return
+        }
+
+        val pills = listOfNotNull(cachedTabsPill, cachedOmniboxPill, cachedMenuPill, cachedExpandedNav)
+        for (pill in pills) {
+            val effectiveAlpha = mapTargetToThis(pill, tempRect, cornerHolder)
+            if (effectiveAlpha <= 0.02f) continue
+
+            val morphCornerPx = cornerHolder[0]
+            val cornerPx = if (morphCornerPx >= 0f) {
+                morphCornerPx
+            } else {
+                minOf(tempRect.width(), tempRect.height()) * 0.5f
             }
+            val maxAlpha = (150 * effectiveAlpha).toInt().coerceIn(0, 255)
+            EvoGlassHelper.drawRoundedWhiteOuterGlow(
+                canvas = canvas,
+                left = tempRect.left,
+                top = tempRect.top,
+                right = tempRect.right,
+                bottom = tempRect.bottom,
+                topCornerPx = cornerPx,
+                bottomCornerPx = cornerPx,
+                radiusPx = radiusPx,
+                maxAlpha = maxAlpha
+            )
         }
     }
 
-    private fun drawRoundedOuterHalo(
-        canvas: Canvas,
-        left: Float,
-        top: Float,
-        right: Float,
-        bottom: Float,
-        topCornerPx: Float,
-        bottomCornerPx: Float,
-        radiusPx: Float,
-        maxAlpha: Int
-    ) {
-        val steps = 12
-        val strokeW = (radiusPx / 5.5f).coerceAtLeast(2f)
-        haloPaint.strokeWidth = strokeW
-
-        for (i in 0 until steps) {
-            val t = i.toFloat() / (steps - 1).toFloat()
-            val expand = t * radiusPx
-            val alpha = (maxAlpha * (1f - t) * (1f - t)).toInt().coerceIn(0, 255)
-            if (alpha <= 0) continue
-            haloPaint.color = ColorUtils.setAlphaComponent(glowAccentColor, alpha)
-
-            val tR = if (topCornerPx > 0f) topCornerPx + expand else 0f
-            val bR = if (bottomCornerPx > 0f) bottomCornerPx + expand else 0f
-            haloRadii[0] = tR; haloRadii[1] = tR
-            haloRadii[2] = tR; haloRadii[3] = tR
-            haloRadii[4] = bR; haloRadii[5] = bR
-            haloRadii[6] = bR; haloRadii[7] = bR
-
-            haloRect.set(
-                left - expand,
-                top - expand,
-                right + expand,
-                bottom + expand
-            )
-            haloPath.reset()
-            haloPath.addRoundRect(haloRect, haloRadii, Path.Direction.CW)
-            canvas.drawPath(haloPath, haloPaint)
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            lastDownRawY = ev.rawY
         }
+        if (isDragInterceptActive) {
+            return true
+        }
+        return super.onInterceptTouchEvent(ev)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (isDragInterceptActive) {
+            onDragTouchEvent?.invoke(event)
+            return true
+        }
+        return super.onTouchEvent(event)
     }
 }

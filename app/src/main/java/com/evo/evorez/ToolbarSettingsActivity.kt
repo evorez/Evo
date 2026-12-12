@@ -1,11 +1,19 @@
 package com.evo.evorez
+import com.evo.evorez.ui.EvoToast
 
+import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -14,11 +22,17 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import com.evo.evorez.databinding.ActivityToolbarSettingsBinding
-import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.EvoThemeTokens
+import com.evo.evorez.ui.FontManager
+import com.evo.evorez.ui.SettingsDesign
+import com.evo.evorez.ui.SettingsLivePreviewRenderer
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlin.math.roundToInt
 
 class ToolbarSettingsActivity : AppCompatActivity() {
 
@@ -26,7 +40,35 @@ class ToolbarSettingsActivity : AppCompatActivity() {
     private lateinit var prefs: PrefsManager
     private var isBindingState = false
 
+    private val barPositionListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
+        if (key == PrefsManager.KEY_BROWSER_BAR_LAYOUT ||
+            key == PrefsManager.KEY_SWAP_TABS_AND_MENU ||
+            key == PrefsManager.KEY_SHOW_TOOLBAR_LABELS ||
+            key == PrefsManager.KEY_SHOW_MENU_SHEET_LABELS ||
+            key == PrefsManager.KEY_OPAQUE_RIM_GLOW_ENABLED ||
+            key == PrefsManager.KEY_EVO_BLUR_TRANSPARENCY ||
+            key == PrefsManager.KEY_TAB_BAR_PLACEMENT ||
+            key == PrefsManager.KEY_TAB_BAR_PROGRESS_STYLE ||
+            key == PrefsManager.KEY_APP_FONT ||
+            key == "bar_style" ||
+            key == "glass_bar_mode" ||
+            key == "bottom_search_bar_surface_style" ||
+            key == "glass_tint_mode" ||
+            key == "accent_theme" ||
+            key == "theme_mode"
+        ) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    bindInitialState()
+                    applyVisualTheme()
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        FontManager.installFactory(this)
         prefs = PrefsManager(this)
         prefs.applyTheme()
         super.onCreate(savedInstanceState)
@@ -38,105 +80,160 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         bindInitialState()
         applyVisualTheme()
         setupListeners()
+        prefs.registerListener(barPositionListener)
+    }
+
+    override fun onDestroy() {
+        prefs.unregisterListener(barPositionListener)
+        super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        bindInitialState()
+        applyVisualTheme()
+        FontManager.applyToViewTree(window.decorView, this)
     }
 
     private fun applySystemBarInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.toolbarSettingsRoot) { _, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            binding.toolbarSettingsRoot.updatePadding(
-                left = bars.left,
-                top = bars.top,
-                right = bars.right
-            )
-            binding.toolbarSettingsScroll.updatePadding(bottom = bars.bottom)
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.toolbarSettingsRoot)
+        SettingsDesign.applyEdgeToEdgeInsets(
+            root = binding.toolbarSettingsRoot,
+            topAppBar = binding.toolbarTopBar,
+            scrollTarget = binding.toolbarSettingsScroll
+        )
     }
 
     private fun applyVisualTheme() {
-        val isNight = when (prefs.themeMode) {
-            PrefsManager.ThemeMode.DARK -> true
-            PrefsManager.ThemeMode.LIGHT -> false
-            PrefsManager.ThemeMode.SYSTEM -> {
-                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-            }
-        }
-        val bg = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
-        val primaryText = if (isNight) Color.WHITE else Color.BLACK
-        val secondaryText = if (isNight) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
-        val dividerColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        val isNight = theme.isNight
         val accent = prefs.accentTheme
+        val btnBg = EvoThemeTokens.accentColor(accent, isNight, adaptiveDarkShift = false)
 
-        window.decorView.setBackgroundColor(bg)
-        binding.toolbarSettingsRoot.setBackgroundColor(bg)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isNight
-            isAppearanceLightNavigationBars = !isNight
-        }
-
-        binding.cardToolbarLayoutStyle.background = EvoGlassHelper.makeGlassSurface(
-            context = this,
-            isDark = isNight,
-            cornerDp = 22f
-        )
-        binding.cardToolbarScrollBehavior.background = EvoGlassHelper.makeGlassSurface(
-            context = this,
-            isDark = isNight,
-            cornerDp = 22f
+        SettingsDesign.applyChrome(
+            activity = this,
+            root = binding.toolbarSettingsRoot,
+            topAppBar = binding.toolbarTopBar,
+            titleView = binding.tvToolbarTitle,
+            backButton = binding.btnToolbarBack,
+            theme = theme
         )
 
-        EvoGlassHelper.applyTextAndIconTheme(
-            root = binding.toolbarSettingsContentColumn,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            dividerColor = dividerColor
-        )
+        binding.toolbarPreviewCard.cardToolbarLivePreview.background =
+            SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardToolbarLayoutStyle.background = SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardThreeDotsToolbar.background = SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardToolbarScrollBehavior.background = SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardTabBarSettings.background = SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardFullscreenVideo.background = SettingsDesign.makeSectionContainer(this, theme)
 
-        val btnBg = when (accent) {
-            PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
-            PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
-            PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
-            PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
-            PrefsManager.AccentTheme.BLACK_WHITE -> if (isNight) Color.WHITE else Color.parseColor("#1C1C1E")
-        }
+        SettingsDesign.applyHierarchy(
+            binding.toolbarSettingsContentColumn,
+            theme,
+            skipIds = setOf(R.id.cardToolbarLivePreview)
+        )
+        binding.toolbarPreviewCard.tvPreviewHeader.setTextColor(theme.secondaryText)
 
-        val toggleBg = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.argb(42, Color.red(btnBg), Color.green(btnBg), Color.blue(btnBg)), Color.TRANSPARENT)
-        )
-        val toggleFg = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(btnBg, primaryText)
-        )
-        val toggleStroke = ColorStateList.valueOf(dividerColor)
-        listOf<MaterialButtonToggleGroup>(
-            binding.toggleBarLayout,
-            binding.toggleGlassBarMode,
-            binding.toggleBarStyle,
-            binding.toggleScrollToolbarMode,
-            binding.togglePopupVideoMode
-        ).forEach { group ->
-            for (i in 0 until group.childCount) {
-                val btn = group.getChildAt(i) as? MaterialButton ?: continue
-                btn.backgroundTintList = toggleBg
-                btn.setTextColor(toggleFg)
-                btn.strokeColor = toggleStroke
-            }
+        updateBarStyleRadioCards(isNight = isNight, accentColor = btnBg)
+        updateLivePreviewCard(animated = false)
+    }
+
+    private fun isNightTheme(): Boolean = when (prefs.themeMode) {
+        PrefsManager.ThemeMode.DARK -> true
+        PrefsManager.ThemeMode.LIGHT -> false
+        PrefsManager.ThemeMode.SYSTEM -> {
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
         }
     }
 
-    private fun updateGlassBarDesc() {
-        val supported = EvoGlassHelper.canUseBarBackdropBlur(this)
-        binding.tvGlassBarDesc.setText(
-            if (prefs.glassBarMode == PrefsManager.GlassBarMode.BLUR && !supported) {
-                R.string.pref_glass_bar_fallback_desc
-            } else {
-                R.string.pref_glass_bar_desc
+    private fun activeAccentColorForUi(isNight: Boolean): Int =
+        EvoThemeTokens.accentColor(prefs.accentTheme, isNight, adaptiveDarkShift = false)
+
+    private fun updateBarStyleRadioCards(isNight: Boolean, accentColor: Int) {
+        val density = resources.displayMetrics.density
+        val floatingSelected = prefs.barStyle == PrefsManager.BarStyle.FLOATING
+        val dockSelected = prefs.barStyle == PrefsManager.BarStyle.DOCK
+
+        val unselectedFill = if (isNight) Color.argb(20, 255, 255, 255) else Color.argb(14, 0, 0, 0)
+        val unselectedStroke = if (isNight) Color.argb(40, 255, 255, 255) else Color.argb(28, 0, 0, 0)
+        val selectedFill = Color.argb(34, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+
+        fun styleCard(card: LinearLayout, selected: Boolean) {
+            card.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 16f * density
+                setColor(if (selected) selectedFill else unselectedFill)
+                setStroke(
+                    ((if (selected) 1.5f else 1f) * density).roundToInt().coerceAtLeast(1),
+                    if (selected) accentColor else unselectedStroke
+                )
             }
+        }
+
+        styleCard(binding.cardStyleFloating, floatingSelected)
+        styleCard(binding.cardStyleDock, dockSelected)
+
+        val checkIconTint = if (isNight && prefs.accentTheme == PrefsManager.AccentTheme.BLACK_WHITE) {
+            Color.BLACK
+        } else {
+            Color.WHITE
+        }
+
+        fun styleRadio(outer: FrameLayout, check: View, selected: Boolean) {
+            outer.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                if (selected) {
+                    setColor(accentColor)
+                    setStroke(0, Color.TRANSPARENT)
+                } else {
+                    setColor(Color.TRANSPARENT)
+                    setStroke((1.5f * density).roundToInt().coerceAtLeast(1), unselectedStroke)
+                }
+            }
+            check.visibility = if (selected) View.VISIBLE else View.GONE
+            if (check is android.widget.ImageView) {
+                check.imageTintList = ColorStateList.valueOf(checkIconTint)
+            }
+        }
+
+        styleRadio(binding.radioFloatingOuter, binding.radioFloatingCheck, floatingSelected)
+        styleRadio(binding.radioDockOuter, binding.radioDockCheck, dockSelected)
+
+        // Wireframe diagrams inside cards
+        val frameStroke = if (isNight) Color.argb(56, 255, 255, 255) else Color.argb(46, 0, 0, 0)
+        val frameBg = if (isNight) Color.argb(36, 0, 0, 0) else Color.argb(20, 0, 0, 0)
+        listOf(binding.diagramFloatingBox, binding.diagramDockBox).forEach { box ->
+            box.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 8f * density
+                setColor(frameBg)
+                setStroke((1f * density).roundToInt().coerceAtLeast(1), frameStroke)
+            }
+        }
+        binding.diagramFloatingPill.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 999f
+            setColor(if (floatingSelected) accentColor else unselectedStroke)
+        }
+        binding.diagramDockBar.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            val r = 6f * density
+            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            setColor(if (dockSelected) accentColor else unselectedStroke)
+        }
+    }
+
+    private fun updateLivePreviewCard(animated: Boolean) {
+        val theme = SettingsDesign.resolveTheme(this, prefs)
+        val isDock = prefs.barStyle == PrefsManager.BarStyle.DOCK
+        SettingsLivePreviewRenderer.render(
+            context = this,
+            prefs = prefs,
+            preview = binding.toolbarPreviewCard,
+            theme = theme,
+            animated = animated,
+            showExtraWidgets = true,
+            badgeOverride = getString(if (isDock) R.string.bar_style_dock else R.string.bar_style_floating)
         )
     }
 
@@ -159,33 +256,25 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             PrefsManager.BrowserBarLayout.TOP -> binding.toggleBarLayout.check(R.id.btnBarTop)
         }
 
-        if (prefs.bottomSearchBarStyle == PrefsManager.SurfaceStyle.OPAQUE) {
-            binding.toggleGlassBarMode.check(R.id.btnGlassOff)
-        } else {
-            when (prefs.glassBarMode) {
-                PrefsManager.GlassBarMode.OFF -> binding.toggleGlassBarMode.check(R.id.btnGlassBlur)
-                PrefsManager.GlassBarMode.FROSTED -> binding.toggleGlassBarMode.check(R.id.btnGlassFrosted)
-                PrefsManager.GlassBarMode.BLUR -> binding.toggleGlassBarMode.check(R.id.btnGlassBlur)
-            }
-        }
-        updateGlassBarDesc()
-
-        when (prefs.barStyle) {
-            PrefsManager.BarStyle.FLOATING -> binding.toggleBarStyle.check(R.id.btnBarStyleFloating)
-            PrefsManager.BarStyle.DOCK -> binding.toggleBarStyle.check(R.id.btnBarStyleDock)
-        }
-
         when (prefs.scrollToolbarMode) {
             PrefsManager.ScrollToolbarMode.MINIMIZE -> binding.toggleScrollToolbarMode.check(R.id.btnScrollMinimize)
             PrefsManager.ScrollToolbarMode.HIDE -> binding.toggleScrollToolbarMode.check(R.id.btnScrollHide)
             PrefsManager.ScrollToolbarMode.OFF -> binding.toggleScrollToolbarMode.check(R.id.btnScrollOff)
         }
 
-        when (prefs.popupVideoMode) {
-            PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER -> binding.togglePopupVideoMode.check(R.id.btnPopupInApp)
-            PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT -> binding.togglePopupVideoMode.check(R.id.btnPopupSystemPip)
+        binding.switchAutoMinimizeIdle.isChecked = prefs.autoMinimizeToolbarIdle
+        binding.switchSwapTabsAndMenu.isChecked = prefs.swapTabsAndMenu
+        binding.switchShowMenuLabels.isChecked = prefs.showMenuSheetLabels
+        when (prefs.tabBarPlacement) {
+            PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarTop)
+            PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarBottom)
+            PrefsManager.TabBarPlacement.LEFT_VERTICAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarLeft)
+            PrefsManager.TabBarPlacement.RIGHT_VERTICAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarRight)
         }
-
+        when (prefs.tabBarProgressStyle) {
+            PrefsManager.TabBarProgressStyle.RAINBOW -> binding.toggleTabBarProgressStyle.check(R.id.btnTabProgressRainbow)
+            PrefsManager.TabBarProgressStyle.ACCENT -> binding.toggleTabBarProgressStyle.check(R.id.btnTabProgressAccent)
+        }
         binding.switchAutoFullscreenSites.isChecked = prefs.autoFullscreenAppModeEnabled
         updateAutoFullscreenSummary()
 
@@ -202,34 +291,20 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 R.id.btnBarTop -> PrefsManager.BrowserBarLayout.TOP
                 else -> PrefsManager.BrowserBarLayout.COMPACT
             }
+            updateLivePreviewCard(animated = true)
         }
 
-        binding.toggleGlassBarMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            when (checkedId) {
-                R.id.btnGlassOff -> {
-                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.OPAQUE
-                    prefs.glassBarMode = PrefsManager.GlassBarMode.OFF
-                }
-                R.id.btnGlassBlur -> {
-                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.BLUR
-                    prefs.glassBarMode = PrefsManager.GlassBarMode.BLUR
-                }
-                else -> {
-                    prefs.bottomSearchBarStyle = PrefsManager.SurfaceStyle.BLUR
-                    prefs.glassBarMode = PrefsManager.GlassBarMode.FROSTED
-                }
+        val selectBarStyle: (PrefsManager.BarStyle) -> Unit = { selected ->
+            if (prefs.barStyle != selected) {
+                prefs.barStyle = selected
             }
-            updateGlassBarDesc()
+            val night = isNightTheme()
+            val accentColor = activeAccentColorForUi(night)
+            updateBarStyleRadioCards(isNight = night, accentColor = accentColor)
+            updateLivePreviewCard(animated = true)
         }
-
-        binding.toggleBarStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.barStyle = when (checkedId) {
-                R.id.btnBarStyleDock -> PrefsManager.BarStyle.DOCK
-                else -> PrefsManager.BarStyle.FLOATING
-            }
-        }
+        binding.cardStyleFloating.setOnClickListener { selectBarStyle(PrefsManager.BarStyle.FLOATING) }
+        binding.cardStyleDock.setOnClickListener { selectBarStyle(PrefsManager.BarStyle.DOCK) }
 
         binding.toggleScrollToolbarMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
@@ -240,12 +315,44 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             }
         }
 
-        binding.togglePopupVideoMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.popupVideoMode = when (checkedId) {
-                R.id.btnPopupSystemPip -> PrefsManager.PopupVideoMode.SYSTEM_PIP_ON_EXIT
-                else -> PrefsManager.PopupVideoMode.IN_APP_MINIPLAYER
+        binding.switchAutoMinimizeIdle.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.autoMinimizeToolbarIdle = isChecked
             }
+        }
+
+        binding.switchSwapTabsAndMenu.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.swapTabsAndMenu = isChecked
+                updateLivePreviewCard(animated = true)
+            }
+        }
+
+        binding.switchShowMenuLabels.setOnCheckedChangeListener { _, isChecked ->
+            if (!isBindingState) {
+                prefs.showMenuSheetLabels = isChecked
+                updateLivePreviewCard(animated = true)
+            }
+        }
+
+        binding.toggleTabBarPlacement.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.tabBarPlacement = when (checkedId) {
+                R.id.btnTabBarTop -> PrefsManager.TabBarPlacement.TOP_HORIZONTAL
+                R.id.btnTabBarLeft -> PrefsManager.TabBarPlacement.LEFT_VERTICAL
+                R.id.btnTabBarRight -> PrefsManager.TabBarPlacement.RIGHT_VERTICAL
+                else -> PrefsManager.TabBarPlacement.BOTTOM_HORIZONTAL
+            }
+            updateLivePreviewCard(animated = true)
+        }
+
+        binding.toggleTabBarProgressStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
+            prefs.tabBarProgressStyle = when (checkedId) {
+                R.id.btnTabProgressRainbow -> PrefsManager.TabBarProgressStyle.RAINBOW
+                else -> PrefsManager.TabBarProgressStyle.ACCENT
+            }
+            updateLivePreviewCard(animated = false)
         }
 
         binding.switchAutoFullscreenSites.setOnCheckedChangeListener { _, isChecked ->
@@ -283,7 +390,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 val target = sites[which]
                 prefs.removeAutoFullscreenHost(target)
                 updateAutoFullscreenSummary()
-                Toast.makeText(this, "Removed $target", Toast.LENGTH_SHORT).show()
+                EvoToast.show(this, "Removed $target", Toast.LENGTH_SHORT)
                 showManageAutoFullscreenSitesDialog()
             }
         }
@@ -292,9 +399,9 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             prefs.resetAutoFullscreenAllowlist()
             prefs.autoFullscreenExcludedHosts = emptySet()
             updateAutoFullscreenSummary()
-            Toast.makeText(this, "Fullscreen sites reset to defaults", Toast.LENGTH_SHORT).show()
+            EvoToast.show(this, "Fullscreen sites reset to defaults", Toast.LENGTH_SHORT)
         }
-        builder.show()
+        FontManager.showStyled(builder, this, "ToolbarSettingsActivity.AutoFullscreenSites")
     }
 
     private fun showAddAutoFullscreenSiteDialog() {
@@ -312,7 +419,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
         container.addView(input)
 
-        MaterialAlertDialogBuilder(this)
+        val builder = MaterialAlertDialogBuilder(this)
             .setTitle("Add Fullscreen Site")
             .setMessage("Exact host and subdomains will enter app-mode fullscreen over HTTPS.")
             .setView(container)
@@ -321,15 +428,15 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 if (added != null) {
                     prefs.setAutoFullscreenSiteExcluded(added, false)
                     updateAutoFullscreenSummary()
-                    Toast.makeText(this, "Added $added", Toast.LENGTH_SHORT).show()
+                    EvoToast.show(this, "Added $added", Toast.LENGTH_SHORT)
                     showManageAutoFullscreenSitesDialog()
                 } else {
-                    Toast.makeText(this, "Enter a valid domain (e.g. youtube.com)", Toast.LENGTH_SHORT).show()
+                    EvoToast.show(this, "Enter a valid domain (e.g. youtube.com)", Toast.LENGTH_SHORT)
                 }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ ->
                 showManageAutoFullscreenSitesDialog()
             }
-            .show()
+        FontManager.showStyled(builder, this, "ToolbarSettingsActivity.AddFullscreenSite")
     }
 }
