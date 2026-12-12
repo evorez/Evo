@@ -73,6 +73,7 @@
     <string name="privacy_section_cookies_clear">Cookies &amp; Clear on Exit</string>
     <string name="privacy_section_https_links">HTTPS &amp; App Links</string>
     <string name="privacy_section_passwords_profiles">Passwords &amp; Profiles</string>
+    <string name="accent_obsidian">Obsidian Crimson</string>
     <string name="accent_blue">Evo Blue</string>
     <string name="accent_red">Red</string>
     <string name="accent_green">Green</string>

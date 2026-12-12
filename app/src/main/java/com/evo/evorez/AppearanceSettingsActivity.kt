@@ -174,6 +174,15 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         val active = prefs.accentTheme
         val monoColor = if (theme.isNight) Color.parseColor("#E5E7EB") else Color.parseColor("#181A20")
         SettingsDesign.styleCircularSwatch(
+            ringView = binding.swatchObsidianRing,
+            dotView = binding.swatchObsidianDot,
+            checkView = binding.swatchObsidianCheck,
+            labelView = binding.swatchObsidianLabel,
+            swatchColor = Color.parseColor("#FF1744"),
+            isSelected = active == PrefsManager.AccentTheme.OBSIDIAN_CRIMSON,
+            theme = theme
+        )
+        SettingsDesign.styleCircularSwatch(
             ringView = binding.swatchBlueRing,
             dotView = binding.swatchBlueDot,
             checkView = binding.swatchBlueCheck,
@@ -304,6 +313,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
                 applyVisualTheme()
             }
         }
+        binding.swatchObsidian.setOnClickListener { selectAccent(PrefsManager.AccentTheme.OBSIDIAN_CRIMSON) }
         binding.swatchBlue.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_BLUE) }
         binding.swatchRed.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_RED) }
         binding.swatchGreen.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_GREEN) }

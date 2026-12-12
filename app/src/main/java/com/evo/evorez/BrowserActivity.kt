@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -99,6 +100,7 @@ import kotlin.math.roundToInt
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -461,6 +463,66 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
             } catch (_: Throwable) {
             }
+        }
+    }
+
+    /**
+     * M3 — renderer crash/OOM recovery.
+     *
+     * A WebView whose renderer has gone can never run again: it is detached
+     * and destroyed, then the tab's WebView is rebuilt by [ensureTabWebView].
+     * The active tab is rebuilt and reloaded immediately; background tabs stay
+     * lazy and rebuild on switch. The tab, its URL, group and saved state are
+     * preserved — no tab is silently dropped.
+     *
+     * Returns true so the system does not kill the process
+     * (see WebViewClient.onRenderProcessGone).
+     */
+    private fun handleRendererGone(tab: BrowserTab, deadWebView: WebView?, didCrash: Boolean): Boolean {
+        val dead = deadWebView
+        // Callback from an already-replaced or already-closed WebView: cleanup only.
+        if (dead != null && dead !== tab.webView) {
+            destroyDeadWebView(dead)
+            return true
+        }
+        if (tabs.none { it === tab }) {
+            dead?.let { destroyDeadWebView(it) }
+            return true
+        }
+
+        tab.webView = null
+        if (dead != null) destroyDeadWebView(dead)
+
+        if (tab === activeTab() && !isFinishing && !isDestroyed) {
+            val fresh = ensureTabWebView(tab)
+            // Mirror switchToTab: home tabs keep an invisible WebView (the
+            // start page is a native overlay); web tabs come back visible.
+            val showWeb = !tab.isHome
+            fresh.visibility = if (showWeb) View.VISIBLE else View.INVISIBLE
+            fresh.isClickable = showWeb
+            fresh.isFocusable = showWeb
+            fresh.isFocusableInTouchMode = showWeb
+            if (showWeb) fresh.bringToFront()
+            attachWebViewScrollAndTouchHandlers(fresh, tab)
+            syncWebViewRendererPriorities()
+            if (showWeb) {
+                val reason = if (didCrash) "Page crashed — reloading" else "Page was unloaded — reloading"
+                EvoToast.show(this, reason, Toast.LENGTH_SHORT)
+            }
+        }
+        schedulePersistTabs()
+        return true
+    }
+
+    private fun destroyDeadWebView(dead: WebView) {
+        VideoJsBridge.detachFromWebView(dead)
+        runCatching { dead.webChromeClient = null }
+        runCatching { dead.webViewClient = WebViewClient() }
+        runCatching { dead.stopLoading() }
+        runCatching { binding.webContainer.removeView(dead) }
+        mainHandler.post {
+            runCatching { dead.removeAllViews() }
+            runCatching { dead.destroy() }
         }
     }
 
@@ -2104,6 +2166,36 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (activeWv != null && !bgAllowed) {
             VideoJsBridge.pauseAll(activeWv, caller = "BrowserActivity.onStop")
         }
+    }
+
+    /**
+     * M3 — memory pressure management.
+     *
+     * On pressure levels that may precede process death, the tab session is
+     * flushed to disk immediately instead of waiting for the debounce, and
+     * regenerable tab-switcher thumbnails for background tabs are dropped.
+     * Cookies, history and page state are never touched; renderer memory is
+     * reclaimed by the existing renderer-priority policy
+     * (see syncWebViewRendererPriorities).
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> {
+                persistTabsNow()
+                tabs.forEach { tab -> if (tab !== activeTab()) tab.thumbnail = null }
+            }
+            level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> persistTabsNow()
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                tabs.forEach { tab -> if (tab !== activeTab()) tab.thumbnail = null }
+            }
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        persistTabsNow()
+        tabs.forEach { tab -> if (tab !== activeTab()) tab.thumbnail = null }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -6712,6 +6804,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
 
         wv.webViewClient = object : WebViewClient() {
+            // M3 — renderer crash recovery: the dead WebView is destroyed and
+            // the tab is kept (URL, group, saved state). Returning true stops
+            // the system from killing the process for this crash.
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean = handleRendererGone(tabRef, view, detail?.didCrash() == true)
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 if (tabRef.webView !== view) return
                 val previousHost = tabRef.currentHost
@@ -14034,8 +14134,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val meta = when (item.status) {
             FastDownloadEngine.Status.QUEUED -> "Queued…"
             FastDownloadEngine.Status.PROBING -> item.errorMessage.ifBlank { "Connecting…" }
-            FastDownloadEngine.Status.DOWNLOADING ->
-                "${item.threadsUsed}x · ${formatBytes(item.speedBytesPerSec)}/s · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)} ($pct%)"
+            FastDownloadEngine.Status.DOWNLOADING -> {
+                val base =
+                    "${item.threadsUsed}x · ${formatBytes(item.speedBytesPerSec)}/s · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)} ($pct%)"
+                val eta = item.etaSeconds?.let { " · ${formatEtaSeconds(it)} left" } ?: ""
+                base + eta
+            }
             FastDownloadEngine.Status.COMPLETED ->
                 "${item.category.label} · ${formatBytes(item.totalBytes)} · Completed"
             FastDownloadEngine.Status.PAUSED ->
@@ -14154,7 +14258,24 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
 
         card.addView(actionsRow)
+
+        // M5 — expose the real SHA-256 recorded while saving: long-press a
+        // completed download to copy it for manual checksum verification.
+        if (item.status == FastDownloadEngine.Status.COMPLETED && item.sha256.isNotBlank()) {
+            card.setOnLongClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("SHA-256", item.sha256))
+                EvoToast.show(this, "SHA-256 copied", Toast.LENGTH_SHORT)
+                true
+            }
+        }
         return card
+    }
+
+    private fun formatEtaSeconds(seconds: Long): String = when {
+        seconds >= 3600 -> "${seconds / 3600}h ${(seconds % 3600) / 60}m"
+        seconds >= 60 -> "${seconds / 60}m ${seconds % 60}s"
+        else -> "${seconds}s"
     }
 
     private fun makeEmptyStateText(msg: String, color: Int, density: Float): TextView {

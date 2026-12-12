@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_primary">#007AFF</color>
-    <color name="brand_primary_dark">#0A84FF</color>
-    <color name="brand_accent">#0A84FF</color>
-    <color name="splash_bg">#000000</color>
+    <!-- Project Obsidian — Red × Obsidian -->
+    <color name="amoled_pure">#000000</color>
+    <color name="obsidian_pure">#09090B</color>
+    <color name="obsidian_graphite">#121214</color>
+    <color name="obsidian_elevated">#1C1C20</color>
+    <color name="evo_crimson">#FF1744</color>
+    <color name="blood_red">#B30024</color>
+    <color name="text_primary_obsidian">#F5F5F5</color>
+    <color name="text_secondary_obsidian">#A1A1AA</color>
+
+    <!-- Brand (Obsidian default) -->
+    <color name="brand_primary">#FF1744</color>
+    <color name="brand_primary_dark">#B30024</color>
+    <color name="brand_accent">#FF1744</color>
+    <color name="splash_bg">#09090B</color>
 
     <!-- Evo Light theme -->
     <color name="surface_bg_light">#F2F2F7</color>
@@ -12,12 +23,12 @@
     <color name="text_primary_light">#000000</color>
     <color name="text_secondary_light">#6E6E73</color>
 
-    <!-- Evo Dark theme -->
-    <color name="surface_bg_dark">#000000</color>
-    <color name="surface_card_dark">#1C1C1E</color>
-    <color name="surface_stroke_dark">#2C2C2E</color>
-    <color name="text_primary_dark">#FFFFFF</color>
-    <color name="text_secondary_dark">#8E8E93</color>
+    <!-- Evo Dark theme (Obsidian) -->
+    <color name="surface_bg_dark">#09090B</color>
+    <color name="surface_card_dark">#121214</color>
+    <color name="surface_stroke_dark">#1C1C20</color>
+    <color name="text_primary_dark">#F5F5F5</color>
+    <color name="text_secondary_dark">#A1A1AA</color>
 
     <!-- Minimal top-right pill -->
     <color name="pill_bg">#881C1C1E</color>

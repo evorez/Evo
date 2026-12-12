@@ -17,11 +17,14 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -372,6 +375,36 @@ class CustomTabActivity : AppCompatActivity() {
         }
 
         webView.webViewClient = object : WebViewClient() {
+            // M3 — renderer crash recovery: rebuild this Custom Tab's WebView
+            // and reload the current URL. Returning true keeps the process
+            // alive (see WebViewClient.onRenderProcessGone).
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                val dead = view ?: return true
+                runCatching { binding.customTabWebContainer.removeView(dead) }
+                val isCurrent = ::webView.isInitialized && dead === webView
+                if (isCurrent && (isFinishing || isDestroyed)) {
+                    // Activity is going away: onDestroy() destroys this WebView
+                    // itself — destroying it here would break that cleanup path.
+                    return true
+                }
+                Handler(Looper.getMainLooper()).post { runCatching { dead.destroy() } }
+                if (isCurrent) {
+                    setupWebView()
+                    val reload = currentUrl
+                    if (reload.isNotBlank()) {
+                        runCatching { webView.loadUrl(reload) }
+                        val reason =
+                            if (detail?.didCrash() == true) "Page crashed — reloading"
+                            else "Page was unloaded — reloading"
+                        EvoToast.show(this@CustomTabActivity, reason, Toast.LENGTH_SHORT)
+                    }
+                }
+                return true
+            }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 isLoadingPage = true
@@ -528,6 +561,16 @@ class CustomTabActivity : AppCompatActivity() {
                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                 val tempWebView = WebView(this@CustomTabActivity)
                 tempWebView.webViewClient = object : WebViewClient() {
+                    // M3 — dead popup-transport WebView: discard it and keep
+                    // the process alive; the popup request itself is lost.
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: RenderProcessGoneDetail?
+                    ): Boolean {
+                        runCatching { view?.destroy() }
+                        return true
+                    }
+
                     override fun shouldOverrideUrlLoading(
                         popupView: WebView?,
                         request: WebResourceRequest?
