@@ -98,9 +98,9 @@
 | **M1** | Audit + checkpoint + version `3.0.0-obsidian` | ✅ `17fcff0` |
 | **M2** | Visual Overhaul — wire Obsidian tokens into `EvoThemeTokens`, accent default | ✅ `e5636ea` |
 | **M3** | Core Hardening — renderer crash recovery, `onTrimMemory`, session flush | ✅ `6320f37` |
-| **M4** | Shield — verification pass, remove fabricated `ShieldFacade` | ✅ this commit |
-| **M5** | Downloads — interrupted-download auto-resume, real ETA, SHA-256 copy | ✅ this commit |
-| **M6** | CI verification — `assembleDebug`, tests, APK publish | ⏳ pending |
+| **M4** | Shield — verification pass, remove fabricated `ShieldFacade` | ✅ `e63db97` |
+| **M5** | Downloads — interrupted-download auto-resume, real ETA, SHA-256 copy | ✅ `3d57b49` |
+| **M6** | CI verification — `assembleDebug`, tests, APK publish | ✅ run `48965267608` (success), APK `Evo-v3.0.0-obsidian-vc8438.apk` |
 
 Each milestone = separate commit. No placeholders. No dummy buttons.
 
