@@ -594,9 +594,9 @@
             android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="14dp"
+            android:paddingStart="15.4dp"
             android:paddingTop="0dp"
-            android:paddingEnd="14dp"
+            android:paddingEnd="15.4dp"
             android:paddingBottom="0dp">
 
             <!-- Separate Round Glass Tabs Button -->
@@ -622,13 +622,13 @@
                         android:orientation="horizontal">
 
                         <FrameLayout
-                            android:layout_width="20dp"
-                            android:layout_height="20dp">
+                            android:layout_width="22dp"
+                            android:layout_height="22dp">
 
                             <ImageView
                                 android:id="@+id/ivCompactTabsIcon"
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_tabs"
@@ -644,7 +644,7 @@
                                 android:includeFontPadding="false"
                                 android:text="1"
                                 android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="9sp"
+                                android:textSize="9.9sp"
                                 android:textStyle="bold" />
                         </FrameLayout>
 
@@ -659,7 +659,7 @@
                             android:singleLine="true"
                             android:text="@string/toolbar_label_tabs"
                             android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="11sp"
+                            android:textSize="12.1sp"
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
@@ -709,8 +709,8 @@
                                 android:includeFontPadding="false"
                                 android:inputType="textUri"
                                 android:maxLines="1"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp"
+                                android:paddingTop="4.4dp"
+                                android:paddingBottom="4.4dp"
                                 android:saveEnabled="false"
                                 android:selectAllOnFocus="true"
                                 android:singleLine="true"
@@ -728,8 +728,8 @@
                                 android:focusable="false"
                                 android:gravity="center"
                                 android:includeFontPadding="false"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp"
+                                android:paddingTop="4.4dp"
+                                android:paddingBottom="4.4dp"
                                 android:singleLine="true"
                                 android:textColor="?android:attr/textColorPrimary"
                                 android:textSize="14.2sp"
@@ -743,13 +743,13 @@
                             android:layout_gravity="start|center_vertical"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:paddingStart="6dp"
-                            android:paddingTop="4dp"
-                            android:paddingBottom="4dp">
+                            android:paddingStart="6.6dp"
+                            android:paddingTop="4.4dp"
+                            android:paddingBottom="4.4dp">
 
                             <FrameLayout
                                 android:id="@+id/btnShield"
-                                android:layout_width="40dp"
+                                android:layout_width="44dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:clickable="true"
@@ -758,11 +758,11 @@
 
                                 <ImageView
                                     android:id="@+id/ivShield"
-                                    android:layout_width="21dp"
-                                    android:layout_height="21dp"
+                                    android:layout_width="23.1dp"
+                                    android:layout_height="23.1dp"
                                     android:layout_gravity="center"
                                     android:contentDescription="@null"
-                                    android:padding="2dp"
+                                    android:padding="2.2dp"
                                     android:src="@drawable/ic_shield"
                                     android:tag="keep"
                                     app:tint="#10B981" />
@@ -776,14 +776,14 @@
                                     android:layout_marginEnd="1dp"
                                     android:tag="keep"
                                     android:textColor="#10B981"
-                                    android:textSize="8sp"
+                                    android:textSize="8.8sp"
                                     android:visibility="gone" />
                             </FrameLayout>
 
                             <ImageView
                                 android:id="@+id/ivOmniboxIcon"
-                                android:layout_width="13.7dp"
-                                android:layout_height="13.7dp"
+                                android:layout_width="15.1dp"
+                                android:layout_height="15.1dp"
                                 android:layout_marginStart="2dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_lock"
@@ -798,17 +798,17 @@
                             android:layout_gravity="end|center_vertical"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="5dp"
-                            android:paddingBottom="4dp">
+                            android:paddingTop="4.4dp"
+                            android:paddingEnd="5.5dp"
+                            android:paddingBottom="4.4dp">
 
                             <ImageButton
                                 android:id="@+id/btnUrlClear"
-                                android:layout_width="40dp"
+                                android:layout_width="44dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_clear_list"
-                                android:padding="9.5dp"
+                                android:padding="10.5dp"
                                 android:src="@drawable/ic_close"
                                 android:tag="secondary"
                                 android:visibility="gone"
@@ -816,11 +816,11 @@
 
                             <ImageButton
                                 android:id="@+id/btnOmniboxPaste"
-                                android:layout_width="40dp"
+                                android:layout_width="44dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_paste"
-                                android:padding="9.5dp"
+                                android:padding="10.5dp"
                                 android:src="@drawable/ic_paste"
                                 android:tag="secondary"
                                 android:visibility="gone"
@@ -828,11 +828,11 @@
 
                             <ImageButton
                                 android:id="@+id/btnVoiceSearch"
-                                android:layout_width="40dp"
+                                android:layout_width="44dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_voice_search"
-                                android:padding="9.5dp"
+                                android:padding="10.5dp"
                                 android:src="@drawable/ic_mic"
                                 android:tag="secondary"
                                 android:visibility="gone"
@@ -840,22 +840,22 @@
 
                             <ImageButton
                                 android:id="@+id/btnOmniboxShare"
-                                android:layout_width="40dp"
+                                android:layout_width="44dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/browser_share"
-                                android:padding="9.5dp"
+                                android:padding="10.5dp"
                                 android:src="@drawable/ic_share"
                                 android:tag="secondary"
                                 app:tint="?android:attr/textColorSecondary" />
 
                             <ImageButton
                                 android:id="@+id/btnBrowserReload"
-                                android:layout_width="40dp"
+                                android:layout_width="44dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/menu_refresh"
-                                android:padding="9.5dp"
+                                android:padding="10.5dp"
                                 android:src="@drawable/ic_refresh"
                                 android:tag="secondary"
                                 app:tint="?android:attr/textColorSecondary" />
@@ -894,8 +894,8 @@
 
                         <ImageView
                             android:id="@+id/ivCompactMenuIcon"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_more_horiz"
                             app:tint="?android:attr/textColorPrimary" />
@@ -911,7 +911,7 @@
                             android:singleLine="true"
                             android:text="@string/toolbar_label_menu"
                             android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="11sp"
+                            android:textSize="12.1sp"
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
@@ -934,8 +934,8 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
+                android:paddingTop="4.4dp"
+                android:paddingBottom="4.4dp">
 
                 <FrameLayout
                     android:id="@+id/btnNavBarTabs"
@@ -955,13 +955,13 @@
                         android:orientation="horizontal">
 
                         <FrameLayout
-                            android:layout_width="20dp"
-                            android:layout_height="20dp">
+                            android:layout_width="22dp"
+                            android:layout_height="22dp">
 
                             <ImageView
                                 android:id="@+id/ivNavBarTabsIcon"
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_tabs"
@@ -977,7 +977,7 @@
                                 android:includeFontPadding="false"
                                 android:text="1"
                                 android:textColor="?android:attr/textColorPrimary"
-                                android:textSize="9sp"
+                                android:textSize="9.9sp"
                                 android:textStyle="bold" />
                         </FrameLayout>
 
@@ -992,7 +992,7 @@
                             android:singleLine="true"
                             android:text="@string/toolbar_label_tabs"
                             android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="10.5sp"
+                            android:textSize="11.6sp"
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
@@ -1016,8 +1016,8 @@
 
                         <ImageView
                             android:id="@+id/ivNavBarForwardIcon"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_forward"
                             app:tint="?android:attr/textColorPrimary" />
@@ -1033,7 +1033,7 @@
                             android:singleLine="true"
                             android:text="@string/toolbar_label_forward"
                             android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="10.5sp"
+                            android:textSize="11.6sp"
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
@@ -1057,8 +1057,8 @@
 
                         <ImageView
                             android:id="@+id/ivNavBarHomeIcon"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_home"
                             app:tint="?android:attr/textColorPrimary" />
@@ -1074,7 +1074,7 @@
                             android:singleLine="true"
                             android:text="@string/toolbar_label_home"
                             android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="10.5sp"
+                            android:textSize="11.6sp"
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
@@ -1098,8 +1098,8 @@
 
                         <ImageView
                             android:id="@+id/ivNavBarMenuIcon"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_more_horiz"
                             app:tint="?android:attr/textColorPrimary" />
@@ -1115,7 +1115,7 @@
                             android:singleLine="true"
                             android:text="@string/toolbar_label_menu"
                             android:textColor="?android:attr/textColorPrimary"
-                            android:textSize="10.5sp"
+                            android:textSize="11.6sp"
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
@@ -1129,7 +1129,7 @@
         <!-- Edge Handle to Restore Auto-Hidden Navigation Bar -->
         <FrameLayout
             android:id="@+id/btnBarEdgeHandle"
-            android:layout_width="112dp"
+            android:layout_width="123.2dp"
             android:layout_height="48dp"
             android:layout_gravity="bottom|center_horizontal"
             android:clickable="true"
