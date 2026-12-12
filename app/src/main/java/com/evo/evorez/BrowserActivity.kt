@@ -5900,6 +5900,22 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         return small
     }
 
+    /**
+     * Android WebView's default UA carries WebView markers ("; wv", "Version/4.0")
+     * that sites sniff to detect embedded browsers. GitHub's login page withholds
+     * its modern sign-in enhancements ("Continue with Google/Apple", passkey UI)
+     * from detected WebViews, and Google's OAuth endpoint answers a WebView UA
+     * with 403 disallowed_useragent. Evo is a full browser: present a clean
+     * Chrome-style UA on the mobile default.
+     */
+    private fun cleanWebViewUserAgent(raw: String): String {
+        if (raw.isEmpty()) return raw
+        return raw
+            .replace(Regex("""\s*;\s*wv\b"""), "")
+            .replace(Regex("""\bVersion/[\d.]+\s*"""), "")
+            .trim()
+    }
+
     private fun buildDesktopChromeUa(systemUa: String): String {
         if (desktopUserAgentCache.isNotEmpty()) return desktopUserAgentCache
         val chromeVer = Regex("""Chrome/([\d.]+)""").find(systemUa)?.groupValues?.getOrNull(1)
@@ -5940,7 +5956,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val targetUa = if (desktopEnabled) {
             buildDesktopChromeUa(defaultSystemUa)
         } else {
-            defaultSystemUa
+            cleanWebViewUserAgent(defaultSystemUa)
         }
         if (targetUa.isNotBlank() && settings.userAgentString != targetUa) {
             settings.userAgentString = targetUa
@@ -6740,6 +6756,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
             WebSettingsCompat.setSafeBrowsingEnabled(wv.settings, true)
+        }
+        // Expose WebAuthn (PublicKeyCredential) so passkey UI and sites'
+        // capability-gated sign-in enhancements (e.g. GitHub's Google/Apple
+        // block) render; Evo is a browser, so use the browser support mode.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            WebSettingsCompat.setWebAuthenticationSupport(
+                wv.settings,
+                WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER
+            )
         }
 
         val dark = isDarkUi()
