@@ -177,7 +177,8 @@ class PrefsManager(context: Context) {
         SECURE_DNS,
         CUSTOMIZE_START_PAGE,
         THEME_TOGGLE,
-        PROFILES
+        PROFILES,
+        TIME_MACHINE
     }
 
     enum class GlassMode {
@@ -1745,7 +1746,8 @@ class PrefsManager(context: Context) {
             SheetTileId.SITE_SETTINGS,
             SheetTileId.SECURE_DNS,
             SheetTileId.CUSTOMIZE_START_PAGE,
-            SheetTileId.THEME_TOGGLE
+            SheetTileId.THEME_TOGGLE,
+            SheetTileId.TIME_MACHINE
         )
         private const val KEY_SHEET_MAIN_ORDER = "sheet_main_order_v1"
         private const val KEY_SHEET_TOOLS_ITEMS = "sheet_tools_folder_v1"

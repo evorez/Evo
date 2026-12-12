@@ -375,4 +375,19 @@
     <string name="media_action_close">Close</string>
     <string name="media_settings_title">Media &amp; playback</string>
     <string name="media_settings_subtitle">Background playback, media controls, and website media rules.</string>
+    <string name="time_machine_title">Time Machine</string>
+    <string name="time_machine_empty">No snapshots yet. Save one to jump back to this exact set of tabs later.</string>
+    <string name="time_machine_save_now">Save snapshot</string>
+    <string name="time_machine_item">%1$s · %2$s · %3$d tabs</string>
+    <string name="time_machine_restore">Restore</string>
+    <string name="time_machine_restore_confirm">Replace your current tabs with “%1$s”? Your current session is saved as an automatic backup first.</string>
+    <string name="time_machine_rename">Rename</string>
+    <string name="time_machine_delete">Delete</string>
+    <string name="time_machine_delete_confirm">Delete snapshot “%1$s”?</string>
+    <string name="time_machine_saved">Snapshot saved to Time Machine</string>
+    <string name="time_machine_restored">Session restored</string>
+    <string name="time_machine_restore_failed">Could not restore that snapshot</string>
+    <string name="time_machine_nothing_to_save">Nothing to snapshot — private-only sessions are never saved</string>
+    <string name="time_machine_default_label">Session</string>
+    <string name="time_machine_auto_backup">Auto backup · before restore</string>
 </resources>
