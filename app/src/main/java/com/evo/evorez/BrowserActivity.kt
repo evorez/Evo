@@ -9008,13 +9008,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             R.id.btnCompactTabs,
             R.id.btnBrowserMenu,
         )
-        val zones = ids.mapNotNull { id ->
-            findViewById<View>(id)?.let { ExpandingTouchDelegate.Zone(it, minPx) }
+        val zones = mutableListOf<ExpandingTouchDelegate.Zone>()
+        for (id in ids) {
+            val view = findViewById<View>(id)
+            if (view != null) {
+                zones.add(ExpandingTouchDelegate.Zone(view, minPx))
+            }
         }
         if (zones.isEmpty()) return
         val delegate = ExpandingTouchDelegate(content, zones)
-        val refresh = {
-            zones.forEach { it.refresh(content) }
+        val refresh: () -> Unit = {
+            for (zone in zones) {
+                zone.refresh(content)
+            }
             content.touchDelegate = delegate
         }
         content.viewTreeObserver.addOnGlobalLayoutListener { refresh() }
