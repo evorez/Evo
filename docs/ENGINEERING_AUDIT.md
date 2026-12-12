@@ -37,12 +37,12 @@
 |---------|--------|----------|
 | Multi-tab | ✅ Implemented | `BrowserTab`, tab strip, ViewPager2 |
 | Session restoration | ✅ Implemented | `TabSessionStore` (JSON + WebView state, MAX 20 tabs) |
-| Crash recovery | ⚠️ Partial | `CrashLogger` exists; renderer crash recovery needs verification |
-| Lazy tab loading | ⚠️ Partial | Lazy WebView restore mentioned in release notes; needs audit |
-| Background suspension | ❌ Missing | No tab hibernation / freezing logic found |
-| Memory pressure | ❌ Missing | No `onTrimMemory` handling in `BrowserActivity` |
-| Recently closed + undo | ⚠️ Partial | `PendingClosedTab` exists; undo UX needs verification |
-| Process-death recovery | ⚠️ Partial | `onSaveInstanceState` + `TabSessionStore`; needs hardening |
+| Crash recovery | ✅ Implemented (M3) | `WebViewClient.onRenderProcessGone` in `BrowserActivity` + `CustomTabActivity`: dead WebView destroyed, tab/URL/state preserved, active tab rebuilt via `ensureTabWebView` (commit `6320f37`) |
+| Lazy tab loading | ✅ Verified | `ensureTabWebView` creates the WebView on demand and restores state/URL on switch |
+| Background suspension | ✅ Verified | `syncWebViewRendererPriorities`: background tabs → `RENDERER_PRIORITY_BOUND` + waive-when-not-visible; active/media → `IMPORTANT` |
+| Memory pressure | ✅ Implemented (M3) | `onTrimMemory` flushes session at `UI_HIDDEN`+ and drops regenerable thumbnails at `RUNNING_CRITICAL`+; `onLowMemory` same (commit `6320f37`) |
+| Recently closed + undo | ✅ Verified | `PendingClosedTab` + undo banner with expiry (`finalizePendingClosedTab`) |
+| Process-death recovery | ✅ Implemented | `persistTabsNow()` in `onStop` + early flush in `onTrimMemory`; `TabSessionStore` restore in `onCreate` |
 | Permissions | ✅ Implemented | WebView permission handling in `BrowserActivity` |
 | Navigation reliability | ✅ Implemented | Back/forward, pull-to-refresh, find-in-page |
 
@@ -50,12 +50,12 @@
 | Feature | Status | Evidence |
 |---------|--------|----------|
 | Ad/tracker blocking | ✅ Implemented | `AdBlockEngine` (EasyList + EasyPrivacy + Via filters), ServiceWorker intercept |
-| HTTPS-only | ⚠️ Partial | `PrefsManager` has HTTPS pref; enforcement needs verification |
+| HTTPS-only | ✅ Verified (M4) | 3-layer enforcement: `shouldInterceptRequest` blocks `http://` subresources, `shouldOverrideUrlLoading` upgrades main frame + one-time `promptAllowInsecureHttpOnce` exception (`sessionAllowedHttpHosts`), omnibox input upgraded. Opt-in pref, default off |
 | Tracking param removal | ✅ Implemented | `utm_*`, `fbclid`, `gclid` stripping in `BrowserActivity` |
 | Per-site controls | ✅ Implemented | Per-site shield toggle, custom filter domains |
 | Cookie management | ✅ Implemented | `CookieManager`, 3rd-party cookie block pref |
 | Popup/redirect protection | ✅ Implemented | Popup blocker, external redirect prompt |
-| Privacy stats | ⚠️ Risk | `incrementTotalBlockedLifetimeBy` exists — must ensure stats are **real counts**, never fabricated |
+| Privacy stats | ✅ Verified (M4) | Real counts only: session `AtomicInteger` + lifetime pref, incremented exclusively in `recordBlockedRequest` (actual intercept hits). Panel telemetry reads real rule counts (`getTotalRuleCount`) and real update timestamps. "Saved" bytes is an arithmetic estimate (count × 4.3 KB avg), not a measured value |
 | Secure DNS | ✅ Implemented | `SecureDnsEngine` DoH (AdGuard, Cloudflare, Google, Quad9) |
 | Private browsing | ✅ Implemented | Incognito tabs, clear-on-exit |
 
@@ -76,7 +76,7 @@
 | Edge-to-edge | ✅ Implemented | `configureWindow()`, transparent bars |
 | Floating bottom bar | ✅ Implemented | Capsule + dock styles |
 | Glassmorphism | ✅ Implemented | `EvoGlassHelper` (1778 LOC), `FrostedBackdropView` |
-| Obsidian tokens | ❌ Missing | **This directive** — Red × Obsidian not yet wired into runtime |
+| Obsidian tokens | ✅ Implemented (M2) | `OBSIDIAN_CRIMSON` accent default, `EvoThemeTokens` Obsidian surface helpers, `ObsidianTheme` + `colors.xml` palette (commit `e5636ea`) |
 | Typography/spacing | ⚠️ Partial | `FontManager`, `SettingsDesign` exist; Obsidian consistency needed |
 
 ---
@@ -93,16 +93,22 @@
 
 ## 4. Phase I Execution Plan (Milestones)
 
-| Milestone | Scope | Buildable |
-|-----------|-------|-----------|
-| **M1** | Audit + checkpoint + version `3.0.0-obsidian` | ✅ |
-| **M2** | Visual Overhaul — wire Obsidian tokens into `EvoThemeTokens`, dark defaults, homepage minimal | ✅ |
-| **M3** | Core Hardening — `onTrimMemory`, renderer crash recovery, recently-closed undo, process-death | ✅ |
-| **M4** | Shield — real stats, HTTPS-only enforcement, per-site report | ✅ |
-| **M5** | Downloads — SHA-256 verify, process-death resume, diagnostics | ✅ |
-| **M6** | CI verification — `assembleDebug`, tests, APK publish | ✅ |
+| Milestone | Scope | Status |
+|-----------|-------|--------|
+| **M1** | Audit + checkpoint + version `3.0.0-obsidian` | ✅ `17fcff0` |
+| **M2** | Visual Overhaul — wire Obsidian tokens into `EvoThemeTokens`, accent default | ✅ `e5636ea` |
+| **M3** | Core Hardening — renderer crash recovery, `onTrimMemory`, session flush | ✅ `6320f37` |
+| **M4** | Shield — verification pass, remove fabricated `ShieldFacade` | ✅ this commit |
+| **M5** | Downloads — SHA-256 verify, process-death resume, diagnostics | ⏳ pending |
+| **M6** | CI verification — `assembleDebug`, tests, APK publish | ⏳ pending |
 
 Each milestone = separate commit. No placeholders. No dummy buttons.
+
+M4 notes: removed `obsidian/shield/ShieldFacade.kt` — its hardcoded
+`isEnabled() = true` and `defaultStatus()` (all flags true regardless of
+prefs) were fabricated protection claims with no callers. The real Shield
+path is the direct `AdBlockEngine`/`SecureDnsEngine`/`PrefsManager` calls
+documented above.
 
 ---
 
