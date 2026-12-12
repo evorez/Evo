@@ -157,52 +157,6 @@
                     android:orientation="horizontal">
 
                     <LinearLayout
-                        android:id="@+id/swatchObsidian"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:minHeight="48dp"
-                        android:orientation="vertical"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
-
-                        <FrameLayout
-                            android:id="@+id/swatchObsidianRing"
-                            android:layout_width="40dp"
-                            android:layout_height="40dp"
-                            android:padding="4dp">
-
-                            <View
-                                android:id="@+id/swatchObsidianDot"
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent" />
-
-                            <ImageView
-                                android:id="@+id/swatchObsidianCheck"
-                                android:layout_width="15dp"
-                                android:layout_height="15dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_check"
-                                android:tag="keep"
-                                android:visibility="gone" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:id="@+id/swatchObsidianLabel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
-                            android:maxLines="1"
-                            android:text="Obsidian"
-                            android:textSize="11.5sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
                         android:id="@+id/swatchBlue"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"

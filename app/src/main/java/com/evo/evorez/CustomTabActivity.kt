@@ -1000,7 +1000,7 @@ class CustomTabActivity : AppCompatActivity() {
         val headerPrimary = if (isHeaderLight) Color.parseColor("#111216") else Color.parseColor("#F5F6FA")
         val headerSecondary = if (isHeaderLight) Color.parseColor("#545864") else Color.parseColor("#B6BCC8")
 
-        binding.customTabRoot.setBackgroundColor(if (dark) Color.BLACK else Color.parseColor("#F2F2F7"))
+        binding.customTabRoot.setBackgroundColor(if (dark) Color.BLACK else Color.WHITE)
         binding.customTabHeaderCard.setBackgroundColor(headerBg)
         binding.tvCustomTabTitle.setTextColor(headerPrimary)
         binding.tvCustomTabUrl.setTextColor(headerSecondary)

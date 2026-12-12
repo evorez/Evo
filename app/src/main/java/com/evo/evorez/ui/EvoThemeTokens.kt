@@ -25,26 +25,6 @@ object EvoThemeTokens {
     const val FALLBACK_SCRIM_ALPHA = 242
     const val LIVE_GLASS_TINT_ALPHA = 64 // 25% tint -> 75% optical glass transparency
 
-    // ── Project Obsidian tokens (Red × Obsidian) ──────────────────────
-    // Single source of truth lives in ObsidianTheme; mirrored here for
-    // zero-coupling access from legacy UI code.
-    const val OBSIDIAN_PURE = 0xFF09090B.toInt()       // #09090B
-    const val OBSIDIAN_GRAPHITE = 0xFF121214.toInt()   // #121214
-    const val OBSIDIAN_ELEVATED = 0xFF1C1C20.toInt()   // #1C1C20
-    const val OBSIDIAN_CRIMSON = 0xFFFF1744.toInt()    // #FF1744
-    const val OBSIDIAN_TEXT_PRIMARY = 0xFFF5F5F5.toInt()   // #F5F5F5
-    const val OBSIDIAN_TEXT_SECONDARY = 0xFFA1A1AA.toInt() // #A1A1AA
-
-    fun isObsidian(prefs: PrefsManager): Boolean =
-        prefs.accentTheme == PrefsManager.AccentTheme.OBSIDIAN_CRIMSON
-
-    /** Obsidian surface for dark chrome. Pure AMOLED black for backgrounds. */
-    fun obsidianSurface(isDark: Boolean): Int =
-        if (isDark) OBSIDIAN_PURE else Color.WHITE
-
-    fun obsidianElevated(isDark: Boolean): Int =
-        if (isDark) OBSIDIAN_GRAPHITE else Color.parseColor("#F2F2F7")
-
     data class GlassSurfacePalette(
         val scrimColor: Int,
         val liveTintColor: Int,
@@ -283,8 +263,7 @@ object EvoThemeTokens {
     ): Int {
         if (!adaptiveDarkShift) {
             return when (accent) {
-                PrefsManager.AccentTheme.OBSIDIAN_CRIMSON -> Color.parseColor("#FF1744")
-                PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
+                    PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor("#FF3B30")
                 PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor("#34C759")
                 PrefsManager.AccentTheme.BLACK_PURPLE -> Color.parseColor("#AF52DE")
                 PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor("#0A84FF")
@@ -292,7 +271,6 @@ object EvoThemeTokens {
             }
         }
         return when (accent) {
-            PrefsManager.AccentTheme.OBSIDIAN_CRIMSON -> Color.parseColor("#FF1744")
             PrefsManager.AccentTheme.BLACK_BLUE -> Color.parseColor(if (isDark) "#0A84FF" else "#007AFF")
             PrefsManager.AccentTheme.BLACK_RED -> Color.parseColor(if (isDark) "#FF453A" else "#FF3B30")
             PrefsManager.AccentTheme.BLACK_GREEN -> Color.parseColor(if (isDark) "#30D158" else "#34C759")

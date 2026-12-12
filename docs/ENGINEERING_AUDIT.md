@@ -76,7 +76,7 @@
 | Edge-to-edge | ✅ Implemented | `configureWindow()`, transparent bars |
 | Floating bottom bar | ✅ Implemented | Capsule + dock styles |
 | Glassmorphism | ✅ Implemented | `EvoGlassHelper` (1778 LOC), `FrostedBackdropView` |
-| Obsidian tokens | ✅ Implemented (M2) | `OBSIDIAN_CRIMSON` accent default, `EvoThemeTokens` Obsidian surface helpers, `ObsidianTheme` + `colors.xml` palette (commit `e5636ea`) |
+| Obsidian tokens | ✅ M2 → adjusted M7 | M2 wired tokens; per user direction M7 removed the Obsidian accent option (classic Red/Purple/Blue/Green/Mono remain, default back to Evo Blue), Dark theme = AMOLED `#000000`, Light = `#FFFFFF` |
 | Typography/spacing | ⚠️ Partial | `FontManager`, `SettingsDesign` exist; Obsidian consistency needed |
 
 ---
@@ -101,6 +101,7 @@
 | **M4** | Shield — verification pass, remove fabricated `ShieldFacade` | ✅ `e63db97` |
 | **M5** | Downloads — interrupted-download auto-resume, real ETA, SHA-256 copy | ✅ `3d57b49` |
 | **M6** | CI verification — `assembleDebug`, tests, APK publish | ✅ run `48965267608` (success), APK `Evo-v3.0.0-obsidian-vc8438.apk` |
+| **M7** | User-directed theme polish: Dark = AMOLED `#000000`, Light = `#FFFFFF`, Obsidian accent option removed | ✅ this commit |
 
 Each milestone = separate commit. No placeholders. No dummy buttons.
 

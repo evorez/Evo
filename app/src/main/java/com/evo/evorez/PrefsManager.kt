@@ -20,7 +20,6 @@ class PrefsManager(context: Context) {
     }
 
     enum class AccentTheme {
-        OBSIDIAN_CRIMSON,
         BLACK_RED,
         BLACK_GREEN,
         BLACK_PURPLE,
@@ -604,8 +603,8 @@ class PrefsManager(context: Context) {
 
     var accentTheme: AccentTheme
         get() {
-            val raw = prefs.getString(KEY_ACCENT_THEME, AccentTheme.OBSIDIAN_CRIMSON.name)
-            return AccentTheme.entries.firstOrNull { it.name == raw } ?: AccentTheme.OBSIDIAN_CRIMSON
+            val raw = prefs.getString(KEY_ACCENT_THEME, AccentTheme.BLACK_BLUE.name)
+            return AccentTheme.entries.firstOrNull { it.name == raw } ?: AccentTheme.BLACK_BLUE
         }
         set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value.name).apply()
 
