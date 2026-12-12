@@ -14134,8 +14134,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val meta = when (item.status) {
             FastDownloadEngine.Status.QUEUED -> "Queued…"
             FastDownloadEngine.Status.PROBING -> item.errorMessage.ifBlank { "Connecting…" }
-            FastDownloadEngine.Status.DOWNLOADING ->
-                "${item.threadsUsed}x · ${formatBytes(item.speedBytesPerSec)}/s · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)} ($pct%)"
+            FastDownloadEngine.Status.DOWNLOADING -> {
+                val base =
+                    "${item.threadsUsed}x · ${formatBytes(item.speedBytesPerSec)}/s · ${formatBytes(item.downloadedBytes)} / ${formatBytes(item.totalBytes)} ($pct%)"
+                val eta = item.etaSeconds?.let { " · ${formatEtaSeconds(it)} left" } ?: ""
+                base + eta
+            }
             FastDownloadEngine.Status.COMPLETED ->
                 "${item.category.label} · ${formatBytes(item.totalBytes)} · Completed"
             FastDownloadEngine.Status.PAUSED ->
@@ -14254,7 +14258,24 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
 
         card.addView(actionsRow)
+
+        // M5 — expose the real SHA-256 recorded while saving: long-press a
+        // completed download to copy it for manual checksum verification.
+        if (item.status == FastDownloadEngine.Status.COMPLETED && item.sha256.isNotBlank()) {
+            card.setOnLongClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("SHA-256", item.sha256))
+                EvoToast.show(this, "SHA-256 copied", Toast.LENGTH_SHORT)
+                true
+            }
+        }
         return card
+    }
+
+    private fun formatEtaSeconds(seconds: Long): String = when {
+        seconds >= 3600 -> "${seconds / 3600}h ${(seconds % 3600) / 60}m"
+        seconds >= 60 -> "${seconds / 60}m ${seconds % 60}s"
+        else -> "${seconds}s"
     }
 
     private fun makeEmptyStateText(msg: String, color: Int, density: Float): TextView {

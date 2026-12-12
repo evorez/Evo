@@ -64,11 +64,11 @@
 |---------|--------|----------|
 | Persistent queue | ✅ Implemented | Room `DownloadEntity`, `FastDownloadEngine` queue |
 | Pause/resume | ✅ Implemented | Range requests, multi-connection |
-| Progress/speed/ETA | ✅ Implemented | `DownloadPerfLogger`, notification helper |
+| Progress/speed/ETA | ✅ Implemented (M5) | Progress/speed in manager card + notification; real ETA via `DownloadItem.etaSeconds` (measured speed, null when unknown — never fabricated) |
 | Auto retry | ✅ Implemented | Exponential backoff, adaptive throttling |
 | Background | ✅ Implemented | `DownloadWorker` foreground service |
-| SHA-256 | ⚠️ Partial | `MessageDigest` imported; verification flow needs verification |
-| Process-death recovery | ⚠️ Partial | Room persistence exists; resume-after-kill needs verification |
+| SHA-256 | ✅ Verified (M5) | Hash computed during save (`saveTempToDownloads` streams into digest) and persisted per item; APK updates verified against published release checksums (`EvoUpdateChecker`, mismatch → failure); long-press a completed download copies the stored hash for manual verification |
+| Process-death recovery | ✅ Implemented (M5) | Queue JSON load parks in-flight items as PAUSED; `resumeInterrupted` re-queues only process-death-interrupted items (user-paused/failed untouched), resumes from persisted byte offsets via Range, re-attaches `DownloadWorker` |
 
 ### Visual Overhaul
 | Feature | Status | Evidence |
@@ -99,7 +99,7 @@
 | **M2** | Visual Overhaul — wire Obsidian tokens into `EvoThemeTokens`, accent default | ✅ `e5636ea` |
 | **M3** | Core Hardening — renderer crash recovery, `onTrimMemory`, session flush | ✅ `6320f37` |
 | **M4** | Shield — verification pass, remove fabricated `ShieldFacade` | ✅ this commit |
-| **M5** | Downloads — SHA-256 verify, process-death resume, diagnostics | ⏳ pending |
+| **M5** | Downloads — interrupted-download auto-resume, real ETA, SHA-256 copy | ✅ this commit |
 | **M6** | CI verification — `assembleDebug`, tests, APK publish | ⏳ pending |
 
 Each milestone = separate commit. No placeholders. No dummy buttons.

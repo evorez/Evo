@@ -104,7 +104,23 @@ object FastDownloadEngine {
         val contentUri: String = "",
         val errorMessage: String = "",
         val createdAt: Long = System.currentTimeMillis()
-    )
+    ) {
+        /**
+         * Estimated seconds remaining, derived from the measured download
+         * speed. Null when the speed or total size is unknown — never
+         * fabricated.
+         */
+        val etaSeconds: Long?
+            get() = when {
+                status != Status.DOWNLOADING -> null
+                speedBytesPerSec <= 0L -> null
+                totalBytes <= 0L -> null
+                downloadedBytes >= totalBytes -> null
+                else -> (
+                    (totalBytes - downloadedBytes + speedBytesPerSec - 1) / speedBytesPerSec
+                    ).coerceAtLeast(1L)
+            }
+    }
 
     private data class SegmentState(
         val start: Long,
@@ -1912,7 +1928,11 @@ object FastDownloadEngine {
         notifyListeners()
     }
 
-    private fun parseDownloadsJson(raw: String, fallbackProfileId: String) {
+    private fun parseDownloadsJson(
+        raw: String,
+        fallbackProfileId: String,
+        interruptedOut: MutableSet<String>? = null
+    ) {
         if (raw.isBlank()) return
         try {
             val arr = JSONArray(raw)
@@ -1926,6 +1946,9 @@ object FastDownloadEngine {
                 val parsedStatus = try {
                     val s = Status.valueOf(statusStr)
                     if (s == Status.DOWNLOADING || s == Status.PROBING || s == Status.QUEUED) {
+                        // The process died while this item was in flight: park it
+                        // as PAUSED and let ensureLoaded() re-queue it (M5).
+                        interruptedOut?.add(id)
                         Status.PAUSED
                     } else {
                         s
@@ -1961,17 +1984,47 @@ object FastDownloadEngine {
 
     private fun ensureLoaded(context: Context) {
         if (loadedFromPrefs) return
+        val interrupted = LinkedHashSet<String>()
         synchronized(this) {
             if (loadedFromPrefs) return
             val prefs = PrefsManager(context)
-            parseDownloadsJson(prefs.getBrowserDownloadsJson(ProfileManager.DEFAULT_PROFILE_ID), ProfileManager.DEFAULT_PROFILE_ID)
+            parseDownloadsJson(
+                prefs.getBrowserDownloadsJson(ProfileManager.DEFAULT_PROFILE_ID),
+                ProfileManager.DEFAULT_PROFILE_ID,
+                interrupted
+            )
             for (p in ProfileManager.getProfiles(context)) {
                 if (!p.isDefault) {
-                    parseDownloadsJson(prefs.getBrowserDownloadsJson(p.id), p.id)
+                    parseDownloadsJson(prefs.getBrowserDownloadsJson(p.id), p.id, interrupted)
                 }
             }
             loadedFromPrefs = true
         }
+        resumeInterrupted(context.applicationContext, interrupted)
+    }
+
+    /**
+     * M5 — process-death recovery: downloads that were in flight when the
+     * process died (parked as PAUSED by [parseDownloadsJson]) are re-queued
+     * and started again with their persisted byte offsets (Range resume).
+     * User-paused and failed items are never touched here.
+     */
+    private fun resumeInterrupted(appContext: Context, interrupted: Set<String>) {
+        if (interrupted.isEmpty()) return
+        var resumed = false
+        for (id in interrupted) {
+            val cur = itemsMap[id] ?: continue
+            if (cur.status != Status.PAUSED) continue
+            val updated = cur.copy(status = Status.QUEUED, errorMessage = "")
+            itemsMap[id] = updated
+            syncToRoom(appContext, updated)
+            DownloadWorker.track(appContext, id)
+            resumed = true
+        }
+        if (!resumed) return
+        persist(appContext)
+        notifyListeners()
+        scheduleNext(appContext)
     }
 
     private fun persist(context: Context) {

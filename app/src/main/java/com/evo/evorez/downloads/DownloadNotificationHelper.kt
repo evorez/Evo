@@ -133,11 +133,19 @@ object DownloadNotificationHelper {
         } else {
             Formatter.formatShortFileSize(context, item.downloadedBytes)
         }
+        // M5 — real ETA from measured speed; omitted when unknown.
+        val etaStr = item.etaSeconds?.let { eta ->
+            when {
+                eta >= 3600 -> "${eta / 3600}h ${(eta % 3600) / 60}m"
+                eta >= 60 -> "${eta / 60}m ${eta % 60}s"
+                else -> "${eta}s"
+            }
+        }?.let { " • $it left" } ?: ""
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_evo)
             .setContentTitle(item.fileName)
-            .setContentText("$sizeStr • $speedStr (${item.threadsUsed}x)")
+            .setContentText("$sizeStr • $speedStr (${item.threadsUsed}x)$etaStr")
             .setOngoing(!isPaused)
             .setOnlyAlertOnce(true)
             .setGroup(GROUP_KEY)
