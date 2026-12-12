@@ -12419,6 +12419,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             PrefsManager.SheetTileId.HISTORY -> SheetTileSpec(id, "History", R.drawable.ic_history)
             PrefsManager.SheetTileId.DOWNLOADS -> SheetTileSpec(id, "Downloads", R.drawable.ic_download)
             PrefsManager.SheetTileId.SAVED_PASSWORDS -> SheetTileSpec(id, getString(R.string.saved_passwords_title), R.drawable.ic_key)
+            PrefsManager.SheetTileId.TIME_MACHINE -> SheetTileSpec(id, getString(R.string.time_machine_title), R.drawable.ic_fast_rewind)
             PrefsManager.SheetTileId.SITE_SETTINGS -> SheetTileSpec(id, "Page Info & Site Settings", R.drawable.ic_info)
             PrefsManager.SheetTileId.SECURE_DNS -> SheetTileSpec(id, "Secure DNS", R.drawable.ic_shield, fixedTint = activeAccentColor())
             PrefsManager.SheetTileId.CUSTOMIZE_START_PAGE -> SheetTileSpec(id, "Customize Start Page", R.drawable.ic_appearance)
@@ -12438,9 +12439,271 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
     }
 
+    // ===================== EVO TIME MACHINE =====================
+
+    private fun showTimeMachineDialog() {
+        lifecycleScope.launch {
+            val snaps = withContext(Dispatchers.IO) {
+                EvoSnapshotStore.listSnapshotsBlocking(this@BrowserActivity, activeProfileId)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (snaps.isEmpty()) {
+                MaterialAlertDialogBuilder(this@BrowserActivity)
+                    .setTitle(R.string.time_machine_title)
+                    .setMessage(R.string.time_machine_empty)
+                    .setPositiveButton(R.string.time_machine_save_now) { _, _ ->
+                        saveTimeMachineSnapshot()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+                return@launch
+            }
+            val timeFormat = java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.SHORT,
+                java.text.DateFormat.SHORT
+            )
+            val labels = snaps.map { s ->
+                getString(
+                    R.string.time_machine_item,
+                    s.label,
+                    timeFormat.format(java.util.Date(s.createdAtMs)),
+                    s.tabCount
+                )
+            }.toTypedArray()
+            MaterialAlertDialogBuilder(this@BrowserActivity)
+                .setTitle(R.string.time_machine_title)
+                .setItems(labels) { _, which -> showTimeMachineActions(snaps[which]) }
+                .setPositiveButton(R.string.time_machine_save_now) { _, _ ->
+                    saveTimeMachineSnapshot()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun showTimeMachineActions(meta: EvoSnapshotStore.SnapshotMeta) {
+        val actions = arrayOf(
+            getString(R.string.time_machine_restore),
+            getString(R.string.time_machine_rename),
+            getString(R.string.time_machine_delete)
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(meta.label)
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> confirmTimeMachineRestore(meta)
+                    1 -> promptTimeMachineRename(meta)
+                    2 -> confirmTimeMachineDelete(meta)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun saveTimeMachineSnapshot() {
+        // WebView.saveState must run on the main thread while alive.
+        val snapshot = buildCurrentTabSaveSnapshot()
+        if (snapshot == null) {
+            EvoToast.show(this@BrowserActivity, getString(R.string.time_machine_nothing_to_save), Toast.LENGTH_SHORT)
+            return
+        }
+        val active = activeTab()
+        val activeTitle = active?.webView?.title?.takeIf { it.isNotBlank() } ?: active?.savedTitle.orEmpty()
+        val activeUrl = TabSessionStore.sanitizeRestorableUrl(active?.webView?.url ?: active?.savedUrl)
+        val label = activeTitle.takeIf { it.isNotBlank() } ?: getString(R.string.time_machine_default_label)
+        val tabCount = snapshot.entries.size
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                TabSessionStore.saveSnapshotBlocking(this@BrowserActivity, snapshot, activeProfileId)
+                EvoSnapshotStore.saveSnapshotBlocking(
+                    this@BrowserActivity,
+                    activeProfileId,
+                    label,
+                    tabCount,
+                    activeUrl,
+                    activeTitle
+                )
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (saved != null) {
+                EvoToast.show(this@BrowserActivity, getString(R.string.time_machine_saved), Toast.LENGTH_SHORT)
+            } else {
+                EvoToast.show(this@BrowserActivity, getString(R.string.time_machine_nothing_to_save), Toast.LENGTH_SHORT)
+            }
+        }
+    }
+
+    private fun confirmTimeMachineRestore(meta: EvoSnapshotStore.SnapshotMeta) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.time_machine_restore)
+            .setMessage(getString(R.string.time_machine_restore_confirm, meta.label))
+            .setPositiveButton(R.string.time_machine_restore) { _, _ ->
+                performTimeMachineRestore(meta)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun performTimeMachineRestore(meta: EvoSnapshotStore.SnapshotMeta) {
+        if (isProfileSwitching) return
+        // Captured on the main thread: WebView state may only be read here.
+        val currentSnapshot = buildCurrentTabSaveSnapshot()
+        val currentActive = activeTab()
+        val currentTitle = currentActive?.webView?.title?.takeIf { it.isNotBlank() }
+            ?: currentActive?.savedTitle.orEmpty()
+        val currentUrl = TabSessionStore.sanitizeRestorableUrl(
+            currentActive?.webView?.url ?: currentActive?.savedUrl
+        )
+        val currentCount = currentSnapshot?.entries?.size ?: 0
+
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                //1. Persist the live session, then auto-back it up so a
+                //    restore can always be undone from Time Machine.
+                if (currentSnapshot != null) {
+                    TabSessionStore.saveSnapshotBlocking(
+                        this@BrowserActivity, currentSnapshot, activeProfileId
+                    )
+                    EvoSnapshotStore.saveSnapshotBlocking(
+                        this@BrowserActivity,
+                        activeProfileId,
+                        getString(R.string.time_machine_auto_backup),
+                        currentCount,
+                        currentUrl,
+                        currentTitle
+                    )
+                }
+                // 2. Swap the chosen snapshot into the live session directory.
+                if (!EvoSnapshotStore.prepareRestoreBlocking(
+                        this@BrowserActivity, activeProfileId, meta.id
+                    )
+                ) {
+                    null
+                } else {
+                    // 3. Parse through the existing session loader.
+                    TabSessionStore.loadSession(this@BrowserActivity, activeProfileId)
+                }
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (saved == null || saved.tabs.isEmpty()) {
+                EvoToast.show(this@BrowserActivity, getString(R.string.time_machine_restore_failed), Toast.LENGTH_SHORT)
+                return@launch
+            }
+
+            // 4. Dispose current tabs/WebViews cleanly (same sequence as
+            //    profile switching — media, overlays, then per-tab teardown).
+            mainHandler.removeCallbacks(persistTabsRunnable)
+            runCatching { ProfileManager.getCookieManager(activeProfileId).flush() }
+            MediaPlaybackCoordinator.stopAndClose(
+                this@BrowserActivity,
+                reason = com.evo.evorez.media.MediaPauseReason.USER,
+                detail = "time_machine_restore"
+            )
+            exitFullscreenVideo()
+            hideSavePasswordBanner()
+            hideAutofillBar()
+            closeFindInPageBarIfOpen()
+
+            val oldTabs = tabs.toList()
+            tabs.clear()
+            tabGroups.clear()
+            pendingClosedTab = null
+            lastActiveNormalTabId = null
+            activeTabIndex = 0
+            for (tab in oldTabs) {
+                tab.thumbnail?.recycle()
+                tab.thumbnail = null
+                tab.favicon?.recycle()
+                tab.favicon = null
+                tab.webView?.let { wv ->
+                    runCatching { VideoJsBridge.detachFromWebView(wv) }
+                    runCatching { wv.stopLoading() }
+                    runCatching { wv.onPause() }
+                    binding.webContainer.removeView(wv)
+                    if (tab.isIncognito) {
+                        runCatching { wv.clearHistory() }
+                        runCatching { wv.clearFormData() }
+                        runCatching { wv.clearCache(true) }
+                    }
+                    runCatching { wv.loadUrl("about:blank") }
+                    runCatching { wv.removeAllViews() }
+                    runCatching { wv.destroy() }
+                }
+                tab.webView = null
+            }
+
+            // 5. Apply the restored session through the shared restore path.
+            val applied = applySavedTabSession(saved)
+            if (!applied || tabs.isEmpty()) {
+                openNewTab(null, switchTo = true, openAsWebPage = false)
+            }
+            updateTabCount()
+            renderGroupTabStrip()
+            applyHomepageCustomization()
+            renderHomeShortcuts()
+            renderFrequentlyVisited()
+            if (binding.managerOverlay.visibility == View.VISIBLE) {
+                renderManagerChips()
+                renderManagerContent()
+            }
+            if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+                openTabSwitcher()
+            }
+            persistTabsNow()
+            EvoToast.show(this@BrowserActivity, getString(R.string.time_machine_restored), Toast.LENGTH_SHORT)
+        }
+    }
+
+    private fun promptTimeMachineRename(meta: EvoSnapshotStore.SnapshotMeta) {
+        val input = EditText(this).apply {
+            setText(meta.label)
+            setSelection(text?.length ?: 0)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.time_machine_rename)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val newLabel = input.text?.toString()?.trim().orEmpty()
+                if (newLabel.isEmpty()) return@setPositiveButton
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        EvoSnapshotStore.renameSnapshotBlocking(
+                            this@BrowserActivity, activeProfileId, meta.id, newLabel
+                        )
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmTimeMachineDelete(meta: EvoSnapshotStore.SnapshotMeta) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.time_machine_delete)
+            .setMessage(getString(R.string.time_machine_delete_confirm, meta.label))
+            .setPositiveButton(R.string.time_machine_delete) { _, _ ->
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        EvoSnapshotStore.deleteSnapshotBlocking(
+                            this@BrowserActivity, activeProfileId, meta.id
+                        )
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    // =================== END EVO TIME MACHINE ===================
+
     private fun triggerSheetTileAction(id: PrefsManager.SheetTileId) {
         when (id) {
             PrefsManager.SheetTileId.TOOLS -> openToolsFolderOverlay()
+            PrefsManager.SheetTileId.TIME_MACHINE -> {
+                closeBottomSheetMenu()
+                showTimeMachineDialog()
+            }
             PrefsManager.SheetTileId.NEW_TAB -> {
                 closeBottomSheetMenu()
                 openNewTab(null, switchTo = true, isIncognito = false)
