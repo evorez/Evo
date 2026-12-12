@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Project Obsidian — Red × Obsidian -->
+    <color name="amoled_pure">#000000</color>
     <color name="obsidian_pure">#09090B</color>
     <color name="obsidian_graphite">#121214</color>
     <color name="obsidian_elevated">#1C1C20</color>

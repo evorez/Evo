@@ -29,4 +29,4 @@ See [`docs/OBSIDIAN_ROADMAP.md`](docs/OBSIDIAN_ROADMAP.md) for the full 20-secti
 1. Open in Android Studio or build with Gradle (`gradle assembleDebug`).
 2. Or download `Evo-v2.3.0.apk` from GitHub Releases.
 
-Current dev version: `2.0.0-obsidian` (branch `arena/54ff45d7-secret`).
+Current dev version: `3.0.0-obsidian` (branch `arena/54ff45d7-secret`).

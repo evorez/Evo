@@ -1,6 +1,6 @@
 # EVO Browser — Project Obsidian
 
-**Version:** 2.0.0-obsidian  
+**Version:** 3.0.0-obsidian  
 **Developer:** EVOREZ  
 **Philosophy:** Built to Evolve.  
 **Design language:** Red × Obsidian  
@@ -31,7 +31,7 @@ Default homepage clean rahega. Advanced features menus, workspaces, command pale
 
 ### Phase I — Foundation (Current)
 - [x] Obsidian design tokens + theme system
-- [x] Version 2.0.0-obsidian
+- [x] Version 3.0.0-obsidian
 - [x] Modular `obsidian/` package structure
 - [ ] Browser core hardening (multi-tab, session restore, crash recovery)
 - [ ] True AMOLED black + glassmorphism polish

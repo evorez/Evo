@@ -11,6 +11,7 @@ import android.graphics.Color
 object ObsidianTheme {
 
     // ── Obsidian surfaces ──────────────────────────────────────────────
+    const val PURE_AMOLED = 0xFF000000.toInt()         // #000000 — pure AMOLED black
     const val PURE_OBSIDIAN = 0xFF09090B.toInt()       // #09090B — background
     const val DEEP_GRAPHITE = 0xFF121214.toInt()       // #121214 — surface
     const val ELEVATED_SURFACE = 0xFF1C1C20.toInt()    // #1C1C20 — card / elevated

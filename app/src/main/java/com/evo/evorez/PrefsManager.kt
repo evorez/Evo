@@ -603,8 +603,8 @@ class PrefsManager(context: Context) {
 
     var accentTheme: AccentTheme
         get() {
-            val raw = prefs.getString(KEY_ACCENT_THEME, AccentTheme.BLACK_BLUE.name)
-            return AccentTheme.entries.firstOrNull { it.name == raw } ?: AccentTheme.BLACK_BLUE
+            val raw = prefs.getString(KEY_ACCENT_THEME, AccentTheme.OBSIDIAN_CRIMSON.name)
+            return AccentTheme.entries.firstOrNull { it.name == raw } ?: AccentTheme.OBSIDIAN_CRIMSON
         }
         set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value.name).apply()
 
@@ -1935,5 +1935,8 @@ class PrefsManager(context: Context) {
             candidate = candidate.trim('.')
             return candidate.takeIf { it.isNotEmpty() }
         }
+    }
+}
+    }
     }
 }

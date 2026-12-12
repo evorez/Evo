@@ -9,7 +9,7 @@ package com.evo.evorez.obsidian.core
 object ObsidianConfig {
 
     const val PROJECT_NAME = "Project Obsidian"
-    const val VERSION_LABEL = "2.0.0-obsidian"
+    const val VERSION_LABEL = "3.0.0-obsidian"
     const val DESIGN_LANGUAGE = "Red × Obsidian"
 
     /** Phase II — Motion engine, Spaces, Gestures */
