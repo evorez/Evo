@@ -14,23 +14,6 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
-    <!-- Project Obsidian — True AMOLED black, Crimson accents -->
-    <style name="Theme.Evo.Obsidian" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/evo_crimson</item>
-        <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorSecondary">@color/evo_crimson</item>
-        <item name="colorSurfaceVariant">@color/obsidian_graphite</item>
-        <item name="android:colorBackground">@color/obsidian_pure</item>
-        <item name="colorSurface">@color/obsidian_graphite</item>
-        <item name="colorOutlineVariant">@color/obsidian_elevated</item>
-        <item name="android:textColorPrimary">@color/text_primary_obsidian</item>
-        <item name="android:textColorSecondary">@color/text_secondary_obsidian</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
-    </style>
-
     <style name="Theme.Evo.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>

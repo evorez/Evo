@@ -44,7 +44,7 @@ object AmbientPresetRegistry {
     ) {
         fun resolvePalette(isDark: Boolean, accentColor: Int): Palette {
             if (usesAccent) {
-                val base = if (isDark) Color.BLACK else Color.parseColor("#F2F2F7")
+                val base = if (isDark) Color.BLACK else Color.WHITE
                 val baseTop = ColorUtils.blendARGB(base, accentColor, if (isDark) 0.30f else 0.16f)
                 val baseBottom = ColorUtils.blendARGB(base, accentColor, if (isDark) 0.06f else 0.03f)
                 val glow1 = ColorUtils.blendARGB(base, accentColor, if (isDark) 0.54f else 0.34f)

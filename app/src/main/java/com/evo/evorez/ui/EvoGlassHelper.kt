@@ -1706,7 +1706,7 @@ object EvoGlassHelper {
             isIncognito && !isDark -> Color.parseColor("#E8E8EE")
             isIncognito -> Color.parseColor("#121118")
             isDark -> Color.BLACK
-            else -> Color.parseColor("#F2F2F7")
+            else -> Color.WHITE
         }
 
         val isBlurRequested = style.isBlurLike()

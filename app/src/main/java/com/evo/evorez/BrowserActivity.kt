@@ -4059,7 +4059,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isIncognito && !isDark -> Color.parseColor("#E8E8EE")
             isIncognito -> Color.parseColor("#121118")
             isDark -> Color.BLACK
-            else -> Color.parseColor("#F2F2F7")
+            else -> Color.WHITE
         }
         val baseLiveTint = if (isSheetSurface) palette.sheetLiveTintColor else palette.liveTintColor
         val liveTint = if (accentTintColor != null && !isIncognito) {
@@ -4126,7 +4126,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isIncognito && !dark -> Color.parseColor("#E8E8EE")
             isIncognito -> Color.parseColor("#121118")
             dark -> Color.parseColor("#000000")
-            else -> Color.parseColor("#F2F2F7")
+            else -> Color.WHITE
         }
 
         binding.browserOuterRoot.setBackgroundColor(bg)
@@ -4520,7 +4520,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 tab.isIncognito && !dark -> Color.parseColor("#E8E8EE")
                 tab.isIncognito -> Color.parseColor("#121118")
                 dark -> Color.BLACK
-                else -> Color.parseColor("#F2F2F7")
+                else -> Color.WHITE
             }
             wv.setBackgroundColor(tabBg)
             applyWebViewColorScheme(wv, dark)
@@ -6745,7 +6745,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isIncognito && !dark -> Color.parseColor("#E8E8EE")
             isIncognito -> Color.parseColor("#121118")
             dark -> Color.BLACK
-            else -> Color.parseColor("#F2F2F7")
+            else -> Color.WHITE
         }
         wv.setBackgroundColor(tabBg)
         applyWebViewColorScheme(wv, dark)
@@ -14618,8 +14618,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val baseColor = when {
             isIncognito && !isDark -> Color.parseColor("#E8E8EE")
             isIncognito -> Color.parseColor("#121118")
-            isDark -> Color.parseColor("#121212")
-            else -> Color.parseColor("#F2F2F7")
+            isDark -> Color.BLACK
+            else -> Color.WHITE
         }
         val effectiveAccent = if (isIncognito) privateAccentColor(isDark) else accentColor
         val effectiveBgStyle = if (prefs.liteModeEnabled && prefs.tabSwitcherBgStyle == PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS) {

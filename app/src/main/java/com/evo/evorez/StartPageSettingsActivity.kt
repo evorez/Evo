@@ -819,7 +819,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
         val primary = previewGlassPalette?.primaryTextColor ?: if (previewDark) Color.WHITE else Color.parseColor("#111114")
         val secondary = previewGlassPalette?.secondaryTextColor ?: if (previewDark) Color.parseColor("#E5E5EA") else Color.parseColor("#55555E")
 
-        val baseBg = if (isNight) Color.BLACK else Color.parseColor("#F2F2F7")
+        val baseBg = if (isNight) Color.BLACK else Color.WHITE
         val borderColor = if (isNight) Color.argb(46, 255, 255, 255) else Color.argb(28, 0, 0, 0)
         binding.startPageLivePreview.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE

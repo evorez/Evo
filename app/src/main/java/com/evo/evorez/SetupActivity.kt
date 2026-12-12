@@ -181,7 +181,6 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.ThemeMode.SYSTEM -> getString(R.string.theme_system)
         }
         val accentLabel = when (prefs.accentTheme) {
-            PrefsManager.AccentTheme.OBSIDIAN_CRIMSON -> getString(R.string.accent_obsidian)
             PrefsManager.AccentTheme.BLACK_RED -> getString(R.string.accent_red)
             PrefsManager.AccentTheme.BLACK_GREEN -> getString(R.string.accent_green)
             PrefsManager.AccentTheme.BLACK_PURPLE -> getString(R.string.accent_purple)
