@@ -424,4 +424,7 @@
     <string name="special_edition_switch">Special Edition skin</string>
     <string name="special_continue_browsing">Continue Browsing</string>
     <string name="quick_private">Private</string>
+    <string name="special_brand_by">BY EVOREZ LABS</string>
+    <string name="special_privacy_chip">Privacy Protected</string>
+    <string name="special_private_mode">Private Mode</string>
 </resources>
