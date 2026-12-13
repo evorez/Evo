@@ -2010,7 +2010,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         renderFrequentlyVisited()
         updateHomePasteButtonVisibility()
         FontManager.applyToViewTree(window.decorView, this)
-        if (binding.tvHomeProfileGreeting.visibility == View.VISIBLE) {
+        if (!prefs.specialEditionEnabled && binding.tvHomeProfileGreeting.visibility == View.VISIBLE) {
             binding.tvHomeProfileGreeting.text = resolveStartPageGreetingText(
                 binding.tvHomeProfileGreeting,
                 activeTab()?.isIncognito == true

@@ -610,9 +610,10 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value.name).apply()
 
-    /** EVO Special Edition — light lavender "fancy" skin (user-selectable; may be gated paid later). */
+    /** EVO Special Edition — light lavender "fancy" skin (user-selectable; may be gated paid later).
+     *  Default ON so the edition ships visible; users can switch it off in Appearance. */
     var specialEditionEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SPECIAL_EDITION, false)
+        get() = prefs.getBoolean(KEY_SPECIAL_EDITION, true)
         set(value) = prefs.edit().putBoolean(KEY_SPECIAL_EDITION, value).apply()
 
     var adBlockEnabled: Boolean
