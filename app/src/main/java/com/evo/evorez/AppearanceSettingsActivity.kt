@@ -143,7 +143,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         listOf(
             binding.appearancePreviewCard.cardToolbarLivePreview,
             binding.cardThemeColor,
-            binding.cardSpecialEdition,
             binding.cardSurfaces,
             binding.cardTypography
         ).forEach { card ->
@@ -357,15 +356,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             if (!isBindingState) {
                 prefs.opaqueRimGlowEnabled = isChecked
                 renderPreview(animated = false)
-            }
-        }
-
-        binding.switchSpecialEdition.isChecked = prefs.specialEditionEnabled
-        binding.switchSpecialEdition.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) {
-                prefs.specialEditionEnabled = isChecked
-                prefs.applyTheme()
-                applyVisualTheme()
             }
         }
 

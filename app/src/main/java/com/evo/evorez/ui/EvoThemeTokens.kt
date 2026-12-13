@@ -292,18 +292,6 @@ object EvoThemeTokens {
         return bg to fg
     }
 
-    // ===================== EVO SPECIAL EDITION =====================
-    const val SPECIAL_ACCENT = 0xFF7A6CF0.toInt()
-    const val SPECIAL_ACCENT_DEEP = 0xFF6757E8.toInt()
-    const val SPECIAL_BG_TOP = 0xFFEAE6FD.toInt()
-    const val SPECIAL_BG_BOTTOM = 0xFFF7F5FF.toInt()
-    const val SPECIAL_STROKE = 0xFFE7E3FC.toInt()
-    const val SPECIAL_SURFACE = Color.WHITE
-    const val SPECIAL_TEXT_PRIMARY = 0xFF1A1A2B.toInt()
-    const val SPECIAL_TEXT_SECONDARY = 0xFF6E6E8A.toInt()
-
-    fun isSpecialEdition(prefs: PrefsManager): Boolean = prefs.specialEditionEnabled
-
     fun privateAccentColor(isDark: Boolean): Int =
         Color.parseColor(if (isDark) "#AF52DE" else "#7C3AED")
 }
