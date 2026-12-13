@@ -144,5 +144,46 @@
                 android:textColor="?android:attr/textColorPrimary"
                 android:textSize="11.5sp" />
         </LinearLayout>
+
+        <View
+            android:id="@+id/quickAccessDiv3"
+            android:layout_width="0.5dp"
+            android:layout_height="18dp"
+            android:background="#208E8E93" />
+
+        <LinearLayout
+            android:id="@+id/btnQuickPrivate"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
+
+            <ImageView
+                android:id="@+id/ivQuickPrivate"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_incognito"
+                android:tag="keep"
+                app:tint="#0A84FF" />
+
+            <TextView
+                android:id="@+id/tvQuickPrivateLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:text="@string/quick_private"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="11.5sp" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

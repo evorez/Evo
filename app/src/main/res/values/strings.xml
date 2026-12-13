@@ -417,4 +417,11 @@
     <string name="deep_search_opened">Opened %1$d result tabs</string>
     <string name="deep_search_need_query">Enter a search query</string>
     <string name="deep_search_need_engine">Select at least one search engine</string>
+
+    <!-- ============ EVO SPECIAL EDITION ============ -->
+    <string name="special_edition_title">Special Edition</string>
+    <string name="special_edition_subtitle">Lavender light theme with fancy white cards</string>
+    <string name="special_edition_switch">Special Edition skin</string>
+    <string name="special_continue_browsing">Continue Browsing</string>
+    <string name="quick_private">Private</string>
 </resources>

@@ -610,6 +610,11 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value.name).apply()
 
+    /** EVO Special Edition — light lavender "fancy" skin (user-selectable; may be gated paid later). */
+    var specialEditionEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SPECIAL_EDITION, false)
+        set(value) = prefs.edit().putBoolean(KEY_SPECIAL_EDITION, value).apply()
+
     var adBlockEnabled: Boolean
         get() = prefs.getBoolean(KEY_ADBLOCK_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_ADBLOCK_ENABLED, value).apply()
@@ -1694,10 +1699,13 @@ class PrefsManager(context: Context) {
     }
 
     fun applyTheme() {
-        val mode = when (themeMode) {
-            ThemeMode.SYSTEM -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-            ThemeMode.DARK -> AppCompatDelegate.MODE_NIGHT_YES
-            ThemeMode.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+        val mode = when {
+            specialEditionEnabled -> AppCompatDelegate.MODE_NIGHT_NO
+            else -> when (themeMode) {
+                ThemeMode.SYSTEM -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                ThemeMode.DARK -> AppCompatDelegate.MODE_NIGHT_YES
+                ThemeMode.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+            }
         }
         AppCompatDelegate.setDefaultNightMode(mode)
     }
@@ -1778,6 +1786,7 @@ class PrefsManager(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         const val KEY_SURFACE_LOOK = "surface_look"
         private const val KEY_ACCENT_THEME = "accent_theme"
+        const val KEY_SPECIAL_EDITION = "special_edition"
         private const val KEY_ADBLOCK_ENABLED = "adblock_enabled"
         private const val KEY_ADBLOCK_COSMETIC = "adblock_cosmetic"
         private const val KEY_ADBLOCK_POPUPS = "adblock_popups"
