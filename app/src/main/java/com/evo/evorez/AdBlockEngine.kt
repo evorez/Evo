@@ -843,6 +843,20 @@ object AdBlockEngine {
         return false
     }
 
+    /**
+     * Hosts where adblock stays fully out of the way BY DEFAULT: login/app-heavy surfaces
+     * with no ad inventory whose XHR/SPA flows break when requests or DOM nodes are
+     * filtered (GitHub settings rendered GitHub's error page for normal users who had no
+     * idea a shield existed). Explicit user custom rules are checked first and still win.
+     */
+    fun isAdblockExemptHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        val h = host.lowercase(Locale.US).trimEnd('.')
+        return h == "github.com" || h.endsWith(".github.com") ||
+            h == "githubassets.com" || h.endsWith(".githubassets.com") ||
+            h.endsWith(".githubusercontent.com")
+    }
+
     fun shouldBlockRequest(
         requestUrl: String?,
         isMainFrame: Boolean,
@@ -892,6 +906,7 @@ object AdBlockEngine {
         if (isHostBlocked(lowerHost, customRaw)) {
             return true
         }
+        if (isAdblockExemptHost(lowerHost)) return false
 
         if (!isMainFrame) {
             var pathEnd = authEnd
@@ -987,6 +1002,16 @@ object AdBlockEngine {
             (function() {
                 if (window.__evoAdBlockInit) return;
                 window.__evoAdBlockInit = true;
+
+                // EVO: exempt hosts (github.com family) — no ad inventory, and their SPA
+                // breaks when fetch/DOM is filtered. Stay fully out of the way here.
+                try {
+                    var evoEh = location.hostname.toLowerCase();
+                    var evoEx = ['github.com', 'githubassets.com', 'githubusercontent.com'];
+                    for (var evoEi = 0; evoEi < evoEx.length; evoEi++) {
+                        if (evoEh === evoEx[evoEi] || evoEh.endsWith('.' + evoEx[evoEi])) return;
+                    }
+                } catch (evoEe) {}
 
                 function resolveUrl(raw) {
                     try {
@@ -1105,6 +1130,12 @@ object AdBlockEngine {
 
     fun injectCosmeticRules(webView: WebView?, url: String?, prefs: PrefsManager) {
         if (webView == null || !prefs.adBlockEnabled || !prefs.adBlockCosmeticEnabled) return
+        val pageHost = try {
+            Uri.parse(url ?: "").host
+        } catch (_: Exception) {
+            null
+        }
+        if (isAdblockExemptHost(pageHost)) return
         val quotedCss = JSONObject.quote(cosmeticCss)
 
         val script = """
