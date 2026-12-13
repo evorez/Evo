@@ -388,40 +388,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- EVO Special Edition -->
-            <LinearLayout
-                android:id="@+id/cardSpecialEdition"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/special_edition_title"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:text="@string/special_edition_subtitle"
-                    android:textSize="12.5sp" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchSpecialEdition"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:minHeight="48dp"
-                    android:text="@string/special_edition_switch"
-                    android:textSize="15sp" />
-            </LinearLayout>
-
             <!-- Surfaces -->
             <TextView
                 android:layout_width="wrap_content"

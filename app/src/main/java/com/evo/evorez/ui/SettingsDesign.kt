@@ -49,7 +49,6 @@ object SettingsDesign {
     )
 
     fun isNightUi(context: Context, prefs: PrefsManager): Boolean {
-        if (prefs.specialEditionEnabled) return false
         return when (prefs.themeMode) {
             PrefsManager.ThemeMode.DARK -> true
             PrefsManager.ThemeMode.LIGHT -> false
@@ -61,11 +60,7 @@ object SettingsDesign {
 
     fun resolveTheme(context: Context, prefs: PrefsManager): Theme {
         val isNight = isNightUi(context, prefs)
-        val accent = if (prefs.specialEditionEnabled) {
-            EvoThemeTokens.SPECIAL_ACCENT
-        } else {
-            EvoThemeTokens.accentColor(prefs.accentTheme, isNight, adaptiveDarkShift = false)
-        }
+        val accent = EvoThemeTokens.accentColor(prefs.accentTheme, isNight, adaptiveDarkShift = false)
         val onAccent = if (ColorUtils.calculateLuminance(accent) > 0.55) Color.parseColor("#111318") else Color.WHITE
         val accentTintBg = ColorUtils.setAlphaComponent(accent, if (isNight) 38 else 26)
         return if (isNight) {
