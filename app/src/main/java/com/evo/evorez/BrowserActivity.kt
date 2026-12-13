@@ -832,6 +832,18 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     }
                 }
             }
+            PrefsManager.KEY_SPECIAL_EDITION -> {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        prefs.applyTheme()
+                        applyVisualTheme()
+                        applyHomepageCustomization()
+                        renderHomeShortcuts()
+                        renderFrequentlyVisited()
+                        updateStartPageDnsChipUi()
+                    }
+                }
+            }
         }
     }
 
@@ -952,6 +964,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         isIncognito: Boolean = activeTab()?.isIncognito == true,
         accentColor: Int = activeAccentColor()
     ): Boolean {
+        if (prefs.specialEditionEnabled && !isIncognito) return false
         val bgMode = if (isIncognito) PrefsManager.HomeBackgroundMode.SOLID else prefs.homeBackgroundMode
         val cacheKey = wallpaperCacheKey()
         val lum = if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER &&
@@ -3849,6 +3862,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun isDarkUi(): Boolean {
+        if (prefs.specialEditionEnabled) return false
         return when (prefs.themeMode) {
             PrefsManager.ThemeMode.DARK -> true
             PrefsManager.ThemeMode.LIGHT -> false
@@ -3866,6 +3880,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val dark = isDarkUi()
         if (activeTab()?.isIncognito == true) {
             return privateAccentColor(dark)
+        }
+        if (prefs.specialEditionEnabled) {
+            return EvoThemeTokens.SPECIAL_ACCENT
         }
         return EvoThemeTokens.accentColor(prefs.accentTheme, dark)
     }
@@ -3886,6 +3903,20 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isIncognito = activeTab()?.isIncognito == true,
             fillOverride = fillColor
         )
+    }
+
+    /** EVO SPECIAL EDITION: white fancy card with hairline lavender stroke + soft shadow. */
+    private fun specialOrGlass(dark: Boolean, radiusDp: Float, view: View): Drawable {
+        if (prefs.specialEditionEnabled) {
+            EvoGlassHelper.applySoftShadow(view, 6f)
+            return android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = radiusDp * resources.displayMetrics.density
+                setColor(EvoThemeTokens.SPECIAL_SURFACE)
+                setStroke(maxOf(1, resources.displayMetrics.density.toInt()), EvoThemeTokens.SPECIAL_STROKE)
+            }
+        }
+        return makeStartPageGlassDrawable(dark, radiusDp)
     }
 
     private fun makeStartPageGlassDrawable(
@@ -4206,8 +4237,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val homeDividerColor = if (homeDark) Color.argb(56, 255, 255, 255) else dividerColor
         val homeSectionHeaderColor = if (homeDark) Color.WHITE else Color.BLACK
 
-        binding.homeSearchPill.background = makeStartPageGlassDrawable(homeDark, 24f)
-        EvoGlassHelper.applySoftShadow(binding.homeSearchPill, 0f)
+        binding.homeSearchPill.background = specialOrGlass(homeDark, 24f, binding.homeSearchPill)
+        EvoGlassHelper.applySoftShadow(binding.homeSearchPill, if (prefs.specialEditionEnabled) 6f else 0f)
 
         val skipDynamicTrees = setOf(
             R.id.homeShortcutsContainer,
@@ -4261,6 +4292,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.homeQuickAccessDock.ivQuickBookmarks.imageTintList = accentTint
         binding.homeQuickAccessDock.ivQuickHistory.imageTintList = accentTint
         binding.homeQuickAccessDock.ivQuickDownloads.imageTintList = accentTint
+        binding.homeQuickAccessDock.ivQuickPrivate.imageTintList = accentTint
 
         val glassBarSecondary = glassPalette?.secondaryTextColor ?: EvoGlassHelper.liquidGlassSecondaryColor(dark)
         val glassBarSecondaryTint = ColorStateList.valueOf(glassBarSecondary)
@@ -4359,7 +4391,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.privacyDashboardCard.ivPrivacyChevron.imageTintList = ColorStateList.valueOf(homePrimaryText)
         binding.privacyDashboardCard.tvPrivacyReportSummary.setTextColor(homePrimaryText)
         binding.privacyDashboardCard.tvPrivacyReportDetail.setTextColor(homeSecondaryText)
-        binding.privacyDashboardCard.homePrivacyReportCard.background = makeStartPageGlassDrawable(homeDark, 22f)
+        binding.privacyDashboardCard.homePrivacyReportCard.background = specialOrGlass(homeDark, 22f, binding.privacyDashboardCard.homePrivacyReportCard)
         binding.privacyDashboardCard.homePrivacyReportCard.clipToOutline = true
         binding.privacyDashboardCard.homePrivacyReportCard.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -4389,6 +4421,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             heading.setTextColor(homeSectionHeaderColor)
             FontManager.applyTextStyle(heading, this, weight = 700)
         }
+        binding.tvFrequentHeading.text = getString(
+            if (prefs.specialEditionEnabled) R.string.special_continue_browsing
+            else R.string.browser_frequently_visited
+        )
 
         binding.tabSwipeHud.background = if (isLiquidGlass) {
             makeLiquidGlassCardDrawable(dark, isIncognito, 22f)
@@ -4398,7 +4434,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.tabSwipeHud.setTextColor(primaryText)
         EvoGlassHelper.applySoftShadow(binding.tabSwipeHud, 3f)
 
-        binding.homeQuickAccessDock.homeQuickAccessCard.background = makeStartPageGlassDrawable(homeDark, 21f)
+        binding.homeQuickAccessDock.homeQuickAccessCard.background = specialOrGlass(homeDark, 21f, binding.homeQuickAccessDock.homeQuickAccessCard)
         binding.homeQuickAccessDock.homeQuickAccessCard.clipToOutline = true
         binding.homeQuickAccessDock.homeQuickAccessCard.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -4411,12 +4447,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val quickDividerColor = if (homeDark) Color.parseColor("#30FFFFFF") else Color.parseColor("#15000000")
         binding.homeQuickAccessDock.quickAccessDiv1.setBackgroundColor(quickDividerColor)
         binding.homeQuickAccessDock.quickAccessDiv2.setBackgroundColor(quickDividerColor)
+        binding.homeQuickAccessDock.quickAccessDiv3.setBackgroundColor(quickDividerColor)
         binding.homeQuickAccessDock.btnQuickBookmarks.background = null
         binding.homeQuickAccessDock.btnQuickHistory.background = null
         binding.homeQuickAccessDock.btnQuickDownloads.background = null
+        binding.homeQuickAccessDock.btnQuickPrivate.background = null
         binding.homeQuickAccessDock.tvQuickBookmarksLabel.setTextColor(homePrimaryText)
         binding.homeQuickAccessDock.tvQuickHistoryLabel.setTextColor(homePrimaryText)
         binding.homeQuickAccessDock.tvQuickDownloadsLabel.setTextColor(homePrimaryText)
+        binding.homeQuickAccessDock.tvQuickPrivateLabel.setTextColor(homePrimaryText)
 
         binding.sheetDragHandle.background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
@@ -5379,7 +5418,16 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         // 1. Background: Solid / Ambient / Wallpaper
         val bgMode = if (isIncognito) PrefsManager.HomeBackgroundMode.SOLID else prefs.homeBackgroundMode
-        if (bgMode == PrefsManager.HomeBackgroundMode.AMBIENT) {
+        if (prefs.specialEditionEnabled && !isIncognito) {
+            // EVO SPECIAL EDITION: lavender gradient backdrop takes precedence.
+            binding.homeAmbientBgView.visibility = View.VISIBLE
+            binding.homeAmbientBgView.background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(EvoThemeTokens.SPECIAL_BG_TOP, EvoThemeTokens.SPECIAL_BG_BOTTOM)
+            )
+            binding.ivHomeCustomBg.visibility = View.GONE
+            binding.homeCustomBgScrim.visibility = View.GONE
+        } else if (bgMode == PrefsManager.HomeBackgroundMode.AMBIENT) {
             binding.homeAmbientBgView.setAmbientStyle(
                 presetId = prefs.homeAmbientPreset,
                 isDark = dark,
@@ -5391,7 +5439,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
 
         val bgPath = prefs.homepageBgUri
-        if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank() && !isIncognito) {
+        if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank() && !isIncognito && !prefs.specialEditionEnabled) {
             val dimPercent = prefs.wallpaperDimPercent
             val blurRadiusDp = if (prefs.liteModeEnabled) 0 else prefs.wallpaperBlurRadius
             val softwareBlurKey = if (!prefs.liteModeEnabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) blurRadiusDp else 0
@@ -11395,7 +11443,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val secondary = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#98989D") else Color.parseColor("#8E8E93")
         val dividerCol = if (dark) Color.parseColor("#30FFFFFF") else Color.parseColor("#15000000")
 
-        container.background = makeStartPageGlassDrawable(dark, 18f)
+        container.background = specialOrGlass(dark, 18f, container)
         container.clipToOutline = true
         container.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -11439,7 +11487,18 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize).apply {
                     marginEnd = (12 * density).toInt()
                 }
-                background = if (cachedFavicon != null) null else makeStartPageGlassDrawable(dark, 11f)
+                background = if (prefs.specialEditionEnabled) {
+                    android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                        cornerRadius = 11f * density
+                        setColor(EvoThemeTokens.SPECIAL_SURFACE)
+                        setStroke(maxOf(1, density.toInt()), EvoThemeTokens.SPECIAL_STROKE)
+                    }
+                } else if (cachedFavicon != null) {
+                    null
+                } else {
+                    makeStartPageGlassDrawable(dark, 11f)
+                }
                 clipToOutline = true
                 outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: Outline) {
@@ -11551,8 +11610,16 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         iconLp.height = iconBoxSize
         tileBinding.favoriteSquircleIconFrame.layoutParams = iconLp
         val useGlassBackdrop = item.isAddButton || cachedFavicon == null
-        tileBinding.favoriteSquircleIconFrame.background =
-            if (useGlassBackdrop) makeStartPageGlassDrawable(homeDark, 14f) else null
+        tileBinding.favoriteSquircleIconFrame.background = when {
+            prefs.specialEditionEnabled -> android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = squircleRadiusPx
+                setColor(EvoThemeTokens.SPECIAL_SURFACE)
+                setStroke(maxOf(1, density.toInt()), EvoThemeTokens.SPECIAL_STROKE)
+            }
+            useGlassBackdrop -> makeStartPageGlassDrawable(homeDark, 14f)
+            else -> null
+        }
         tileBinding.favoriteSquircleIconFrame.elevation = if (item.isAddButton || !useGlassBackdrop) 0f else 2.5f * density
         tileBinding.favoriteSquircleIconFrame.clipToOutline = true
         tileBinding.favoriteSquircleIconFrame.outlineProvider = object : android.view.ViewOutlineProvider() {
@@ -17428,6 +17495,17 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.homeQuickAccessDock.btnQuickBookmarks.setOnClickListener { openManager(ManagerMode.BOOKMARKS) }
         binding.homeQuickAccessDock.btnQuickHistory.setOnClickListener { openManager(ManagerMode.HISTORY) }
         binding.homeQuickAccessDock.btnQuickDownloads.setOnClickListener { openManager(ManagerMode.DOWNLOADS) }
+        binding.homeQuickAccessDock.btnQuickPrivate.setOnClickListener {
+            openNewTab(
+                url = null,
+                switchTo = true,
+                openAsWebPage = false,
+                isIncognito = true,
+                parentTab = null,
+                groupId = null,
+                inheritParentGroup = false
+            )
+        }
 
         setupSuggestionListeners(binding.etHomeUrl, isAddressBar = false)
         setupSuggestionListeners(binding.etBrowserUrl, isAddressBar = true)
