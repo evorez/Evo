@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Evo Admin</title>
+<style>
+  :root { --bg:#0b0d12; --card:#141821; --line:#232a38; --txt:#e8ecf4; --dim:#8b94a7; --ok:#3ddc84; --bad:#ff5d5d; --warn:#ffb020; --accent:#6ea8ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--txt); font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh; padding:24px; }
+  header { display:flex; align-items:center; gap:12px; max-width:1080px; margin:0 auto 20px; }
+  header h1 { font-size:20px; font-weight:700; letter-spacing:.3px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--dim); box-shadow:0 0 8px currentColor; }
+  .dot.ok { background:var(--ok); color:var(--ok); } .dot.bad { background:var(--bad); color:var(--bad); } .dot.warn { background:var(--warn); color:var(--warn); }
+  .sub { color:var(--dim); font-size:12.5px; margin-left:auto; }
+  main { max-width:1080px; margin:0 auto; display:grid; gap:16px; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  .card h2 { font-size:12.5px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); margin-bottom:12px; }
+  .big { font-size:22px; font-weight:700; margin-bottom:4px; word-break:break-all; }
+  .meta { color:var(--dim); font-size:12.5px; margin-bottom:14px; }
+  .btn { display:inline-block; background:var(--accent); color:#08101f; font-weight:600; text-decoration:none; border-radius:9px; padding:9px 14px; font-size:13.5px; border:0; cursor:pointer; }
+  .btn.ghost { background:transparent; color:var(--accent); border:1px solid var(--line); }
+  .btn + .btn { margin-left:8px; }
+  .notes { background:#0e1118; border:1px solid var(--line); border-radius:9px; padding:10px 12px; color:var(--dim); font-size:12.5px; white-space:pre-wrap; max-height:140px; overflow:auto; margin-top:12px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--dim); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:.6px; padding:6px 8px; border-bottom:1px solid var(--line); }
+  td { padding:9px 8px; border-bottom:1px solid #1a1f2b; vertical-align:top; }
+  tr:last-child td { border-bottom:0; }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px; }
+  .badge.success { background:#123524; color:var(--ok); } .badge.failure,.badge.cancelled { background:#3a1518; color:var(--bad); }
+  .badge.in_progress,.badge.queued { background:#3a2c10; color:var(--warn); } .badge.other { background:#1b2130; color:var(--dim); }
+  .sha { font-family:ui-monospace,Menlo,monospace; font-size:12px; color:var(--dim); }
+  .err { color:var(--bad); font-size:13px; }
+  footer { max-width:1080px; margin:22px auto 0; color:var(--dim); font-size:12px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="statusDot"></span>
+  <h1>Evo Admin</h1>
+  <span class="sub" id="updatedAt">loading…</span>
+</header>
+<main>
+  <div class="grid">
+    <div class="card" id="latestCard">
+      <h2>Latest release</h2>
+      <div class="meta">loading…</div>
+    </div>
+    <div class="card" id="buildCard">
+      <h2>Latest build</h2>
+      <div class="meta">loading…</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Recent builds</h2>
+    <div id="builds"><div class="meta">loading…</div></div>
+  </div>
+  <div class="card">
+    <h2>All releases</h2>
+    <div id="releases"><div class="meta">loading…</div></div>
+  </div>
+</main>
+<footer>Read-only monitor · data from GitHub API · auto-refreshes every 60s</footer>
+<script>
+const API = "https://api.github.com/repos/evorez/SECRET";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtSize = b => b ? (b > 1048576 ? (b/1048576).toFixed(1)+" MB" : Math.round(b/1024)+" KB") : "—";
+const fmtDate = s => s ? new Date(s).toLocaleString() : "—";
+async function j(path) {
+  const r = await fetch(API + path, { headers: { Accept: "application/vnd.github+json" } });
+  if (!r.ok) throw new Error("GitHub API " + r.status);
+  return r.json();
+}
+function badge(conclusion, status) {
+  const v = status === "in_progress" || status === "queued" ? status : (conclusion || "other");
+  const cls = ["success","failure","cancelled","in_progress","queued"].includes(v) ? v : "other";
+  const label = { success:"SUCCESS", failure:"FAILED", cancelled:"CANCELLED", in_progress:"RUNNING", queued:"QUEUED" }[v] || String(v).toUpperCase();
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+async function loadLatestRelease() {
+  const rel = await j("/releases/latest");
+  const apk = (rel.assets || []).find(a => a.name.endsWith(".apk"));
+  const upToDate = location.search.includes("installed=") &&
+    new URLSearchParams(location.search).get("installed") === rel.tag_name;
+  document.getElementById("latestCard").innerHTML = `
+    <h2>Latest release</h2>
+    <div class="big">${esc(rel.name || rel.tag_name)}</div>
+    <div class="meta">tag ${esc(rel.tag_name)} · published ${fmtDate(rel.published_at)}${apk ? " · " + fmtSize(apk.size) : ""}</div>
+    ${apk ? `<a class="btn" href="${esc(apk.browser_download_url)}">Download APK</a>` : ""}
+    <a class="btn ghost" href="${esc(rel.html_url)}">Release page</a>
+    <div class="notes">${esc(rel.body || "No release notes.")}</div>`;
+}
+async function loadBuilds() {
+  const data = await j("/actions/runs?per_page=12");
+  const runs = data.workflow_runs || [];
+  if (runs.length) {
+    const top = runs[0];
+    document.getElementById("statusDot").className =
+      "dot " + (top.conclusion === "success" ? "ok" : top.status === "in_progress" ? "warn" : "bad");
+    document.getElementById("buildCard").innerHTML = `
+      <h2>Latest build</h2>
+      <div class="big">${badge(top.conclusion, top.status)}</div>
+      <div class="meta">${esc(top.name)} · branch ${esc(top.head_branch || "—")} · ${fmtDate(top.created_at)}</div>
+      <span class="sha">${esc((top.head_sha || "").slice(0, 7))}</span>
+      <a class="btn ghost" style="margin-left:10px" href="${esc(top.html_url)}">Open run</a>`;
+  }
+  document.getElementById("builds").innerHTML = `
+    <table><tr><th>Status</th><th>Workflow</th><th>Branch</th><th>Commit</th><th>When</th></tr>
+    ${runs.map(r => `<tr>
+      <td>${badge(r.conclusion, r.status)}</td>
+      <td><a href="${esc(r.html_url)}">${esc(r.name)}</a></td>
+      <td>${esc(r.head_branch || "—")}</td>
+      <td class="sha">${esc((r.head_sha || "").slice(0, 7))}</td>
+      <td>${fmtDate(r.created_at)}</td>
+    </tr>`).join("")}</table>`;
+}
+async function loadReleases() {
+  const rels = await j("/releases?per_page=20");
+  document.getElementById("releases").innerHTML = `
+    <table><tr><th>Release</th><th>Tag</th><th>Published</th><th>APK</th></tr>
+    ${rels.map(r => {
+      const apk = (r.assets || []).find(a => a.name.endsWith(".apk"));
+      return `<tr>
+        <td><a href="${esc(r.html_url)}">${esc(r.name || r.tag_name)}</a></td>
+        <td class="sha">${esc(r.tag_name)}</td>
+        <td>${fmtDate(r.published_at)}</td>
+        <td>${apk ? `<a href="${esc(apk.browser_download_url)}">${fmtSize(apk.size)}</a>` : "—"}</td>
+      </tr>`;
+    }).join("")}</table>`;
+}
+async function refresh() {
+  try {
+    await Promise.all([loadLatestRelease(), loadBuilds(), loadReleases()]);
+    document.getElementById("updatedAt").textContent = "updated " + new Date().toLocaleTimeString();
+  } catch (e) {
+    document.getElementById("statusDot").className = "dot bad";
+    document.getElementById("updatedAt").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+  }
+}
+refresh();
+setInterval(refresh, 60000);
+</script>
+</body>
+</html>

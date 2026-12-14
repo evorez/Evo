@@ -115,6 +115,12 @@ class AboutSettingsActivity : AppCompatActivity() {
             EvoUpdateChecker.checkAndPrompt(this, apkInstallHelper)
         }
 
+        // M22: secret Admin Panel — long-press the version row.
+        binding.tvAboutVersion.setOnLongClickListener {
+            startActivity(Intent(this, AdminPanelActivity::class.java))
+            true
+        }
+
         binding.btnAboutTelegram.setOnClickListener {
             openExternalOrBrowserUrl("https://t.me/Evorez")
         }
