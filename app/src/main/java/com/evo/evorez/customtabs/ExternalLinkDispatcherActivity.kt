@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.widget.Toast
 import com.evo.evorez.BrowserActivity
 import com.evo.evorez.PrefsManager
+import com.evo.evorez.R
 import com.evo.evorez.ui.EvoToast
 
 /**
@@ -25,7 +26,7 @@ class ExternalLinkDispatcherActivity : Activity() {
         val incoming = intent
         val rawUri = runCatching { incoming?.dataString }.getOrNull()
         if (incoming == null || !CustomTabIntentHelper.isValidHttpUri(rawUri)) {
-            EvoToast.show(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.unsupported_or_unsafe_link_scheme_blocked, Toast.LENGTH_SHORT)
             finish()
             return
         }

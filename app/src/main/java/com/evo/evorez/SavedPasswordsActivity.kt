@@ -178,7 +178,7 @@ class SavedPasswordsActivity : AppCompatActivity() {
                     PasswordVault.deleteAllCredentials(this, profileId)
                     revealedIds.clear()
                     reloadVaultData()
-                    EvoToast.show(this, "All saved passwords deleted", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.all_saved_passwords_deleted, Toast.LENGTH_SHORT)
                 }
                 .setNegativeButton(android.R.string.cancel, null)
             FontManager.showStyled(builder, this, "SavedPasswordsActivity.DeleteAll")
@@ -540,13 +540,13 @@ class SavedPasswordsActivity : AppCompatActivity() {
             }
         }
         cm.setPrimaryClip(clip)
-        EvoToast.show(this, "$label copied", Toast.LENGTH_SHORT)
+        EvoToast.show(this,this.getString(R.string.label_copied, label), Toast.LENGTH_SHORT)
     }
 
     private fun showNeverSavedSitesDialog() {
         val domains = PasswordVault.getNeverSavedDomains(this, profileId).toList()
         if (domains.isEmpty()) {
-            EvoToast.show(this, "No excluded sites", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.no_excluded_sites, Toast.LENGTH_SHORT)
             return
         }
         val builder = MaterialAlertDialogBuilder(this)
@@ -555,12 +555,12 @@ class SavedPasswordsActivity : AppCompatActivity() {
                 val target = domains[which]
                 PasswordVault.removeNeverSavedDomain(this, target, profileId)
                 reloadVaultData()
-                EvoToast.show(this, "Re-enabled save prompt for $target", Toast.LENGTH_SHORT)
+                EvoToast.show(this,this.getString(R.string.re_enabled_save_prompt_for_target, target), Toast.LENGTH_SHORT)
             }
             .setPositiveButton("Clear All") { _, _ ->
                 PasswordVault.clearNeverSavedDomains(this, profileId)
                 reloadVaultData()
-                EvoToast.show(this, "Cleared all excluded sites", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.cleared_all_excluded_sites, Toast.LENGTH_SHORT)
             }
             .setNegativeButton("Close", null)
         FontManager.showStyled(builder, this, "SavedPasswordsActivity.NeverSavedSites")

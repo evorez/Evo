@@ -390,7 +390,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 val target = sites[which]
                 prefs.removeAutoFullscreenHost(target)
                 updateAutoFullscreenSummary()
-                EvoToast.show(this, "Removed $target", Toast.LENGTH_SHORT)
+                EvoToast.show(this,this.getString(R.string.removed_target, target), Toast.LENGTH_SHORT)
                 showManageAutoFullscreenSitesDialog()
             }
         }
@@ -399,7 +399,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             prefs.resetAutoFullscreenAllowlist()
             prefs.autoFullscreenExcludedHosts = emptySet()
             updateAutoFullscreenSummary()
-            EvoToast.show(this, "Fullscreen sites reset to defaults", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.fullscreen_sites_reset_to_defaults, Toast.LENGTH_SHORT)
         }
         FontManager.showStyled(builder, this, "ToolbarSettingsActivity.AutoFullscreenSites")
     }
@@ -428,10 +428,10 @@ class ToolbarSettingsActivity : AppCompatActivity() {
                 if (added != null) {
                     prefs.setAutoFullscreenSiteExcluded(added, false)
                     updateAutoFullscreenSummary()
-                    EvoToast.show(this, "Added $added", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,this.getString(R.string.added_added, added), Toast.LENGTH_SHORT)
                     showManageAutoFullscreenSitesDialog()
                 } else {
-                    EvoToast.show(this, "Enter a valid domain (e.g. youtube.com)", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.enter_a_valid_domain_e_g_youtube_com, Toast.LENGTH_SHORT)
                 }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ ->

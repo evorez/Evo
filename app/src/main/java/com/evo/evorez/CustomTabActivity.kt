@@ -171,7 +171,7 @@ class CustomTabActivity : AppCompatActivity() {
 
         val initialUrl = sanitizeExternalHttpUrl(runCatching { intent?.dataString }.getOrNull())
         if (initialUrl == null) {
-            EvoToast.show(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.unsupported_or_unsafe_link_scheme_blocked, Toast.LENGTH_SHORT)
             finish()
             return
         }
@@ -358,7 +358,7 @@ class CustomTabActivity : AppCompatActivity() {
             isIncognitoProvider = { false },
             profileIdProvider = { activeProfileId }
         ) { _, fileName ->
-            EvoToast.show(this, "Downloading $fileName", Toast.LENGTH_SHORT)
+            EvoToast.show(this,this.getString(R.string.downloading_filename, fileName), Toast.LENGTH_SHORT)
         }
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -375,7 +375,7 @@ class CustomTabActivity : AppCompatActivity() {
                     launchExternalUri(raw)
                 },
                 onDownloadStarted = { _, fileName ->
-                    EvoToast.show(this, "Downloading $fileName", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,this.getString(R.string.downloading_filename, fileName), Toast.LENGTH_SHORT)
                 }
             )
         }
@@ -846,7 +846,7 @@ class CustomTabActivity : AppCompatActivity() {
             startActivity(launch)
             finish()
         } catch (_: Exception) {
-            EvoToast.show(this, "Could not open in Evo", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.could_not_open_in_evo, Toast.LENGTH_SHORT)
         }
     }
 
@@ -903,7 +903,7 @@ class CustomTabActivity : AppCompatActivity() {
         val targetUrl = sanitizeExternalHttpUrl(currentUrl) ?: return
         val match = resolveNativeAppForCurrentUrl()
         if (match == null) {
-            EvoToast.show(this, "No app installed for this link", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.no_app_installed_for_this_link, Toast.LENGTH_SHORT)
             return
         }
         val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
@@ -914,7 +914,7 @@ class CustomTabActivity : AppCompatActivity() {
         try {
             startActivity(appIntent)
         } catch (_: Exception) {
-            EvoToast.show(this, "Could not open in app", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.could_not_open_in_app, Toast.LENGTH_SHORT)
         }
     }
 
@@ -954,7 +954,7 @@ class CustomTabActivity : AppCompatActivity() {
             if (!fallbackUrl.isNullOrBlank() && webViewFallback != null) {
                 webViewFallback.loadUrl(fallbackUrl)
             } else {
-                EvoToast.show(this, "No app installed to open this link", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.no_app_installed_to_open_this_link, Toast.LENGTH_SHORT)
             }
             true
         } catch (_: SecurityException) {
@@ -981,7 +981,7 @@ class CustomTabActivity : AppCompatActivity() {
         val target = currentUrl.ifBlank { return }
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         cm.setPrimaryClip(ClipData.newPlainText("URL", target))
-        EvoToast.show(this, "Link copied", Toast.LENGTH_SHORT)
+        EvoToast.show(this,R.string.link_copied, Toast.LENGTH_SHORT)
     }
 
     private fun exitFullscreenVideo() {

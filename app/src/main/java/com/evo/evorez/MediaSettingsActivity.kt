@@ -164,7 +164,7 @@ class MediaSettingsActivity : AppCompatActivity() {
                 .setPositiveButton("Reset") { _, _ ->
                     mediaSettings.resetWebsiteMediaPreferences()
                     bindState()
-                    EvoToast.show(this, "Website media preferences reset", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.website_media_preferences_reset, Toast.LENGTH_SHORT)
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
@@ -193,7 +193,7 @@ class MediaSettingsActivity : AppCompatActivity() {
                     MediaDiagnostics.enabled = mediaSettings.diagnosticsEnabled
                     MediaDiagnostics.clear()
                     bindState()
-                    EvoToast.show(this, "Media settings restored to defaults", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.media_settings_restored_to_defaults, Toast.LENGTH_SHORT)
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
@@ -307,11 +307,11 @@ class MediaSettingsActivity : AppCompatActivity() {
             .setPositiveButton("Copy") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("EVO Media Diagnostics", report))
-                EvoToast.show(this, "Diagnostics copied", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.diagnostics_copied, Toast.LENGTH_SHORT)
             }
             .setNeutralButton("Clear") { _, _ ->
                 MediaDiagnostics.clear()
-                EvoToast.show(this, "Diagnostics cleared", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.diagnostics_cleared, Toast.LENGTH_SHORT)
             }
             .setNegativeButton(android.R.string.ok, null)
             .show()
