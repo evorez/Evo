@@ -95,6 +95,7 @@ object SecureDnsEngine {
     }
 
     fun apply(context: Context) {
+        try {
         val ctx = context.applicationContext
         appContext = ctx
         val newEndpoint = PrefsManager(ctx).activeSecureDnsEndpoint()
@@ -111,9 +112,14 @@ object SecureDnsEngine {
                 applyWebViewProxyOverride(port)
             }
         }
+    
+        } catch (_: Throwable) {
+            // Reconfig must never take the app down.
+        }
     }
 
     fun applyToWebView(context: Context) {
+        try {
         val ctx = context.applicationContext
         appContext = ctx
         val endpoint = PrefsManager(ctx).activeSecureDnsEndpoint()
@@ -129,6 +135,10 @@ object SecureDnsEngine {
             if (port > 0) {
                 applyWebViewProxyOverride(port)
             }
+        }
+    
+        } catch (_: Throwable) {
+            // Reconfig must never take the app down.
         }
     }
 

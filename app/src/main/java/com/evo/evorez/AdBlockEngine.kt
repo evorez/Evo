@@ -849,6 +849,31 @@ object AdBlockEngine {
      * filtered (GitHub settings rendered GitHub's error page for normal users who had no
      * idea a shield existed). Explicit user custom rules are checked first and still win.
      */
+    /**
+     * Ad-network / analytics CONSOLE hosts where adblock disables ITSELF while the user is
+     * ON the page (example: AdMob's app list dashboard) — these dashboards break under
+     * request + DOM filtering (blank panels, dead charts). Page-context only: every other
+     * site keeps full adblock, and ad requests FROM other sites TO these hosts still block.
+     */
+    private val SENSITIVE_SITE_HOSTS = setOf(
+        "admob.google.com",
+        "adsense.google.com",
+        "ads.google.com",
+        "analytics.google.com",
+        "tagmanager.google.com",
+        "business.facebook.com",
+        "adsmanager.facebook.com",
+        "ads.tiktok.com",
+        "app.bingads.microsoft.com",
+        "ads.linkedin.com",
+    )
+
+    fun isSensitiveSiteHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        val h = host.lowercase(Locale.US).trimEnd('.')
+        return SENSITIVE_SITE_HOSTS.any { h == it || h.endsWith(".$it") }
+    }
+
     fun isAdblockExemptHost(host: String?): Boolean {
         if (host.isNullOrBlank()) return false
         val h = host.lowercase(Locale.US).trimEnd('.')
@@ -879,6 +904,8 @@ object AdBlockEngine {
     ): Boolean {
         if (!prefs.adBlockEnabled || requestUrl.isNullOrBlank()) return false
         if (!documentHost.isNullOrBlank() && !prefs.isSiteShieldsEnabled(documentHost)) return false
+        // Sensitive consoles (AdMob etc.): adblock stands down entirely on this page.
+        if (isSensitiveSiteHost(documentHost)) return false
 
         val schemeLen = when {
             requestUrl.startsWith("https://", ignoreCase = true) -> 8
@@ -1007,7 +1034,11 @@ object AdBlockEngine {
                 // breaks when fetch/DOM is filtered. Stay fully out of the way here.
                 try {
                     var evoEh = location.hostname.toLowerCase();
-                    var evoEx = ['github.com', 'githubassets.com', 'githubusercontent.com'];
+                    var evoEx = ['github.com', 'githubassets.com', 'githubusercontent.com',
+                        'admob.google.com', 'adsense.google.com', 'ads.google.com',
+                        'analytics.google.com', 'tagmanager.google.com',
+                        'business.facebook.com', 'adsmanager.facebook.com',
+                        'ads.tiktok.com', 'app.bingads.microsoft.com', 'ads.linkedin.com'];
                     for (var evoEi = 0; evoEi < evoEx.length; evoEi++) {
                         if (evoEh === evoEx[evoEi] || evoEh.endsWith('.' + evoEx[evoEi])) return;
                     }
@@ -1136,6 +1167,7 @@ object AdBlockEngine {
             null
         }
         if (isAdblockExemptHost(pageHost)) return
+        if (isSensitiveSiteHost(pageHost)) return
         val quotedCss = JSONObject.quote(cosmeticCss)
 
         val script = """
