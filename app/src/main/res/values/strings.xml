@@ -417,4 +417,7 @@
     <string name="deep_search_opened">Opened %1$d result tabs</string>
     <string name="deep_search_need_query">Enter a search query</string>
     <string name="deep_search_need_engine">Select at least one search engine</string>
+
+    <!-- ============ EVO M16 — ESSENTIALS ============ -->
+    <string name="tab_search_hint">Search tabs</string>
 </resources>
