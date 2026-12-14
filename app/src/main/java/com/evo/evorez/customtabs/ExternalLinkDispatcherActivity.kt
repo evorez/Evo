@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.widget.Toast
 import com.evo.evorez.BrowserActivity
 import com.evo.evorez.PrefsManager
+import com.evo.evorez.R
 import com.evo.evorez.ui.EvoToast
 
 /**

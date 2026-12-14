@@ -1,4 +1,5 @@
 package com.evo.evorez.downloads
+import com.evo.evorez.R
 import com.evo.evorez.ui.EvoToast
 
 import android.content.Context
