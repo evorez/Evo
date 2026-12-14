@@ -166,7 +166,7 @@ class SheetTileGridAdapter(
         }
 
         if (!isEditMode) {
-            holder.root.setOnTouchListener(null)
+            holder.root.setOnTouchListener(pressSpringListener())
             holder.root.isClickable = true
             holder.root.setOnClickListener { v ->
                 if (!v.isAttachedToWindow) return@setOnClickListener
@@ -194,6 +194,7 @@ class SheetTileGridAdapter(
             if (isDragCurrentlyActive()) {
                 return@setOnTouchListener onActiveDragTouchForward?.invoke(event) ?: false
             }
+            pressVisual(v, event)
 
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
