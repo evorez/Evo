@@ -203,14 +203,14 @@ class PrivacySearchSettingsActivity : AppCompatActivity() {
         binding.btnApplyCustomDoh.setOnClickListener {
             val raw = binding.etCustomDohUrl.text?.toString()?.trim().orEmpty()
             if (!prefs.isValidCustomDohUrl(raw)) {
-                EvoToast.show(this, "Enter a valid https://.../dns-query URL", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.enter_a_valid_https_dns_query_url, Toast.LENGTH_SHORT)
                 return@setOnClickListener
             }
             prefs.secureDnsCustomUrl = raw
             prefs.secureDnsProvider = PrefsManager.SecureDnsProvider.CUSTOM
             SecureDnsEngine.apply(this)
             bindSecureDnsUi()
-            EvoToast.show(this, "Custom DoH active", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.custom_doh_active, Toast.LENGTH_SHORT)
         }
 
         binding.toggleCookiePolicy.addOnButtonCheckedListener { _, checkedId, isChecked ->

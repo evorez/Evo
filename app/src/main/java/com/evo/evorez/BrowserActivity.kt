@@ -1356,7 +1356,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (granted) {
             launchCameraCaptureForUpload()
         } else {
-            EvoToast.show(this, "Camera permission is required to take a photo", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.camera_permission_is_required_to_take_a_photo, Toast.LENGTH_SHORT)
             deliverFileUploadResult(null)
         }
     }
@@ -1408,9 +1408,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(html.toByteArray(Charsets.UTF_8))
                 }
-                EvoToast.show(this@BrowserActivity, "Bookmarks exported", Toast.LENGTH_SHORT)
+                EvoToast.show(this@BrowserActivity,R.string.bookmarks_exported, Toast.LENGTH_SHORT)
             } catch (_: Exception) {
-                EvoToast.show(this@BrowserActivity, "Export failed", Toast.LENGTH_SHORT)
+                EvoToast.show(this@BrowserActivity,R.string.export_failed, Toast.LENGTH_SHORT)
             }
         }
     }
@@ -1422,10 +1422,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         try {
             val html = contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
             viewModel.importBookmarksHtml(html) { count ->
-                EvoToast.show(this, "Imported $count bookmarks", Toast.LENGTH_SHORT)
+                EvoToast.show(this,this.getString(R.string.imported_count_bookmarks, count), Toast.LENGTH_SHORT)
             }
         } catch (_: Exception) {
-            EvoToast.show(this, "Could not read HTML file", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.could_not_read_html_file, Toast.LENGTH_SHORT)
         }
     }
 
@@ -1669,7 +1669,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         }
                         startActivity(Intent.createChooser(sendIntent, null))
                     } catch (_: Throwable) {
-                        EvoToast.show(this, "No app available to share text", Toast.LENGTH_SHORT)
+                        EvoToast.show(this,R.string.no_app_available_to_share_text, Toast.LENGTH_SHORT)
                     }
                 } else if (shareItem != null) {
                     try {
@@ -1826,7 +1826,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             ACTION_OPEN_SHORTCUT_SITE -> {
                 val safeUrl = sanitizeExternalHttpUrl(incoming.getStringExtra(EXTRA_URL))
                 if (safeUrl == null) {
-                    EvoToast.show(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.unsupported_or_unsafe_link_scheme_blocked, Toast.LENGTH_SHORT)
                     if (tabs.isEmpty()) openNewTab(null, switchTo = true)
                     return true
                 }
@@ -1851,7 +1851,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 true
             }
             ACTION_SHORTCUT_PIN_RESULT -> {
-                EvoToast.show(this, "Shortcut added to Home screen", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.shortcut_added_to_home_screen, Toast.LENGTH_SHORT)
                 true
             }
             ACTION_INSTALL_DOWNLOADED_APK -> {
@@ -1866,7 +1866,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 val dataUri = incoming.data ?: return false
                 val safeUrl = sanitizeExternalHttpUrl(dataUri.toString())
                 if (safeUrl == null) {
-                    EvoToast.show(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.unsupported_or_unsafe_link_scheme_blocked, Toast.LENGTH_SHORT)
                     if (tabs.isEmpty()) openNewTab(null, switchTo = true)
                     return true
                 }
@@ -1891,7 +1891,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     return true
                 }
                 if (isDisallowedSchemeText(sharedText)) {
-                    EvoToast.show(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.unsupported_or_unsafe_link_scheme_blocked, Toast.LENGTH_SHORT)
                     if (tabs.isEmpty()) openNewTab(null, switchTo = true)
                     return true
                 }
@@ -1907,7 +1907,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     ?.takeIf { it.isNotEmpty() }
                     ?: return false
                 if (isDisallowedSchemeText(selected)) {
-                    EvoToast.show(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.unsupported_or_unsafe_link_scheme_blocked, Toast.LENGTH_SHORT)
                     if (tabs.isEmpty()) openNewTab(null, switchTo = true)
                     return true
                 }
@@ -3834,7 +3834,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val candidateHostOrUrl = url?.takeIf { prefs.isFullscreenEligibleUrl(it) }
             ?: tab?.currentHost?.takeIf { it.isNotBlank() && (url == null || prefs.isFullscreenEligibleUrl(url)) }
         if (tab == null || tab.isHome || candidateHostOrUrl == null || PrefsManager.normalizeFullscreenDomain(candidateHostOrUrl) == null) {
-            EvoToast.show(this, "Open a webpage first to use Fullscreen", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.open_a_webpage_first_to_use_fullscreen, Toast.LENGTH_SHORT)
             applyFullscreenState(false, animated = true)
             renderBottomSheetMenu()
             closeBottomSheetMenu()
@@ -5436,8 +5436,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     if (lastFailedWallpaperPath != bgPath) {
                         lastFailedWallpaperPath = bgPath
                         EvoToast.show(
-                            this,
-                            "Couldn't load Start Page wallpaper",
+                            this,R.string.couldn_t_load_start_page_wallpaper,
                             Toast.LENGTH_SHORT
                         )
                     }
@@ -7102,8 +7101,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 evaluateAppModeForTab(tabRef, error?.url ?: view?.url, isFirstStartOfLoad = false)
                 val host = error?.url?.let { Uri.parse(it).host } ?: "this site"
                 EvoToast.show(
-                    this@BrowserActivity,
-                    "Blocked unsafe SSL certificate on $host",
+                    this@BrowserActivity,(this@BrowserActivity).getString(R.string.blocked_unsafe_ssl_certificate_on_host, host),
                     Toast.LENGTH_LONG
                 )
             }
@@ -7717,7 +7715,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             fileChooserLauncher.launch(Intent.createChooser(intent, "Select file"))
             true
         } catch (_: Exception) {
-            EvoToast.show(this, "No file picker found on this device", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.no_file_picker_found_on_this_device, Toast.LENGTH_SHORT)
             deliverFileUploadResult(null)
             true
         }
@@ -7753,7 +7751,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             takePictureUploadLauncher.launch(photoUri)
             true
         } catch (_: Exception) {
-            EvoToast.show(this, "Could not open camera", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.could_not_open_camera, Toast.LENGTH_SHORT)
             deliverFileUploadResult(null)
             true
         }
@@ -10977,7 +10975,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             switchToTab(activeTabIndex.coerceIn(0, tabs.lastIndex))
         }
         schedulePersistTabs()
-        EvoToast.show(this, "Closed Private session", Toast.LENGTH_SHORT)
+        EvoToast.show(this,R.string.closed_private_session, Toast.LENGTH_SHORT)
     }
 
     private fun closeAllTabs() {
@@ -10994,7 +10992,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         MediaPlaybackCoordinator.stopAndClose(this)
         TabSessionStore.clearSessionAsync(this, activeProfileId)
         openNewTab(null, switchTo = true, isIncognito = false)
-        EvoToast.show(this, "Closed all tabs", Toast.LENGTH_SHORT)
+        EvoToast.show(this,R.string.closed_all_tabs, Toast.LENGTH_SHORT)
     }
 
     private fun updateTabCount() {
@@ -11471,7 +11469,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 setOnLongClickListener {
                     prefs.dismissFrequentHost(hostKey)
                     renderFrequentlyVisited()
-                    EvoToast.show(this@BrowserActivity, "Removed $host", Toast.LENGTH_SHORT)
+                    EvoToast.show(this@BrowserActivity,(this@BrowserActivity).getString(R.string.removed_host, host), Toast.LENGTH_SHORT)
                     true
                 }
             }
@@ -12437,18 +12435,18 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun buildSheetTileSpec(id: PrefsManager.SheetTileId): SheetTileSpec {
         return when (id) {
             PrefsManager.SheetTileId.TOOLS -> SheetTileSpec(id, getString(R.string.sheet_tools_title), R.drawable.ic_tools_folder)
-            PrefsManager.SheetTileId.NEW_TAB -> SheetTileSpec(id, "New Tab", R.drawable.ic_plus)
-            PrefsManager.SheetTileId.PRIVATE_TAB -> SheetTileSpec(id, "Private Tab", R.drawable.ic_incognito, fixedTint = privateAccentColor())
-            PrefsManager.SheetTileId.SHIELDS -> SheetTileSpec(id, "Privacy & Shields", R.drawable.ic_shield, fixedTint = shieldStateColor())
-            PrefsManager.SheetTileId.ADD_BOOKMARK -> SheetTileSpec(id, "Add Bookmark", R.drawable.ic_bookmark_add)
+            PrefsManager.SheetTileId.NEW_TAB -> SheetTileSpec(id, getString(R.string.browser_new_tab), R.drawable.ic_plus)
+            PrefsManager.SheetTileId.PRIVATE_TAB -> SheetTileSpec(id, getString(R.string.menu_private_tab), R.drawable.ic_incognito, fixedTint = privateAccentColor())
+            PrefsManager.SheetTileId.SHIELDS -> SheetTileSpec(id, getString(R.string.browser_adblock_shields), R.drawable.ic_shield, fixedTint = shieldStateColor())
+            PrefsManager.SheetTileId.ADD_BOOKMARK -> SheetTileSpec(id, getString(R.string.browser_bookmark_this), R.drawable.ic_bookmark_add)
             PrefsManager.SheetTileId.ADD_TO_HOME -> SheetTileSpec(id, getString(R.string.browser_add_to_home_screen), R.drawable.ic_home_pin)
-            PrefsManager.SheetTileId.DESKTOP_SITE -> SheetTileSpec(id, "Desktop Site", R.drawable.ic_desktop, isToggle = true, isChecked = prefs.browserDesktopMode)
-            PrefsManager.SheetTileId.FIND_IN_PAGE -> SheetTileSpec(id, "Find on Page", R.drawable.ic_find)
-            PrefsManager.SheetTileId.READER -> SheetTileSpec(id, "Reader", R.drawable.ic_reader)
-            PrefsManager.SheetTileId.SETTINGS -> SheetTileSpec(id, "Themes & Settings", R.drawable.ic_appearance)
-            PrefsManager.SheetTileId.TRANSLATE -> SheetTileSpec(id, "Translate", R.drawable.ic_translate)
-            PrefsManager.SheetTileId.SCREENSHOT -> SheetTileSpec(id, "Full-Page Screenshot", R.drawable.ic_screenshot)
-            PrefsManager.SheetTileId.VIEW_SOURCE -> SheetTileSpec(id, "View Source", R.drawable.ic_code)
+            PrefsManager.SheetTileId.DESKTOP_SITE -> SheetTileSpec(id, getString(R.string.menu_desktop_site), R.drawable.ic_desktop, isToggle = true, isChecked = prefs.browserDesktopMode)
+            PrefsManager.SheetTileId.FIND_IN_PAGE -> SheetTileSpec(id, getString(R.string.browser_find_in_page), R.drawable.ic_find)
+            PrefsManager.SheetTileId.READER -> SheetTileSpec(id, getString(R.string.menu_reader), R.drawable.ic_reader)
+            PrefsManager.SheetTileId.SETTINGS -> SheetTileSpec(id, getString(R.string.menu_themes_settings), R.drawable.ic_appearance)
+            PrefsManager.SheetTileId.TRANSLATE -> SheetTileSpec(id, getString(R.string.selection_action_translate), R.drawable.ic_translate)
+            PrefsManager.SheetTileId.SCREENSHOT -> SheetTileSpec(id, getString(R.string.browser_screenshot), R.drawable.ic_screenshot)
+            PrefsManager.SheetTileId.VIEW_SOURCE -> SheetTileSpec(id, getString(R.string.menu_view_source), R.drawable.ic_code)
             PrefsManager.SheetTileId.AUTO_FULLSCREEN_SITE -> SheetTileSpec(
                 id = id,
                 title = getString(R.string.browser_menu_fullscreen),
@@ -12456,17 +12454,17 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 isToggle = true,
                 isChecked = shouldPersistentlyFullscreenTab()
             )
-            PrefsManager.SheetTileId.BLOCK_IMAGES -> SheetTileSpec(id, "Block Images", R.drawable.ic_data_saver, isToggle = true, isChecked = prefs.dataSaverEnabled)
+            PrefsManager.SheetTileId.BLOCK_IMAGES -> SheetTileSpec(id, getString(R.string.menu_block_images), R.drawable.ic_data_saver, isToggle = true, isChecked = prefs.dataSaverEnabled)
             PrefsManager.SheetTileId.CLEAR_DATA -> SheetTileSpec(id, getString(R.string.browser_clear_cache), R.drawable.ic_delete, fixedTint = Color.parseColor("#FF3B30"))
-            PrefsManager.SheetTileId.BOOKMARKS -> SheetTileSpec(id, "Bookmarks", R.drawable.ic_bookmark)
-            PrefsManager.SheetTileId.HISTORY -> SheetTileSpec(id, "History", R.drawable.ic_history)
-            PrefsManager.SheetTileId.DOWNLOADS -> SheetTileSpec(id, "Downloads", R.drawable.ic_download)
+            PrefsManager.SheetTileId.BOOKMARKS -> SheetTileSpec(id, getString(R.string.browser_bookmarks), R.drawable.ic_bookmark)
+            PrefsManager.SheetTileId.HISTORY -> SheetTileSpec(id, getString(R.string.browser_history), R.drawable.ic_history)
+            PrefsManager.SheetTileId.DOWNLOADS -> SheetTileSpec(id, getString(R.string.section_downloads), R.drawable.ic_download)
             PrefsManager.SheetTileId.SAVED_PASSWORDS -> SheetTileSpec(id, getString(R.string.saved_passwords_title), R.drawable.ic_key)
             PrefsManager.SheetTileId.TIME_MACHINE -> SheetTileSpec(id, getString(R.string.time_machine_title), R.drawable.ic_fast_rewind)
             PrefsManager.SheetTileId.DEEP_SEARCH -> SheetTileSpec(id, getString(R.string.deep_search_title), R.drawable.ic_search)
-            PrefsManager.SheetTileId.SITE_SETTINGS -> SheetTileSpec(id, "Page Info & Site Settings", R.drawable.ic_info)
-            PrefsManager.SheetTileId.SECURE_DNS -> SheetTileSpec(id, "Secure DNS", R.drawable.ic_shield, fixedTint = activeAccentColor())
-            PrefsManager.SheetTileId.CUSTOMIZE_START_PAGE -> SheetTileSpec(id, "Customize Start Page", R.drawable.ic_appearance)
+            PrefsManager.SheetTileId.SITE_SETTINGS -> SheetTileSpec(id, getString(R.string.menu_page_info_site_settings), R.drawable.ic_info)
+            PrefsManager.SheetTileId.SECURE_DNS -> SheetTileSpec(id, getString(R.string.menu_secure_dns), R.drawable.ic_shield, fixedTint = activeAccentColor())
+            PrefsManager.SheetTileId.CUSTOMIZE_START_PAGE -> SheetTileSpec(id, getString(R.string.start_page_settings_title), R.drawable.ic_appearance)
             PrefsManager.SheetTileId.THEME_TOGGLE -> SheetTileSpec(
                 id = id,
                 title = getString(R.string.tool_theme_light_dark),
@@ -12476,7 +12474,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             )
             PrefsManager.SheetTileId.PROFILES -> SheetTileSpec(
                 id = id,
-                title = "Profiles",
+                title = getString(R.string.menu_profiles),
                 iconRes = R.drawable.ic_profiles,
                 fixedTint = ProfileManager.getProfileById(this, activeProfileId)?.colorInt ?: activeAccentColor()
             )
@@ -12759,7 +12757,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             PrefsManager.SheetTileId.PRIVATE_TAB -> {
                 closeBottomSheetMenu()
                 openNewTab(null, switchTo = true, isIncognito = true)
-                EvoToast.show(this, "Private tab opened", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.private_tab_opened, Toast.LENGTH_SHORT)
             }
             PrefsManager.SheetTileId.SHIELDS -> {
                 closeBottomSheetMenu()
@@ -12770,7 +12768,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 val tab = activeTab()
                 val currentUrl = tab?.webView?.url ?: tab?.savedUrl
                 if (tab == null || tab.isHome || currentUrl.isNullOrBlank()) {
-                    EvoToast.show(this, "Open a webpage first to bookmark", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.open_a_webpage_first_to_bookmark, Toast.LENGTH_SHORT)
                 } else {
                     val title = tab.webView?.title?.takeIf { it.isNotBlank() } ?: tab.savedTitle
                     showSaveBookmarkDialog(title, currentUrl)
@@ -12805,14 +12803,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     binding.blurFindInPageBar.bringToFront()
                     binding.etFindInPage.requestFocus()
                 } else {
-                    EvoToast.show(this, "Open a webpage first", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.open_a_webpage_first, Toast.LENGTH_SHORT)
                 }
             }
             PrefsManager.SheetTileId.READER -> {
                 closeBottomSheetMenu()
                 val wv = activeWebView()
                 if (activeTab()?.isHome == true || wv == null) {
-                    EvoToast.show(this, "Open an article first", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.open_an_article_first, Toast.LENGTH_SHORT)
                 } else {
                     wv.evaluateJavascript("Boolean(window.__evoReaderActive)") { res ->
                         if (res == "true") {
@@ -12831,7 +12829,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 closeBottomSheetMenu()
                 val wv = activeWebView()
                 if (activeTab()?.isHome == true || wv == null) {
-                    EvoToast.show(this, "Open a webpage first", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.open_a_webpage_first, Toast.LENGTH_SHORT)
                 } else {
                     showTranslateDialog(wv)
                 }
@@ -12840,15 +12838,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 closeBottomSheetMenu()
                 val wv = activeWebView()
                 if (activeTab()?.isHome == true || wv == null) {
-                    EvoToast.show(this, "Open a webpage first", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.open_a_webpage_first, Toast.LENGTH_SHORT)
                 } else {
-                    EvoToast.show(this, "Capturing full page…", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.capturing_full_page, Toast.LENGTH_SHORT)
                     lifecycleScope.launch {
                         val saved = BrowserExtrasHelper.captureFullPageScreenshot(this@BrowserActivity, wv)
                         if (saved != null) {
-                            EvoToast.show(this@BrowserActivity, "Saved to Pictures/Evo", Toast.LENGTH_LONG)
+                            EvoToast.show(this@BrowserActivity,R.string.saved_to_pictures_evo, Toast.LENGTH_LONG)
                         } else {
-                            EvoToast.show(this@BrowserActivity, "Screenshot failed", Toast.LENGTH_SHORT)
+                            EvoToast.show(this@BrowserActivity,R.string.screenshot_failed, Toast.LENGTH_SHORT)
                         }
                     }
                 }
@@ -12857,7 +12855,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 closeBottomSheetMenu()
                 val wv = activeWebView()
                 if (activeTab()?.isHome == true || wv == null) {
-                    EvoToast.show(this, "Open a webpage first", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.open_a_webpage_first, Toast.LENGTH_SHORT)
                 } else {
                     BrowserExtrasHelper.fetchPageSource(wv) { html ->
                         binding.tvPageSourceContent.text = html.take(120_000)
@@ -13385,7 +13383,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             return
         }
         if (entry.contentUri.isBlank()) {
-            EvoToast.show(this, "File unavailable", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.file_unavailable, Toast.LENGTH_SHORT)
             return
         }
         try {
@@ -13396,7 +13394,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
             startActivity(Intent.createChooser(openIntent, entry.fileName))
         } catch (_: Exception) {
-            EvoToast.show(this, "No app found to open ${entry.fileName}", Toast.LENGTH_SHORT)
+            EvoToast.show(this,this.getString(R.string.no_app_found_to_open_entry_filename, entry.fileName), Toast.LENGTH_SHORT)
         }
     }
 
@@ -13527,7 +13525,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         closeCustomModal()
                         ClearBrowsingDataHelper.clearSiteData(prefs, host, currentUrl, activeProfileId)
                         activeWebView()?.reload()
-                        EvoToast.show(this, "Cleared site data for $host", Toast.LENGTH_SHORT)
+                        EvoToast.show(this,this.getString(R.string.cleared_site_data_for_host, host), Toast.LENGTH_SHORT)
                     })
                 }
                 footer.addView(makeModalButton("Shields", accent, accent) {
@@ -13543,7 +13541,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun shareDownloadedItem(entry: FastDownloadEngine.DownloadItem) {
         if (entry.contentUri.isBlank()) {
-            EvoToast.show(this, "File unavailable to share", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.file_unavailable_to_share, Toast.LENGTH_SHORT)
             return
         }
         try {
@@ -13555,14 +13553,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
             startActivity(Intent.createChooser(shareIntent, "Share ${entry.fileName}"))
         } catch (_: Exception) {
-            EvoToast.show(this, "Unable to share ${entry.fileName}", Toast.LENGTH_SHORT)
+            EvoToast.show(this,this.getString(R.string.unable_to_share_entry_filename, entry.fileName), Toast.LENGTH_SHORT)
         }
     }
 
     private fun shareCurrentUrl() {
         val url = activeWebView()?.url?.takeIf { activeTab()?.isHome == false }
         if (url.isNullOrBlank()) {
-            EvoToast.show(this, "Open a webpage to share", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.open_a_webpage_to_share, Toast.LENGTH_SHORT)
             return
         }
         startActivity(
@@ -13600,7 +13598,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         etFolder.text?.toString().orEmpty().ifBlank { "Favorites" }
                     )
                     closeCustomModal()
-                    EvoToast.show(this, "Bookmark saved", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.bookmark_saved, Toast.LENGTH_SHORT)
                 })
             }
         )
@@ -13611,7 +13609,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val rawUrl = tab?.webView?.url
         val safeUrl = SiteShortcutHelper.sanitizeHttpUrl(rawUrl)
         if (tab == null || tab.isHome || safeUrl == null) {
-            EvoToast.show(this, "Open an http/https webpage first", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.open_an_http_https_webpage_first, Toast.LENGTH_SHORT)
             return
         }
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
@@ -13818,8 +13816,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         } else if (SiteShortcutHelper.isXiaomiOrHyperOsDevice() && xiaomiPerm == null) {
             EvoToast.show(
-                this,
-                "Shortcut requested. Allow \"Create shortcuts\" in app permissions if needed.",
+                this,R.string.shortcut_requested_allow_create_shortcuts_in_app_permissions,
                 Toast.LENGTH_LONG
             )
         } else {
@@ -13854,7 +13851,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                             )
                         )
                     } catch (_: Exception) {
-                        EvoToast.show(this, "Open Settings → Apps → Evo → Other permissions", Toast.LENGTH_LONG)
+                        EvoToast.show(this,R.string.open_settings_apps_evo_other_permissions, Toast.LENGTH_LONG)
                     }
                 })
             }
@@ -13903,7 +13900,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         ).apply { bottomMargin = (6 * density).toInt() }
                         setOnClickListener {
                             closeCustomModal()
-                            EvoToast.show(this@BrowserActivity, "Translating to $label…", Toast.LENGTH_SHORT)
+                            EvoToast.show(this@BrowserActivity,(this@BrowserActivity).getString(R.string.translating_to_label, label), Toast.LENGTH_SHORT)
                             lifecycleScope.launch {
                                 val ok = BrowserExtrasHelper.translatePage(wv, code)
                                 EvoToast.show(
@@ -13967,11 +13964,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         ).apply { bottomMargin = (6 * density).toInt() }
                         setOnClickListener {
                             closeCustomModal()
-                            EvoToast.show(this@BrowserActivity, "Translating to $label…", Toast.LENGTH_SHORT)
+                            EvoToast.show(this@BrowserActivity,(this@BrowserActivity).getString(R.string.translating_to_label, label), Toast.LENGTH_SHORT)
                             lifecycleScope.launch {
                                 val translated = BrowserExtrasHelper.translateSnippet(selectedText, code)
                                 if (translated.isNullOrBlank()) {
-                                    EvoToast.show(this@BrowserActivity, "Translation unavailable", Toast.LENGTH_SHORT)
+                                    EvoToast.show(this@BrowserActivity,R.string.translation_unavailable, Toast.LENGTH_SHORT)
                                 } else {
                                     showSelectionTranslationResultModal(label, translated)
                                 }
@@ -14020,7 +14017,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("Translation", translatedText))
                     closeCustomModal()
-                    EvoToast.show(this, "Copied translation", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.copied_translation, Toast.LENGTH_SHORT)
                 })
                 footer.addView(makeModalButton("Close", secondary, secondary) { closeCustomModal() })
             }
@@ -14064,7 +14061,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.btnCopyPageSource.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("HTML Source", binding.tvPageSourceContent.text))
-            EvoToast.show(this, "Copied source", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.copied_source, Toast.LENGTH_SHORT)
         }
     }
 
@@ -14169,7 +14166,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     it.status == FastDownloadEngine.Status.COMPLETED
                 }
                 if (!hasCompleted) {
-                    EvoToast.show(this, "No completed files to delete", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.no_completed_files_to_delete, Toast.LENGTH_SHORT)
                     return@setOnClickListener
                 }
                 isDownloadSelectDeleteMode = true
@@ -14199,7 +14196,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     FastDownloadEngine.clearHistoryOnly(this)
                     closeCustomModal()
                     renderManagerContent()
-                    EvoToast.show(this, "Download history cleared (files kept)", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.download_history_cleared_files_kept, Toast.LENGTH_SHORT)
                 })
             }
         )
@@ -14256,7 +14253,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     closeCustomModal()
                     updateDownloadManagerTopButtons()
                     renderManagerContent()
-                    EvoToast.show(this, "Deleted $deletedCount file(s)", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,this.getString(R.string.deleted_deletedcount_file_s, deletedCount), Toast.LENGTH_SHORT)
                 })
             }
         )
@@ -14345,7 +14342,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                             b.url.lowercase(Locale.US).contains(query))
                 }
                 if (filtered.isEmpty()) {
-                    container.addView(makeEmptyStateText("No bookmarks found", secondary, density))
+                    container.addView(makeEmptyStateText(getString(R.string.no_bookmarks_found), secondary, density))
                     return
                 }
                 filtered.forEach { b ->
@@ -14373,7 +14370,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         h.url.lowercase(Locale.US).contains(query)
                 }
                 if (filtered.isEmpty()) {
-                    container.addView(makeEmptyStateText("No browsing history", secondary, density))
+                    container.addView(makeEmptyStateText(getString(R.string.no_browsing_history), secondary, density))
                     return
                 }
                 filtered.forEach { h ->
@@ -14400,8 +14397,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (selectedDownloadFilter == "SNIFFED") {
                     if (sniffedMediaCache.isEmpty()) {
                         container.addView(
-                            makeEmptyStateText(
-                                "No playable video/audio detected on current tab",
+                            makeEmptyStateText(getString(R.string.no_playable_video_audio_detected_on_current_tab),
                                 secondary,
                                 density
                             )
@@ -14456,7 +14452,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     selectedDownloadFilter == "ALL" || it.category.name == selectedDownloadFilter
                 }
                 if (items.isEmpty()) {
-                    container.addView(makeEmptyStateText("No downloads in this category", secondary, density))
+                    container.addView(makeEmptyStateText(getString(R.string.no_downloads_in_this_category), secondary, density))
                     return
                 }
                 items.forEach { item ->
@@ -14608,7 +14604,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 actionsRow.addView(makeActionChip("Share", primary) { shareDownloadedItem(item) })
                 actionsRow.addView(makeActionChip("Remove History", secondary) {
                     FastDownloadEngine.removeFromHistoryOnly(this, item.id)
-                    EvoToast.show(this, "Removed from history (file kept)", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.removed_from_history_file_kept, Toast.LENGTH_SHORT)
                 })
                 actionsRow.addView(makeActionChip("Delete File", red) {
                     confirmDeleteSingleFile(item)
@@ -14647,7 +14643,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             card.setOnLongClickListener {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("SHA-256", item.sha256))
-                EvoToast.show(this, "SHA-256 copied", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.sha_256_copied, Toast.LENGTH_SHORT)
                 true
             }
         }
@@ -14827,8 +14823,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         val closedCount = indicesToClose.size
         EvoToast.show(
-            this,
-            "Closed $closedCount ${if (closedCount == 1) "tab" else "tabs"}",
+            this,this.getString(R.string.closed_closedcount_if_closedcount_1_tab_else_tabs, closedCount, if (closedCount == 1) "tab" else "tabs"),
             Toast.LENGTH_SHORT
         )
 
@@ -15247,9 +15242,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 gravity = Gravity.CENTER
                 text = when {
-                    tabSearchQuery.isNotEmpty() -> "No tabs match \u201C${tabSearchQuery}\u201D"
-                    tabSwitcherFilterIncognito -> "No Private tabs open"
-                    else -> "No Normal tabs open"
+                    tabSearchQuery.isNotEmpty() -> getString(R.string.tab_switcher_no_match, tabSearchQuery)
+                    tabSwitcherFilterIncognito -> getString(R.string.tab_switcher_no_private_tabs)
+                    else -> getString(R.string.tab_switcher_no_normal_tabs)
                 }
                 textSize = 14f
                 setTextColor(secondaryText)
@@ -15954,14 +15949,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             shieldsDirtyReload = true
             closeShieldsPanel()
             EvoToast.show(
-                this,
-                "Cleared cookies, storage & permissions for $host (cache is global & kept)",
+                this,this.getString(R.string.cleared_cookies_storage_permissions_for_host_cache_is_global, host),
                 Toast.LENGTH_LONG
             )
         }
         binding.btnShieldsUpdateLists.setOnClickListener {
             AdBlockUpdateWorker.runNow(this)
-            EvoToast.show(this, "Updating EasyList & EasyPrivacy…", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.updating_easylist_easyprivacy, Toast.LENGTH_SHORT)
             mainHandler.postDelayed({ updateShieldsTelemetryText() }, 2500L)
         }
     }
@@ -16164,7 +16158,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
             voiceSearchLauncher.launch(intent)
         } catch (_: Exception) {
-            EvoToast.show(this, "Voice search unavailable on device", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.voice_search_unavailable_on_device, Toast.LENGTH_SHORT)
         }
     }
 
@@ -16485,16 +16479,16 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 card.addView(row)
             }
 
-            addAction("Duplicate Tab", R.drawable.ic_copy, accent) {
+            addAction(getString(R.string.duplicate_tab), R.drawable.ic_copy, accent) {
                 val idx = tabs.indexOfFirst { it.id == tab.id }
                 if (idx >= 0) {
                     duplicateTab(idx)
                 }
             }
-            addAction("Select Tabs", R.drawable.ic_check, textColor) {
+            addAction(getString(R.string.select_tabs), R.drawable.ic_check, textColor) {
                 enterTabSelectionMode(initialTabId = tab.id)
             }
-            addAction("Close Tab", R.drawable.ic_close, dangerColor, textOverride = dangerColor) {
+            addAction(getString(R.string.close_tab), R.drawable.ic_close, dangerColor, textOverride = dangerColor) {
                 closeTabById(tab.id)
                 if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
                     renderTabCards()
@@ -16754,9 +16748,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     }
                     startActivity(chooser)
                 } catch (_: ActivityNotFoundException) {
-                    EvoToast.show(this, "No app found to open this link", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.no_app_found_to_open_this_link, Toast.LENGTH_SHORT)
                 } catch (_: Exception) {
-                    EvoToast.show(this, "Unable to open this link", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.unable_to_open_this_link, Toast.LENGTH_SHORT)
                 }
             }
 
@@ -16768,19 +16762,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     }
                     startActivity(Intent.createChooser(shareIntent, "Share link"))
                 } catch (_: Exception) {
-                    EvoToast.show(this, "No app available to share", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.no_app_available_to_share, Toast.LENGTH_SHORT)
                 }
             }
 
             fun copyUrl() {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("URL", linkUrl))
-                EvoToast.show(this, "URL copied", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.url_copied, Toast.LENGTH_SHORT)
             }
 
             if (mode == LinkMenuSchemeMode.FULL_HTTP) {
                 // Alphabetical order: Background tab, Copy URL, Group tab, Incognito, New tab, Open with, Share
-                addAction("Background tab", R.drawable.ic_tabs, accent) {
+                addAction(getString(R.string.background_tab), R.drawable.ic_tabs, accent) {
                     val grp = inheritedSourceGroupId()
                     openNewTab(
                         url = linkUrl,
@@ -16791,10 +16785,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         groupId = grp,
                         inheritParentGroup = grp != null
                     )
-                    EvoToast.show(this, "Opened in background", Toast.LENGTH_SHORT)
+                    EvoToast.show(this,R.string.opened_in_background, Toast.LENGTH_SHORT)
                 }
-                addAction("Copy URL", R.drawable.ic_copy, textColor) { copyUrl() }
-                addAction("Group tab", R.drawable.ic_tools_folder, accent) {
+                addAction(getString(R.string.copy_url), R.drawable.ic_copy, textColor) { copyUrl() }
+                addAction(getString(R.string.group_tab), R.drawable.ic_tools_folder, accent) {
                     if (sourceTab.isIncognito) {
                         val grpId = sourceTab.groupId?.takeIf { gid ->
                             tabGroups.any { it.id == gid } &&
@@ -16838,7 +16832,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         )
                     }
                 }
-                addAction("Incognito", R.drawable.ic_incognito, accent) {
+                addAction(getString(R.string.incognito), R.drawable.ic_incognito, accent) {
                     openNewTab(
                         url = linkUrl,
                         switchTo = true,
@@ -16849,10 +16843,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         inheritParentGroup = false
                     )
                 }
-                addAction("Inspect link", R.drawable.ic_globe, accent) {
+                addAction(getString(R.string.link_intel_title), R.drawable.ic_globe, accent) {
                     showLinkIntelligenceDialog(linkUrl, sourceTab)
                 }
-                addAction("New tab", R.drawable.ic_plus, textColor) {
+                addAction(getString(R.string.new_tab), R.drawable.ic_plus, textColor) {
                     val grp = inheritedSourceGroupId()
                     openNewTab(
                         url = linkUrl,
@@ -16864,13 +16858,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         inheritParentGroup = grp != null
                     )
                 }
-                addAction("Open with", R.drawable.ic_launch, textColor) { openWithChooser() }
-                addAction("Share", R.drawable.ic_share, textColor) { shareLink() }
+                addAction(getString(R.string.open_with), R.drawable.ic_launch, textColor) { openWithChooser() }
+                addAction(getString(R.string.browser_share), R.drawable.ic_share, textColor) { shareLink() }
             } else {
                 // mailto / tel / geo / intent: Copy URL, Open with, Share (A-Z)
-                addAction("Copy URL", R.drawable.ic_copy, textColor) { copyUrl() }
-                addAction("Open with", R.drawable.ic_launch, accent) { openWithChooser() }
-                addAction("Share", R.drawable.ic_share, textColor) { shareLink() }
+                addAction(getString(R.string.copy_url), R.drawable.ic_copy, textColor) { copyUrl() }
+                addAction(getString(R.string.open_with), R.drawable.ic_launch, accent) { openWithChooser() }
+                addAction(getString(R.string.browser_share), R.drawable.ic_share, textColor) { shareLink() }
             }
 
             val maxCardWidth = (resources.displayMetrics.widthPixels - (32 * density).toInt())
@@ -17226,13 +17220,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 card.addView(row)
             }
 
-            addRow("New Tab", R.drawable.ic_plus, accent) {
+            addRow(getString(R.string.browser_new_tab), R.drawable.ic_plus, accent) {
                 openNewTab(url = null, switchTo = true, isIncognito = false)
             }
             addRow(getString(R.string.menu_open_tab_in_group), R.drawable.ic_tabs, accent) {
                 openNewTabInActiveOrSelectedGroup()
             }
-            addRow("New Private Tab", R.drawable.ic_incognito, privatePurple) {
+            addRow(getString(R.string.browser_new_incognito), R.drawable.ic_incognito, privatePurple) {
                 openNewTab(url = null, switchTo = true, isIncognito = true)
             }
 
@@ -17328,7 +17322,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.btnOmniboxPaste.setOnClickListener {
             val pasted = readClipboardTextOnUserTap()
             if (pasted.isNullOrBlank()) {
-                EvoToast.show(this, "Clipboard is empty", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.clipboard_is_empty, Toast.LENGTH_SHORT)
                 return@setOnClickListener
             }
             binding.etBrowserUrl.requestFocus()
@@ -17390,7 +17384,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.btnDnsSheetApplyCustom.setOnClickListener {
             val raw = binding.etDnsSheetCustomUrl.text?.toString()?.trim().orEmpty()
             if (!prefs.isValidCustomDohUrl(raw)) {
-                EvoToast.show(this, "Enter a valid https://.../dns-query URL", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.enter_a_valid_https_dns_query_url, Toast.LENGTH_SHORT)
                 return@setOnClickListener
             }
             prefs.secureDnsCustomUrl = raw
@@ -17398,7 +17392,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             SecureDnsEngine.apply(this)
             updateStartPageDnsChipUi()
             closeDnsQuickSwitcherSheet()
-            EvoToast.show(this, "DNS: Custom DoH active", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.dns_custom_doh_active, Toast.LENGTH_SHORT)
         }
 
         binding.btnUndoCloseTab.setOnClickListener {
@@ -17427,7 +17421,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.btnPasswordNeverSite.setOnClickListener {
             if (pendingSaveDomain.isNotBlank()) {
                 PasswordVault.markDomainNeverSaved(this, pendingSaveDomain, activeTab()?.profileId ?: activeProfileId)
-                EvoToast.show(this, "Won't save passwords for $pendingSaveDomain", Toast.LENGTH_SHORT)
+                EvoToast.show(this,this.getString(R.string.won_t_save_passwords_for_pendingsavedomain, pendingSaveDomain), Toast.LENGTH_SHORT)
             }
             hideSavePasswordBanner()
         }
@@ -17494,7 +17488,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.btnHomePaste.setOnClickListener {
             val pasted = readClipboardTextOnUserTap()
             if (pasted.isNullOrBlank()) {
-                EvoToast.show(this, "Clipboard is empty", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.clipboard_is_empty, Toast.LENGTH_SHORT)
                 updateHomePasteButtonVisibility()
                 return@setOnClickListener
             }
@@ -17570,14 +17564,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         }
                     }
                 }
-                EvoToast.show(this, "Returned to Normal Tab", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.returned_to_normal_tab, Toast.LENGTH_SHORT)
             } else {
                 if (current != null && !current.isIncognito) {
                     lastActiveNormalTabId = current.id
                 }
                 v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 openNewTab(url = null, switchTo = true, isIncognito = true)
-                EvoToast.show(this, "Opened Private Tab", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.opened_private_tab, Toast.LENGTH_SHORT)
             }
             true
         }
@@ -17700,7 +17694,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 setOnClickListener {
                     val pasted = readClipboardTextOnUserTap()
                     if (pasted.isNullOrBlank()) {
-                        EvoToast.show(this@BrowserActivity, "Clipboard is empty", Toast.LENGTH_SHORT)
+                        EvoToast.show(this@BrowserActivity,R.string.clipboard_is_empty, Toast.LENGTH_SHORT)
                         binding.blurSuggestionsCard.visibility = View.GONE
                         return@setOnClickListener
                     }
@@ -18007,8 +18001,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         sheet.btnNewProfile.setOnClickListener {
             if (!ProfileManager.isMultiProfileSupported()) {
                 EvoToast.show(
-                    this,
-                    "Profile isolation is not supported by this device's WebView",
+                    this,R.string.profile_isolation_is_not_supported_by_this_device_s_webview,
                     Toast.LENGTH_LONG
                 )
                 return@setOnClickListener
@@ -18214,7 +18207,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
                             renderTabCards()
                         }
-                        EvoToast.show(this, "Deleted \"${profile.name}\"", Toast.LENGTH_SHORT)
+                        EvoToast.show(this,this.getString(R.string.deleted_profile_name, profile.name), Toast.LENGTH_SHORT)
                     }
                 })
             }
@@ -18431,7 +18424,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 footer.addView(makeModalButton("Create", accent, accent) {
                     val rawName = etName.text?.toString()?.trim().orEmpty()
                     if (rawName.isEmpty()) {
-                        EvoToast.show(this, "Enter a profile name", Toast.LENGTH_SHORT)
+                        EvoToast.show(this,R.string.enter_a_profile_name, Toast.LENGTH_SHORT)
                         return@makeModalButton
                     }
                     val created = ProfileManager.createProfile(this, rawName, selectedEmoji, selectedColor)
@@ -18445,8 +18438,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         requestSwitchProfile(created.id)
                     } else {
                         EvoToast.show(
-                            this,
-                            "Profile isolation is not supported by this device's WebView",
+                            this,R.string.profile_isolation_is_not_supported_by_this_device_s_webview,
                             Toast.LENGTH_LONG
                         )
                     }
@@ -18481,7 +18473,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 footer.addView(makeModalButton("Save", accent, accent) {
                     val newName = etName.text?.toString()?.trim().orEmpty()
                     if (newName.isEmpty()) {
-                        EvoToast.show(this, "Enter a profile name", Toast.LENGTH_SHORT)
+                        EvoToast.show(this,R.string.enter_a_profile_name, Toast.LENGTH_SHORT)
                         return@makeModalButton
                     }
                     ProfileManager.renameProfile(this, profile.id, newName)
@@ -18864,7 +18856,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             if (prefs.appRedirectMode == PrefsManager.AppRedirectMode.AUTO) {
                 launchExternalAppIntentSafely(view, intent, fallbackUrl, showErrorToast = hasGesture)
             } else if (hasGesture) {
-                EvoToast.show(this, "No app installed to open this link", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.no_app_installed_to_open_this_link, Toast.LENGTH_SHORT)
             }
             return true
         }
@@ -18951,13 +18943,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             if (!fallbackUrl.isNullOrBlank()) {
                 view?.loadUrl(fallbackUrl)
             } else if (showErrorToast) {
-                EvoToast.show(this, "No app installed to open this link", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.no_app_installed_to_open_this_link, Toast.LENGTH_SHORT)
             }
         } catch (_: Exception) {
             if (!fallbackUrl.isNullOrBlank()) {
                 view?.loadUrl(fallbackUrl)
             } else if (showErrorToast) {
-                EvoToast.show(this, "Unable to open external app", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.unable_to_open_external_app, Toast.LENGTH_SHORT)
             }
         }
     }
@@ -19151,8 +19143,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         updateStartPageDnsChipUi()
                         closeDnsQuickSwitcherSheet()
                         EvoToast.show(
-                            this@BrowserActivity,
-                            "DNS: ${provider.shortLabel}",
+                            this@BrowserActivity,(this@BrowserActivity).getString(R.string.dns_provider_shortlabel, provider.shortLabel),
                             Toast.LENGTH_SHORT
                         )
                     }

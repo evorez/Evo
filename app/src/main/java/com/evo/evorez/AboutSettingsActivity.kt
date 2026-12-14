@@ -89,9 +89,9 @@ class AboutSettingsActivity : AppCompatActivity() {
             "Local error log · $count caught exception${if (count == 1) "" else "s"} (last 50)"
         }
         binding.tvLastCrashStatus.text = if (lastCrash == null) {
-            "No fatal crashes recorded"
+            getString(R.string.crash_none)
         } else {
-            "Last crash: ${lastCrash.formattedUtcTime} ${lastCrash.exceptionSimpleName}"
+            getString(R.string.crash_last, lastCrash.formattedUtcTime, lastCrash.exceptionSimpleName)
         }
         binding.btnClearDebugLog.isEnabled = count > 0 || lastCrash != null
     }
@@ -136,25 +136,25 @@ class AboutSettingsActivity : AppCompatActivity() {
             val report = LocalDebugLog.formatReport(this)
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Evo Debug Log", report))
-            EvoToast.show(this, "Debug log copied (${LocalDebugLog.count(this)} entries)", Toast.LENGTH_SHORT)
+            EvoToast.show(this,this.getString(R.string.debug_log_copied_localdebuglog_count_this_entries, LocalDebugLog.count(this)), Toast.LENGTH_SHORT)
         }
 
         binding.btnCopyLastCrash.setOnClickListener {
             val report = CrashLogger.readLastCrashReport(this)
             if (report.isNullOrBlank()) {
-                EvoToast.show(this, "No crash recorded", Toast.LENGTH_SHORT)
+                EvoToast.show(this,R.string.no_crash_recorded, Toast.LENGTH_SHORT)
                 return@setOnClickListener
             }
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Evo Crash Report", report))
-            EvoToast.show(this, "Last crash copied", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.last_crash_copied, Toast.LENGTH_SHORT)
         }
 
         binding.btnClearDebugLog.setOnClickListener {
             LocalDebugLog.clear(this)
             CrashLogger.clear(this)
             bindState()
-            EvoToast.show(this, "Local debug log cleared", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.local_debug_log_cleared, Toast.LENGTH_SHORT)
         }
 
         binding.btnAboutTelegram.setOnClickListener {
@@ -179,7 +179,7 @@ class AboutSettingsActivity : AppCompatActivity() {
                     }
                 )
             } catch (_: Exception) {
-                EvoToast.show(this, "Could not open $url", Toast.LENGTH_SHORT)
+                EvoToast.show(this,this.getString(R.string.could_not_open_url, url), Toast.LENGTH_SHORT)
             }
         }
     }

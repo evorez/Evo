@@ -42,8 +42,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             when (result) {
                 is FontManager.ImportResult.Success -> {
                     EvoToast.show(
-                        this@AppearanceSettingsActivity,
-                        "Applied custom font: ${result.displayName}",
+                        this@AppearanceSettingsActivity,(this@AppearanceSettingsActivity).getString(R.string.applied_custom_font_result_displayname, result.displayName),
                         Toast.LENGTH_SHORT
                     )
                 }
@@ -262,9 +261,9 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         if (hasCustomFont || activeFont == PrefsManager.AppFont.CUSTOM) {
             binding.tvCustomFontFile.visibility = View.VISIBLE
             binding.tvCustomFontFile.text = if (hasCustomFont) {
-                "Imported: ${prefs.customFontName.ifBlank { "custom_app_font.ttf" }}"
+                getString(R.string.font_imported, prefs.customFontName.ifBlank { "custom_app_font.ttf" })
             } else {
-                "No custom font imported yet"
+                getString(R.string.font_not_imported)
             }
         } else {
             binding.tvCustomFontFile.visibility = View.GONE
@@ -384,7 +383,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             FontManager.invalidateCache()
             applyFontUiState(applyTree = true)
             renderPreview(animated = false)
-            EvoToast.show(this, "Reset to System Default font", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.reset_to_system_default_font, Toast.LENGTH_SHORT)
         }
     }
 

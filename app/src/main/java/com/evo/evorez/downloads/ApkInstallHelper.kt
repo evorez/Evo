@@ -35,15 +35,15 @@ class ApkInstallHelper(
     fun requestInstall(downloadId: String) {
         val item = FastDownloadEngine.getItems(activity).firstOrNull { it.id == downloadId }
         if (item == null) {
-            EvoToast.show(activity, "Download record not found in Evo", Toast.LENGTH_SHORT)
+            EvoToast.show(activity,R.string.download_record_not_found_in_evo, Toast.LENGTH_SHORT)
             return
         }
         if (item.status != FastDownloadEngine.Status.COMPLETED) {
-            EvoToast.show(activity, "Download is not complete yet", Toast.LENGTH_SHORT)
+            EvoToast.show(activity,R.string.download_is_not_complete_yet, Toast.LENGTH_SHORT)
             return
         }
         if (!FastDownloadEngine.isApkDownload(item)) {
-            EvoToast.show(activity, "Only APK downloads can be installed here", Toast.LENGTH_SHORT)
+            EvoToast.show(activity,R.string.only_apk_downloads_can_be_installed_here, Toast.LENGTH_SHORT)
             return
         }
 
@@ -78,8 +78,7 @@ class ApkInstallHelper(
             launchVerifiedInstaller(id)
         } else {
             EvoToast.show(
-                activity,
-                "Install permission denied. Enable \"Install unknown apps\" for Evo to install APKs.",
+                activity,R.string.install_permission_denied_enable_install_unknown_apps_for_ev,
                 Toast.LENGTH_LONG
             )
         }
@@ -87,7 +86,7 @@ class ApkInstallHelper(
 
     fun onInstallerResult(resultCode: Int) {
         if (resultCode == Activity.RESULT_CANCELED) {
-            EvoToast.show(activity, "Installation cancelled", Toast.LENGTH_SHORT)
+            EvoToast.show(activity,R.string.installation_cancelled, Toast.LENGTH_SHORT)
         }
     }
 
@@ -113,15 +112,14 @@ class ApkInstallHelper(
                 } catch (_: Exception) {
                     pendingDownloadId = null
                     EvoToast.show(
-                        activity,
-                        "Unable to open \"Install unknown apps\" settings",
+                        activity,R.string.unable_to_open_install_unknown_apps_settings,
                         Toast.LENGTH_SHORT
                     )
                 }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ ->
                 pendingDownloadId = null
-                EvoToast.show(activity, "Install permission required", Toast.LENGTH_SHORT)
+                EvoToast.show(activity,R.string.install_permission_required, Toast.LENGTH_SHORT)
             }
             .setOnCancelListener {
                 pendingDownloadId = null
@@ -154,14 +152,12 @@ class ApkInstallHelper(
                         installerLauncher.launch(installIntent)
                     } catch (_: ActivityNotFoundException) {
                         EvoToast.show(
-                            activity,
-                            "No system package installer available",
+                            activity,R.string.no_system_package_installer_available,
                             Toast.LENGTH_LONG
                         )
                     } catch (_: SecurityException) {
                         EvoToast.show(
-                            activity,
-                            "System denied package install permission",
+                            activity,R.string.system_denied_package_install_permission,
                             Toast.LENGTH_LONG
                         )
                     }

@@ -25,7 +25,7 @@ class ExternalLinkDispatcherActivity : Activity() {
         val incoming = intent
         val rawUri = runCatching { incoming?.dataString }.getOrNull()
         if (incoming == null || !CustomTabIntentHelper.isValidHttpUri(rawUri)) {
-            EvoToast.show(this, "Unsupported or unsafe link scheme blocked", Toast.LENGTH_SHORT)
+            EvoToast.show(this,R.string.unsupported_or_unsafe_link_scheme_blocked, Toast.LENGTH_SHORT)
             finish()
             return
         }
