@@ -714,9 +714,10 @@ class PrefsManager(context: Context) {
         get() {
             val raw = prefs.getString(KEY_SEARCH_ENGINE, null)
             return if (raw != null) {
-                SearchEngine.entries.firstOrNull { it.name == raw } ?: SearchEngine.GOOGLE
+                // Never silently route to Google: unset/unknown resolves to DuckDuckGo.
+                SearchEngine.entries.firstOrNull { it.name == raw } ?: SearchEngine.DUCKDUCKGO
             } else {
-                SearchEngine.GOOGLE
+                SearchEngine.DUCKDUCKGO
             }
         }
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.name).apply()
@@ -754,13 +755,16 @@ class PrefsManager(context: Context) {
         val needKeepScreenOnMigration = !prefs.getBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, false)
         val needOnboardingMigration = !prefs.getBoolean(KEY_ONBOARDING_MIGRATION_DONE, false)
         val needSingleSurfaceSyncMigration = !prefs.getBoolean(KEY_SINGLE_SURFACE_SYNC_DONE, false)
+        // M16: one-time de-Google — migration-seeded GOOGLE resolves to DuckDuckGo.
+        val needGoogleEngineCleanup = !prefs.getBoolean(KEY_SEARCH_ENGINE_GOOGLE_CLEANUP_DONE, false)
         val needLegacyEdgeGapCleanup = prefs.contains("bar_edge_gap") ||
             prefs.contains("bar_edge_gap_migration_done") ||
             prefs.contains("bar_edge_gap_none_migration_done")
         if (!needSearchMigration && !needBarPlacementMigration && !needLegacyEdgeGapCleanup &&
             !needClearOnExitMigration && !needHomePresetMigration &&
             !needHomeNoStandardMigration && !needGlassModeMigration && !needKeepScreenOnMigration &&
-            !needOnboardingMigration && !needSingleSurfaceSyncMigration
+            !needOnboardingMigration && !needSingleSurfaceSyncMigration &&
+            !needGoogleEngineCleanup
         ) return
 
         val isExistingInstall = hasExistingInstallData(context)
@@ -768,8 +772,9 @@ class PrefsManager(context: Context) {
         if (needSearchMigration) {
             val existingSearchEngine = prefs.getString(KEY_SEARCH_ENGINE, null)
             if (existingSearchEngine == null) {
+                // M16: never seed Google — fresh installs start on DuckDuckGo.
                 prefs.edit()
-                    .putString(KEY_SEARCH_ENGINE, SearchEngine.GOOGLE.name)
+                    .putString(KEY_SEARCH_ENGINE, SearchEngine.DUCKDUCKGO.name)
                     .putBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, true)
                     .apply()
             } else {
@@ -777,6 +782,17 @@ class PrefsManager(context: Context) {
                     .putBoolean(KEY_SEARCH_ENGINE_MIGRATION_DONE, true)
                     .apply()
             }
+        }
+
+        if (needGoogleEngineCleanup) {
+            // One-time: installs that were seeded GOOGLE by the old migration move to
+            // DuckDuckGo (user directive: searches must not route to Google by default).
+            // Anyone who actually wants Google re-picks it once in Search settings.
+            val currentEngine = prefs.getString(KEY_SEARCH_ENGINE, null)
+            if (currentEngine == SearchEngine.GOOGLE.name) {
+                prefs.edit().putString(KEY_SEARCH_ENGINE, SearchEngine.DUCKDUCKGO.name).apply()
+            }
+            prefs.edit().putBoolean(KEY_SEARCH_ENGINE_GOOGLE_CLEANUP_DONE, true).apply()
         }
 
         if (needBarPlacementMigration) {
@@ -1807,6 +1823,7 @@ class PrefsManager(context: Context) {
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_DEEP_SEARCH_ENGINES = "deep_search_engines"
         private const val KEY_SEARCH_ENGINE_MIGRATION_DONE = "search_engine_migration_done"
+        private const val KEY_SEARCH_ENGINE_GOOGLE_CLEANUP_DONE = "search_engine_google_cleanup_done"
         private const val KEY_HOMEPAGE_LAYOUT = "homepage_layout"
         private const val KEY_HOME_PRESET_MIGRATION_DONE = "home_preset_migration_done"
         private const val KEY_HOME_LAYOUT_NO_STANDARD_DONE = "home_layout_no_standard_done"

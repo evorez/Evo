@@ -569,6 +569,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private var lastBarStyleApplied: PrefsManager.BarStyle? = null
     private var isTabSelectionMode: Boolean = false
     private var tabSwitcherFilterIncognito: Boolean = false
+
+    /** M16: live search query for the tab switcher grid ("" = show all). */
+    private var tabSearchQuery: String = ""
     private val selectedTabIds = linkedSetOf<String>()
     private var isSheetEditMode: Boolean = false
     private var isToolsFolderOpen: Boolean = false
@@ -6509,6 +6512,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         var touchStartRawY = 0f
         var touchLastRawY = 0f
         var touchVelocityTracker: VelocityTracker? = null
+        // M16 pull-to-refresh: captured by the touch listener below (persists across events).
+        var pullStartY = -1f
+        var pullArmed = false
 
         wv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
             if (wv != activeWebView()) return@setOnScrollChangeListener
@@ -6557,6 +6563,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     touchLastRawY = event.rawY
                     touchVelocityTracker?.recycle()
                     touchVelocityTracker = VelocityTracker.obtain()?.apply { addMovement(event) }
+                    pullStartY = event.y
+                    pullArmed = false
                     trackingEdge = when {
                         isAppModeFullscreenActive && !isAppModeBarTemporarilyRevealed &&
                             prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP &&
@@ -6574,6 +6582,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     val now = SystemClock.uptimeMillis()
                     lastTouchEventTimeMs = now
                     touchVelocityTracker?.addMovement(event)
+                    // M16 pull-to-refresh: rubber-band while dragging down at page top.
+                    if (pullStartY > 0f && trackingEdge == 0) {
+                        val pullDy = event.y - pullStartY
+                        val pullAtTop = wv.scrollY <= 0 && !wv.canScrollVertically(-1) && !tabRef.hasInnerScrollContainer
+                        if (pullAtTop && pullDy > 8f * density && kotlin.math.abs(event.x - edgeStartX) <= pullDy) {
+                            wv.translationY = kotlin.math.min(pullDy, 240f * density) / 2.4f
+                            pullArmed = pullDy > 104f * density
+                        }
+                    }
                     if (trackingEdge == 3 && (event.y - edgeStartY) >= appModeSwipeThresholdPx) {
                         trackingEdge = 0
                         revealAppModeBarTemporarily(3500L)
@@ -6608,12 +6625,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 MotionEvent.ACTION_UP -> {
                     val now = SystemClock.uptimeMillis()
                     lastTouchEventTimeMs = now
+                    // M16 pull-to-refresh: release → reload (or snap back).
+                    if (wv.translationY != 0f) {
+                        if (pullArmed) wv.reload()
+                        wv.animate().translationY(0f).setDuration(220L).start()
+                    }
+                    pullStartY = -1f
+                    pullArmed = false
                     if (trackingEdge == 1 || trackingEdge == 2) {
                         val dx = event.x - edgeStartX
                         val dy = kotlin.math.abs(event.y - edgeStartY)
                         if (dy < 80f * density) {
-                            if (trackingEdge == 1 && dx > swipePx && wv.canGoBack()) {
-                                wv.goBack()
+                            if (trackingEdge == 1 && dx > swipePx) {
+                                if (wv.canGoBack()) wv.goBack() else onBackPressedDispatcher.onBackPressed()
                             } else if (trackingEdge == 2 && dx < -swipePx && wv.canGoForward()) {
                                 wv.goForward()
                             }
@@ -6644,6 +6668,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     trackingEdge = 0
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    if (wv.translationY != 0f) wv.animate().translationY(0f).setDuration(220L).start()
+                    pullStartY = -1f
+                    pullArmed = false
                     touchVelocityTracker?.recycle()
                     touchVelocityTracker = null
                     trackingEdge = 0
@@ -11103,15 +11130,31 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         )
     }
 
+    /**
+     * M16: input must OPEN as a site whenever it is host-shaped — never fall through to
+     * the search engine (a copied/pasted link must load the page itself, not a results page).
+     */
+    private fun isDirectUrlInput(input: String): Boolean {
+        if (input.startsWith("http://", ignoreCase = true) || input.startsWith("https://", ignoreCase = true)) return true
+        if (input.contains(' ') || input.contains('\n')) return false
+        if (Patterns.WEB_URL.matcher(input).matches()) return true
+        // Bare host with a path/query: WEB_URL can be strict — accept host-shaped input.
+        val hostPart = input.substringBefore('/').substringBefore('?').substringBefore('#')
+        val hostOnly = hostPart.substringBefore(':')
+        if (!hostOnly.contains('.')) return false
+        if (hostOnly.matches(Regex("""\d{1,3}(\.\d{1,3}){3}"""))) return true
+        val tld = hostOnly.substringAfterLast('.', "")
+        if (tld.length < 2 || !tld.all { it.isLetter() }) return false
+        return hostOnly.all { it.isLetterOrDigit() || it == '.' || it == '-' }
+    }
+
     private fun loadInputOrUrl(rawInput: String, targetTab: BrowserTab? = activeTab()) {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty() || targetTab == null) return
 
         binding.blurSuggestionsCard.visibility = View.GONE
         exitOmniboxEditState(clearFocus = true)
-        val isDirectUrl = trimmed.startsWith("http://", ignoreCase = true) ||
-            trimmed.startsWith("https://", ignoreCase = true) ||
-            (!trimmed.contains(" ") && Patterns.WEB_URL.matcher(trimmed).matches())
+        val isDirectUrl = isDirectUrlInput(trimmed)
 
         val finalUrl = when {
             trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) -> {
@@ -14694,7 +14737,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun visibleSwitcherTabs(): List<IndexedValue<BrowserTab>> {
-        return tabs.withIndex().filter { it.value.isIncognito == tabSwitcherFilterIncognito }
+        val base = tabs.withIndex().filter { it.value.isIncognito == tabSwitcherFilterIncognito }
+        val query = tabSearchQuery
+        if (query.isEmpty()) return base
+        return base.filter { indexed ->
+            val tab = indexed.value
+            val currentUrl = tab.webView?.url ?: tab.savedUrl
+            tabDisplayTitle(tab).contains(query, ignoreCase = true) ||
+                currentUrl.contains(query, ignoreCase = true)
+        }
     }
 
     private fun enterTabSelectionMode(initialTabId: String? = null) {
@@ -14788,6 +14839,43 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun setupTabSwitcherOverlay() {
         ensureTabSwitcherProfilePill()
+
+        // M16: live tab search box above the Normal/Private filter row.
+        val switcherParent = binding.tabGroupFilterRow.parent as? LinearLayout
+        if (switcherParent != null && switcherParent.findViewWithTag<View>("tab_search_box") == null) {
+            val searchDensity = resources.displayMetrics.density
+            fun searchDp(v: Int): Int = (v * searchDensity + 0.5f).toInt()
+            val tabSearch = EditText(this).apply {
+                tag = "tab_search_box"
+                hint = getString(R.string.tab_search_hint)
+                setSingleLine(true)
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                val ta = obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrimary))
+                setTextColor(ta.getColor(0, Color.WHITE))
+                ta.recycle()
+                setHintTextColor(Color.argb(150, 142, 142, 146))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 99f * searchDensity
+                    setColor(if (isDarkUi()) Color.argb(40, 255, 255, 255) else Color.argb(28, 0, 0, 0))
+                }
+                setPadding(searchDp(16), searchDp(10), searchDp(16), searchDp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = searchDp(8) }
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        tabSearchQuery = s?.toString()?.trim().orEmpty()
+                        renderTabCards()
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) {}
+                })
+            }
+            val filterIdx = switcherParent.indexOfChild(binding.tabGroupFilterRow)
+            switcherParent.addView(tabSearch, filterIdx.coerceAtLeast(0))
+        }
         binding.btnTabsDone.setOnClickListener {
             exitTabSelectionMode(rerender = false)
             binding.tabSortPopupOverlay.visibility = View.GONE
@@ -15026,6 +15114,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun openTabSwitcher() {
         activeTab()?.let { if (!it.isHome) captureTabThumbnail(it) }
         tabSwitcherFilterIncognito = activeTab()?.isIncognito == true
+        tabSearchQuery = ""
+        (binding.tabGroupFilterRow.parent as? LinearLayout)
+            ?.findViewWithTag<EditText>("tab_search_box")
+            ?.setText("")
         isTabSelectionMode = false
         selectedTabIds.clear()
         binding.tabSortPopupOverlay.visibility = View.GONE
@@ -15154,7 +15246,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     topMargin = (48 * density).toInt()
                 }
                 gravity = Gravity.CENTER
-                text = if (tabSwitcherFilterIncognito) "No Private tabs open" else "No Normal tabs open"
+                text = when {
+                    tabSearchQuery.isNotEmpty() -> "No tabs match \u201C${tabSearchQuery}\u201D"
+                    tabSwitcherFilterIncognito -> "No Private tabs open"
+                    else -> "No Normal tabs open"
+                }
                 textSize = 14f
                 setTextColor(secondaryText)
                 FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
