@@ -1976,6 +1976,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun onResume() {
         super.onResume()
+        ScrollService.onScroll = { delta ->
+            activeWebView()?.let { wv -> wv.scrollBy(0, delta * wv.height / 2) }
+        }
         if (::mediaSettings.isInitialized) {
             MediaDiagnostics.enabled = mediaSettings.diagnosticsEnabled
         }
@@ -2110,6 +2113,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     override fun onPause() {
+        ScrollService.onScroll = null
         super.onPause()
         MediaDiagnostics.record("lifecycle", "onPause inFs=${isFullscreenVideoActive()}")
         binding.browserBackdropSource.setVideoPlaybackActive(false)

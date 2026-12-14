@@ -476,4 +476,9 @@
 <string name="font_imported">Imported: %1$s</string>
 <string name="font_not_imported">No custom font imported yet</string>
     <string name="admin_cache_cleared">Cache cleared</string>
+    <string name="scroll_service_label">Fingerprint scroll</string>
+    <string name="scroll_service_description">Swipe up or down on the fingerprint sensor to scroll the page.</string>
+    <string name="fingerprint_scroll_title">Fingerprint scroll</string>
+    <string name="fingerprint_scroll_subtitle">Swipe the fingerprint sensor to scroll pages. Opens Accessibility settings.</string>
+    <string name="could_not_open_settings">Couldn\'t open settings</string>
 </resources>

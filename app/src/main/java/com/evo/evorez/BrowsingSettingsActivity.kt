@@ -3,6 +3,8 @@ package com.evo.evorez
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
+import android.widget.Toast
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -15,6 +17,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import com.evo.evorez.databinding.ActivityBrowsingSettingsBinding
+import com.evo.evorez.ui.EvoToast
 import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.SettingsDesign
 import com.google.android.material.button.MaterialButton
@@ -155,6 +158,14 @@ class BrowsingSettingsActivity : AppCompatActivity() {
 
         binding.rowSetDefaultBrowser.setOnClickListener {
             requestDefaultBrowserFromUi()
+        }
+
+        binding.rowFingerprintScroll.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } catch (_: Exception) {
+                EvoToast.show(this, getString(R.string.could_not_open_settings), Toast.LENGTH_SHORT)
+            }
         }
     }
 
