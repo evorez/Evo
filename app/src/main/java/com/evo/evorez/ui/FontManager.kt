@@ -16,7 +16,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.LayoutInflaterCompat
-import com.evo.evorez.LocalDebugLog
 import com.evo.evorez.PrefsManager
 import com.evo.evorez.R
 import kotlinx.coroutines.Dispatchers
@@ -239,11 +238,7 @@ object FontManager {
                 val view = try {
                     activity.delegate.createView(parent, name, context, attrs)
                 } catch (t: Throwable) {
-                    LocalDebugLog.record(
-                        context.applicationContext,
-                        "FontManager.delegateCreateView[$screenName:$name]",
-                        t
-                    )
+                    
                     null
                 } ?: createFallbackView(context, name, attrs, screenName)
 
@@ -348,7 +343,7 @@ object FontManager {
 
             ImportResult.Success(destFile.absolutePath, displayName)
         } catch (t: Throwable) {
-            LocalDebugLog.record(appContext, "FontManager.import", t)
+            
             val prefs = PrefsManager(appContext)
             val existing = prefs.customFontPath
             if (existing.isBlank() || !File(existing).isFile) {
@@ -387,7 +382,7 @@ object FontManager {
         return try {
             ResourcesCompat.getFont(context, resId)
         } catch (t: Throwable) {
-            LocalDebugLog.record(context.applicationContext, "FontManager.loadBundledFont", t)
+            
             null
         }
     }
@@ -403,7 +398,7 @@ object FontManager {
                 Typeface.createFromFile(file)?.takeIf { it !== Typeface.DEFAULT }
             }
         } catch (t: Throwable) {
-            LocalDebugLog.record(context.applicationContext, "FontManager.loadCustom", t)
+            
             null
         }
     }
@@ -426,11 +421,7 @@ object FontManager {
             }
             applyTypefaceWithOriginal(tv, context, orig, origWeight, origItalic, screenName)
         } catch (t: Throwable) {
-            LocalDebugLog.record(
-                context.applicationContext,
-                "FontManager.applyTypeface[$screenName:${tv.javaClass.simpleName}]",
-                t
-            )
+            
         }
     }
 
@@ -474,11 +465,7 @@ object FontManager {
                 tv.invalidate()
             }
         } catch (t: Throwable) {
-            LocalDebugLog.record(
-                context.applicationContext,
-                "FontManager.applyTypeface[$screenName:${tv.javaClass.simpleName}]",
-                t
-            )
+            
         }
     }
 
@@ -529,11 +516,7 @@ object FontManager {
                 null
             }
         } catch (t: Throwable) {
-            LocalDebugLog.record(
-                context.applicationContext,
-                "FontManager.createFallbackView[$screenName:$fullName]",
-                t
-            )
+            
             null
         }
     }

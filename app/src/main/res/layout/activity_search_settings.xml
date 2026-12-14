@@ -94,29 +94,6 @@
                 android:paddingBottom="10dp">
 
                 <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchShowSearchBar"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:minHeight="48dp"
-                    android:text="@string/start_page_show_search_bar"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:tag="secondary"
-                    android:text="@string/start_page_show_search_bar_desc"
-                    android:textSize="12.5sp" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="0.5dp"
-                    android:layout_marginBottom="6dp"
-                    android:tag="divider" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchYoutubeChip"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

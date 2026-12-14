@@ -50,7 +50,6 @@ class SearchSettingsActivity : AppCompatActivity() {
 
     private fun bindState() {
         isBindingState = true
-        binding.switchShowSearchBar.isChecked = prefs.showStartPageSearchBar
         binding.switchYoutubeChip.isChecked = prefs.showYoutubeSearchChip
         isBindingState = false
     }
@@ -147,12 +146,6 @@ class SearchSettingsActivity : AppCompatActivity() {
     private fun setupListeners() {
         binding.btnBack.setOnClickListener { finish() }
 
-        binding.switchShowSearchBar.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) {
-                prefs.showStartPageSearchBar = isChecked
-                prefs.markHomepageCustomized()
-            }
-        }
 
         binding.switchYoutubeChip.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {

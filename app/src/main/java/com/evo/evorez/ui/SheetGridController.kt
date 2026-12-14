@@ -23,7 +23,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
-import com.evo.evorez.LocalDebugLog
 import com.evo.evorez.PrefsManager
 import java.util.Collections
 import java.util.WeakHashMap
@@ -180,7 +179,7 @@ class SheetTileGridAdapter(
                 try {
                     onRequestStartDrag(currentId, holder.root, 0f, 0f, true)
                 } catch (e: Exception) {
-                    LocalDebugLog.record(v.context, "ToolLongPress", e)
+                    
                 }
                 true
             }
@@ -226,7 +225,7 @@ class SheetTileGridAdapter(
                                         false
                                     )
                                 } catch (e: Exception) {
-                                    LocalDebugLog.record(v.context, "ToolLongPress", e)
+                                    
                                 }
                                 return@setOnTouchListener true
                             }
@@ -650,7 +649,7 @@ class SheetTileDragController(
             draggedTileId = null
             ghostView = null
             dragLayer.removeAllViews()
-            LocalDebugLog.record(context, "ToolLongPress", e)
+            
         }
     }
 

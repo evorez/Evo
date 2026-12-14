@@ -81,19 +81,6 @@ class AboutSettingsActivity : AppCompatActivity() {
         binding.tvUpdateVersionState.text =
             "Installed ${EvoUpdateChecker.currentVersionLabel(this)} · GitHub Releases"
 
-        val count = LocalDebugLog.count(this)
-        val lastCrash = CrashLogger.getLastCrashSummary(this)
-        binding.tvDebugLogStatus.text = if (count == 0) {
-            "Local error log · No caught exceptions"
-        } else {
-            "Local error log · $count caught exception${if (count == 1) "" else "s"} (last 50)"
-        }
-        binding.tvLastCrashStatus.text = if (lastCrash == null) {
-            getString(R.string.crash_none)
-        } else {
-            getString(R.string.crash_last, lastCrash.formattedUtcTime, lastCrash.exceptionSimpleName)
-        }
-        binding.btnClearDebugLog.isEnabled = count > 0 || lastCrash != null
     }
 
     private fun applyVisualTheme() {
@@ -108,7 +95,6 @@ class AboutSettingsActivity : AppCompatActivity() {
             theme = theme
         )
         binding.cardAboutBrand.background = SettingsDesign.makeSectionContainer(this, theme)
-        binding.cardDiagnostics.background = SettingsDesign.makeSectionContainer(this, theme)
         SettingsDesign.applyHierarchy(binding.aboutContent, theme)
 
         EvoGlassHelper.applyBrandLogoSurface(binding.ivAboutBrand, isDark = theme.isNight)
@@ -120,9 +106,6 @@ class AboutSettingsActivity : AppCompatActivity() {
             }
             btn.imageTintList = ColorStateList.valueOf(theme.primaryText)
         }
-        SettingsDesign.styleButtonOutlined(binding.btnCopyDebugLog, theme, primaryAccent = true)
-        SettingsDesign.styleButtonOutlined(binding.btnCopyLastCrash, theme, primaryAccent = false)
-        SettingsDesign.styleButtonOutlined(binding.btnClearDebugLog, theme, primaryAccent = false)
     }
 
     private fun setupListeners() {
@@ -130,31 +113,6 @@ class AboutSettingsActivity : AppCompatActivity() {
 
         binding.rowCheckUpdates.setOnClickListener {
             EvoUpdateChecker.checkAndPrompt(this, apkInstallHelper)
-        }
-
-        binding.btnCopyDebugLog.setOnClickListener {
-            val report = LocalDebugLog.formatReport(this)
-            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Evo Debug Log", report))
-            EvoToast.show(this,this.getString(R.string.debug_log_copied_localdebuglog_count_this_entries, LocalDebugLog.count(this)), Toast.LENGTH_SHORT)
-        }
-
-        binding.btnCopyLastCrash.setOnClickListener {
-            val report = CrashLogger.readLastCrashReport(this)
-            if (report.isNullOrBlank()) {
-                EvoToast.show(this,R.string.no_crash_recorded, Toast.LENGTH_SHORT)
-                return@setOnClickListener
-            }
-            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Evo Crash Report", report))
-            EvoToast.show(this,R.string.last_crash_copied, Toast.LENGTH_SHORT)
-        }
-
-        binding.btnClearDebugLog.setOnClickListener {
-            LocalDebugLog.clear(this)
-            CrashLogger.clear(this)
-            bindState()
-            EvoToast.show(this,R.string.local_debug_log_cleared, Toast.LENGTH_SHORT)
         }
 
         binding.btnAboutTelegram.setOnClickListener {

@@ -544,7 +544,6 @@ class StartPageSettingsActivity : AppCompatActivity() {
 
         binding.toggleFavColumns.check(if (prefs.homeFavoritesColumns == 5) R.id.btnFavCols5 else R.id.btnFavCols4)
         binding.switchFavLabels.isChecked = prefs.homeFavoritesLabels
-        binding.switchShowSearchBar.isChecked = prefs.showStartPageSearchBar
         binding.switchShowDnsChip.isChecked = prefs.showStartPageDnsChip
 
         when (prefs.homeFrequentCount) {
@@ -713,12 +712,6 @@ class StartPageSettingsActivity : AppCompatActivity() {
             if (isBindingState) return@setOnCheckedChangeListener
             prefs.homeFavoritesLabels = isChecked
             markCustomPresetUi()
-            renderStartPagePreview()
-        }
-
-        binding.switchShowSearchBar.setOnCheckedChangeListener { _, isChecked ->
-            if (isBindingState) return@setOnCheckedChangeListener
-            prefs.showStartPageSearchBar = isChecked
             renderStartPagePreview()
         }
 

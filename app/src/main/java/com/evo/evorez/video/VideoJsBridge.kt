@@ -10,7 +10,6 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.evo.evorez.LocalDebugLog
 import com.evo.evorez.media.MediaDebugLogger
 import org.json.JSONObject
 import java.util.Collections
@@ -510,7 +509,7 @@ object VideoJsBridge {
             if (!warnedMissingFeature) {
                 warnedMissingFeature = true
                 Log.w(TAG, FEATURE_MISSING_WARNED_LOG)
-                LocalDebugLog.record(webView.context, TAG, UnsupportedOperationException(FEATURE_MISSING_WARNED_LOG))
+                
             }
             return
         }
@@ -531,7 +530,7 @@ object VideoJsBridge {
             session.scriptHandlerAttached = true
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to install iframe document-start video bridge; using main-frame fallback", t)
-            LocalDebugLog.record(webView.context, TAG, t)
+            
         }
     }
 
