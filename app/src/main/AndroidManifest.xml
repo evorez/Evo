@@ -114,6 +114,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".AdminPanelActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ToolbarSettingsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

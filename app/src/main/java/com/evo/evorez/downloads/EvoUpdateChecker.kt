@@ -164,7 +164,7 @@ object EvoUpdateChecker {
         }
     }
 
-    private fun fetchLatestRelease(): Result<ReleaseInfo> {
+    fun fetchLatestRelease(): Result<ReleaseInfo> {
         return try {
             val conn = SecureDnsEngine.openConnection(LATEST_RELEASE_API).apply {
                 connectTimeout = 8000
