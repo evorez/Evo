@@ -116,7 +116,7 @@ object ImageImporter {
             } catch (oom: OutOfMemoryError) {
                 lastError = oom
                 lastReason = FailureReason.TOO_LARGE
-                LocalDebugLog.record(context, if (isAvatar) "ImageImporter.avatar" else "ImageImporter.wall", oom)
+                
                 System.gc()
                 continue
             } catch (sec: SecurityException) {
@@ -184,7 +184,7 @@ object ImageImporter {
             } catch (oom: OutOfMemoryError) {
                 lastError = oom
                 lastReason = FailureReason.TOO_LARGE
-                LocalDebugLog.record(context, if (isAvatar) "ImageImporter.avatar" else "ImageImporter.wall", oom)
+                
                 System.gc()
             } catch (t: Throwable) {
                 return recordFailure(context, isAvatar, FailureReason.WRITE_FAILED, t)
@@ -222,12 +222,6 @@ object ImageImporter {
         reason: FailureReason,
         error: Throwable?
     ): ImportResult.Failure {
-        val tag = if (isAvatar) "ImageImporter.avatar" else "ImageImporter.wall"
-        if (error != null) {
-            LocalDebugLog.record(context, tag, error)
-        } else {
-            LocalDebugLog.recordMessage(context, tag, reason.name, "Image import failed")
-        }
         val msg = when (reason) {
             FailureReason.UNSUPPORTED_FORMAT -> "Unsupported image format (try JPEG or PNG)"
             FailureReason.TOO_LARGE -> "Image is too large to decode"

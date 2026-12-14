@@ -124,6 +124,9 @@ class WebSelectionBubbleController(
     private var lastPlacedAbove: Boolean = true
     private var lastMeasuredWidth: Int = 0
     private var lastMeasuredHeight: Int = 0
+    private val labelViewCache = HashMap<BubbleActionKind, TextView>()
+    private val chevronViewCache = HashMap<Boolean, FrameLayout>()
+    private var lastSurfaceSig: String? = null
 
     private var pendingOutsideTap = false
     private var outsideDownRawX = 0f
@@ -430,38 +433,44 @@ class WebSelectionBubbleController(
             FrostedBackdropView.BorderMode.NONE
         }
 
-        card.background = null
-        EvoGlassHelper.applyFrostedBackdropSurface(
-            view = card,
-            backdropSource = if (canLiveBlur) backdropSource else null,
-            style = if (isBlurMode) PrefsManager.SurfaceStyle.LIQUID_GLASS else PrefsManager.SurfaceStyle.OPAQUE,
-            isDark = isDark,
-            isIncognito = false,
-            opaqueSurfaceColor = solidSurfaceColor,
-            blurRadiusDp = 24f,
-            topCornerRadiusDp = 22f,
-            bottomCornerRadiusDp = 22f,
-            borderMode = borderMode,
-            accentTintColor = null
-        )
-        if (canLiveBlur) {
-            content.background = EvoThemeTokens.makeMenuSheetNeutralScrimDrawable(isDark)
-        } else {
-            content.background = null
-        }
-        EvoGlassHelper.applySoftShadow(card, if (isDark) 8f else 6f, isDark = isDark)
-        caret.elevation = card.elevation
+        // M19: re-apply the frosted surface only when its inputs change — during a
+        // selection drag the pill repositions constantly and the blur setup was the lag.
+        val surfaceSig = "$isBlurMode|$canLiveBlur|$solidSurfaceColor|$glowEnabled|$isDark"
+        if (surfaceSig != lastSurfaceSig) {
+            lastSurfaceSig = surfaceSig
+            card.background = null
+            EvoGlassHelper.applyFrostedBackdropSurface(
+                view = card,
+                backdropSource = if (canLiveBlur) backdropSource else null,
+                style = if (isBlurMode) PrefsManager.SurfaceStyle.LIQUID_GLASS else PrefsManager.SurfaceStyle.OPAQUE,
+                isDark = isDark,
+                isIncognito = false,
+                opaqueSurfaceColor = solidSurfaceColor,
+                blurRadiusDp = 24f,
+                topCornerRadiusDp = 22f,
+                bottomCornerRadiusDp = 22f,
+                borderMode = borderMode,
+                accentTintColor = null
+            )
+            if (canLiveBlur) {
+                content.background = EvoThemeTokens.makeMenuSheetNeutralScrimDrawable(isDark)
+            } else {
+                content.background = null
+            }
+            EvoGlassHelper.applySoftShadow(card, if (isDark) 8f else 6f, isDark = isDark)
+            caret.elevation = card.elevation
 
-        val caretFill = if (canLiveBlur) {
-            val baseNeutral = EvoGlassHelper.overlayColor(isDark, isIncognito = false)
-            ColorUtils.setAlphaComponent(baseNeutral, maxOf(Color.alpha(baseNeutral), 216))
-        } else if (isBlurMode) {
-            ColorUtils.setAlphaComponent(palette.scrimColor, EvoThemeTokens.FALLBACK_SCRIM_ALPHA)
-        } else {
-            solidSurfaceColor
+            val caretFill = if (canLiveBlur) {
+                val baseNeutral = EvoGlassHelper.overlayColor(isDark, isIncognito = false)
+                ColorUtils.setAlphaComponent(baseNeutral, maxOf(Color.alpha(baseNeutral), 216))
+            } else if (isBlurMode) {
+                ColorUtils.setAlphaComponent(palette.scrimColor, EvoThemeTokens.FALLBACK_SCRIM_ALPHA)
+            } else {
+                solidSurfaceColor
+            }
+            val caretStroke = if (glowEnabled) palette.rimColor else Color.TRANSPARENT
+            caret.updateStyle(caretFill, caretStroke)
         }
-        val caretStroke = if (glowEnabled) palette.rimColor else Color.TRANSPARENT
-        caret.updateStyle(caretFill, caretStroke)
 
         root.measure(
             View.MeasureSpec.makeMeasureSpec(availableW, View.MeasureSpec.AT_MOST),
@@ -557,9 +566,22 @@ class WebSelectionBubbleController(
         heightPx: Int
     ): TextView {
         val hPad = (14f * density).roundToInt()
+        // M19: pool label views by action kind — rebind instead of re-inflating on
+        // every selection change (the old path rebuilt the whole pill each frame).
+        labelViewCache[action.kind]?.let { cached ->
+            cached.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                heightPx
+            )
+            cached.text = action.label
+            cached.setTextColor(textColor)
+            cached.setPadding(hPad, 0, hPad, 0)
+            cached.setOnClickListener { handleBubbleActionClick(action) }
+            return cached
+        }
         val typedBg = TypedValue()
         context.theme.resolveAttribute(android.R.attr.selectableItemBackground, typedBg, true)
-        return TextView(context).apply {
+        val view = TextView(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 heightPx
@@ -582,6 +604,8 @@ class WebSelectionBubbleController(
                 handleBubbleActionClick(action)
             }
         }
+        labelViewCache[action.kind] = view
+        return view
     }
 
     private fun makeChevronButton(
@@ -592,9 +616,14 @@ class WebSelectionBubbleController(
     ): FrameLayout {
         val w = (38f * density).roundToInt()
         val iconSize = (16f * density).roundToInt()
+        chevronViewCache[isNext]?.let { cached ->
+            cached.layoutParams = LinearLayout.LayoutParams(w, heightPx)
+            (cached.getChildAt(0) as? ImageView)?.setColorFilter(textColor)
+            return cached
+        }
         val typedBg = TypedValue()
         context.theme.resolveAttribute(android.R.attr.selectableItemBackground, typedBg, true)
-        return FrameLayout(context).apply {
+        val chevron = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(w, heightPx)
             if (typedBg.resourceId != 0) {
                 setBackgroundResource(typedBg.resourceId)
@@ -617,6 +646,8 @@ class WebSelectionBubbleController(
                 }
             }
         }
+        chevronViewCache[isNext] = chevron
+        return chevron
     }
 
     private fun makeDivider(dividerColor: Int, density: Float): View {

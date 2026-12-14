@@ -4123,6 +4123,31 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         )
     }
 
+    /** M19: ColorOS-style frosted icon chips behind toolbar icon buttons. */
+    private fun applyColorOsIconChips(dark: Boolean, blurEnabled: Boolean) {
+        val density = resources.displayMetrics.density
+        val strokePx = (0.8f * density).roundToInt().coerceAtLeast(1)
+        listOf(
+            binding.btnBrowserMenu, binding.btnCompactTabs,
+            binding.btnNavBarTabs, binding.btnNavBarForward,
+            binding.btnNavBarHome, binding.btnNavBarMenu
+        ).forEach { btn ->
+            btn.background = if (blurEnabled) {
+                makeStartPageGlassDrawable(dark, 13f)
+            } else {
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 13f * density
+                    setColor(if (dark) Color.parseColor("#33FFFFFF") else Color.parseColor("#14000000"))
+                    setStroke(
+                        strokePx,
+                        if (dark) Color.parseColor("#2EFFFFFF") else Color.parseColor("#1F000000")
+                    )
+                }
+            }
+        }
+    }
+
     private fun applyVisualTheme() {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
@@ -4337,6 +4362,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.tvNavBarHomeLabel.setTextColor(primaryText)
         binding.ivNavBarMenuIcon.imageTintList = toolbarTint
         binding.tvNavBarMenuLabel.setTextColor(primaryText)
+        applyColorOsIconChips(dark, blurEnabled)
         applyToolbarLayout()
         val activeThemeTab = activeTab()
         val isGlassToolbar = EvoThemeTokens.isLiquidGlassSearchBar(prefs) &&
@@ -5536,10 +5562,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                                 cachedAvatarBitmap = it
                             }
                         } catch (oom: OutOfMemoryError) {
-                            LocalDebugLog.record(this, "Avatar.decode", oom)
+                            
                             null
                         } catch (e: Exception) {
-                            LocalDebugLog.record(this, "Avatar.decode", e)
+                            
                             null
                         }
                     }
@@ -11003,11 +11029,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.tvCompactTabCount.text = countText
         binding.tvNavBarTabCount.text = countText
         binding.unifiedCapsuleContent.tvCapsuleTabCount.text = countText
-        CrashLogger.updateBrowserState(
-            profileId = activeProfileId,
-            tabCount = tabs.size,
-            incognitoActive = activeTab()?.isIncognito == true
-        )
     }
 
     private fun updateNavButtons() {
@@ -12285,7 +12306,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                             enterEditFirst = enterEditFirst && !isSheetEditMode
                         )
                     } catch (e: Exception) {
-                        LocalDebugLog.record(this, "ToolLongPress", e)
+                        
                     }
                 }
             }
@@ -12316,7 +12337,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                             enterEditFirst = enterEditFirst && !isSheetEditMode
                         )
                     } catch (e: Exception) {
-                        LocalDebugLog.record(this, "ToolLongPress", e)
+                        
                     }
                 }
             }
@@ -17304,7 +17325,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             popup.showAtLocation(binding.browserFrameWrapper, Gravity.NO_GRAVITY, x, y)
         } catch (t: Throwable) {
-            LocalDebugLog.record(this, "BrowserActivity.menuLongPress", t)
+            
         }
     }
 
@@ -17688,12 +17709,17 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         val showMenuLongPressPopup: (View) -> Boolean = { anchor ->
             if (anchor.isAttachedToWindow && !isFinishing && !isDestroyed) {
-                showMenuQuickActionsPopup(anchor)
+                openNewTabInActiveOrSelectedGroup()
             }
             true
         }
         binding.btnBrowserMenu.setOnLongClickListener(showMenuLongPressPopup)
         binding.btnNavBarMenu.setOnLongClickListener(showMenuLongPressPopup)
+        listOf(
+            binding.btnBrowserMenu, binding.btnCompactTabs,
+            binding.btnNavBarTabs, binding.btnNavBarForward,
+            binding.btnNavBarHome, binding.btnNavBarMenu
+        ).forEach { it.pressSpring() }
         binding.unifiedCapsuleContent.btnCapsuleMenu.setOnLongClickListener { anchor ->
             if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
                 false

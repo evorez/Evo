@@ -757,6 +757,8 @@ class PrefsManager(context: Context) {
         val needSingleSurfaceSyncMigration = !prefs.getBoolean(KEY_SINGLE_SURFACE_SYNC_DONE, false)
         // M16: one-time de-Google — migration-seeded GOOGLE resolves to DuckDuckGo.
         val needGoogleEngineCleanup = !prefs.getBoolean(KEY_SEARCH_ENGINE_GOOGLE_CLEANUP_DONE, false)
+        // M19: links opened from grouped tabs always land in the group.
+        val needLinkGroupForce = !prefs.getBoolean(KEY_LINK_OPEN_IN_SOURCE_GROUP_FORCE_DONE, false)
         val needLegacyEdgeGapCleanup = prefs.contains("bar_edge_gap") ||
             prefs.contains("bar_edge_gap_migration_done") ||
             prefs.contains("bar_edge_gap_none_migration_done")
@@ -764,7 +766,7 @@ class PrefsManager(context: Context) {
             !needClearOnExitMigration && !needHomePresetMigration &&
             !needHomeNoStandardMigration && !needGlassModeMigration && !needKeepScreenOnMigration &&
             !needOnboardingMigration && !needSingleSurfaceSyncMigration &&
-            !needGoogleEngineCleanup
+            !needGoogleEngineCleanup && !needLinkGroupForce
         ) return
 
         val isExistingInstall = hasExistingInstallData(context)
@@ -793,6 +795,13 @@ class PrefsManager(context: Context) {
                 prefs.edit().putString(KEY_SEARCH_ENGINE, SearchEngine.DUCKDUCKGO.name).apply()
             }
             prefs.edit().putBoolean(KEY_SEARCH_ENGINE_GOOGLE_CLEANUP_DONE, true).apply()
+        }
+
+        if (needLinkGroupForce) {
+            prefs.edit()
+                .putBoolean(KEY_LINK_OPEN_IN_SOURCE_GROUP, true)
+                .putBoolean(KEY_LINK_OPEN_IN_SOURCE_GROUP_FORCE_DONE, true)
+                .apply()
         }
 
         if (needBarPlacementMigration) {
@@ -1112,7 +1121,8 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_SHOW_START_PAGE_DNS_CHIP, value).apply()
 
     var showStartPageSearchBar: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_START_PAGE_SEARCH_BAR, true)
+        // M19: always on — the show/hide option was deleted at user request.
+        get() = true
         set(value) = prefs.edit().putBoolean(KEY_SHOW_START_PAGE_SEARCH_BAR, value).apply()
 
     var lastFilterUpdateAt: Long
@@ -1171,17 +1181,17 @@ class PrefsManager(context: Context) {
                     )
                     if (decoded != null) return decoded
                 } catch (oom: OutOfMemoryError) {
-                    LocalDebugLog.record(context, "Wallpaper.decode", oom)
+                    
                     sample *= 2
                     System.gc()
                 }
             }
             null
         } catch (oom: OutOfMemoryError) {
-            LocalDebugLog.record(context, "Wallpaper.load", oom)
+            
             null
         } catch (e: Exception) {
-            LocalDebugLog.record(context, "Wallpaper.load", e)
+            
             null
         }
     }
@@ -1290,6 +1300,7 @@ class PrefsManager(context: Context) {
         }
 
     fun isHomeSectionEnabled(id: HomeSectionId): Boolean {
+        if (id == HomeSectionId.SEARCH) return true
         if (id == HomeSectionId.YOUTUBE_CHIP && !showYoutubeSearchChip) return false
         val hidden = prefs.getStringSet(KEY_HOME_HIDDEN_SECTIONS, null)
         if (hidden != null) return id.name !in hidden
@@ -1824,6 +1835,7 @@ class PrefsManager(context: Context) {
         private const val KEY_DEEP_SEARCH_ENGINES = "deep_search_engines"
         private const val KEY_SEARCH_ENGINE_MIGRATION_DONE = "search_engine_migration_done"
         private const val KEY_SEARCH_ENGINE_GOOGLE_CLEANUP_DONE = "search_engine_google_cleanup_done"
+        private const val KEY_LINK_OPEN_IN_SOURCE_GROUP_FORCE_DONE = "link_open_in_source_group_force_done"
         private const val KEY_HOMEPAGE_LAYOUT = "homepage_layout"
         private const val KEY_HOME_PRESET_MIGRATION_DONE = "home_preset_migration_done"
         private const val KEY_HOME_LAYOUT_NO_STANDARD_DONE = "home_layout_no_standard_done"

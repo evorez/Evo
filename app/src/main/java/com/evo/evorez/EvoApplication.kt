@@ -13,7 +13,6 @@ import com.evo.evorez.ui.EvoToast
 class EvoApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        CrashLogger.install(this)
         EvoToast.registerLifecycle(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
