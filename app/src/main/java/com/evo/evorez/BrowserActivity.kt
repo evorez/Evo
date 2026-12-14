@@ -794,12 +794,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
             PrefsManager.KEY_SECURE_DNS_PROVIDER,
             PrefsManager.KEY_SECURE_DNS_CUSTOM_URL -> {
-                SecureDnsEngine.apply(this@BrowserActivity)
+                runCatching { SecureDnsEngine.apply(this@BrowserActivity) }
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
-                        updateStartPageDnsChipUi()
-                        if (binding.dnsSheetOverlay.visibility == View.VISIBLE) {
-                            renderDnsQuickSwitcherRows()
+                        runCatching {
+                            updateStartPageDnsChipUi()
+                            if (binding.dnsSheetOverlay.visibility == View.VISIBLE) {
+                                renderDnsQuickSwitcherRows()
+                            }
                         }
                     }
                 }
@@ -4952,6 +4954,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun updateStartPageDnsChipUi() {
+        try {
         if (!prefs.showStartPageDnsChip) {
             binding.btnStartPageDnsChip.visibility = View.GONE
             updateSearchChipsRowVisibility()
@@ -4982,6 +4985,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             accent = accent
         )
         updateSearchChipsRowVisibility()
+    
+        } catch (_: Throwable) {
+            // UI refresh must never take the app down.
+        }
     }
 
     private fun updateSearchChipsRowVisibility() {
@@ -19140,6 +19147,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun renderDnsQuickSwitcherRows() {
+        try {
         val container = binding.dnsSheetProvidersContainer
         container.removeAllViews()
         val isIncognito = activeTab()?.isIncognito == true
@@ -19257,6 +19265,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.dnsSheetCustomRow.visibility = if (showCustom) View.VISIBLE else View.GONE
         if (showCustom && binding.etDnsSheetCustomUrl.text.isNullOrBlank() && prefs.secureDnsCustomUrl.isNotBlank()) {
             binding.etDnsSheetCustomUrl.setText(prefs.secureDnsCustomUrl)
+        }
+    
+        } catch (_: Throwable) {
+            // UI refresh must never take the app down.
         }
     }
 
