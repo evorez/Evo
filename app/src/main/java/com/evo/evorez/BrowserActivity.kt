@@ -71,6 +71,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
@@ -95,6 +96,7 @@ import com.evo.evorez.ui.GroupTabChipView
 import com.evo.evorez.ui.PillProgressBorderDrawable
 import com.evo.evorez.ui.TabBarDockController
 import com.evo.evorez.ui.ToolbarContrastController
+import com.evo.evorez.ui.pressSpring
 import com.evo.evorez.ui.util.AnimationConstants
 import com.evo.evorez.video.VideoJsBridge
 import kotlin.math.roundToInt
@@ -1795,7 +1797,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         fun openUrlInNewTabCleanly(url: String, targetGroupId: String? = null) {
             if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) closeBottomSheetMenu(immediate = true)
-            if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) binding.tabSwitcherOverlay.visibility = View.GONE
+            if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) closeTabSwitcherAnimated()
             if (binding.shieldsOverlay.visibility == View.VISIBLE) closeShieldsPanel()
             if (binding.managerOverlay.visibility == View.VISIBLE) binding.managerOverlay.visibility = View.GONE
             openNewTab(url, switchTo = true, isIncognito = false, groupId = targetGroupId)
@@ -11456,6 +11458,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
             val hostKey = canonicalHostKey(entry.url)
             val row = LinearLayout(this).apply {
+            pressSpring()
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
@@ -14680,6 +14683,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         onAction: () -> Unit
     ): View {
         val row = LinearLayout(this).apply {
+            pressSpring()
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = makeGlassCardDrawable(dark, accent, 14f, 24)
@@ -14874,21 +14878,21 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.btnTabsDone.setOnClickListener {
             exitTabSelectionMode(rerender = false)
             binding.tabSortPopupOverlay.visibility = View.GONE
-            binding.tabSwitcherOverlay.visibility = View.GONE
+            closeTabSwitcherAnimated()
             updateBarVisibilityForActiveTab()
         }
 
         binding.btnTabsAddNormal.setOnClickListener {
             exitTabSelectionMode(rerender = false)
             binding.tabSortPopupOverlay.visibility = View.GONE
-            binding.tabSwitcherOverlay.visibility = View.GONE
+            closeTabSwitcherAnimated()
             openNewTab(null, switchTo = true, isIncognito = false)
         }
 
         binding.btnTabsAddIncognito.setOnClickListener {
             exitTabSelectionMode(rerender = false)
             binding.tabSortPopupOverlay.visibility = View.GONE
-            binding.tabSwitcherOverlay.visibility = View.GONE
+            closeTabSwitcherAnimated()
             openNewTab(null, switchTo = true, isIncognito = true)
         }
 
@@ -14900,6 +14904,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 renderTabCards()
             }
         }
+
+        binding.btnTabFilterNormal.pressSpring()
+        binding.btnTabFilterPrivate.pressSpring()
 
         binding.btnTabFilterNormal.setOnClickListener {
             if (tabSwitcherFilterIncognito) {
@@ -14978,7 +14985,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         binding.btnCloseAllTabs.setOnClickListener {
             binding.tabSortPopupOverlay.visibility = View.GONE
-            binding.tabSwitcherOverlay.visibility = View.GONE
+            closeTabSwitcherAnimated()
             closeAllTabs()
         }
     }
@@ -15106,7 +15113,32 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
     }
 
+    private var tabSwitcherCloseSeq = 0
+
+    private fun closeTabSwitcherAnimated() {
+        val v = binding.tabSwitcherOverlay
+        if (v.visibility != View.VISIBLE) return
+        val seq = ++tabSwitcherCloseSeq
+        v.animate().cancel()
+        v.animate()
+            .alpha(0f)
+            .scaleX(0.96f)
+            .scaleY(0.96f)
+            .setDuration(160L)
+            .setInterpolator(AccelerateInterpolator())
+            .start()
+        v.postDelayed({
+            if (seq == tabSwitcherCloseSeq && v.alpha <= 0.5f) {
+                v.visibility = View.GONE
+                v.alpha = 1f
+                v.scaleX = 1f
+                v.scaleY = 1f
+            }
+        }, 190L)
+    }
+
     private fun openTabSwitcher() {
+        tabSwitcherCloseSeq++
         activeTab()?.let { if (!it.isHome) captureTabThumbnail(it) }
         tabSwitcherFilterIncognito = activeTab()?.isIncognito == true
         tabSearchQuery = ""
@@ -15431,7 +15463,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             setOnClickListener {
                 exitTabSelectionMode(rerender = false)
                 binding.tabSortPopupOverlay.visibility = View.GONE
-                binding.tabSwitcherOverlay.visibility = View.GONE
+                closeTabSwitcherAnimated()
                 openNewTab(
                     url = null,
                     switchTo = true,
@@ -15685,6 +15717,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             orientation = LinearLayout.VERTICAL
             isClickable = true
             isFocusable = true
+            pressSpring()
             setOnClickListener {
                 if (isTabSelectionMode) {
                     if (!selectedTabIds.add(tab.id)) {
@@ -15693,7 +15726,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     renderTabCards()
                 } else {
                     binding.tabSortPopupOverlay.visibility = View.GONE
-                    binding.tabSwitcherOverlay.visibility = View.GONE
+                    closeTabSwitcherAnimated()
                     switchToTab(index)
                 }
             }
@@ -16444,6 +16477,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     gravity = Gravity.CENTER_VERTICAL
                     isClickable = true
                     isFocusable = true
+                    pressSpring()
                     setPadding(
                         (12 * density).toInt(),
                         (10 * density).toInt(),
@@ -16680,6 +16714,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     gravity = Gravity.CENTER_VERTICAL
                     isClickable = true
                     isFocusable = true
+                    pressSpring()
                     setPadding(
                         (12 * density).toInt(),
                         (10 * density).toInt(),
@@ -17185,6 +17220,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     gravity = Gravity.CENTER_VERTICAL
                     isClickable = true
                     isFocusable = true
+                    pressSpring()
                     setPadding(
                         (10 * density).toInt(),
                         (10 * density).toInt(),
@@ -17740,6 +17776,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         items.forEach { sug ->
             val row = LinearLayout(this).apply {
+            pressSpring()
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
@@ -19091,6 +19128,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         PrefsManager.SecureDnsProvider.entries.forEachIndexed { idx, provider ->
             val selected = provider == activeProvider
             val row = LinearLayout(this).apply {
+            pressSpring()
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(
@@ -19255,7 +19293,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             } else if (isTabSelectionMode) {
                 exitTabSelectionMode(rerender = true)
             } else {
-                binding.tabSwitcherOverlay.visibility = View.GONE
+                closeTabSwitcherAnimated()
                 updateBarVisibilityForActiveTab()
             }
             return true
