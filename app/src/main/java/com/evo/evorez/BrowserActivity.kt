@@ -15690,6 +15690,32 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
     }
 
+    /**
+     * M32: group dialogs ride the one transparency slider — window fill is the same
+     * frost-scaled overlay color as the 3-dots menu sheet (overlayColor applies
+     * blurFrostScale internally), shaped as a rounded card with a rim stroke.
+     */
+    private fun applyGlassDialogBackground(dialog: android.app.Dialog) {
+        val dark = isDarkUi()
+        val density = resources.displayMetrics.density
+        val fill = EvoGlassHelper.overlayColor(this, dark, activeTab()?.isIncognito == true)
+        val window = dialog.window ?: return
+        val gd = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 26f * density
+            setColor(fill)
+            setStroke(
+                (1f * density).roundToInt().coerceAtLeast(1),
+                EvoThemeTokens.rimColor(dark)
+            )
+        }
+        val padH = (18 * density).toInt()
+        val padV = (14 * density).toInt()
+        window.setBackgroundDrawable(
+            android.graphics.drawable.InsetDrawable(gd, padH, padV, padH, padV)
+        )
+    }
+
     private fun showGroupPickerDialog(
         targetIncognito: Boolean,
         includeUngroupOption: Boolean,
@@ -15727,7 +15753,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
-        FontManager.showStyled(builder, this, "BrowserActivity.GroupPicker")
+        val dialog = FontManager.showStyled(builder, this, "BrowserActivity.GroupPicker")
+        applyGlassDialogBackground(dialog)
     }
 
     private fun showGroupOptionsDialog(group: TabGroup, targetIncognito: Boolean) {
@@ -15752,7 +15779,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
-        FontManager.showStyled(builder, this, "BrowserActivity.GroupOptions")
+        val dialog = FontManager.showStyled(builder, this, "BrowserActivity.GroupOptions")
+        applyGlassDialogBackground(dialog)
     }
 
     private fun showCreateOrEditGroupDialog(
@@ -15823,7 +15851,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 onSaved(cleanName, chosenColor)
             }
             .setNegativeButton(android.R.string.cancel, null)
-        FontManager.showStyled(builder, this, "BrowserActivity.EditGroup")
+        val dialog = FontManager.showStyled(builder, this, "BrowserActivity.EditGroup")
+        applyGlassDialogBackground(dialog)
     }
 
     private fun buildTabCard(
