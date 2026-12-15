@@ -453,7 +453,7 @@ class WebSelectionBubbleController(
                 accentTintColor = null
             )
             if (canLiveBlur) {
-                content.background = EvoThemeTokens.makeMenuSheetNeutralScrimDrawable(isDark)
+                content.background = EvoThemeTokens.makeMenuSheetNeutralScrimDrawable(context, isDark)
             } else {
                 content.background = null
             }
@@ -461,7 +461,7 @@ class WebSelectionBubbleController(
             caret.elevation = card.elevation
 
             val caretFill = if (canLiveBlur) {
-                val baseNeutral = EvoGlassHelper.overlayColor(isDark, isIncognito = false)
+                val baseNeutral = EvoGlassHelper.overlayColor(context, isDark, isIncognito = false)
                 ColorUtils.setAlphaComponent(baseNeutral, maxOf(Color.alpha(baseNeutral), 216))
             } else if (isBlurMode) {
                 ColorUtils.setAlphaComponent(palette.scrimColor, EvoThemeTokens.FALLBACK_SCRIM_ALPHA)

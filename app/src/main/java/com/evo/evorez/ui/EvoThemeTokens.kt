@@ -68,8 +68,8 @@ object EvoThemeTokens {
     fun rimColor(isDark: Boolean): Int =
         if (isDark) Color.argb(0x38, 255, 255, 255) else Color.argb(0x6E, 255, 255, 255)
 
-    fun makeMenuSheetNeutralScrimDrawable(isDark: Boolean): Drawable =
-        ColorDrawable(EvoGlassHelper.overlayColor(isDark, isIncognito = false))
+    fun makeMenuSheetNeutralScrimDrawable(context: Context, isDark: Boolean): Drawable =
+        ColorDrawable(EvoGlassHelper.overlayColor(context, isDark, isIncognito = false))
 
     fun blurTintAlpha(prefs: PrefsManager): Int {
         // M26: +50% transparency (user request) — veil thinned 1.5x, floor 0 for full clarity.
@@ -77,9 +77,16 @@ object EvoThemeTokens {
         return (195f - t * 181f).roundToInt().coerceIn(0, 195)
     }
 
-    /** M28: frost strength scale — transparency 0..200 maps blur radius/saturation to 1.0..0.2. */
-    fun blurFrostScale(transparency: Int): Float =
-        (1f - (transparency.coerceIn(0, 200) / 200f) * 0.8f).coerceAtLeast(0.2f)
+    /** M29: frost strength scale — transparency 0..300; the 0..200 curve is unchanged from M28,
+     *  200..300 thins the frost further (0.2 -> 0.05) so the top of the slider stays real. */
+    fun blurFrostScale(transparency: Int): Float {
+        val v = transparency.coerceIn(0, 300)
+        return if (v <= 200) {
+            (1f - (v / 200f) * 0.8f).coerceAtLeast(0.2f)
+        } else {
+            (0.2f * (1f - ((v - 200) / 100f) * 0.75f)).coerceAtLeast(0.05f)
+        }
+    }
 
     fun tintedOpaqueFill(baseColor: Int, accentColor: Int, isDark: Boolean): Int {
         val ratio = if (isDark) 0.24f else 0.14f
@@ -101,6 +108,7 @@ object EvoThemeTokens {
         val blurAllowed = EvoGlassHelper.isBlurAllowed(context, prefs)
         val glowEnabled = prefs.opaqueRimGlowEnabled
         val tintAlpha = blurTintAlpha(prefs)
+        val frost = blurFrostScale(prefs.evoBlurTransparency)
         val rim = rimColor(isDark)
         val specTop = if (!glowEnabled) {
             Color.TRANSPARENT
@@ -126,7 +134,7 @@ object EvoThemeTokens {
         return when {
             isIncognito && isDark -> GlassSurfacePalette(
                 scrimColor = Color.argb(
-                    if (blurAllowed) DARK_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA,
+                    if (blurAllowed) (DARK_INCOGNITO_BLUR_ALPHA * frost).toInt().coerceIn(1, 255) else FALLBACK_SCRIM_ALPHA,
                     0x1A, 0x14, 0x2A
                 ),
                 liveTintColor = Color.argb(tintAlpha, 0x1D, 0x16, 0x30),
@@ -142,7 +150,7 @@ object EvoThemeTokens {
             )
             isIncognito && !isDark -> GlassSurfacePalette(
                 scrimColor = Color.argb(
-                    if (blurAllowed) LIGHT_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA,
+                    if (blurAllowed) (LIGHT_INCOGNITO_BLUR_ALPHA * frost).toInt().coerceIn(1, 255) else FALLBACK_SCRIM_ALPHA,
                     0xEE, 0xEC, 0xF8
                 ),
                 liveTintColor = Color.argb(tintAlpha, 0xEE, 0xEA, 0xFA),
@@ -158,7 +166,7 @@ object EvoThemeTokens {
             )
             isDark -> GlassSurfacePalette(
                 scrimColor = if (blurAllowed) {
-                    Color.argb(BLUR_SCRIM_ALPHA, 0x18, 0x18, 0x1C)
+                    Color.argb((BLUR_SCRIM_ALPHA * frost).toInt().coerceIn(1, 255), 0x18, 0x18, 0x1C)
                 } else {
                     Color.argb(FALLBACK_SCRIM_ALPHA, 0x1C, 0x1C, 0x1E)
                 },
@@ -175,7 +183,7 @@ object EvoThemeTokens {
             )
             else -> GlassSurfacePalette(
                 scrimColor = Color.argb(
-                    if (blurAllowed) BLUR_SCRIM_ALPHA else FALLBACK_SCRIM_ALPHA,
+                    if (blurAllowed) (BLUR_SCRIM_ALPHA * frost).toInt().coerceIn(1, 255) else FALLBACK_SCRIM_ALPHA,
                     0xFF, 0xFF, 0xFF
                 ),
                 liveTintColor = Color.argb(tintAlpha, 0xFF, 0xFF, 0xFF),

@@ -102,12 +102,15 @@ object EvoGlassHelper {
         PrefsManager.GlassMode.STRONG -> 1.75f
     }
 
-    fun overlayColor(isDark: Boolean, isIncognito: Boolean = false): Int {
+    fun overlayColor(context: Context, isDark: Boolean, isIncognito: Boolean = false): Int {
+        // M29: sheets/toasts/bubbles follow the one transparency slider via frost.
+        val frost = EvoThemeTokens.blurFrostScale(PrefsManager(context).evoBlurTransparency)
+        fun a(v: Int): Int = (v * frost).toInt().coerceIn(0, 255)
         return when {
-            isIncognito && !isDark -> Color.argb(176, 236, 234, 246)
-            isIncognito -> Color.argb(184, 28, 22, 42)
-            isDark -> Color.argb(179, 28, 28, 30)   // #1C1C1E ~70%
-            else -> Color.argb(166, 255, 255, 255)    // White ~65%
+            isIncognito && !isDark -> Color.argb(a(176), 236, 234, 246)
+            isIncognito -> Color.argb(a(184), 28, 22, 42)
+            isDark -> Color.argb(a(179), 28, 28, 30)   // #1C1C1E ~70%
+            else -> Color.argb(a(166), 255, 255, 255)    // White ~65%
         }
     }
 
@@ -176,6 +179,7 @@ object EvoGlassHelper {
         val strokePx = (1f * density).toInt().coerceAtLeast(1)
         val prefs = PrefsManager(context)
         val isOpaque = prefs.liteModeEnabled || prefs.globalSurfaceStyle == PrefsManager.SurfaceStyle.OPAQUE
+        val frost = EvoThemeTokens.blurFrostScale(prefs.evoBlurTransparency)
         val fill = fillOverride ?: if (isOpaque) {
             when {
                 isIncognito && !isDark -> Color.parseColor("#ECEAF6")
@@ -185,10 +189,10 @@ object EvoGlassHelper {
             }
         } else {
             when {
-                isIncognito && !isDark -> Color.argb(28, 88, 66, 130)
-                isIncognito -> Color.argb(40, 175, 82, 222)
-                isDark -> Color.parseColor("#26FFFFFF")
-                else -> Color.parseColor("#B8FFFFFF")
+                isIncognito && !isDark -> Color.argb((28 * frost).toInt(), 88, 66, 130)
+                isIncognito -> Color.argb((40 * frost).toInt(), 175, 82, 222)
+                isDark -> Color.argb((0x26 * frost).toInt(), 255, 255, 255)
+                else -> Color.argb((0xB8 * frost).toInt(), 255, 255, 255)
             }
         }
         val stroke = borderColorOverride ?: when {
@@ -228,12 +232,15 @@ object EvoGlassHelper {
         val strokePx = (0.5f * density).toInt().coerceAtLeast(1)
         val rawFill = fillOverride ?: fallbackSolidTranslucentColor(isDark, isIncognito)
         val prefs = PrefsManager(context)
-        val fill = if (fillOverride == null &&
-            (prefs.liteModeEnabled || prefs.globalSurfaceStyle == PrefsManager.SurfaceStyle.OPAQUE)
-        ) {
-            ColorUtils.setAlphaComponent(rawFill, 255)
-        } else {
-            rawFill
+        val fill = when {
+            fillOverride != null -> rawFill
+            prefs.liteModeEnabled || prefs.globalSurfaceStyle == PrefsManager.SurfaceStyle.OPAQUE ->
+                ColorUtils.setAlphaComponent(rawFill, 255)
+            else -> {
+                // M29: base glass fill follows the transparency slider.
+                val frost = EvoThemeTokens.blurFrostScale(prefs.evoBlurTransparency)
+                ColorUtils.setAlphaComponent(rawFill, (Color.alpha(rawFill) * frost).toInt().coerceIn(0, 255))
+            }
         }
         val stroke = hairlineStrokeColor(isDark, accentColor, borderAlpha)
         val cornerPx = cornerDp * density
@@ -274,11 +281,12 @@ object EvoGlassHelper {
                 else -> Color.rgb(243, 244, 248)
             }
         } else {
+            val frost = EvoThemeTokens.blurFrostScale(prefs.evoBlurTransparency)
             when {
-                isIncognito && !isDark -> Color.argb(88, 245, 243, 252)
-                isIncognito -> Color.argb(74, 48, 34, 72)
-                isDark -> Color.argb(68, 44, 44, 48)
-                else -> Color.argb(54, 255, 255, 255)
+                isIncognito && !isDark -> Color.argb((88 * frost).toInt(), 245, 243, 252)
+                isIncognito -> Color.argb((74 * frost).toInt(), 48, 34, 72)
+                isDark -> Color.argb((68 * frost).toInt(), 44, 44, 48)
+                else -> Color.argb((54 * frost).toInt(), 255, 255, 255)
             }
         }
         val effectiveBorderAlpha = if (borderAlpha >= 0) borderAlpha else if (isDark) 38 else 24
@@ -772,7 +780,8 @@ object EvoGlassHelper {
     ) {
         val context = blurView.context
         val effectiveBlurEnabled = blurEnabled && isBlurAllowed(context)
-        val clampedRadius = (blurRadiusDp * EvoThemeTokens.blurFrostScale(PrefsManager(context).evoBlurTransparency)).coerceIn(1f, 25f)
+        val frost = EvoThemeTokens.blurFrostScale(PrefsManager(context).evoBlurTransparency)
+        val clampedRadius = (blurRadiusDp * frost).coerceIn(1f, 25f)
         if (effectiveBlurEnabled) {
             try {
                 val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
@@ -788,7 +797,7 @@ object EvoGlassHelper {
                 blurView.setBlurEnabled(true)
                 blurView.setBlurAutoUpdate(true)
                 blurView.setBlurRadius(clampedRadius)
-                blurView.setOverlayColor(overlayColor(isDark, isIncognito))
+                blurView.setOverlayColor(overlayColor(context, isDark, isIncognito))
                 blurView.background = makeBlurOutlineDrawable(
                     context = context,
                     isDark = isDark,
