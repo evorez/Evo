@@ -315,6 +315,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private val tabGroups = mutableListOf<TabGroup>()
     private var activeTabIndex = 0
     private var lastActiveNormalTabId: String? = null
+    private var lastActiveIncognitoTabId: String? = null
     private var incognitoDownloadNoticeShownInSession = false
 
     private fun maybeShowIncognitoDownloadNotice(isIncognito: Boolean) {
@@ -8151,17 +8152,32 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun switchToTab(index: Int) {
         if (index !in tabs.indices) return
+        // M30: a failed tab switch must never take the browser down (private-tab crash guard).
+        try {
+            switchToTabInternal(index)
+        } catch (_: Throwable) {
+            EvoToast.show(this, R.string.tabs_action_failed, Toast.LENGTH_SHORT)
+        }
+    }
+
+    private fun switchToTabInternal(index: Int) {
         val targetTab = tabs[index]
         activeTab()?.let { prev ->
-            if (prev !== targetTab && !prev.isHome && prev.webView != null) {
-                captureTabThumbnail(prev)
-                val bgAllowed = if (::mediaSettings.isInitialized) {
-                    mediaSettings.isBackgroundPlaybackAllowedForHost(prev.currentHost)
-                } else {
-                    prefs.backgroundAudioEnabled
+            if (prev !== targetTab) {
+                // M30: remember the private tab being left so long-press can return to it.
+                if (prev.isIncognito) {
+                    lastActiveIncognitoTabId = prev.id
                 }
-                if (!bgAllowed && prev !== customVideoOwnerTab) {
-                    VideoJsBridge.pauseAll(prev.webView, caller = "BrowserActivity.switchToTab")
+                if (!prev.isHome && prev.webView != null) {
+                    captureTabThumbnail(prev)
+                    val bgAllowed = if (::mediaSettings.isInitialized) {
+                        mediaSettings.isBackgroundPlaybackAllowedForHost(prev.currentHost)
+                    } else {
+                        prefs.backgroundAudioEnabled
+                    }
+                    if (!bgAllowed && prev !== customVideoOwnerTab) {
+                        VideoJsBridge.pauseAll(prev.webView, caller = "BrowserActivity.switchToTab")
+                    }
                 }
             }
         }
@@ -10943,6 +10959,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
             if (removed.id == lastActiveNormalTabId) {
                 lastActiveNormalTabId = tabs.firstOrNull { !it.isIncognito }?.id
+            }
+            if (removed.id == lastActiveIncognitoTabId) {
+                lastActiveIncognitoTabId = tabs.firstOrNull { it.isIncognito }?.id
             }
             toolbarContrastController.clearTabCache(removed.id)
             if (removed == customVideoOwnerTab && customVideoView != null) {
@@ -15231,6 +15250,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun openTabSwitcher() {
+        // M30: opening the tab switcher must never crash the browser (private-tab crash guard).
+        try {
+            openTabSwitcherInternal()
+        } catch (_: Throwable) {
+            runCatching {
+                tabSwitcherCloseSeq++
+                binding.tabSwitcherOverlay.visibility = View.GONE
+            }
+            EvoToast.show(this, R.string.tabs_action_failed, Toast.LENGTH_SHORT)
+        }
+    }
+
+    private fun openTabSwitcherInternal() {
         tabSwitcherCloseSeq++
         activeTab()?.let { if (!it.isHome) captureTabThumbnail(it) }
         tabSwitcherFilterIncognito = activeTab()?.isIncognito == true
@@ -17698,9 +17730,26 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (current != null && !current.isIncognito) {
                     lastActiveNormalTabId = current.id
                 }
-                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                openNewTab(url = null, switchTo = true, isIncognito = true)
-                EvoToast.show(this,R.string.opened_private_tab, Toast.LENGTH_SHORT)
+                // M30: if a private tab is already open, long-press returns to it instead of
+                // spawning a new one — mirrors the return-to-normal branch above.
+                val existingPrivateIndex = lastActiveIncognitoTabId
+                    ?.let { pid -> tabs.indexOfFirst { it.id == pid && it.isIncognito } }
+                    ?: -1
+                if (existingPrivateIndex in tabs.indices) {
+                    v.performHapticFeedback(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            HapticFeedbackConstants.CONFIRM
+                        } else {
+                            HapticFeedbackConstants.LONG_PRESS
+                        }
+                    )
+                    switchToTab(existingPrivateIndex)
+                    EvoToast.show(this, R.string.returned_to_private_tab, Toast.LENGTH_SHORT)
+                } else {
+                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    openNewTab(url = null, switchTo = true, isIncognito = true)
+                    EvoToast.show(this,R.string.opened_private_tab, Toast.LENGTH_SHORT)
+                }
             }
             true
         }

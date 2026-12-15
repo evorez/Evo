@@ -62,7 +62,7 @@ object SettingsLivePreviewRenderer {
         FontManager.applyTextStyle(preview.tvPreviewHeader, context, weight = 500)
 
         preview.tvPreviewModeBadge.text = badgeOverride ?: buildString {
-            append(if (isGlass) "Evo Blur ${prefs.evoBlurTransparency}%" else context.getString(R.string.tab_bar_bg_opaque))
+            append(if (isGlass) "Evo Blur ${prefs.evoBlurTransparency * 100 / 300}%" else context.getString(R.string.tab_bar_bg_opaque))
             if (useAccentTint) append(" · Tint")
             if (glowEnabled) append(" · Glow")
         }
