@@ -15,6 +15,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -121,6 +122,7 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.toolbarPreviewCard.cardToolbarLivePreview.background =
             SettingsDesign.makeSectionContainer(this, theme)
         binding.cardToolbarLayoutStyle.background = SettingsDesign.makeSectionContainer(this, theme)
+        binding.cardAddressBarSize.background = SettingsDesign.makeSectionContainer(this, theme)
         binding.cardThreeDotsToolbar.background = SettingsDesign.makeSectionContainer(this, theme)
         binding.cardToolbarScrollBehavior.background = SettingsDesign.makeSectionContainer(this, theme)
         binding.cardTabBarSettings.background = SettingsDesign.makeSectionContainer(this, theme)
@@ -247,6 +249,10 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatAddressBarSize(dp: Float): String =
+        if (dp % 1f == 0f) "${dp.toInt()} dp"
+        else String.format(java.util.Locale.US, "%.1f dp", dp)
+
     private fun bindInitialState() {
         isBindingState = true
 
@@ -264,6 +270,8 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
         binding.switchAutoMinimizeIdle.isChecked = prefs.autoMinimizeToolbarIdle
         binding.switchSwapTabsAndMenu.isChecked = prefs.swapTabsAndMenu
+        binding.seekAddressBarSize.progress = ((prefs.addressBarHeightDp - 36f) / 0.5f).roundToInt()
+        binding.tvAddressBarSizeState.text = formatAddressBarSize(prefs.addressBarHeightDp)
         binding.switchShowMenuLabels.isChecked = prefs.showMenuSheetLabels
         when (prefs.tabBarPlacement) {
             PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarTop)
@@ -305,6 +313,23 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
         binding.cardStyleFloating.setOnClickListener { selectBarStyle(PrefsManager.BarStyle.FLOATING) }
         binding.cardStyleDock.setOnClickListener { selectBarStyle(PrefsManager.BarStyle.DOCK) }
+
+        binding.seekAddressBarSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (isBindingState) return
+                val dp = 36f + progress * 0.5f
+                prefs.addressBarHeightDp = dp
+                binding.tvAddressBarSizeState.text = formatAddressBarSize(dp)
+                updateLivePreviewCard(animated = false)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        binding.btnAddressBarSizeReset.setOnClickListener {
+            binding.seekAddressBarSize.progress = 33
+        }
 
         binding.toggleScrollToolbarMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener

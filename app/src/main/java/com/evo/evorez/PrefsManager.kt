@@ -525,6 +525,10 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_BAR_STYLE, value.name).apply()
 
+    var addressBarHeightDp: Float
+        get() = prefs.getFloat(KEY_ADDRESS_BAR_HEIGHT, 52.5f)
+        set(value) = prefs.edit().putFloat(KEY_ADDRESS_BAR_HEIGHT, value.coerceIn(36f, 72f)).apply()
+
     var scrollToolbarMode: ScrollToolbarMode
         get() {
             val raw = prefs.getString(KEY_SCROLL_TOOLBAR_MODE, ScrollToolbarMode.MINIMIZE.name)
@@ -1800,6 +1804,7 @@ class PrefsManager(context: Context) {
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
         private const val KEY_SINGLE_SURFACE_SYNC_DONE = "single_surface_sync_done"
         const val KEY_BAR_STYLE = "bar_style"
+        const val KEY_ADDRESS_BAR_HEIGHT = "address_bar_height_dp"
         private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
         private const val KEY_BACKGROUND_AUDIO_ENABLED = "media_background_audio"
         private const val KEY_THEME_MODE = "theme_mode"

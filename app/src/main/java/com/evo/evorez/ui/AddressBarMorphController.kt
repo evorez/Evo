@@ -68,9 +68,16 @@ class AddressBarMorphController(
         const val MAXIMIZED_HEIGHT_DP = 52.5f // M24: +25% (was 42f)
         const val MAXIMIZED_HEIGHT_SCALE = MAXIMIZED_HEIGHT_DP / MINIMAL_HEIGHT_DP
 
+        /** M25: runtime address-bar height from the settings slider (36..72dp). */
+        @Volatile
+        var runtimeMaximizedHeightDp: Float = MAXIMIZED_HEIGHT_DP
+
+        /** M25: inner elements are designed at 42dp — scale them with the bar. */
+        fun contentScaleFactor(): Float = (runtimeMaximizedHeightDp / 42f).coerceIn(0.5f, 2f)
+
         fun minimalHeightPx(density: Float): Int = (MINIMAL_HEIGHT_DP * density).roundToInt()
 
-        fun maximizedHeightPx(density: Float): Int = (MAXIMIZED_HEIGHT_DP * density).roundToInt()
+        fun maximizedHeightPx(density: Float): Int = (runtimeMaximizedHeightDp * density).roundToInt()
 
         private const val EXPAND_DURATION_MS = 260L
         private const val COLLAPSE_DURATION_MS = 220L
@@ -461,7 +468,7 @@ class AddressBarMorphController(
             return
         }
         if (UNIFIED_CAPSULE_BAR) {
-            val showSeparateSidePills = preserveSidePillsForHiddenOmnibox && !isTwoRowBottom
+            val showSeparateSidePills = (preserveSidePillsForHiddenOmnibox || !isDockStyle) && !isTwoRowBottom
             val sidePillVis = if (showSeparateSidePills) View.VISIBLE else View.GONE
             if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
             if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis
@@ -507,7 +514,7 @@ class AddressBarMorphController(
             return
         }
         if (UNIFIED_CAPSULE_BAR) {
-            val showSeparateSidePills = preserveSidePillsForHiddenOmnibox && !isTwoRowBottom
+            val showSeparateSidePills = (preserveSidePillsForHiddenOmnibox || !isDockStyle) && !isTwoRowBottom
             val sidePillVis = if (showSeparateSidePills) View.VISIBLE else View.GONE
             if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
             if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis

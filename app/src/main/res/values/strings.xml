@@ -481,4 +481,6 @@
     <string name="fingerprint_scroll_title">Fingerprint scroll</string>
     <string name="fingerprint_scroll_subtitle">Swipe the fingerprint sensor to scroll pages. Opens Accessibility settings.</string>
     <string name="could_not_open_settings">Couldn\'t open settings</string>
+    <string name="address_bar_size_title">Address bar size</string>
+    <string name="address_bar_size_desc">Scales the bar — and everything on it — from 36 to 72 dp. Preview updates live.</string>
 </resources>

@@ -746,6 +746,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             "menu_sheet_surface_style",
             "bottom_search_bar_surface_style",
             "bar_style",
+            PrefsManager.KEY_ADDRESS_BAR_HEIGHT,
             PrefsManager.KEY_BROWSER_BAR_LAYOUT,
             "glass_bar_mode",
             "glass_tint_mode",
@@ -3275,6 +3276,31 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
     }
 
+    /** M25: scale the bar's inner elements with the configured bar height (edge-aware pivots). */
+    private fun applyAddressBarContentScale(scale: Float) {
+        fun fit(v: View, edge: Char) {
+            v.scaleX = scale
+            v.scaleY = scale
+            v.post {
+                v.pivotX = when (edge) {
+                    'L' -> 0f
+                    'R' -> v.width.toFloat()
+                    else -> v.width * 0.5f
+                }
+                v.pivotY = v.height * 0.5f
+            }
+        }
+        fit(binding.unifiedCapsuleContent.unifiedLeftCluster, 'L')
+        fit(binding.unifiedCapsuleContent.unifiedDomainGroup, 'C')
+        fit(binding.unifiedCapsuleContent.unifiedRightCluster, 'R')
+        fit(binding.omniboxLeftGroup, 'L')
+        fit(binding.omniboxRightGroup, 'R')
+        fit(binding.tvBrowserUrlDisplay, 'C')
+        fit(binding.etBrowserUrl, 'C')
+        fit(binding.btnCompactTabs, 'C')
+        fit(binding.btnBrowserMenu, 'C')
+    }
+
     private fun applyToolbarLayout() {
         applyToolbarLabels()
         val density = resources.displayMetrics.density
@@ -3290,6 +3316,17 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val edgeMargin = barVerticalGapPx(layoutMode)
         val bottomToolbarMargin = bottomToolbarGapPx()
         val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+        // M25: sync runtime bar height from the settings slider, scale content to match.
+        AddressBarMorphController.runtimeMaximizedHeightDp = prefs.addressBarHeightDp
+        applyAddressBarContentScale(AddressBarMorphController.contentScaleFactor())
+        // M25: floating keeps elements separate — tabs & menu live in the outer pills.
+        val internalClusterVis = if (!isDockStyle && !isEditingNow) View.GONE else View.VISIBLE
+        if (binding.unifiedCapsuleContent.btnCapsuleTabs.visibility != internalClusterVis) {
+            binding.unifiedCapsuleContent.btnCapsuleTabs.visibility = internalClusterVis
+        }
+        if (binding.unifiedCapsuleContent.btnCapsuleMenu.visibility != internalClusterVis) {
+            binding.unifiedCapsuleContent.btnCapsuleMenu.visibility = internalClusterVis
+        }
         val screenWidthPx = binding.browserFrameWrapper.width.takeIf { it > 0 }
             ?: resources.displayMetrics.widthPixels
         val floatingHorizontalMarginPx = (14f * density).roundToInt()
@@ -3400,7 +3437,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillBottomPad = 0
-                val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && !hideOmniboxForHome) || editing
+                val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && isDockStyle && !hideOmniboxForHome) || editing
                 toolbarLp?.let {
                     it.width = compactToolbarWidthPx
                     it.height = maximizedBarEnvelopeHeightPx(layoutMode)
@@ -3590,7 +3627,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillTopPad = 0
-                val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && !hideOmniboxForHome) || editing
+                val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && isDockStyle && !hideOmniboxForHome) || editing
                 val maxTopBarH = topMaximizedBarHeightPx()
                 // Lock the top bar container height to the maximized envelope and bottom-anchor
                 // blurFlushBarSurface + evoBottomChrome inside it so minimal/morphing/maximized
@@ -5021,7 +5058,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val sideChromePad = (8f * density).roundToInt()
 
         if (!isTwoRowBottom) {
-            val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && !hideOmnibox) || isEditingNow
+            val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && isDockStyle && !hideOmnibox) || isEditingNow
             val desiredSideVis = if (hideSidePills) View.GONE else View.VISIBLE
             if (binding.blurTabsPill.visibility != desiredSideVis) {
                 binding.blurTabsPill.visibility = desiredSideVis
