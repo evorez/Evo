@@ -77,6 +77,10 @@ object EvoThemeTokens {
         return (195f - t * 181f).roundToInt().coerceIn(0, 195)
     }
 
+    /** M28: frost strength scale — transparency 0..200 maps blur radius/saturation to 1.0..0.2. */
+    fun blurFrostScale(transparency: Int): Float =
+        (1f - (transparency.coerceIn(0, 200) / 200f) * 0.8f).coerceAtLeast(0.2f)
+
     fun tintedOpaqueFill(baseColor: Int, accentColor: Int, isDark: Boolean): Int {
         val ratio = if (isDark) 0.24f else 0.14f
         val r = (Color.red(baseColor) * (1f - ratio) + Color.red(accentColor) * ratio).roundToInt().coerceIn(0, 255)

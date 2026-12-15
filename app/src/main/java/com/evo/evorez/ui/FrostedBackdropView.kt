@@ -22,6 +22,7 @@ import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
+import com.evo.evorez.PrefsManager
 
 /**
  * True iOS-style frosted glass backdrop surface (API 31+ RenderEffect blur + saturation boost,
@@ -292,6 +293,7 @@ class FrostedBackdropView @JvmOverloads constructor(
     private var blurRequested = false
     private var blurAutoUpdateEnabled = true
     private var blurRadiusDp = 28f
+    private var frostScale = 1f
     private var saturationBoost = 1.70f
     private var tintOverlayColor = Color.TRANSPARENT
     private var fallbackFillColor = Color.TRANSPARENT
@@ -420,6 +422,7 @@ class FrostedBackdropView @JvmOverloads constructor(
         this.sourceLayout = source
         this.blurRequested = blurMode
         this.blurRadiusDp = blurRadiusDp
+        frostScale = EvoThemeTokens.blurFrostScale(PrefsManager(context).evoBlurTransparency)
         this.saturationBoost = saturationBoost
         this.tintOverlayColor = tintOverlayColor
         this.fallbackFillColor = fallbackFillColor
@@ -743,13 +746,14 @@ class FrostedBackdropView @JvmOverloads constructor(
                 lastTrackedX = offsetX.toInt()
                 lastTrackedY = offsetY.toInt()
 
-                val effectiveBlurDp = blurRadiusDp
+                val effectiveBlurDp = blurRadiusDp * frostScale
                 val radiusPx = (effectiveBlurDp * density).coerceIn(1f, 160f)
-                val effectiveSaturation = if (liquidGlassEnabled) {
+                val baseSaturation = if (liquidGlassEnabled) {
                     maxOf(saturationBoost, 1.62f)
                 } else {
                     saturationBoost
                 }
+                val effectiveSaturation = 1f + (baseSaturation - 1f) * frostScale
                 val maxR = minOf(activeRect.width() * 0.5f, activeRect.height() * 0.5f)
                 val effTopR = if (morphDrawBoundsActive) {
                     morphCornerRadiusPx.coerceIn(0f, maxR)

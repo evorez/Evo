@@ -253,7 +253,9 @@ object SettingsLivePreviewRenderer {
                 )
             }
         } else {
-            val alpha = EvoThemeTokens.blurTintAlpha(prefs)
+            val alpha = (EvoThemeTokens.blurTintAlpha(prefs) +
+                (90f * EvoThemeTokens.blurFrostScale(prefs.evoBlurTransparency)).roundToInt())
+                .coerceAtMost(255)
             val neutralBase = if (isNight) Color.rgb(22, 22, 28) else Color.rgb(255, 255, 255)
             val tintedRgb = if (useAccentTint) {
                 ColorUtils.blendARGB(neutralBase, accentColor, if (isNight) 0.34f else 0.24f)
