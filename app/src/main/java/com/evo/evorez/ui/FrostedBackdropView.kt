@@ -74,18 +74,30 @@ class FrostedBackdropView @JvmOverloads constructor(
 
         fun ensureBlurSatEffect(radiusPx: Float, saturation: Float): RenderEffect {
             val existing = cachedBlurSatEffect
-            if (existing != null && radiusPx == lastRadiusPx && saturation == lastSaturation) {
+            // M26: NaN survives coerceIn and would crash createBlurEffect mid-frame — sanitize first.
+            val safeRadius = if (radiusPx.isFinite()) radiusPx.coerceIn(1f, 160f) else 28f
+            if (existing != null && safeRadius == lastRadiusPx && saturation == lastSaturation) {
                 return existing
             }
-            val blurFx = RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
-            val cm = ColorMatrix().apply { setSaturation(saturation) }
-            val satFx = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(cm))
-            val chained = RenderEffect.createChainEffect(blurFx, satFx)
-            cachedBlurSatEffect = chained
-            cachedLiquidEffect = null
-            lastRadiusPx = radiusPx
-            lastSaturation = saturation
-            return chained
+            return try {
+                val blurFx = RenderEffect.createBlurEffect(safeRadius, safeRadius, Shader.TileMode.CLAMP)
+                val cm = ColorMatrix().apply { setSaturation(saturation) }
+                val satFx = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(cm))
+                val chained = RenderEffect.createChainEffect(blurFx, satFx)
+                cachedBlurSatEffect = chained
+                cachedLiquidEffect = null
+                lastRadiusPx = safeRadius
+                lastSaturation = saturation
+                chained
+            } catch (_: Throwable) {
+                // M26: any effect-creation failure degrades to identity instead of crashing the app.
+                val identity = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(ColorMatrix()))
+                cachedBlurSatEffect = identity
+                cachedLiquidEffect = null
+                lastRadiusPx = safeRadius
+                lastSaturation = saturation
+                identity
+            }
         }
 
         fun ensureEffect(
@@ -753,26 +765,31 @@ class FrostedBackdropView @JvmOverloads constructor(
                 } else {
                     (bottomCornerDp * density).coerceIn(0f, maxR)
                 }
-                val (effect, usedShaderTint) = renderer.ensureEffect(
-                    radiusPx = radiusPx,
-                    saturation = effectiveSaturation,
-                    liquidGlass = liquidGlassEnabled,
-                    rectL = offsetX + activeRect.left,
-                    rectT = offsetY + activeRect.top,
-                    rectR = offsetX + activeRect.right,
-                    rectB = offsetY + activeRect.bottom,
-                    topCornerPx = effTopR,
-                    bottomCornerPx = effBottomR,
-                    maxW = (src.width - 1).toFloat(),
-                    maxH = (src.height - 1).toFloat(),
-                    bezelPx = refractionBezelDp * density,
-                    refractPx = refractionStrengthDp * density,
-                    dispersionPx = dispersionDp * density,
-                    tintColor = tintOverlayColor,
-                    isDark = isDarkTheme,
-                    isSheet = isSheetGlass,
-                    rimGlow = opaqueInnerGlowEnabled || specularTopColor != Color.TRANSPARENT
-                )
+                val (effect, usedShaderTint) = try {
+                    renderer.ensureEffect(
+                        radiusPx = radiusPx,
+                        saturation = effectiveSaturation,
+                        liquidGlass = liquidGlassEnabled,
+                        rectL = offsetX + activeRect.left,
+                        rectT = offsetY + activeRect.top,
+                        rectR = offsetX + activeRect.right,
+                        rectB = offsetY + activeRect.bottom,
+                        topCornerPx = effTopR,
+                        bottomCornerPx = effBottomR,
+                        maxW = (src.width - 1).toFloat(),
+                        maxH = (src.height - 1).toFloat(),
+                        bezelPx = refractionBezelDp * density,
+                        refractPx = refractionStrengthDp * density,
+                        dispersionPx = dispersionDp * density,
+                        tintColor = tintOverlayColor,
+                        isDark = isDarkTheme,
+                        isSheet = isSheetGlass,
+                        rimGlow = opaqueInnerGlowEnabled || specularTopColor != Color.TRANSPARENT
+                    )
+                } catch (_: Throwable) {
+                    // M26: never let effect creation crash the frame loop — plain blur fallback.
+                    renderer.ensureBlurSatEffect(radiusPx, effectiveSaturation) to false
+                }
 
                 val bNode = renderer.blurNode
                 var blurReady = false

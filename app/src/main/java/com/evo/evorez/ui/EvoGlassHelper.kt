@@ -774,29 +774,49 @@ object EvoGlassHelper {
         val effectiveBlurEnabled = blurEnabled && isBlurAllowed(context)
         val clampedRadius = blurRadiusDp.coerceIn(4f, 25f)
         if (effectiveBlurEnabled) {
-            val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
-            if (!alreadySetup) {
-                val facade = blurView.setupWith(target)
-                    .setBlurRadius(clampedRadius)
-                    .setBlurAutoUpdate(true)
-                if (windowBackground != null) {
-                    facade.setFrameClearDrawable(windowBackground)
+            try {
+                val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
+                if (!alreadySetup) {
+                    val facade = blurView.setupWith(target)
+                        .setBlurRadius(clampedRadius)
+                        .setBlurAutoUpdate(true)
+                    if (windowBackground != null) {
+                        facade.setFrameClearDrawable(windowBackground)
+                    }
+                    blurView.setTag(R.id.tag_blur_initialized, true)
                 }
-                blurView.setTag(R.id.tag_blur_initialized, true)
+                blurView.setBlurEnabled(true)
+                blurView.setBlurAutoUpdate(true)
+                blurView.setBlurRadius(clampedRadius)
+                blurView.setOverlayColor(overlayColor(isDark, isIncognito))
+                blurView.background = makeBlurOutlineDrawable(
+                    context = context,
+                    isDark = isDark,
+                    cornerDp = cornerDp,
+                    accentColor = accentColor,
+                    borderAlpha = borderAlpha,
+                    leftCornersOnly = leftCornersOnly,
+                    topCornersOnly = topCornersOnly
+                )
+            } catch (_: Throwable) {
+                // M26: blur library failure must never crash — degrade to the static glass surface.
+                try {
+                    blurView.setBlurEnabled(false)
+                } catch (_: Throwable) {
+                    // ignore — already in a degraded state
+                }
+                blurView.setTag(R.id.tag_blur_initialized, false)
+                blurView.background = makeGlassSurface(
+                    context = context,
+                    isDark = isDark,
+                    cornerDp = cornerDp,
+                    accentColor = accentColor,
+                    borderAlpha = borderAlpha,
+                    isIncognito = isIncognito,
+                    leftCornersOnly = leftCornersOnly,
+                    topCornersOnly = topCornersOnly
+                )
             }
-            blurView.setBlurEnabled(true)
-            blurView.setBlurAutoUpdate(true)
-            blurView.setBlurRadius(clampedRadius)
-            blurView.setOverlayColor(overlayColor(isDark, isIncognito))
-            blurView.background = makeBlurOutlineDrawable(
-                context = context,
-                isDark = isDark,
-                cornerDp = cornerDp,
-                accentColor = accentColor,
-                borderAlpha = borderAlpha,
-                leftCornersOnly = leftCornersOnly,
-                topCornersOnly = topCornersOnly
-            )
         } else {
             blurView.setBlurAutoUpdate(false)
             blurView.setBlurEnabled(false)
