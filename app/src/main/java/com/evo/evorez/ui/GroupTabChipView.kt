@@ -88,12 +88,13 @@ class GroupTabChipView(context: Context) : FrameLayout(context) {
         accentColor = accent
         progressStyle = style
 
+        val chipFrost = EvoThemeTokens.blurFrostScale(PrefsManager(context).evoBlurTransparency)
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             if (active) {
-                setColor(ColorUtils.setAlphaComponent(accent, if (dark) 56 else 40))
+                setColor(ColorUtils.setAlphaComponent(accent, ((if (dark) 56 else 40) * chipFrost).toInt()))
             } else {
-                setColor(if (dark) Color.argb(38, 255, 255, 255) else Color.argb(26, 0, 0, 0))
+                setColor(if (dark) Color.argb((38 * chipFrost).toInt(), 255, 255, 255) else Color.argb((26 * chipFrost).toInt(), 0, 0, 0))
             }
         }
 

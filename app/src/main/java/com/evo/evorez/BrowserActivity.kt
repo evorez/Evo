@@ -9014,9 +9014,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     marginEnd = chipGap
                 }
             }
+            val addFrost = EvoThemeTokens.blurFrostScale(prefs.evoBlurTransparency)
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (dark) Color.argb(46, 255, 255, 255) else Color.argb(32, 0, 0, 0))
+                setColor(if (dark) Color.argb((46 * addFrost).toInt(), 255, 255, 255) else Color.argb((32 * addFrost).toInt(), 0, 0, 0))
                 setStroke((0.5f * density).toInt().coerceAtLeast(1), Color.parseColor("#25FFFFFF"))
             }
             isClickable = true
@@ -13200,7 +13201,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             EvoGlassHelper.isBlurAllowed(this, prefs)
 
         binding.bottomSheetContent.background = if (isLiveBlurMenuSheet) {
-            EvoThemeTokens.makeMenuSheetNeutralScrimDrawable(isDark)
+            EvoThemeTokens.makeMenuSheetNeutralScrimDrawable(this, isDark)
         } else {
             null
         }
