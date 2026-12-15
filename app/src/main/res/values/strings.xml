@@ -405,6 +405,8 @@
 <string name="won_t_save_passwords_for_pendingsavedomain">Won\'t save passwords for %1$s</string>
 <string name="returned_to_normal_tab">Returned to Normal Tab</string>
 <string name="opened_private_tab">Opened Private Tab</string>
+<string name="returned_to_private_tab">Returned to Private Tab</string>
+<string name="tabs_action_failed">Something went wrong. Try again.</string>
 <string name="profile_isolation_is_not_supported_by_this_device_s_webview">Profile isolation is not supported by this device\'s WebView</string>
 <string name="deleted_profile_name">Deleted \"%1$s\"</string>
 <string name="enter_a_profile_name">Enter a profile name</string>

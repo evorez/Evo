@@ -28,6 +28,9 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     private var isBindingState = false
     private var isDraggingTransparency = false
 
+    /** M30: slider runs 0..300 internally; the label shows a clean 0-100% ("sirf rename"). */
+    private fun transparencyLabel(value: Int): String = "${value * 100 / 300}%"
+
     private val customFontLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -124,7 +127,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         binding.layoutBlurTransparency.visibility = if (isBlur) View.VISIBLE else View.GONE
         val transparency = prefs.evoBlurTransparency
         binding.seekBlurTransparency.progress = transparency
-        binding.tvBlurTransparencyValue.text = "$transparency%"
+        binding.tvBlurTransparencyValue.text = transparencyLabel(transparency)
         binding.switchGlow.isChecked = prefs.opaqueRimGlowEnabled
         isBindingState = false
     }
@@ -341,7 +344,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (isBindingState) return
                 val clamped = progress.coerceIn(0, 300)
-                binding.tvBlurTransparencyValue.text = "$clamped%"
+                binding.tvBlurTransparencyValue.text = transparencyLabel(clamped)
                 prefs.evoBlurTransparency = clamped
                 renderPreview(animated = false)
             }
