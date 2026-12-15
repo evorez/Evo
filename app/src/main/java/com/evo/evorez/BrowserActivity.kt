@@ -709,8 +709,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             PrefsManager.KEY_EVO_BLUR_TRANSPARENCY -> {
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
-                        applyVisualTheme()
-                        renderGroupTabStrip()
+                        try {
+                            applyVisualTheme()
+                            renderGroupTabStrip()
+                        } catch (_: Throwable) {
+                            // M27: blur theme application must never crash the browser
+                        }
                     }
                 }
             }
@@ -758,37 +762,41 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             "theme_mode" -> {
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
-                        if (key == "theme_mode") {
-                            prefs.applyTheme()
-                        }
-                        applyVisualTheme()
-                        applyToolbarLayout()
-                        applyGlassBarSurfaceForActiveTab()
-                        applyHomepageCustomization()
-                        if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
-                            renderTabCards()
-                        }
-                        if (key == "theme_mode") {
-                            applyBrowserPreferencesToTabs()
-                        }
-                        renderHomeShortcuts()
-                        renderFrequentlyVisited()
-                        renderGroupTabStrip()
-                        updateWebContainerBounds()
-                        if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
-                            configureBottomSheetGlassClipAndBase(
-                                isDark = isDarkUi(),
-                                isIncognito = activeTab()?.isIncognito == true,
-                                accentColor = activeAccentColor()
-                            )
-                            if (binding.toolsFolderOverlay.visibility == View.VISIBLE) {
-                                configureToolsFolderGlassSurface(
+                        try {
+                            if (key == "theme_mode") {
+                                prefs.applyTheme()
+                            }
+                            applyVisualTheme()
+                            applyToolbarLayout()
+                            applyGlassBarSurfaceForActiveTab()
+                            applyHomepageCustomization()
+                            if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+                                renderTabCards()
+                            }
+                            if (key == "theme_mode") {
+                                applyBrowserPreferencesToTabs()
+                            }
+                            renderHomeShortcuts()
+                            renderFrequentlyVisited()
+                            renderGroupTabStrip()
+                            updateWebContainerBounds()
+                            if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
+                                configureBottomSheetGlassClipAndBase(
                                     isDark = isDarkUi(),
                                     isIncognito = activeTab()?.isIncognito == true,
                                     accentColor = activeAccentColor()
                                 )
+                                if (binding.toolsFolderOverlay.visibility == View.VISIBLE) {
+                                    configureToolsFolderGlassSurface(
+                                        isDark = isDarkUi(),
+                                        isIncognito = activeTab()?.isIncognito == true,
+                                        accentColor = activeAccentColor()
+                                    )
+                                }
+                                renderBottomSheetMenu()
                             }
-                            renderBottomSheetMenu()
+                        } catch (_: Throwable) {
+                            // M27: blur/glass theme application must never crash the browser
                         }
                     }
                 }
@@ -4012,28 +4020,32 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             EvoGlassHelper.applySoftShadow(blurView, if (isDark) 0f else shadowDp, isDark = isDark)
             return
         }
-        EvoGlassHelper.applyBlurSurface(
-            blurView = blurView,
-            target = target,
-            windowBackground = windowBackground,
-            isDark = isDark,
-            cornerDp = cornerDp,
-            blurEnabled = useLiquid && blurEnabled,
-            isIncognito = isIncognito,
-            shadowDp = shadowDp,
-            blurRadiusDp = if (useLiquid) 25f else 22f
-        )
-        if (!useLiquid) return
-        val palette = liquidGlassPalette(isDark, isIncognito)
-        val density = resources.displayMetrics.density
-        if (blurEnabled && palette.blurAllowed) {
-            blurView.setOverlayColor(palette.liveTintColor)
-            blurView.background = EvoThemeTokens.makeOpticalRimOverlayDrawable(palette, density, cornerDp)
-        } else {
-            blurView.setOverlayColor(Color.TRANSPARENT)
-            blurView.background = EvoThemeTokens.makeGlassDrawable(palette, density, cornerDp)
+        try {
+            EvoGlassHelper.applyBlurSurface(
+                blurView = blurView,
+                target = target,
+                windowBackground = windowBackground,
+                isDark = isDark,
+                cornerDp = cornerDp,
+                blurEnabled = useLiquid && blurEnabled,
+                isIncognito = isIncognito,
+                shadowDp = shadowDp,
+                blurRadiusDp = if (useLiquid) 25f else 22f
+            )
+            if (!useLiquid) return
+            val palette = liquidGlassPalette(isDark, isIncognito)
+            val density = resources.displayMetrics.density
+            if (blurEnabled && palette.blurAllowed) {
+                blurView.setOverlayColor(palette.liveTintColor)
+                blurView.background = EvoThemeTokens.makeOpticalRimOverlayDrawable(palette, density, cornerDp)
+            } else {
+                blurView.setOverlayColor(Color.TRANSPARENT)
+                blurView.background = EvoThemeTokens.makeGlassDrawable(palette, density, cornerDp)
+            }
+            EvoGlassHelper.applySoftShadow(blurView, if (isDark) shadowDp else 0f, isDark = isDark)
+        } catch (_: Throwable) {
+            // M27: blur surface application must never crash the browser
         }
-        EvoGlassHelper.applySoftShadow(blurView, if (isDark) shadowDp else 0f, isDark = isDark)
     }
 
     private fun applyLiquidGlassFrostedSurface(

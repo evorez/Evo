@@ -441,19 +441,31 @@ object EvoToast {
         }
         if (pill is BlurView && blurTarget != null) {
             if (canLiveBlur) {
-                val alreadySetup = pill.getTag(R.id.tag_blur_initialized) == true
-                if (!alreadySetup) {
-                    val facade = pill.setupWith(blurTarget, 2f, false)
-                        .setBlurRadius(25f)
-                        .setBlurAutoUpdate(true)
-                    activity.window.decorView.background?.let { facade.setFrameClearDrawable(it) }
-                    pill.setTag(R.id.tag_blur_initialized, true)
+                try {
+                    val alreadySetup = pill.getTag(R.id.tag_blur_initialized) == true
+                    if (!alreadySetup) {
+                        val facade = pill.setupWith(blurTarget, 2f, false)
+                            .setBlurRadius(25f)
+                            .setBlurAutoUpdate(true)
+                        activity.window.decorView.background?.let { facade.setFrameClearDrawable(it) }
+                        pill.setTag(R.id.tag_blur_initialized, true)
+                    }
+                    pill.setBlurEnabled(true)
+                    pill.setBlurAutoUpdate(true)
+                    pill.setBlurRadius(25f)
+                    pill.setOverlayColor(palette.liveTintColor) // 25% tint / 75% optical transparency
+                    pill.background = EvoThemeTokens.makeOpticalRimOverlayDrawable(palette, density, 999f)
+                } catch (_: Throwable) {
+                    // M27: toast pill blur must never crash — fall back to the static glass pill.
+                    try {
+                        pill.setBlurEnabled(false)
+                    } catch (_: Throwable) {
+                        // ignore
+                    }
+                    pill.setTag(R.id.tag_blur_initialized, false)
+                    pill.setOverlayColor(Color.TRANSPARENT)
+                    pill.background = EvoThemeTokens.makeGlassDrawable(palette, density, 999f)
                 }
-                pill.setBlurEnabled(true)
-                pill.setBlurAutoUpdate(true)
-                pill.setBlurRadius(25f)
-                pill.setOverlayColor(palette.liveTintColor) // 25% tint / 75% optical transparency
-                pill.background = EvoThemeTokens.makeOpticalRimOverlayDrawable(palette, density, 999f)
             } else {
                 if (pill.getTag(R.id.tag_blur_initialized) == true) {
                     pill.setBlurAutoUpdate(false)
