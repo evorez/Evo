@@ -195,6 +195,20 @@ object SettingsLivePreviewRenderer {
         }
         preview.previewToolbarContainer.layoutParams = lp
 
+        // M25: address bar size — preview row and its chips scale with the slider.
+        val sizeFactor = (prefs.addressBarHeightDp / 42f).coerceIn(0.6f, 2f)
+        val addrRow = preview.previewAddressRow
+        val baseRowH = (addrRow.tag as? Int) ?: addrRow.layoutParams.height.also { addrRow.tag = it }
+        val targetRowH = (baseRowH * sizeFactor).roundToInt()
+        if (addrRow.layoutParams.height != targetRowH) {
+            addrRow.layoutParams = addrRow.layoutParams.apply { height = targetRowH }
+        }
+        for (i in 0 until addrRow.childCount) {
+            val child = addrRow.getChildAt(i)
+            child.scaleX = sizeFactor
+            child.scaleY = sizeFactor
+        }
+
         // Compute Address Bar surface drawable
         val glassPalette = if (isGlass) EvoThemeTokens.glassSurface(context, prefs, isNight) else null
         val topCornerDp = when {
