@@ -321,7 +321,11 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             prefs.globalSurfaceStyle = targetStyle
             binding.layoutBlurTransparency.visibility =
                 if (targetStyle.isBlurLike()) View.VISIBLE else View.GONE
-            applyVisualTheme()
+            try {
+                applyVisualTheme()
+            } catch (_: Throwable) {
+                // M26: style application must never crash the settings screen — pref is already saved.
+            }
         }
 
         binding.toggleGlassTint.addOnButtonCheckedListener { _, checkedId, isChecked ->

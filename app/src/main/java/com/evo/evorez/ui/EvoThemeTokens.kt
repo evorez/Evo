@@ -72,8 +72,9 @@ object EvoThemeTokens {
         ColorDrawable(EvoGlassHelper.overlayColor(isDark, isIncognito = false))
 
     fun blurTintAlpha(prefs: PrefsManager): Int {
-        val t = prefs.evoBlurTransparency.coerceIn(0, 100) / 100f
-        return (195f - t * 181f).roundToInt().coerceIn(14, 195)
+        // M26: +50% transparency (user request) — veil thinned 1.5x, floor 0 for full clarity.
+        val t = (prefs.evoBlurTransparency.coerceIn(0, 100) * 1.5f) / 100f
+        return (195f - t * 181f).roundToInt().coerceIn(0, 195)
     }
 
     fun tintedOpaqueFill(baseColor: Int, accentColor: Int, isDark: Boolean): Int {
