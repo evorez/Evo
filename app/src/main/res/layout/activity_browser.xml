@@ -669,7 +669,7 @@
             <FrameLayout
                 android:id="@+id/omniboxSlot"
                 android:layout_width="0dp"
-                android:layout_height="42dp"
+                android:layout_height="52.5dp"
                 android:layout_weight="1"
                 android:clipChildren="false"
                 android:clipToPadding="false">
@@ -678,7 +678,7 @@
                 <com.evo.evorez.ui.FrostedBackdropView
                     android:id="@+id/blurOmniboxPill"
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
+                    android:layout_height="52.5dp"
                     android:layout_gravity="center"
                     android:layout_marginStart="6dp"
                     android:layout_marginEnd="6dp"
