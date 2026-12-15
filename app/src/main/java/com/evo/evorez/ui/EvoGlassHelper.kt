@@ -1076,20 +1076,30 @@ object EvoGlassHelper {
         when (effectiveMode) {
             PrefsManager.GlassBarMode.LIQUID_GLASS -> {
                 if (allowLiveBlur && blurAllowed) {
-                    val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
-                    if (!alreadySetup) {
-                        val facade = blurView.setupWith(target, 2f, false)
-                            .setBlurRadius(25f)
-                            .setBlurAutoUpdate(true)
-                        if (windowBackground != null) {
-                            facade.setFrameClearDrawable(windowBackground)
+                    try {
+                        val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
+                        if (!alreadySetup) {
+                            val facade = blurView.setupWith(target, 2f, false)
+                                .setBlurRadius(25f)
+                                .setBlurAutoUpdate(true)
+                            if (windowBackground != null) {
+                                facade.setFrameClearDrawable(windowBackground)
+                            }
+                            blurView.setTag(R.id.tag_blur_initialized, true)
                         }
-                        blurView.setTag(R.id.tag_blur_initialized, true)
+                        blurView.setBlurAutoUpdate(true)
+                        blurView.setBlurEnabled(true)
+                        blurView.setBlurRadius(25f)
+                        blurView.setOverlayColor(Color.TRANSPARENT)
+                    } catch (_: Throwable) {
+                        // M27: BlurView setup/enable must never crash — degrade to static glass.
+                        try {
+                            blurView.setBlurEnabled(false)
+                        } catch (_: Throwable) {
+                            // ignore
+                        }
+                        blurView.setTag(R.id.tag_blur_initialized, false)
                     }
-                    blurView.setBlurAutoUpdate(true)
-                    blurView.setBlurEnabled(true)
-                    blurView.setBlurRadius(25f)
-                    blurView.setOverlayColor(Color.TRANSPARENT)
                 } else {
                     if (blurView.getTag(R.id.tag_blur_initialized) == true) {
                         blurView.setBlurAutoUpdate(false)
@@ -1219,20 +1229,30 @@ object EvoGlassHelper {
         }
 
         if (useLive) {
-            val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
-            if (!alreadySetup) {
-                val facade = blurView.setupWith(target, 2f, false)
-                    .setBlurRadius(25f)
-                    .setBlurAutoUpdate(true)
-                if (windowBackground != null) {
-                    facade.setFrameClearDrawable(windowBackground)
+            try {
+                val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
+                if (!alreadySetup) {
+                    val facade = blurView.setupWith(target, 2f, false)
+                        .setBlurRadius(25f)
+                        .setBlurAutoUpdate(true)
+                    if (windowBackground != null) {
+                        facade.setFrameClearDrawable(windowBackground)
+                    }
+                    blurView.setTag(R.id.tag_blur_initialized, true)
                 }
-                blurView.setTag(R.id.tag_blur_initialized, true)
+                blurView.setBlurAutoUpdate(true)
+                blurView.setBlurEnabled(true)
+                blurView.setBlurRadius(25f)
+                blurView.setOverlayColor(Color.TRANSPARENT)
+            } catch (_: Throwable) {
+                // M27: BlurView setup/enable must never crash — degrade to static glass.
+                try {
+                    blurView.setBlurEnabled(false)
+                } catch (_: Throwable) {
+                    // ignore
+                }
+                blurView.setTag(R.id.tag_blur_initialized, false)
             }
-            blurView.setBlurAutoUpdate(true)
-            blurView.setBlurEnabled(true)
-            blurView.setBlurRadius(25f)
-            blurView.setOverlayColor(Color.TRANSPARENT)
         } else {
             if (blurView.getTag(R.id.tag_blur_initialized) == true) {
                 blurView.setBlurAutoUpdate(false)
