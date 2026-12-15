@@ -445,14 +445,14 @@ object EvoToast {
                     val alreadySetup = pill.getTag(R.id.tag_blur_initialized) == true
                     if (!alreadySetup) {
                         val facade = pill.setupWith(blurTarget, 2f, false)
-                            .setBlurRadius(25f)
+                            .setBlurRadius(25f * EvoThemeTokens.blurFrostScale(PrefsManager(pill.context).evoBlurTransparency))
                             .setBlurAutoUpdate(true)
                         activity.window.decorView.background?.let { facade.setFrameClearDrawable(it) }
                         pill.setTag(R.id.tag_blur_initialized, true)
                     }
                     pill.setBlurEnabled(true)
                     pill.setBlurAutoUpdate(true)
-                    pill.setBlurRadius(25f)
+                    pill.setBlurRadius(25f * EvoThemeTokens.blurFrostScale(PrefsManager(pill.context).evoBlurTransparency))
                     pill.setOverlayColor(palette.liveTintColor) // 25% tint / 75% optical transparency
                     pill.background = EvoThemeTokens.makeOpticalRimOverlayDrawable(palette, density, 999f)
                 } catch (_: Throwable) {

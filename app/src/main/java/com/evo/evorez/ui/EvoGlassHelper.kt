@@ -772,7 +772,7 @@ object EvoGlassHelper {
     ) {
         val context = blurView.context
         val effectiveBlurEnabled = blurEnabled && isBlurAllowed(context)
-        val clampedRadius = blurRadiusDp.coerceIn(4f, 25f)
+        val clampedRadius = (blurRadiusDp * EvoThemeTokens.blurFrostScale(PrefsManager(context).evoBlurTransparency)).coerceIn(1f, 25f)
         if (effectiveBlurEnabled) {
             try {
                 val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
@@ -1080,7 +1080,7 @@ object EvoGlassHelper {
                         val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
                         if (!alreadySetup) {
                             val facade = blurView.setupWith(target, 2f, false)
-                                .setBlurRadius(25f)
+                                .setBlurRadius(25f * EvoThemeTokens.blurFrostScale(PrefsManager(blurView.context).evoBlurTransparency))
                                 .setBlurAutoUpdate(true)
                             if (windowBackground != null) {
                                 facade.setFrameClearDrawable(windowBackground)
@@ -1089,7 +1089,7 @@ object EvoGlassHelper {
                         }
                         blurView.setBlurAutoUpdate(true)
                         blurView.setBlurEnabled(true)
-                        blurView.setBlurRadius(25f)
+                        blurView.setBlurRadius(25f * EvoThemeTokens.blurFrostScale(PrefsManager(blurView.context).evoBlurTransparency))
                         blurView.setOverlayColor(Color.TRANSPARENT)
                     } catch (_: Throwable) {
                         // M27: BlurView setup/enable must never crash — degrade to static glass.
@@ -1233,7 +1233,7 @@ object EvoGlassHelper {
                 val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
                 if (!alreadySetup) {
                     val facade = blurView.setupWith(target, 2f, false)
-                        .setBlurRadius(25f)
+                        .setBlurRadius(25f * EvoThemeTokens.blurFrostScale(PrefsManager(blurView.context).evoBlurTransparency))
                         .setBlurAutoUpdate(true)
                     if (windowBackground != null) {
                         facade.setFrameClearDrawable(windowBackground)
@@ -1242,7 +1242,7 @@ object EvoGlassHelper {
                 }
                 blurView.setBlurAutoUpdate(true)
                 blurView.setBlurEnabled(true)
-                blurView.setBlurRadius(25f)
+                blurView.setBlurRadius(25f * EvoThemeTokens.blurFrostScale(PrefsManager(blurView.context).evoBlurTransparency))
                 blurView.setOverlayColor(Color.TRANSPARENT)
             } catch (_: Throwable) {
                 // M27: BlurView setup/enable must never crash — degrade to static glass.

@@ -4201,12 +4201,23 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
             }
         }
+        // M28: capsule circle buttons get the same glass chip when blur is active.
+        if (blurEnabled) {
+            listOf(
+                binding.unifiedCapsuleContent.capsuleTabsCircleBg,
+                binding.unifiedCapsuleContent.capsuleShareCircleBg,
+                binding.unifiedCapsuleContent.capsuleReloadCircleBg,
+                binding.unifiedCapsuleContent.capsuleMenuCircleBg
+            ).forEach { circle -> circle.background = makeStartPageGlassDrawable(dark, 999f) }
+        }
     }
 
     private fun applyVisualTheme() {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
-        val blurEnabled = EvoThemeTokens.isLiquidGlass(prefs) && EvoGlassHelper.canUseRealBlur(this, prefs)
+        // M28: match the bar's own blur gating — glassMode is never written by any UI, so
+        // canUseRealBlur was permanently false and the icon chips never got their glass effect.
+        val blurEnabled = EvoThemeTokens.isLiquidGlass(prefs) && EvoGlassHelper.isBlurAllowed(this, prefs)
         val winBg = window.decorView.background
 
         val bg = when {
