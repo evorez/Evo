@@ -336,7 +336,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         binding.seekBlurTransparency.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (isBindingState) return
-                val clamped = progress.coerceIn(0, 500)
+                val clamped = progress.coerceIn(0, 100)
                 binding.tvBlurTransparencyValue.text = "$clamped%"
                 prefs.evoBlurTransparency = clamped
                 renderPreview(animated = false)

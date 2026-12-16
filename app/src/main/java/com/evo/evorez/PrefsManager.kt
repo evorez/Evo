@@ -544,8 +544,8 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_OPAQUE_RIM_GLOW_ENABLED, value).apply()
 
     var evoBlurTransparency: Int
-        get() = prefs.getInt(KEY_EVO_BLUR_TRANSPARENCY, 72).coerceIn(0, 500)
-        set(value) = prefs.edit().putInt(KEY_EVO_BLUR_TRANSPARENCY, value.coerceIn(0, 500)).apply()
+        get() = prefs.getInt(KEY_EVO_BLUR_TRANSPARENCY, 72).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_EVO_BLUR_TRANSPARENCY, value.coerceIn(0, 100)).apply()
 
     /** M40: ONE master slider (70-150%, default 100) drives address bar, bottom bar, tab chips and toolbar buttons. */
     var elementSizeScalePercent: Int
