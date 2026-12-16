@@ -11908,6 +11908,20 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     setTextColor(secondary)
                 })
                 val spinner = Spinner(this).apply {
+                    // M33: the time-range dropdown rides the transparency slider — frost-glass
+                    // popup (same overlayColor fill as the menu sheet) instead of the opaque
+                    // system popup.
+                    setPopupBackgroundDrawable(
+                        android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                            cornerRadius = 14f * density
+                            setColor(EvoGlassHelper.overlayColor(this@BrowserActivity, dark, isIncognito))
+                            setStroke(
+                                (1f * density).roundToInt().coerceAtLeast(1),
+                                EvoThemeTokens.rimColor(dark)
+                            )
+                        }
+                    )
                     val labels = ranges.map { it.label }
                     adapter = object : ArrayAdapter<String>(
                         this@BrowserActivity,
@@ -11925,7 +11939,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
                             val v = super.getDropDownView(position, convertView, parent) as TextView
                             v.setTextColor(if (dark) Color.WHITE else Color.BLACK)
-                            v.setBackgroundColor(if (dark) Color.parseColor("#1C1C1E") else Color.WHITE)
+                            // M33: transparent items so the frost popup background shows through.
+                            v.setBackgroundColor(Color.TRANSPARENT)
                             FontManager.applyTextStyle(v, this@BrowserActivity, weight = 400)
                             return v
                         }
