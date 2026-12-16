@@ -28,8 +28,8 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     private var isBindingState = false
     private var isDraggingTransparency = false
 
-    /** M30: slider runs 0..300 internally; the label shows a clean 0-100% ("sirf rename"). */
-    private fun transparencyLabel(value: Int): String = "${value * 100 / 300}%"
+    /** M38: label shows the raw 0-300 scale ("transparency 300%") — matches SetupActivity's raw display. */
+    private fun transparencyLabel(value: Int): String = "${value}%"
 
     private val customFontLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
