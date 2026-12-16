@@ -272,6 +272,12 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.switchSwapTabsAndMenu.isChecked = prefs.swapTabsAndMenu
         binding.seekAddressBarSize.progress = ((prefs.addressBarHeightDp - 36f) / 0.5f).roundToInt()
         binding.tvAddressBarSizeState.text = formatAddressBarSize(prefs.addressBarHeightDp)
+        binding.seekBottomBarSize.progress = ((prefs.bottomBarHeightDp - 36f) / 0.5f).roundToInt().coerceIn(0, 72)
+        binding.tvBottomBarSizeState.text = formatAddressBarSize(prefs.bottomBarHeightDp)
+        binding.seekTabBarChipScale.progress = (prefs.tabBarChipScalePercent - 70).coerceIn(0, 80)
+        binding.tvTabBarChipScaleState.text = "${prefs.tabBarChipScalePercent}%"
+        binding.seekToolbarButtonSize.progress = ((prefs.toolbarButtonDp - 26f) / 0.4f).roundToInt().coerceIn(0, 45)
+        binding.tvToolbarButtonSizeState.text = formatAddressBarSize(prefs.toolbarButtonDp)
         binding.switchShowMenuLabels.isChecked = prefs.showMenuSheetLabels
         when (prefs.tabBarPlacement) {
             PrefsManager.TabBarPlacement.TOP_HORIZONTAL -> binding.toggleTabBarPlacement.check(R.id.btnTabBarTop)
@@ -329,6 +335,55 @@ class ToolbarSettingsActivity : AppCompatActivity() {
 
         binding.btnAddressBarSizeReset.setOnClickListener {
             binding.seekAddressBarSize.progress = 33
+        }
+
+        binding.seekBottomBarSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (isBindingState) return
+                val dp = 36f + progress * 0.5f
+                prefs.bottomBarHeightDp = dp
+                binding.tvBottomBarSizeState.text = formatAddressBarSize(prefs.bottomBarHeightDp)
+                updateLivePreviewCard(animated = false)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        binding.btnBottomBarSizeReset.setOnClickListener {
+            binding.seekBottomBarSize.progress = 33
+        }
+
+        binding.seekTabBarChipScale.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (isBindingState) return
+                val pct = (70 + progress).coerceIn(70, 150)
+                prefs.tabBarChipScalePercent = pct
+                binding.tvTabBarChipScaleState.text = "${prefs.tabBarChipScalePercent}%"
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        binding.btnTabBarChipScaleReset.setOnClickListener {
+            binding.seekTabBarChipScale.progress = 30
+        }
+
+        binding.seekToolbarButtonSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (isBindingState) return
+                val dp = 26f + progress * 0.4f
+                prefs.toolbarButtonDp = dp
+                binding.tvToolbarButtonSizeState.text = formatAddressBarSize(prefs.toolbarButtonDp)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        binding.btnToolbarButtonSizeReset.setOnClickListener {
+            binding.seekToolbarButtonSize.progress = 19
         }
 
         binding.toggleScrollToolbarMode.addOnButtonCheckedListener { _, checkedId, isChecked ->

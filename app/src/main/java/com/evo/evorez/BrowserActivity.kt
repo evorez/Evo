@@ -2447,7 +2447,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun maximizedBarEnvelopeHeightPx(layoutMode: PrefsManager.BrowserBarLayout): Int {
         val density = resources.displayMetrics.density
-        val maxPillH = AddressBarMorphController.maximizedHeightPx(density)
+        // M38: bottom-position bar honors its own size slider; top/compact follow the address bar.
+        val maxPillH = if (layoutMode == PrefsManager.BrowserBarLayout.BOTTOM) {
+            (prefs.bottomBarHeightDp * density).roundToInt()
+        } else {
+            AddressBarMorphController.maximizedHeightPx(density)
+        }
         val isDock = prefs.barStyle == PrefsManager.BarStyle.DOCK
         val dockPad = if (isDock) (3f * density).roundToInt() else 0
         val navGap = if (isDock) (6f * density).roundToInt() else (8f * density).roundToInt()
@@ -3247,8 +3252,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         uc.tvCapsuleReloadLabel.visibility = vis
         uc.tvCapsuleMenuLabel.visibility = vis
 
-        val circleSize = (33.6f * density).roundToInt()
-        val circleCompactH = if (show) (27.3f * density).roundToInt() else circleSize
+        val tbScale = prefs.toolbarButtonDp / 33.6f
+        val circleSize = (33.6f * density * tbScale).roundToInt().coerceAtLeast(1)
+        val circleCompactH = if (show) (27.3f * density * tbScale).roundToInt().coerceAtLeast(1) else circleSize
         listOf(
             uc.capsuleTabsCircleBg,
             uc.capsuleShareCircleBg,
@@ -3267,10 +3273,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val minTapW = if (show) (44f * density).roundToInt() else 0
         val edgePad = if (show) (4f * density).roundToInt() else 0
         val btnTargets = listOf(
-            uc.btnCapsuleTabs to (37.8f * density).roundToInt(),
-            uc.btnCapsuleShare to (35.7f * density).roundToInt(),
-            uc.btnCapsuleReload to (35.7f * density).roundToInt(),
-            uc.btnCapsuleMenu to (37.8f * density).roundToInt()
+            uc.btnCapsuleTabs to (37.8f * density * tbScale).roundToInt().coerceAtLeast(1),
+            uc.btnCapsuleShare to (35.7f * density * tbScale).roundToInt().coerceAtLeast(1),
+            uc.btnCapsuleReload to (35.7f * density * tbScale).roundToInt().coerceAtLeast(1),
+            uc.btnCapsuleMenu to (37.8f * density * tbScale).roundToInt().coerceAtLeast(1)
         )
         btnTargets.forEach { (btn, defaultW) ->
             btn.minimumWidth = minTapW
@@ -8915,8 +8921,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val prevTabIds = lastGroupStripTabIds
         val currentTabIds = orderedGroupTabs.map { it.id }
         val newlyInsertedTabId = currentTabIds.lastOrNull { it !in prevTabIds }
-        val chipSize = if (isVertical) (34 * density).toInt() else (30 * density).toInt()
-        val faviconSize = (18 * density).toInt()
+        val chipScale = prefs.tabBarChipScalePercent / 100f
+        val chipSize = ((if (isVertical) 34f else 30f) * density * chipScale).toInt().coerceAtLeast(1)
+        val faviconSize = (18f * density * chipScale).toInt().coerceAtLeast(1)
         val chipGap = (3 * density).toInt()
         var activeChipView: GroupTabChipView? = null
 

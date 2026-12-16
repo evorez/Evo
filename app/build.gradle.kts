@@ -9,7 +9,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.evo.evorez"
+        applicationId = "in.evorez.evo"
         minSdk = 26
         targetSdk = 34
         val baseVersionCode = 8000

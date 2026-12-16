@@ -529,6 +529,21 @@ class PrefsManager(context: Context) {
         get() = prefs.getFloat(KEY_ADDRESS_BAR_HEIGHT, 52.5f)
         set(value) = prefs.edit().putFloat(KEY_ADDRESS_BAR_HEIGHT, value.coerceIn(36f, 72f)).apply()
 
+    /** M38: bottom-position bar height; defaults to following the address bar until touched. */
+    var bottomBarHeightDp: Float
+        get() = prefs.getFloat(KEY_BOTTOM_BAR_HEIGHT, addressBarHeightDp)
+        set(value) = prefs.edit().putFloat(KEY_BOTTOM_BAR_HEIGHT, value.coerceIn(36f, 72f)).apply()
+
+    /** M38: group tab strip chip scale in percent (70-150, 100 = default 30/34 dp chips). */
+    var tabBarChipScalePercent: Int
+        get() = prefs.getInt(KEY_TAB_BAR_CHIP_SCALE, 100).coerceIn(70, 150)
+        set(value) = prefs.edit().putInt(KEY_TAB_BAR_CHIP_SCALE, value.coerceIn(70, 150)).apply()
+
+    /** M38: capsule toolbar button circle size in dp (26-44, default 33.6). */
+    var toolbarButtonDp: Float
+        get() = prefs.getFloat(KEY_TOOLBAR_BUTTON_SIZE, 33.6f).coerceIn(26f, 44f)
+        set(value) = prefs.edit().putFloat(KEY_TOOLBAR_BUTTON_SIZE, value.coerceIn(26f, 44f)).apply()
+
     var scrollToolbarMode: ScrollToolbarMode
         get() {
             val raw = prefs.getString(KEY_SCROLL_TOOLBAR_MODE, ScrollToolbarMode.MINIMIZE.name)
@@ -1805,6 +1820,9 @@ class PrefsManager(context: Context) {
         private const val KEY_SINGLE_SURFACE_SYNC_DONE = "single_surface_sync_done"
         const val KEY_BAR_STYLE = "bar_style"
         const val KEY_ADDRESS_BAR_HEIGHT = "address_bar_height_dp"
+        private const val KEY_BOTTOM_BAR_HEIGHT = "bottom_bar_height_dp"
+        private const val KEY_TAB_BAR_CHIP_SCALE = "tab_bar_chip_scale_percent"
+        private const val KEY_TOOLBAR_BUTTON_SIZE = "toolbar_button_size_dp"
         private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
         private const val KEY_BACKGROUND_AUDIO_ENABLED = "media_background_audio"
         private const val KEY_THEME_MODE = "theme_mode"
