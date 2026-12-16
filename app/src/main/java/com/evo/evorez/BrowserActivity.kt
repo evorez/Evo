@@ -3987,7 +3987,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             EvoGlassHelper.applySoftShadow(blurView, if (isDark) 0f else shadowDp, isDark = isDark)
             return
         }
-        val blurTransparency01 = prefs.evoBlurTransparency.coerceIn(0, 1000) / 1000f
+        val blurTransparency01 = prefs.evoBlurTransparency.coerceIn(0, 300) / 300f
         EvoGlassHelper.applyBlurSurface(
             blurView = blurView,
             target = target,
@@ -4028,8 +4028,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         isSheetSurface: Boolean = false
     ) {
         val allowLiquid = !prefs.liteModeEnabled && style != PrefsManager.SurfaceStyle.OPAQUE
-        // M42: transparency >= 500% forces liquid glass; blur fades to 0 at 1000% (clear).
-        val transparency01 = prefs.evoBlurTransparency.coerceIn(0, 1000) / 1000f
+        // M43: transparency >= 150 (of 300) forces liquid glass; blur fades to 0 at 300.
+        val transparency01 = prefs.evoBlurTransparency.coerceIn(0, 300) / 300f
         val useLiquidGlass = allowLiquid && (
             forceLiquidGlass ?: (
                 style == PrefsManager.SurfaceStyle.LIQUID_GLASS || EvoThemeTokens.isLiquidGlass(prefs) ||
