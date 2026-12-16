@@ -525,23 +525,29 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_BAR_STYLE, value.name).apply()
 
+    /** M39: ONE master slider (70-150%, default 100) drives address bar, bottom bar, tab chips and toolbar buttons. */
+    var elementSizeScalePercent: Int
+        get() = prefs.getInt(KEY_ELEMENT_SIZE_SCALE, 100).coerceIn(70, 150)
+        set(value) = prefs.edit().putInt(KEY_ELEMENT_SIZE_SCALE, value.coerceIn(70, 150)).apply()
+
+    /** Derived from the master slider: 52.5dp at 100%, clamped to the 36-72 envelope. */
     var addressBarHeightDp: Float
-        get() = prefs.getFloat(KEY_ADDRESS_BAR_HEIGHT, 52.5f)
+        get() = (52.5f * elementSizeScalePercent / 100f).coerceIn(36f, 72f)
         set(value) = prefs.edit().putFloat(KEY_ADDRESS_BAR_HEIGHT, value.coerceIn(36f, 72f)).apply()
 
-    /** M38: bottom-position bar height; defaults to following the address bar until touched. */
+    /** M39: bottom bar follows the master slider exactly like the address bar. */
     var bottomBarHeightDp: Float
-        get() = prefs.getFloat(KEY_BOTTOM_BAR_HEIGHT, addressBarHeightDp)
+        get() = addressBarHeightDp
         set(value) = prefs.edit().putFloat(KEY_BOTTOM_BAR_HEIGHT, value.coerceIn(36f, 72f)).apply()
 
-    /** M38: group tab strip chip scale in percent (70-150, 100 = default 30/34 dp chips). */
+    /** M39: tab chip scale = master percent, in lockstep by definition (70-150). */
     var tabBarChipScalePercent: Int
-        get() = prefs.getInt(KEY_TAB_BAR_CHIP_SCALE, 100).coerceIn(70, 150)
+        get() = elementSizeScalePercent
         set(value) = prefs.edit().putInt(KEY_TAB_BAR_CHIP_SCALE, value.coerceIn(70, 150)).apply()
 
-    /** M38: capsule toolbar button circle size in dp (26-44, default 33.6). */
+    /** Derived from the master slider: 33.6dp at 100%, clamped to 26-44. */
     var toolbarButtonDp: Float
-        get() = prefs.getFloat(KEY_TOOLBAR_BUTTON_SIZE, 33.6f).coerceIn(26f, 44f)
+        get() = (33.6f * elementSizeScalePercent / 100f).coerceIn(26f, 44f)
         set(value) = prefs.edit().putFloat(KEY_TOOLBAR_BUTTON_SIZE, value.coerceIn(26f, 44f)).apply()
 
     var scrollToolbarMode: ScrollToolbarMode
@@ -1820,6 +1826,7 @@ class PrefsManager(context: Context) {
         private const val KEY_SINGLE_SURFACE_SYNC_DONE = "single_surface_sync_done"
         const val KEY_BAR_STYLE = "bar_style"
         const val KEY_ADDRESS_BAR_HEIGHT = "address_bar_height_dp"
+        private const val KEY_ELEMENT_SIZE_SCALE = "element_size_scale_percent"
         private const val KEY_BOTTOM_BAR_HEIGHT = "bottom_bar_height_dp"
         private const val KEY_TAB_BAR_CHIP_SCALE = "tab_bar_chip_scale_percent"
         private const val KEY_TOOLBAR_BUTTON_SIZE = "toolbar_button_size_dp"
