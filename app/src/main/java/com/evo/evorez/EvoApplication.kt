@@ -3,6 +3,7 @@ package com.evo.evorez
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
+import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.os.Process
@@ -96,6 +97,21 @@ class EvoApplication : Application() {
             }
             if (!shown) {
                 previous?.uncaughtException(thread, throwable) ?: exitProcess(1)
+            }
+        }
+    }
+
+    companion object {
+        /**
+         * M35: append a caught-failure report to filesDir/crash_report.txt so guarded
+         * paths (which no longer die) still leave a full stack behind for diagnosis.
+         */
+        fun saveCrashReport(context: Context, tag: String, t: Throwable) {
+            runCatching {
+                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+                File(context.applicationContext.filesDir, "crash_report.txt").appendText(
+                    "=== $tag @ $stamp ===\n$t\n${t.stackTraceToString()}\n\n"
+                )
             }
         }
     }
