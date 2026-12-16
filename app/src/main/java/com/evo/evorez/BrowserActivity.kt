@@ -8156,8 +8156,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         try {
             switchToTabInternal(index)
         } catch (t: Throwable) {
-            EvoApplication.saveCrashReport(this, "switch-to-tab", t)
-            EvoToast.show(this, R.string.tabs_action_failed, Toast.LENGTH_SHORT)
+            EvoApplication.reportCaught(this, "switch-to-tab", t)
         }
     }
 
@@ -15274,8 +15273,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 tabSwitcherCloseSeq++
                 binding.tabSwitcherOverlay.visibility = View.GONE
             }
-            EvoApplication.saveCrashReport(this, "open-tab-switcher", t)
-            EvoToast.show(this, R.string.tabs_action_failed, Toast.LENGTH_SHORT)
+            EvoApplication.reportCaught(this, "open-tab-switcher", t)
         }
     }
 
@@ -16350,8 +16348,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 closeBottomSheetMenu(immediate = true)
                 openTabSwitcher()
             } catch (t: Throwable) {
-                EvoApplication.saveCrashReport(this, "browser-tabs-click", t)
-                EvoToast.show(this, "Tabs failed: ${t.javaClass.simpleName}", Toast.LENGTH_SHORT)
+                EvoApplication.reportCaught(this, "browser-tabs-click", t)
             }
         }
     }
@@ -17824,8 +17821,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     openTabSwitcher()
                 }
             } catch (t: Throwable) {
-                EvoApplication.saveCrashReport(this, "capsule-tabs-click", t)
-                EvoToast.show(this, "Tabs failed: ${t.javaClass.simpleName}", Toast.LENGTH_SHORT)
+                EvoApplication.reportCaught(this, "capsule-tabs-click", t)
             }
         }
         binding.unifiedCapsuleContent.btnCapsuleTabs.setOnLongClickListener { v ->
@@ -17836,8 +17832,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     openPrivateTabOnLongPress(v)
                 }
             } catch (t: Throwable) {
-                EvoApplication.saveCrashReport(this, "capsule-tabs-longpress", t)
-                EvoToast.show(this, "Tabs failed: ${t.javaClass.simpleName}", Toast.LENGTH_SHORT)
+                EvoApplication.reportCaught(this, "capsule-tabs-longpress", t)
                 true
             }
         }
