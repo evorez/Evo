@@ -113,7 +113,7 @@ jobs:
           fi
           TARGET="${{ github.ref_name }}"
           if [ -n "${{ inputs.build_ref }}" ]; then
-            TARGET="${{ inputs.build_ref }}"
+            TARGET="$(git rev-parse HEAD)"
           fi
           gh release create "$TAG" "dist/${APK_NAME}" \
             --target "$TARGET" \
