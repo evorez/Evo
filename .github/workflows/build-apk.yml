@@ -115,10 +115,14 @@ jobs:
           if [ -n "${{ inputs.build_ref }}" ]; then
             TARGET="$(git rev-parse HEAD)"
           fi
-          gh release create "$TAG" "dist/${APK_NAME}" \
+          if ! PUB_OUT=$(gh release create "$TAG" "dist/${APK_NAME}" \
             --target "$TARGET" \
             --title "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE})" \
-            --notes "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE}, signed with debug.keystore) — Project Obsidian Phase I, commit ${GITHUB_SHA} on ${GITHUB_REF_NAME}: Dark theme = AMOLED #000000, Light = clear white #FFFFFF, classic accents (Red/Purple/Blue/Green/Mono), renderer crash recovery with tab preservation, memory-pressure session flush, Shield verification (real statistics only), download process-death auto-resume, real ETA, SHA-256 copy. CI: testDebugUnitTest + assembleDebug."
+            --notes "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE}, signed with debug.keystore) — Project Obsidian Phase I, commit ${GITHUB_SHA} on ${GITHUB_REF_NAME}: Dark theme = AMOLED #000000, Light = clear white #FFFFFF, classic accents (Red/Purple/Blue/Green/Mono), renderer crash recovery with tab preservation, memory-pressure session flush, Shield verification (real statistics only), download process-death auto-resume, real ETA, SHA-256 copy. CI: testDebugUnitTest + assembleDebug." 2>&1); then
+            echo "::error::PUBLISH_FAILED tag=$TAG target=$TARGET apk=$APK_NAME head=$(git rev-parse HEAD 2>&1) out=$PUB_OUT"
+            ls -la dist 2>&1 | sed 's/^/::error::DIST /'
+            exit 1
+          fi
 
       - name: Upload APK artifact
         continue-on-error: true
