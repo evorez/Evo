@@ -1,4 +1,5 @@
 package com.evo.evorez
+import android.widget.SeekBar
 import com.evo.evorez.ui.EvoToast
 
 import android.content.SharedPreferences
@@ -278,11 +279,29 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.switchAutoFullscreenSites.isChecked = prefs.autoFullscreenAppModeEnabled
         updateAutoFullscreenSummary()
 
+        binding.seekElementSize.progress = (prefs.elementSizeScalePercent - 70).coerceIn(0, 80)
+        binding.tvElementSizeState.text = "${prefs.elementSizeScalePercent}%"
         isBindingState = false
     }
 
     private fun setupListeners() {
         binding.btnToolbarBack.setOnClickListener { finish() }
+
+        binding.seekElementSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (isBindingState) return
+                val pct = (70 + progress).coerceIn(70, 150)
+                prefs.elementSizeScalePercent = pct
+                binding.tvElementSizeState.text = "${prefs.elementSizeScalePercent}%"
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        binding.btnElementSizeReset.setOnClickListener {
+            binding.seekElementSize.progress = 30
+        }
 
         binding.toggleBarLayout.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener

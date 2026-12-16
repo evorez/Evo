@@ -329,6 +329,72 @@
                         android:textSize="12sp" />
                 </LinearLayout>
 
+                <!-- Element size master slider (drives address bar, bottom bar, tab chips, toolbar buttons) -->
+                <LinearLayout
+                    android:id="@+id/cardElementSize"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical"
+                    android:paddingStart="16dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/element_size_title"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/tvElementSizeState"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:tag="secondary"
+                            android:text="100%"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <SeekBar
+                        android:id="@+id/seekElementSize"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:max="80"
+                        android:progress="30" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:tag="secondary"
+                        android:text="@string/element_size_desc"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/btnElementSizeReset"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:paddingStart="8dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/sheet_reset_default"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
                 <!-- 1b. 3-Dots Toolbar -->
                 <TextView
                     android:layout_width="wrap_content"

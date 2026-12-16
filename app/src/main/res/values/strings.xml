@@ -476,4 +476,6 @@
 <string name="font_imported">Imported: %1$s</string>
 <string name="font_not_imported">No custom font imported yet</string>
     <string name="admin_cache_cleared">Cache cleared</string>
+    <string name="element_size_title">Element size</string>
+    <string name="element_size_desc">One slider drives everything — address bar, bottom bar, tab chips and toolbar buttons, 70% to 150%. Preview updates live.</string>
 </resources>

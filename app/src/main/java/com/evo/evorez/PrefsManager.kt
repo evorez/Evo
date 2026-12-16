@@ -544,8 +544,33 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_OPAQUE_RIM_GLOW_ENABLED, value).apply()
 
     var evoBlurTransparency: Int
-        get() = prefs.getInt(KEY_EVO_BLUR_TRANSPARENCY, 72).coerceIn(0, 100)
-        set(value) = prefs.edit().putInt(KEY_EVO_BLUR_TRANSPARENCY, value.coerceIn(0, 100)).apply()
+        get() = prefs.getInt(KEY_EVO_BLUR_TRANSPARENCY, 72).coerceIn(0, 500)
+        set(value) = prefs.edit().putInt(KEY_EVO_BLUR_TRANSPARENCY, value.coerceIn(0, 500)).apply()
+
+    /** M40: ONE master slider (70-150%, default 100) drives address bar, bottom bar, tab chips and toolbar buttons. */
+    var elementSizeScalePercent: Int
+        get() = prefs.getInt(KEY_ELEMENT_SIZE_SCALE, 100).coerceIn(70, 150)
+        set(value) = prefs.edit().putInt(KEY_ELEMENT_SIZE_SCALE, value.coerceIn(70, 150)).apply()
+
+    /** Derived from the master slider: 42dp at 100% (vc8502 default bar), clamped 36-72. */
+    var addressBarHeightDp: Float
+        get() = (42f * elementSizeScalePercent / 100f).coerceIn(36f, 72f)
+        set(value) = prefs.edit().putFloat(KEY_ADDRESS_BAR_HEIGHT, value.coerceIn(36f, 72f)).apply()
+
+    /** Bottom bar follows the master slider exactly like the address bar. */
+    var bottomBarHeightDp: Float
+        get() = addressBarHeightDp
+        set(value) = prefs.edit().putFloat(KEY_BOTTOM_BAR_HEIGHT, value.coerceIn(36f, 72f)).apply()
+
+    /** Tab chip scale = master percent, in lockstep by definition (70-150). */
+    var tabBarChipScalePercent: Int
+        get() = elementSizeScalePercent
+        set(value) = prefs.edit().putInt(KEY_TAB_BAR_CHIP_SCALE, value.coerceIn(70, 150)).apply()
+
+    /** Derived from the master slider: 33.6dp at 100%, clamped 26-44. */
+    var toolbarButtonDp: Float
+        get() = (33.6f * elementSizeScalePercent / 100f).coerceIn(26f, 44f)
+        set(value) = prefs.edit().putFloat(KEY_TOOLBAR_BUTTON_SIZE, value.coerceIn(26f, 44f)).apply()
 
     var tabBarPlacement: TabBarPlacement
         get() {
@@ -1755,6 +1780,11 @@ class PrefsManager(context: Context) {
         const val KEY_AUTO_MINIMIZE_TOOLBAR_IDLE = "auto_minimize_toolbar_idle"
         const val KEY_OPAQUE_RIM_GLOW_ENABLED = "opaque_rim_glow_enabled"
         const val KEY_EVO_BLUR_TRANSPARENCY = "evo_blur_transparency"
+        private const val KEY_ELEMENT_SIZE_SCALE = "element_size_scale_percent"
+        private const val KEY_ADDRESS_BAR_HEIGHT = "address_bar_height_dp"
+        private const val KEY_BOTTOM_BAR_HEIGHT = "bottom_bar_height_dp"
+        private const val KEY_TAB_BAR_CHIP_SCALE = "tab_bar_chip_scale_percent"
+        private const val KEY_TOOLBAR_BUTTON_SIZE = "toolbar_button_size_dp"
         const val KEY_TAB_BAR_PLACEMENT = "tab_bar_placement"
         const val KEY_TAB_BAR_STYLE = "tab_bar_style"
         const val KEY_TAB_BAR_PROGRESS_STYLE = "tab_bar_progress_style"

@@ -66,11 +66,14 @@ class AddressBarMorphController(
         const val UNIFIED_CAPSULE_BAR = true
         const val MINIMAL_HEIGHT_DP = 36f
         const val MAXIMIZED_HEIGHT_DP = 42f
+        /** M40: runtime bar height driven by the master element-size slider (defaults to 42dp). */
+        @JvmStatic
+        var runtimeMaximizedHeightDp: Float = MAXIMIZED_HEIGHT_DP
         const val MAXIMIZED_HEIGHT_SCALE = MAXIMIZED_HEIGHT_DP / MINIMAL_HEIGHT_DP
 
         fun minimalHeightPx(density: Float): Int = (MINIMAL_HEIGHT_DP * density).roundToInt()
 
-        fun maximizedHeightPx(density: Float): Int = (MAXIMIZED_HEIGHT_DP * density).roundToInt()
+        fun maximizedHeightPx(density: Float): Int = (runtimeMaximizedHeightDp * density).roundToInt()
 
         private const val EXPAND_DURATION_MS = 260L
         private const val COLLAPSE_DURATION_MS = 220L
