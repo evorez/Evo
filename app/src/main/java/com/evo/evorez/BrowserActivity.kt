@@ -8952,37 +8952,45 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     false
                 }
                 setOnClickListener {
-                    if (!isTabChipDragging && !isTabChipDragSettling && !isTabBarDragging) {
-                        dismissGroupChipTrashPopup()
-                        val targetTabId = tab.id
-                        mainHandler.post {
-                            if (isFinishing || isDestroyed || isTabChipDragging || isTabChipDragSettling || isTabBarDragging) {
-                                return@post
-                            }
-                            val liveIdx = tabs.indexOfFirst { it.id == targetTabId }
-                            if (liveIdx >= 0 && liveIdx != activeTabIndex) {
-                                switchToTab(liveIdx)
+                    try {
+                        if (!isTabChipDragging && !isTabChipDragSettling && !isTabBarDragging) {
+                            dismissGroupChipTrashPopup()
+                            val targetTabId = tab.id
+                            mainHandler.post {
+                                if (isFinishing || isDestroyed || isTabChipDragging || isTabChipDragSettling || isTabBarDragging) {
+                                    return@post
+                                }
+                                val liveIdx = tabs.indexOfFirst { it.id == targetTabId }
+                                if (liveIdx >= 0 && liveIdx != activeTabIndex) {
+                                    switchToTab(liveIdx)
+                                }
                             }
                         }
+                    } catch (t: Throwable) {
+                        EvoApplication.reportCaught(this@BrowserActivity, "group-chip-click", t)
                     }
                 }
                 setOnLongClickListener { view ->
-                    if (isTabBarDragging || isTabChipDragging || isTabChipDragSettling || isAddressBarDragging || tab.id in closingTabIds) {
-                        return@setOnLongClickListener false
+                    try {
+                        if (isTabBarDragging || isTabChipDragging || isTabChipDragSettling || isAddressBarDragging || tab.id in closingTabIds) {
+                            return@setOnLongClickListener false
+                        }
+                        val chipView = view as? GroupTabChipView ?: return@setOnLongClickListener false
+                        if (!chipView.isAttachedToWindow || binding.groupTabStripBar.visibility != View.VISIBLE) {
+                            return@setOnLongClickListener false
+                        }
+                        chipView.parent?.requestDisallowInterceptTouchEvent(true)
+                        startTabChipDrag(
+                            anchorChip = chipView,
+                            tab = tab,
+                            group = group,
+                            orderedGroupTabs = orderedGroupTabs,
+                            row = row,
+                            isVertical = isVertical
+                        )
+                    } catch (t: Throwable) {
+                        EvoApplication.reportCaught(this@BrowserActivity, "group-chip-longpress", t)
                     }
-                    val chipView = view as? GroupTabChipView ?: return@setOnLongClickListener false
-                    if (!chipView.isAttachedToWindow || binding.groupTabStripBar.visibility != View.VISIBLE) {
-                        return@setOnLongClickListener false
-                    }
-                    chipView.parent?.requestDisallowInterceptTouchEvent(true)
-                    startTabChipDrag(
-                        anchorChip = chipView,
-                        tab = tab,
-                        group = group,
-                        orderedGroupTabs = orderedGroupTabs,
-                        row = row,
-                        isVertical = isVertical
-                    )
                     true
                 }
             }
@@ -9195,7 +9203,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun setupTabBarDockControls() {
         binding.tabBarDockHandle.setOnClickListener {
-            restoreTabBarFromDockHandle()
+            try {
+                restoreTabBarFromDockHandle()
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this@BrowserActivity, "tabbar-dock-handle", t)
+            }
         }
         val stripGestureDetector = tabBarDockController.createLongPressDetector(this) { ev ->
             if (isTabBarDragging || isTabChipDragging || prefs.isTabBarDocked) return@createLongPressDetector
@@ -15010,25 +15022,37 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
 
         binding.btnTabsAddNormal.setOnClickListener {
-            exitTabSelectionMode(rerender = false)
-            binding.tabSortPopupOverlay.visibility = View.GONE
-            closeTabSwitcherAnimated()
-            openNewTab(null, switchTo = true, isIncognito = false)
+            try {
+                exitTabSelectionMode(rerender = false)
+                binding.tabSortPopupOverlay.visibility = View.GONE
+                closeTabSwitcherAnimated()
+                openNewTab(null, switchTo = true, isIncognito = false)
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this@BrowserActivity, "tabs-add-normal", t)
+            }
         }
 
         binding.btnTabsAddIncognito.setOnClickListener {
-            exitTabSelectionMode(rerender = false)
-            binding.tabSortPopupOverlay.visibility = View.GONE
-            closeTabSwitcherAnimated()
-            openNewTab(null, switchTo = true, isIncognito = true)
+            try {
+                exitTabSelectionMode(rerender = false)
+                binding.tabSortPopupOverlay.visibility = View.GONE
+                closeTabSwitcherAnimated()
+                openNewTab(null, switchTo = true, isIncognito = true)
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this@BrowserActivity, "tabs-add-incognito", t)
+            }
         }
 
         binding.btnTabsClosePrivate.setOnClickListener {
-            exitTabSelectionMode(rerender = false)
-            closeAllIncognitoTabs()
-            tabSwitcherFilterIncognito = false
-            if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
-                renderTabCards()
+            try {
+                exitTabSelectionMode(rerender = false)
+                closeAllIncognitoTabs()
+                tabSwitcherFilterIncognito = false
+                if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
+                    renderTabCards()
+                }
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this@BrowserActivity, "tabs-close-private", t)
             }
         }
 
@@ -15064,26 +15088,38 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
 
         binding.btnTabsGroupSelected.setOnClickListener {
-            val targetIncognito = tabSwitcherFilterIncognito
-            val selectedTabs = tabs.filter { it.isIncognito == targetIncognito && it.id in selectedTabIds }
-            if (selectedTabs.isEmpty()) return@setOnClickListener
-            showGroupPickerDialog(
-                targetIncognito = targetIncognito,
-                includeUngroupOption = selectedTabs.any { it.groupId != null }
-            ) { chosenGroupId ->
-                for (t in selectedTabs) {
-                    assignTabToGroup(t, chosenGroupId)
+            try {
+                val targetIncognito = tabSwitcherFilterIncognito
+                val selectedTabs = tabs.filter { it.isIncognito == targetIncognito && it.id in selectedTabIds }
+                if (selectedTabs.isEmpty()) return@setOnClickListener
+                showGroupPickerDialog(
+                    targetIncognito = targetIncognito,
+                    includeUngroupOption = selectedTabs.any { it.groupId != null }
+                ) { chosenGroupId ->
+                    for (t in selectedTabs) {
+                        assignTabToGroup(t, chosenGroupId)
+                    }
+                    exitTabSelectionMode(rerender = true)
                 }
-                exitTabSelectionMode(rerender = true)
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this@BrowserActivity, "tabs-group-selected", t)
             }
         }
 
         binding.btnTabsCloseSelected.setOnClickListener {
-            closeSelectedTabs()
+            try {
+                closeSelectedTabs()
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this@BrowserActivity, "tabs-close-selected", t)
+            }
         }
 
         binding.btnTabsSort.setOnClickListener {
-            toggleTabSortPopup()
+            try {
+                toggleTabSortPopup()
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this@BrowserActivity, "tabs-sort", t)
+            }
         }
 
         binding.btnTabsCountPill.setOnClickListener {
@@ -15101,19 +15137,31 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.tabSortPopupCard.setOnClickListener { }
 
         binding.btnArrangeTabsByTitle.setOnClickListener {
-            binding.tabSortPopupOverlay.visibility = View.GONE
-            sortTabsByTitle()
+            try {
+                binding.tabSortPopupOverlay.visibility = View.GONE
+                sortTabsByTitle()
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this@BrowserActivity, "tabs-sort-by-title", t)
+            }
         }
 
         binding.btnArrangeTabsByWebsite.setOnClickListener {
-            binding.tabSortPopupOverlay.visibility = View.GONE
-            sortTabsByWebsite()
+            try {
+                binding.tabSortPopupOverlay.visibility = View.GONE
+                sortTabsByWebsite()
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this@BrowserActivity, "tabs-sort-by-website", t)
+            }
         }
 
         binding.btnCloseAllTabs.setOnClickListener {
-            binding.tabSortPopupOverlay.visibility = View.GONE
-            closeTabSwitcherAnimated()
-            closeAllTabs()
+            try {
+                binding.tabSortPopupOverlay.visibility = View.GONE
+                closeTabSwitcherAnimated()
+                closeAllTabs()
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this@BrowserActivity, "tabs-close-all", t)
+            }
         }
     }
 
@@ -15560,9 +15608,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 )
             }
             setOnClickListener {
-                group.isCollapsed = !group.isCollapsed
-                schedulePersistTabs()
-                renderTabCards()
+                try {
+                    group.isCollapsed = !group.isCollapsed
+                    schedulePersistTabs()
+                    renderTabCards()
+                } catch (t: Throwable) {
+                    EvoApplication.reportCaught(this@BrowserActivity, "group-header-collapse", t)
+                }
             }
         }
 
@@ -15601,15 +15653,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             contentDescription = getString(R.string.menu_open_tab_in_group)
             setOnClickListener {
-                exitTabSelectionMode(rerender = false)
-                binding.tabSortPopupOverlay.visibility = View.GONE
-                closeTabSwitcherAnimated()
-                openNewTab(
-                    url = null,
-                    switchTo = true,
-                    isIncognito = tabSwitcherFilterIncognito,
-                    groupId = group.id
-                )
+                try {
+                    exitTabSelectionMode(rerender = false)
+                    binding.tabSortPopupOverlay.visibility = View.GONE
+                    closeTabSwitcherAnimated()
+                    openNewTab(
+                        url = null,
+                        switchTo = true,
+                        isIncognito = tabSwitcherFilterIncognito,
+                        groupId = group.id
+                    )
+                } catch (t: Throwable) {
+                    EvoApplication.reportCaught(this@BrowserActivity, "group-add-tab", t)
+                }
             }
         }
         val btnGroupMenu = TextView(this).apply {
@@ -15621,7 +15677,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             contentDescription = "Group options"
             FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
             setOnClickListener {
-                showGroupOptionsDialog(group, tabSwitcherFilterIncognito)
+                try {
+                    showGroupOptionsDialog(group, tabSwitcherFilterIncognito)
+                } catch (t: Throwable) {
+                    EvoApplication.reportCaught(this@BrowserActivity, "group-menu", t)
+                }
             }
         }
 
@@ -15756,15 +15816,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(if (targetIncognito) "Private Tab Groups" else "Tab Groups")
             .setItems(labels.toTypedArray()) { _, which ->
-                val action = actionIds[which]
-                if (action == "__CREATE__") {
-                    showCreateOrEditGroupDialog(existingGroup = null) { name, color ->
-                        val created = TabGroup(name = name, color = color)
-                        tabGroups.add(created)
-                        onPicked(created.id)
+                try {
+                    val action = actionIds[which]
+                    if (action == "__CREATE__") {
+                        showCreateOrEditGroupDialog(existingGroup = null) { name, color ->
+                            val created = TabGroup(name = name, color = color)
+                            tabGroups.add(created)
+                            onPicked(created.id)
+                        }
+                    } else {
+                        onPicked(action)
                     }
-                } else {
-                    onPicked(action)
+                } catch (t: Throwable) {
+                    EvoApplication.reportCaught(this@BrowserActivity, "group-picker", t)
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -15777,20 +15841,24 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val builder = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(group.name)
             .setItems(options) { _, which ->
-                when (which) {
-                    0 -> showCreateOrEditGroupDialog(existingGroup = group) { newName, newColor ->
-                        group.name = newName
-                        group.color = newColor
-                        schedulePersistTabs()
-                        renderTabCards()
+                try {
+                    when (which) {
+                        0 -> showCreateOrEditGroupDialog(existingGroup = group) { newName, newColor ->
+                            group.name = newName
+                            group.color = newColor
+                            schedulePersistTabs()
+                            renderTabCards()
+                        }
+                        1 -> {
+                            val members = tabs.filter { it.groupId == group.id && it.isIncognito == targetIncognito }
+                            members.forEach { removeTabFromGroup(it) }
+                            schedulePersistTabs()
+                            renderTabCards()
+                        }
+                        2 -> closeTabGroup(group.id, targetIncognito)
                     }
-                    1 -> {
-                        val members = tabs.filter { it.groupId == group.id && it.isIncognito == targetIncognito }
-                        members.forEach { removeTabFromGroup(it) }
-                        schedulePersistTabs()
-                        renderTabCards()
-                    }
-                    2 -> closeTabGroup(group.id, targetIncognito)
+                } catch (t: Throwable) {
+                    EvoApplication.reportCaught(this@BrowserActivity, "group-options", t)
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -15888,26 +15956,34 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isFocusable = true
             pressSpring()
             setOnClickListener {
-                if (isTabSelectionMode) {
-                    if (!selectedTabIds.add(tab.id)) {
-                        selectedTabIds.remove(tab.id)
+                try {
+                    if (isTabSelectionMode) {
+                        if (!selectedTabIds.add(tab.id)) {
+                            selectedTabIds.remove(tab.id)
+                        }
+                        renderTabCards()
+                    } else {
+                        binding.tabSortPopupOverlay.visibility = View.GONE
+                        closeTabSwitcherAnimated()
+                        switchToTab(index)
                     }
-                    renderTabCards()
-                } else {
-                    binding.tabSortPopupOverlay.visibility = View.GONE
-                    closeTabSwitcherAnimated()
-                    switchToTab(index)
+                } catch (t: Throwable) {
+                    EvoApplication.reportCaught(this@BrowserActivity, "tab-card-click", t)
                 }
             }
             setOnLongClickListener { view ->
-                if (!isTabSelectionMode) {
-                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    showTabCardContextMenu(view, tab)
-                } else {
-                    if (!selectedTabIds.add(tab.id)) {
-                        selectedTabIds.remove(tab.id)
+                try {
+                    if (!isTabSelectionMode) {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        showTabCardContextMenu(view, tab)
+                    } else {
+                        if (!selectedTabIds.add(tab.id)) {
+                            selectedTabIds.remove(tab.id)
+                        }
+                        renderTabCards()
                     }
-                    renderTabCards()
+                } catch (t: Throwable) {
+                    EvoApplication.reportCaught(this@BrowserActivity, "tab-card-longpress", t)
                 }
                 true
             }
@@ -16055,9 +16131,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     fillOverride = if (dark) Color.argb(185, 28, 28, 30) else Color.argb(200, 255, 255, 255)
                 )
                 setOnClickListener { closeBtn ->
-                    closeBtn.isEnabled = false
-                    closeTabById(tab.id)
-                    renderTabCards()
+                    try {
+                        closeBtn.isEnabled = false
+                        closeTabById(tab.id)
+                        renderTabCards()
+                    } catch (t: Throwable) {
+                        EvoApplication.reportCaught(this@BrowserActivity, "tab-card-close", t)
+                    }
                 }
             }
             val ivX = ImageView(this).apply {
