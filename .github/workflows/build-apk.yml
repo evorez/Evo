@@ -5,6 +5,19 @@ on:
     branches: ["main", "arena/*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      build_ref:
+        description: "Git ref to build (empty = triggering ref)"
+        required: false
+        default: ""
+      version_code:
+        description: "Force versionCode (empty = auto 8000+run_number)"
+        required: false
+        default: ""
+      release_tag:
+        description: "Force release tag (empty = auto tag logic)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -16,6 +29,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.build_ref || github.sha }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -42,10 +57,18 @@ jobs:
           BASE_CODE=${BASE_CODE:-39}
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' | head -n1)
           VERSION_NAME=${VERSION_NAME:-2.4.10}
-          VERSION_CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
+          if [ -n "${{ inputs.version_code }}" ]; then
+            VERSION_CODE="${{ inputs.version_code }}"
+          else
+            VERSION_CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
+          fi
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "apk_name=Evo-v${VERSION_NAME}-vc${VERSION_CODE}.apk" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            echo "apk_name=Evo-${{ inputs.release_tag }}.apk" >> "$GITHUB_OUTPUT"
+          else
+            echo "apk_name=Evo-v${VERSION_NAME}-vc${VERSION_CODE}.apk" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Run Unit Tests
         run: |
@@ -83,11 +106,17 @@ jobs:
           VERSION_CODE="${{ steps.ver.outputs.version_code }}"
           APK_NAME="${{ steps.ver.outputs.apk_name }}"
           TAG="v${VERSION_NAME}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          elif gh release view "$TAG" >/dev/null 2>&1; then
             TAG="v${VERSION_NAME}-vc${VERSION_CODE}"
           fi
+          TARGET="${{ github.ref_name }}"
+          if [ -n "${{ inputs.build_ref }}" ]; then
+            TARGET="${{ inputs.build_ref }}"
+          fi
           gh release create "$TAG" "dist/${APK_NAME}" \
-            --target "${{ github.ref_name }}" \
+            --target "$TARGET" \
             --title "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE})" \
             --notes "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE}, signed with debug.keystore) — Project Obsidian Phase I, commit ${GITHUB_SHA} on ${GITHUB_REF_NAME}: Dark theme = AMOLED #000000, Light = clear white #FFFFFF, classic accents (Red/Purple/Blue/Green/Mono), renderer crash recovery with tab preservation, memory-pressure session flush, Shield verification (real statistics only), download process-death auto-resume, real ETA, SHA-256 copy. CI: testDebugUnitTest + assembleDebug."
 
