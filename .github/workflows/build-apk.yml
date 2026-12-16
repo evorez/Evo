@@ -112,9 +112,6 @@ jobs:
             TAG="v${VERSION_NAME}-vc${VERSION_CODE}"
           fi
           TARGET="${{ github.ref_name }}"
-          if [ -n "${{ inputs.build_ref }}" ]; then
-            TARGET="$(git rev-parse HEAD)"
-          fi
           if ! PUB_OUT=$(gh release create "$TAG" "dist/${APK_NAME}" \
             --target "$TARGET" \
             --title "Evo v${VERSION_NAME} (versionCode ${VERSION_CODE})" \
