@@ -8155,8 +8155,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         // M30: a failed tab switch must never take the browser down (private-tab crash guard).
         try {
             switchToTabInternal(index)
-        } catch (_: Throwable) {
-            EvoToast.show(this, R.string.tabs_action_failed, Toast.LENGTH_SHORT)
+        } catch (t: Throwable) {
+            EvoApplication.reportCaught(this, "switch-to-tab", t)
         }
     }
 
@@ -15268,12 +15268,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         // M30: opening the tab switcher must never crash the browser (private-tab crash guard).
         try {
             openTabSwitcherInternal()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             runCatching {
                 tabSwitcherCloseSeq++
                 binding.tabSwitcherOverlay.visibility = View.GONE
             }
-            EvoToast.show(this, R.string.tabs_action_failed, Toast.LENGTH_SHORT)
+            EvoApplication.reportCaught(this, "open-tab-switcher", t)
         }
     }
 
@@ -16344,8 +16344,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
 
         binding.btnBrowserTabs.setOnClickListener {
-            closeBottomSheetMenu(immediate = true)
-            openTabSwitcher()
+            try {
+                closeBottomSheetMenu(immediate = true)
+                openTabSwitcher()
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this, "browser-tabs-click", t)
+            }
         }
     }
 
@@ -17807,17 +17811,29 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         binding.blurTabsPill.setOnLongClickListener(openPrivateTabOnLongPress)
         binding.unifiedCapsuleContent.btnCapsuleTabs.setOnClickListener {
-            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
-                restoreToolbar(animated = true)
-            } else {
-                openTabSwitcher()
+            // M35: the tabs icon must never take the browser down — restoreToolbar ran
+            // unguarded beside the M30-wrapped openTabSwitcher; guard the whole path and
+            // leave the real stack in crash_report.txt for the next round.
+            try {
+                if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
+                    restoreToolbar(animated = true)
+                } else {
+                    openTabSwitcher()
+                }
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this, "capsule-tabs-click", t)
             }
         }
         binding.unifiedCapsuleContent.btnCapsuleTabs.setOnLongClickListener { v ->
-            if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
-                false
-            } else {
-                openPrivateTabOnLongPress(v)
+            try {
+                if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
+                    false
+                } else {
+                    openPrivateTabOnLongPress(v)
+                }
+            } catch (t: Throwable) {
+                EvoApplication.reportCaught(this, "capsule-tabs-longpress", t)
+                true
             }
         }
 
