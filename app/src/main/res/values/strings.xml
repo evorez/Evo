@@ -482,12 +482,6 @@
     <string name="fingerprint_scroll_title">Fingerprint scroll</string>
     <string name="fingerprint_scroll_subtitle">Swipe the fingerprint sensor to scroll pages. Opens Accessibility settings.</string>
     <string name="could_not_open_settings">Couldn\'t open settings</string>
-    <string name="address_bar_size_title">Address bar size</string>
-    <string name="address_bar_size_desc">Scales the bar — and everything on it — from 36 to 72 dp. Preview updates live.</string>
-    <string name="bottom_bar_size_title">Bottom bar size</string>
-    <string name="bottom_bar_size_desc">Height of the browser bar when it sits at the bottom — 36 to 72 dp.</string>
-    <string name="tab_bar_size_title">Tab bar size</string>
-    <string name="tab_bar_size_desc">Scales the tab-strip chips from 70% to 150%. Applies when the strip renders.</string>
-    <string name="toolbar_buttons_size_title">Toolbar buttons size</string>
-    <string name="toolbar_buttons_size_desc">Capsule button icons — tabs, share, reload, menu — from 26 to 44 dp.</string>
+    <string name="element_size_title">Element size</string>
+    <string name="element_size_desc">One slider drives everything — address bar, bottom bar, tab chips and toolbar buttons, 70% to 150%. Preview updates live.</string>
 </resources>
