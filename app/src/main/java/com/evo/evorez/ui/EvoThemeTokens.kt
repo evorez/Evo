@@ -72,9 +72,9 @@ object EvoThemeTokens {
         ColorDrawable(EvoGlassHelper.overlayColor(isDark, isIncognito = false))
 
     fun blurTintAlpha(prefs: PrefsManager): Int {
-        // M41: 0-100 scale; 100% = water-drop clarity (alpha 0, fully clear glass).
-        val raw = prefs.evoBlurTransparency.coerceIn(0, 100)
-        val alpha = 195f - (raw / 100f) * 195f
+        // M42: 0-1000 scale; 1000% = water-drop clarity (alpha 0, fully clear glass).
+        val raw = prefs.evoBlurTransparency.coerceIn(0, 1000)
+        val alpha = 195f - (raw / 1000f) * 195f
         return alpha.roundToInt().coerceIn(0, 195)
     }
 

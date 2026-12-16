@@ -3294,6 +3294,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val edgeMargin = barVerticalGapPx(layoutMode)
         val bottomToolbarMargin = bottomToolbarGapPx()
         val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
+        // M42: floating keeps elements separate — tabs & menu live in the outer pills.
+        val internalClusterVis = if (!isDockStyle && !isEditingNow) View.GONE else View.VISIBLE
+        if (binding.unifiedCapsuleContent.btnCapsuleTabs.visibility != internalClusterVis) {
+            binding.unifiedCapsuleContent.btnCapsuleTabs.visibility = internalClusterVis
+        }
+        if (binding.unifiedCapsuleContent.btnCapsuleMenu.visibility != internalClusterVis) {
+            binding.unifiedCapsuleContent.btnCapsuleMenu.visibility = internalClusterVis
+        }
         val screenWidthPx = binding.browserFrameWrapper.width.takeIf { it > 0 }
             ?: resources.displayMetrics.widthPixels
         val floatingHorizontalMarginPx = (14f * density).roundToInt()
@@ -3979,16 +3987,17 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             EvoGlassHelper.applySoftShadow(blurView, if (isDark) 0f else shadowDp, isDark = isDark)
             return
         }
+        val blurTransparency01 = prefs.evoBlurTransparency.coerceIn(0, 1000) / 1000f
         EvoGlassHelper.applyBlurSurface(
             blurView = blurView,
             target = target,
             windowBackground = windowBackground,
             isDark = isDark,
             cornerDp = cornerDp,
-            blurEnabled = useLiquid && blurEnabled,
+            blurEnabled = useLiquid && blurEnabled && blurTransparency01 < 0.999f,
             isIncognito = isIncognito,
             shadowDp = shadowDp,
-            blurRadiusDp = if (useLiquid) 25f else 22f
+            blurRadiusDp = (if (useLiquid) 25f else 22f) * (1f - blurTransparency01)
         )
         if (!useLiquid) return
         val palette = liquidGlassPalette(isDark, isIncognito)
@@ -4019,9 +4028,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         isSheetSurface: Boolean = false
     ) {
         val allowLiquid = !prefs.liteModeEnabled && style != PrefsManager.SurfaceStyle.OPAQUE
+        // M42: transparency >= 500% forces liquid glass; blur fades to 0 at 1000% (clear).
+        val transparency01 = prefs.evoBlurTransparency.coerceIn(0, 1000) / 1000f
         val useLiquidGlass = allowLiquid && (
             forceLiquidGlass ?: (
-                style == PrefsManager.SurfaceStyle.LIQUID_GLASS || EvoThemeTokens.isLiquidGlass(prefs)
+                style == PrefsManager.SurfaceStyle.LIQUID_GLASS || EvoThemeTokens.isLiquidGlass(prefs) ||
+                    transparency01 >= 0.5f
                 )
             )
         val effectiveFrostedStyle = if (useLiquidGlass) style else PrefsManager.SurfaceStyle.OPAQUE
@@ -4087,11 +4099,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         } else {
             baseLiveTint
         }
-        val effectiveBlurDp = when {
+        val baseBlurDp = when {
             !canHardwareBlur -> blurRadiusDp
             isSheetSurface -> maxOf(blurRadiusDp, 22f)
             else -> 9.5f
         }
+        val effectiveBlurDp = baseBlurDp * (1f - transparency01)
         val isOpaqueMode = style == PrefsManager.SurfaceStyle.OPAQUE || useOpaqueFallback
         val useOpaqueInnerGlow = isOpaqueMode && prefs.opaqueRimGlowEnabled
         val opaqueSpec = if (useOpaqueInnerGlow) {
@@ -4106,7 +4119,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         view.configureSurface(
             source = if (canHardwareBlur) backdropSource else null,
-            blurMode = canHardwareBlur,
+            blurMode = canHardwareBlur && effectiveBlurDp > 0.5f,
             blurRadiusDp = effectiveBlurDp,
             saturationBoost = if (isSheetSurface) 1.68f else 1.62f,
             tintOverlayColor = if (useOpaqueFallback) Color.TRANSPARENT else liveTint,

@@ -544,8 +544,23 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_OPAQUE_RIM_GLOW_ENABLED, value).apply()
 
     var evoBlurTransparency: Int
-        get() = prefs.getInt(KEY_EVO_BLUR_TRANSPARENCY, 72).coerceIn(0, 100)
-        set(value) = prefs.edit().putInt(KEY_EVO_BLUR_TRANSPARENCY, value.coerceIn(0, 100)).apply()
+        get() {
+            val raw = prefs.getInt(KEY_EVO_BLUR_TRANSPARENCY, 72).coerceIn(0, 1000)
+            // M42: legacy 0-100 values are x10'd once — abhi ka 100% = naya 1000%.
+            if (!prefs.getBoolean(KEY_TRANSPARENCY_X10_DONE, false)) {
+                val migrated = if (raw <= 100) (raw * 10).coerceIn(0, 1000) else raw
+                prefs.edit()
+                    .putInt(KEY_EVO_BLUR_TRANSPARENCY, migrated)
+                    .putBoolean(KEY_TRANSPARENCY_X10_DONE, true)
+                    .apply()
+                return migrated
+            }
+            return raw
+        }
+        set(value) = prefs.edit()
+            .putInt(KEY_EVO_BLUR_TRANSPARENCY, value.coerceIn(0, 1000))
+            .putBoolean(KEY_TRANSPARENCY_X10_DONE, true)
+            .apply()
 
     /** M40: ONE master slider (70-150%, default 100) drives address bar, bottom bar, tab chips and toolbar buttons. */
     var elementSizeScalePercent: Int
@@ -1781,6 +1796,7 @@ class PrefsManager(context: Context) {
         const val KEY_OPAQUE_RIM_GLOW_ENABLED = "opaque_rim_glow_enabled"
         const val KEY_EVO_BLUR_TRANSPARENCY = "evo_blur_transparency"
         private const val KEY_ELEMENT_SIZE_SCALE = "element_size_scale_percent"
+        private const val KEY_TRANSPARENCY_X10_DONE = "transparency_x10_done"
         private const val KEY_ADDRESS_BAR_HEIGHT = "address_bar_height_dp"
         private const val KEY_BOTTOM_BAR_HEIGHT = "bottom_bar_height_dp"
         private const val KEY_TAB_BAR_CHIP_SCALE = "tab_bar_chip_scale_percent"
