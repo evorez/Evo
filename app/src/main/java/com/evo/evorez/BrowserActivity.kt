@@ -3540,8 +3540,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     right = if (isDockStyle || editing) innerRightPad else 0,
                     bottom = dockBottomInsetPx + dockInnerVerticalPad
                 )
-                binding.blurTabsPill.visibility = View.GONE
-                binding.blurMenuPill.visibility = View.GONE
+                // M48: side bubbles stay visible in the expanded BOTTOM layout too (except editing).
+                binding.blurTabsPill.visibility = if (editing) View.GONE else View.VISIBLE
+                binding.blurMenuPill.visibility = if (editing) View.GONE else View.VISIBLE
                 binding.blurExpandedNavRow.visibility = when {
                     editing -> View.GONE
                     isMorphMinimized -> View.INVISIBLE

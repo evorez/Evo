@@ -464,7 +464,8 @@ class AddressBarMorphController(
             return
         }
         if (UNIFIED_CAPSULE_BAR) {
-            val showSeparateSidePills = preserveSidePillsForHiddenOmnibox && !isTwoRowBottom
+            // M48: side bubbles stay visible through expand/collapse (two-row keeps its nav row).
+            val showSeparateSidePills = !isTwoRowBottom
             val sidePillVis = if (showSeparateSidePills) View.VISIBLE else View.GONE
             if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
             if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis
@@ -510,7 +511,8 @@ class AddressBarMorphController(
             return
         }
         if (UNIFIED_CAPSULE_BAR) {
-            val showSeparateSidePills = preserveSidePillsForHiddenOmnibox && !isTwoRowBottom
+            // M48: side bubbles stay visible through expand/collapse (two-row keeps its nav row).
+            val showSeparateSidePills = !isTwoRowBottom
             val sidePillVis = if (showSeparateSidePills) View.VISIBLE else View.GONE
             if (tabsPill.visibility != sidePillVis) tabsPill.visibility = sidePillVis
             if (menuPill.visibility != sidePillVis) menuPill.visibility = sidePillVis
