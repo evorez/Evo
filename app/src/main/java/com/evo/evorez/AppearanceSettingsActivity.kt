@@ -125,8 +125,8 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         val transparency = prefs.evoBlurTransparency
         binding.seekBlurTransparency.progress = transparency
         binding.tvBlurTransparencyValue.text = "$transparency%"
-        val barSize = prefs.addressBarSizePercent
-        binding.seekAddressBarSize.progress = barSize - 50
+        val barSize = prefs.elementSizeScalePercent
+        binding.seekAddressBarSize.progress = barSize - 70
         binding.tvAddressBarSizeValue.text = "$barSize%"
         binding.switchGlow.isChecked = prefs.opaqueRimGlowEnabled
         isBindingState = false
@@ -357,9 +357,9 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         binding.seekAddressBarSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (isBindingState) return
-                val clamped = (50 + progress).coerceIn(50, 150)
+                val clamped = (70 + progress).coerceIn(70, 150)
                 binding.tvAddressBarSizeValue.text = "$clamped%"
-                prefs.addressBarSizePercent = clamped
+                prefs.elementSizeScalePercent = clamped
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}

@@ -3238,8 +3238,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         uc.tvCapsuleReloadLabel.visibility = vis
         uc.tvCapsuleMenuLabel.visibility = vis
 
-        // M45: capsule circles/icons also follow the dedicated Address bar size slider.
-        val tbScale = (prefs.toolbarButtonDp / 33.6f) * (prefs.addressBarSizePercent / 100f)
+        // M47: bar & elements share the same Element size value (single slider).
+        val tbScale = prefs.toolbarButtonDp / 33.6f
         val circleSize = (33.6f * density * tbScale).roundToInt().coerceAtLeast(1)
         val circleCompactH = if (show) (27.3f * density * tbScale).roundToInt().coerceAtLeast(1) else circleSize
         listOf(

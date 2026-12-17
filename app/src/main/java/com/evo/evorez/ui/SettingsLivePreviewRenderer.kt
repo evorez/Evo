@@ -158,7 +158,7 @@ object SettingsLivePreviewRenderer {
         }
 
         // M45: preview follows the Address bar size slider.
-        val previewBarScale = prefs.addressBarSizePercent / 100f
+        val previewBarScale = prefs.elementSizeScalePercent / 100f
         preview.previewAddressRow.layoutParams?.let { lpRow ->
             val h = (34f * density * previewBarScale).roundToInt().coerceAtLeast(1)
             if (lpRow.height != h) {

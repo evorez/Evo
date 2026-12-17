@@ -573,17 +573,29 @@ class PrefsManager(context: Context) {
 
     /** M40: ONE master slider (70-150%, default 100) drives address bar, bottom bar, tab chips and toolbar buttons. */
     var elementSizeScalePercent: Int
-        get() = prefs.getInt(KEY_ELEMENT_SIZE_SCALE, 100).coerceIn(70, 150)
-        set(value) = prefs.edit().putInt(KEY_ELEMENT_SIZE_SCALE, value.coerceIn(70, 150)).apply()
+        get() {
+            val raw = prefs.getInt(KEY_ELEMENT_SIZE_SCALE, 100).coerceIn(70, 150)
+            // M47: fold the old separate Address bar size multiplier in once —
+            // bar & elements now share this single value.
+            if (!prefs.getBoolean(KEY_SIZE_FOLD_DONE, false)) {
+                val barMul = prefs.getInt(KEY_ADDRESS_BAR_SIZE, 100).coerceIn(50, 150)
+                val folded = (raw * barMul / 100f).roundToInt().coerceIn(70, 150)
+                prefs.edit()
+                    .putInt(KEY_ELEMENT_SIZE_SCALE, folded)
+                    .putBoolean(KEY_SIZE_FOLD_DONE, true)
+                    .apply()
+                return folded
+            }
+            return raw
+        }
+        set(value) = prefs.edit()
+            .putInt(KEY_ELEMENT_SIZE_SCALE, value.coerceIn(70, 150))
+            .putBoolean(KEY_SIZE_FOLD_DONE, true)
+            .apply()
 
-    /** M44: dedicated address-bar size slider (50-150%, 100 = neutral). */
-    var addressBarSizePercent: Int
-        get() = prefs.getInt(KEY_ADDRESS_BAR_SIZE, 100).coerceIn(50, 150)
-        set(value) = prefs.edit().putInt(KEY_ADDRESS_BAR_SIZE, value.coerceIn(50, 150)).apply()
-
-    /** Master slider x dedicated bar-size slider: 42dp at 100%x100%, clamped 28-90. */
+    /** M47: bar height follows the single Element size slider (42dp at 100%), clamped 28-90. */
     var addressBarHeightDp: Float
-        get() = (42f * elementSizeScalePercent / 100f * addressBarSizePercent / 100f).coerceIn(28f, 90f)
+        get() = (42f * elementSizeScalePercent / 100f).coerceIn(28f, 90f)
         set(value) = prefs.edit().putFloat(KEY_ADDRESS_BAR_HEIGHT, value.coerceIn(28f, 90f)).apply()
 
     /** Bottom bar follows the master slider exactly like the address bar. */
@@ -1814,6 +1826,7 @@ class PrefsManager(context: Context) {
         private const val KEY_TRANSPARENCY_300_DONE = "transparency_300_done"
         private const val KEY_ADDRESS_BAR_HEIGHT = "address_bar_height_dp"
         private const val KEY_ADDRESS_BAR_SIZE = "address_bar_size_percent"
+        private const val KEY_SIZE_FOLD_DONE = "element_size_fold_done"
         private const val KEY_BOTTOM_BAR_HEIGHT = "bottom_bar_height_dp"
         private const val KEY_TAB_BAR_CHIP_SCALE = "tab_bar_chip_scale_percent"
         private const val KEY_TOOLBAR_BUTTON_SIZE = "toolbar_button_size_dp"

@@ -548,7 +548,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:tag="secondary"
-                        android:text="Shrink or grow the address bar independently."
+                        android:text="Same as Element size — bar and its elements move together."
                         android:textSize="12sp" />
 
                     <SeekBar
@@ -556,8 +556,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:max="100"
-                        android:progress="50" />
+                        android:max="80"
+                        android:progress="30" />
                 </LinearLayout>
 
                 <LinearLayout
