@@ -201,24 +201,13 @@
             android:orientation="vertical">
 
             <LinearLayout
-                android:id="@+id/previewToolbarSurface"
+                android:id="@+id/previewChromeRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
-                android:orientation="vertical"
-                android:paddingStart="6dp"
-                android:paddingTop="5dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="5dp">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <!-- Primary address row: [6] [Share] [Search or enter URL] [Reload] [3-Dots] -->
-                <LinearLayout
-                    android:id="@+id/previewAddressRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="34dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
+                <!-- M45: tabs & 3-dots as separate bubbles outside the pill -->
                     <FrameLayout
                         android:id="@+id/previewTabsChipBg"
                         android:layout_width="30dp"
@@ -244,6 +233,28 @@
                             android:textSize="8sp"
                             android:textStyle="bold" />
                     </FrameLayout>
+
+            <LinearLayout
+                android:id="@+id/previewToolbarSurface"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingStart="6dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="5dp">
+
+                <!-- Primary address row: [6] [Share] [Search or enter URL] [Reload] [3-Dots] -->
+                <LinearLayout
+                    android:id="@+id/previewAddressRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="34dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+
 
                     <FrameLayout
                         android:id="@+id/previewShareChipBg"
@@ -306,19 +317,7 @@
                             android:src="@drawable/ic_refresh" />
                     </FrameLayout>
 
-                    <FrameLayout
-                        android:id="@+id/previewMenuChipBg"
-                        android:layout_width="30dp"
-                        android:layout_height="30dp">
 
-                        <ImageView
-                            android:id="@+id/previewMenuIcon"
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_more_horiz" />
-                    </FrameLayout>
                 </LinearLayout>
 
                 <!-- Optional secondary nav row for 2-Row Bottom layout -->
@@ -456,6 +455,22 @@
                     android:layout_marginTop="5dp"
                     android:alpha="0.38"
                     android:visibility="gone" />
+            </LinearLayout>
+
+                    <FrameLayout
+                        android:id="@+id/previewMenuChipBg"
+                        android:layout_width="30dp"
+                        android:layout_height="30dp">
+
+                        <ImageView
+                            android:id="@+id/previewMenuIcon"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_more_horiz" />
+                    </FrameLayout>
+
             </LinearLayout>
         </LinearLayout>
 

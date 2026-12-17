@@ -3238,7 +3238,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         uc.tvCapsuleReloadLabel.visibility = vis
         uc.tvCapsuleMenuLabel.visibility = vis
 
-        val tbScale = prefs.toolbarButtonDp / 33.6f
+        // M45: capsule circles/icons also follow the dedicated Address bar size slider.
+        val tbScale = (prefs.toolbarButtonDp / 33.6f) * (prefs.addressBarSizePercent / 100f)
         val circleSize = (33.6f * density * tbScale).roundToInt().coerceAtLeast(1)
         val circleCompactH = if (show) (27.3f * density * tbScale).roundToInt().coerceAtLeast(1) else circleSize
         listOf(
@@ -3252,6 +3253,22 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     lp.width = circleSize
                     lp.height = circleCompactH
                     circleBg.layoutParams = lp
+                }
+            }
+        }
+
+        // M45: icons scale with the bar size so elements grow with the slider.
+        val capsuleIconSize = (22f * density * tbScale).roundToInt().coerceAtLeast(1)
+        listOf(
+            uc.ivCapsuleTabsIcon, uc.ivCapsuleShareIcon,
+            uc.ivCapsuleReloadIcon, uc.ivCapsuleMenuIcon,
+            binding.ivCompactTabsIcon, binding.ivCompactMenuIcon
+        ).forEach { icon ->
+            icon.layoutParams?.let { lp ->
+                if (lp.width != capsuleIconSize || lp.height != capsuleIconSize) {
+                    lp.width = capsuleIconSize
+                    lp.height = capsuleIconSize
+                    icon.layoutParams = lp
                 }
             }
         }
@@ -3412,7 +3429,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillBottomPad = 0
-                val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && !hideOmniboxForHome) || editing
+                // M45: tabs & 3-dots live in the outer bubble pills (shown except while editing).
+                val hideSidePills = editing
                 toolbarLp?.let {
                     it.width = compactToolbarWidthPx
                     it.height = maximizedBarEnvelopeHeightPx(layoutMode)
@@ -3438,7 +3456,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.blurExpandedNavRow.visibility = View.GONE
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
-                    AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing && !hideOmniboxForHome -> 0
+                    // M45: side bubbles need edge breathing room in unified mode too.
                     else -> sideChromePad
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
@@ -3557,7 +3575,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
-                    AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing -> 0
+                    // M45: side bubbles need edge breathing room in unified mode too.
                     else -> sideChromePad
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
@@ -3602,7 +3620,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 val editing = isEditingNow
                 val pillHeight = basePillHeightPx
                 val pillTopPad = 0
-                val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && !hideOmniboxForHome) || editing
+                // M45: tabs & 3-dots live in the outer bubble pills (shown except while editing).
+                val hideSidePills = editing
                 val maxTopBarH = topMaximizedBarHeightPx()
                 // Lock the top bar container height to the maximized envelope and bottom-anchor
                 // blurFlushBarSurface + evoBottomChrome inside it so minimal/morphing/maximized
@@ -3632,7 +3651,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.blurExpandedNavRow.visibility = View.GONE
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
-                    AddressBarMorphController.UNIFIED_CAPSULE_BAR && !editing && !hideOmniboxForHome -> 0
+                    // M45: side bubbles need edge breathing room in unified mode too.
                     else -> sideChromePad
                 }
                 binding.evoBottomChrome.setPadding(chromePad, 0, chromePad, 0)
@@ -4028,7 +4047,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         borderMode: FrostedBackdropView.BorderMode = FrostedBackdropView.BorderMode.ALL,
         accentTintColor: Int? = null,
         forceLiquidGlass: Boolean? = null,
-        isSheetSurface: Boolean = false
+        isSheetSurface: Boolean = false,
+        keepRefractionFloor: Boolean = false
     ) {
         val allowLiquid = !prefs.liteModeEnabled && style != PrefsManager.SurfaceStyle.OPAQUE
         // M43: transparency >= 150 (of 300) forces liquid glass; blur fades to 0 at 300.
@@ -4107,12 +4127,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isSheetSurface -> maxOf(blurRadiusDp, 22f)
             else -> 9.5f
         }
-        // M44: magnifying glass — at full clarity keep a whisper of blur so the
-        // refraction (bend) shader stays alive; scrim+tint are already 0 there.
-        val effectiveBlurDp = if (useLiquidGlass) {
-            (baseBlurDp * (1f - transparency01)).coerceAtLeast(1.5f)
+        // M44/M45: bar keeps a 1.5dp floor so the refraction (bend) shader stays
+        // alive at full clarity; every other surface goes fully clear at 300.
+        val scaledBlurDp = baseBlurDp * (1f - transparency01)
+        val effectiveBlurDp = if (useLiquidGlass && keepRefractionFloor) {
+            scaledBlurDp.coerceAtLeast(1.5f)
         } else {
-            baseBlurDp * (1f - transparency01)
+            scaledBlurDp
         }
         val isOpaqueMode = style == PrefsManager.SurfaceStyle.OPAQUE || useOpaqueFallback
         val useOpaqueInnerGlow = isOpaqueMode && prefs.opaqueRimGlowEnabled
@@ -4183,7 +4204,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun applyVisualTheme() {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
-        val blurEnabled = EvoThemeTokens.isLiquidGlass(prefs) && EvoGlassHelper.canUseRealBlur(this, prefs)
+        // M45: full transparency (300) = water clear — icon chips & search cards lose blur too.
+        val blurEnabled = EvoThemeTokens.isLiquidGlass(prefs) && EvoGlassHelper.canUseRealBlur(this, prefs) &&
+            prefs.evoBlurTransparency.coerceIn(0, 300) < 300
         val winBg = window.decorView.background
 
         val bg = when {
@@ -4834,7 +4857,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 bottomCornerRadiusDp = dockBottomCornerDp,
                 borderMode = dockBorderMode,
                 accentTintColor = accentTint,
-                forceLiquidGlass = useLiquidSearchBar
+                forceLiquidGlass = useLiquidSearchBar,
+                keepRefractionFloor = true
             )
             EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, 0f, isDark = dark)
             binding.evoToolbarContainer.configureLightOuterGlow(
@@ -4888,7 +4912,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 bottomCornerRadiusDp = 999f,
                 borderMode = FrostedBackdropView.BorderMode.ALL,
                 accentTintColor = accentTint,
-                forceLiquidGlass = useLiquidSearchBar
+                forceLiquidGlass = useLiquidSearchBar,
+                keepRefractionFloor = true
             )
             EvoGlassHelper.applySoftShadow(pill, if (dark && useLiquidSearchBar) 4f else 0f, isDark = dark)
         }
@@ -5047,7 +5072,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val sideChromePad = (8f * density).roundToInt()
 
         if (!isTwoRowBottom) {
-            val hideSidePills = (AddressBarMorphController.UNIFIED_CAPSULE_BAR && !hideOmnibox) || isEditingNow
+            val hideSidePills = isEditingNow
             val desiredSideVis = if (hideSidePills) View.GONE else View.VISIBLE
             if (binding.blurTabsPill.visibility != desiredSideVis) {
                 binding.blurTabsPill.visibility = desiredSideVis
@@ -15119,17 +15144,20 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS -> {
                 val palette = liquidGlassPalette(isDark, isIncognito)
                 val canBlur = palette.blurAllowed && !isFullscreenVideoActive()
+                // M45: tab switcher clears with transparency — 300 = water clear.
+                val switcherT01 = prefs.evoBlurTransparency.coerceIn(0, 300) / 300f
+                val switcherRadiusDp = 25f * (1f - switcherT01)
                 EvoGlassHelper.applyBlurSurface(
                     blurView = binding.tabSwitcherOverlay,
                     target = binding.browserBlurTarget,
                     windowBackground = winBg,
                     isDark = isDark,
                     cornerDp = 0f,
-                    blurEnabled = canBlur,
+                    blurEnabled = canBlur && switcherRadiusDp > 0.5f,
                     isIncognito = isIncognito,
                     borderAlpha = 0,
                     shadowDp = 0f,
-                    blurRadiusDp = 25f
+                    blurRadiusDp = switcherRadiusDp
                 )
                 if (canBlur) {
                     binding.tabSwitcherOverlay.setOverlayColor(palette.liveTintColor)

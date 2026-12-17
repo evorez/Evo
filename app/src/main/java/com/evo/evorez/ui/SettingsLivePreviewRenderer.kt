@@ -138,21 +138,46 @@ object SettingsLivePreviewRenderer {
         val swapped = prefs.swapTabsAndMenu
         val leftChip = if (swapped) preview.previewMenuChipBg else preview.previewTabsChipBg
         val rightChip = if (swapped) preview.previewTabsChipBg else preview.previewMenuChipBg
-        if (preview.previewAddressRow.getChildAt(0) !== leftChip) {
-            preview.previewAddressRow.removeView(preview.previewTabsChipBg)
-            preview.previewAddressRow.removeView(preview.previewMenuChipBg)
+        // M45: tabs & 3-dots sit OUTSIDE the pill as separate bubble chips (real bar parity).
+        val chromeRow = preview.previewChromeRow
+        if (chromeRow.getChildAt(0) !== leftChip) {
+            (leftChip.parent as? ViewGroup)?.removeView(leftChip)
+            (rightChip.parent as? ViewGroup)?.removeView(rightChip)
             (leftChip.layoutParams as? LinearLayout.LayoutParams)?.let { lpChip ->
                 lpChip.marginStart = 0
-                lpChip.marginEnd = (4f * density).roundToInt()
+                lpChip.marginEnd = (5f * density).roundToInt()
                 leftChip.layoutParams = lpChip
             }
             (rightChip.layoutParams as? LinearLayout.LayoutParams)?.let { lpChip ->
-                lpChip.marginStart = 0
+                lpChip.marginStart = (5f * density).roundToInt()
                 lpChip.marginEnd = 0
                 rightChip.layoutParams = lpChip
             }
-            preview.previewAddressRow.addView(leftChip, 0)
-            preview.previewAddressRow.addView(rightChip)
+            chromeRow.addView(leftChip, 0)
+            chromeRow.addView(rightChip)
+        }
+
+        // M45: preview follows the Address bar size slider.
+        val previewBarScale = prefs.addressBarSizePercent / 100f
+        preview.previewAddressRow.layoutParams?.let { lpRow ->
+            val h = (34f * density * previewBarScale).roundToInt().coerceAtLeast(1)
+            if (lpRow.height != h) {
+                lpRow.height = h
+                preview.previewAddressRow.layoutParams = lpRow
+            }
+        }
+        listOf(
+            preview.previewTabsChipBg, preview.previewShareChipBg,
+            preview.previewReloadChipBg, preview.previewMenuChipBg
+        ).forEach { chip ->
+            chip.layoutParams?.let { lp ->
+                val s = (30f * density * previewBarScale).roundToInt().coerceAtLeast(1)
+                if (lp.width != s || lp.height != s) {
+                    lp.width = s
+                    lp.height = s
+                    chip.layoutParams = lp
+                }
+            }
         }
         val navFirst = if (swapped) preview.previewNavMenuItem else preview.previewNavTabsItem
         val navLast = if (swapped) preview.previewNavTabsItem else preview.previewNavMenuItem
