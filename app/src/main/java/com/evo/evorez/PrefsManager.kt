@@ -576,10 +576,15 @@ class PrefsManager(context: Context) {
         get() = prefs.getInt(KEY_ELEMENT_SIZE_SCALE, 100).coerceIn(70, 150)
         set(value) = prefs.edit().putInt(KEY_ELEMENT_SIZE_SCALE, value.coerceIn(70, 150)).apply()
 
-    /** Derived from the master slider: 42dp at 100% (vc8502 default bar), clamped 36-72. */
+    /** M44: dedicated address-bar size slider (50-150%, 100 = neutral). */
+    var addressBarSizePercent: Int
+        get() = prefs.getInt(KEY_ADDRESS_BAR_SIZE, 100).coerceIn(50, 150)
+        set(value) = prefs.edit().putInt(KEY_ADDRESS_BAR_SIZE, value.coerceIn(50, 150)).apply()
+
+    /** Master slider x dedicated bar-size slider: 42dp at 100%x100%, clamped 28-90. */
     var addressBarHeightDp: Float
-        get() = (42f * elementSizeScalePercent / 100f).coerceIn(36f, 72f)
-        set(value) = prefs.edit().putFloat(KEY_ADDRESS_BAR_HEIGHT, value.coerceIn(36f, 72f)).apply()
+        get() = (42f * elementSizeScalePercent / 100f * addressBarSizePercent / 100f).coerceIn(28f, 90f)
+        set(value) = prefs.edit().putFloat(KEY_ADDRESS_BAR_HEIGHT, value.coerceIn(28f, 90f)).apply()
 
     /** Bottom bar follows the master slider exactly like the address bar. */
     var bottomBarHeightDp: Float
@@ -1808,6 +1813,7 @@ class PrefsManager(context: Context) {
         private const val KEY_TRANSPARENCY_X10_DONE = "transparency_x10_done"
         private const val KEY_TRANSPARENCY_300_DONE = "transparency_300_done"
         private const val KEY_ADDRESS_BAR_HEIGHT = "address_bar_height_dp"
+        private const val KEY_ADDRESS_BAR_SIZE = "address_bar_size_percent"
         private const val KEY_BOTTOM_BAR_HEIGHT = "bottom_bar_height_dp"
         private const val KEY_TAB_BAR_CHIP_SCALE = "tab_bar_chip_scale_percent"
         private const val KEY_TOOLBAR_BUTTON_SIZE = "toolbar_button_size_dp"

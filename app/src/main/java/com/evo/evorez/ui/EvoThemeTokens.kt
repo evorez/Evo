@@ -98,6 +98,9 @@ object EvoThemeTokens {
         val blurAllowed = EvoGlassHelper.isBlurAllowed(context, prefs)
         val glowEnabled = prefs.opaqueRimGlowEnabled
         val tintAlpha = blurTintAlpha(prefs)
+        // M44: scrim fades with transparency — 300 = fully clear magnifying glass.
+        val frost = 1f - (prefs.evoBlurTransparency.coerceIn(0, 300) / 300f)
+        fun scrimA(base: Int): Int = (base * frost).roundToInt().coerceIn(0, 255)
         val rim = rimColor(isDark)
         val specTop = if (!glowEnabled) {
             Color.TRANSPARENT
@@ -123,7 +126,7 @@ object EvoThemeTokens {
         return when {
             isIncognito && isDark -> GlassSurfacePalette(
                 scrimColor = Color.argb(
-                    if (blurAllowed) DARK_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA,
+                    scrimA(if (blurAllowed) DARK_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA),
                     0x1A, 0x14, 0x2A
                 ),
                 liveTintColor = Color.argb(tintAlpha, 0x1D, 0x16, 0x30),
@@ -139,7 +142,7 @@ object EvoThemeTokens {
             )
             isIncognito && !isDark -> GlassSurfacePalette(
                 scrimColor = Color.argb(
-                    if (blurAllowed) LIGHT_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA,
+                    scrimA(if (blurAllowed) LIGHT_INCOGNITO_BLUR_ALPHA else FALLBACK_SCRIM_ALPHA),
                     0xEE, 0xEC, 0xF8
                 ),
                 liveTintColor = Color.argb(tintAlpha, 0xEE, 0xEA, 0xFA),
@@ -155,9 +158,9 @@ object EvoThemeTokens {
             )
             isDark -> GlassSurfacePalette(
                 scrimColor = if (blurAllowed) {
-                    Color.argb(BLUR_SCRIM_ALPHA, 0x18, 0x18, 0x1C)
+                    Color.argb(scrimA(BLUR_SCRIM_ALPHA), 0x18, 0x18, 0x1C)
                 } else {
-                    Color.argb(FALLBACK_SCRIM_ALPHA, 0x1C, 0x1C, 0x1E)
+                    Color.argb(scrimA(FALLBACK_SCRIM_ALPHA), 0x1C, 0x1C, 0x1E)
                 },
                 liveTintColor = Color.argb(tintAlpha, 0x16, 0x16, 0x1C),
                 sheetLiveTintColor = Color.argb(tintAlpha, 0x18, 0x18, 0x1E),
@@ -172,7 +175,7 @@ object EvoThemeTokens {
             )
             else -> GlassSurfacePalette(
                 scrimColor = Color.argb(
-                    if (blurAllowed) BLUR_SCRIM_ALPHA else FALLBACK_SCRIM_ALPHA,
+                    scrimA(if (blurAllowed) BLUR_SCRIM_ALPHA else FALLBACK_SCRIM_ALPHA),
                     0xFF, 0xFF, 0xFF
                 ),
                 liveTintColor = Color.argb(tintAlpha, 0xFF, 0xFF, 0xFF),

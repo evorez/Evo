@@ -3294,8 +3294,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val edgeMargin = barVerticalGapPx(layoutMode)
         val bottomToolbarMargin = bottomToolbarGapPx()
         val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
-        // M42: floating keeps elements separate — tabs & menu live in the outer pills.
-        val internalClusterVis = if (!isDockStyle && !isEditingNow) View.GONE else View.VISIBLE
+        // M44: tabs & 3-dots circles stay OFF the bar in every style — outer pills carry them.
+        val internalClusterVis = if (!isEditingNow) View.GONE else View.VISIBLE
         if (binding.unifiedCapsuleContent.btnCapsuleTabs.visibility != internalClusterVis) {
             binding.unifiedCapsuleContent.btnCapsuleTabs.visibility = internalClusterVis
         }
@@ -3988,16 +3988,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             return
         }
         val blurTransparency01 = prefs.evoBlurTransparency.coerceIn(0, 300) / 300f
+        val baseBlurViewRadius = if (useLiquid) 25f else 22f
+        val scaledBlurViewRadius = baseBlurViewRadius * (1f - blurTransparency01)
         EvoGlassHelper.applyBlurSurface(
             blurView = blurView,
             target = target,
             windowBackground = windowBackground,
             isDark = isDark,
             cornerDp = cornerDp,
-            blurEnabled = useLiquid && blurEnabled && blurTransparency01 < 0.999f,
+            blurEnabled = useLiquid && blurEnabled,
             isIncognito = isIncognito,
             shadowDp = shadowDp,
-            blurRadiusDp = (if (useLiquid) 25f else 22f) * (1f - blurTransparency01)
+            // M44: floor keeps the refraction bend alive at full clarity.
+            blurRadiusDp = if (useLiquid) scaledBlurViewRadius.coerceAtLeast(1.5f) else scaledBlurViewRadius
         )
         if (!useLiquid) return
         val palette = liquidGlassPalette(isDark, isIncognito)
@@ -4104,7 +4107,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isSheetSurface -> maxOf(blurRadiusDp, 22f)
             else -> 9.5f
         }
-        val effectiveBlurDp = baseBlurDp * (1f - transparency01)
+        // M44: magnifying glass — at full clarity keep a whisper of blur so the
+        // refraction (bend) shader stays alive; scrim+tint are already 0 there.
+        val effectiveBlurDp = if (useLiquidGlass) {
+            (baseBlurDp * (1f - transparency01)).coerceAtLeast(1.5f)
+        } else {
+            baseBlurDp * (1f - transparency01)
+        }
         val isOpaqueMode = style == PrefsManager.SurfaceStyle.OPAQUE || useOpaqueFallback
         val useOpaqueInnerGlow = isOpaqueMode && prefs.opaqueRimGlowEnabled
         val opaqueSpec = if (useOpaqueInnerGlow) {
