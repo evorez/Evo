@@ -7994,6 +7994,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun captureTabThumbnail(tab: BrowserTab) {
         val wv = tab.webView ?: return
         if (tab.isHome || wv.width <= 0 || wv.height <= 0) return
+        if (!wv.isAttachedToWindow) return
         try {
             val targetW = 300
             val targetH = ((targetW.toFloat() / wv.width) * wv.height)
@@ -8146,13 +8147,18 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val targetTab = tabs[index]
         activeTab()?.let { prev ->
             if (prev !== targetTab && !prev.isHome && prev.webView != null) {
-                captureTabThumbnail(prev)
+                // M49: skip the redundant WebView draw() here — the switcher
+                // refreshes thumbnails on next open; manual draw on a background
+                // WebView was the top native-crash suspect on tab-card taps
+                // (silent SIGSEGV, no Java dialog).
                 val bgAllowed = if (::mediaSettings.isInitialized) {
                     mediaSettings.isBackgroundPlaybackAllowedForHost(prev.currentHost)
                 } else {
                     prefs.backgroundAudioEnabled
                 }
-                if (!bgAllowed && prev !== customVideoOwnerTab) {
+                if (!bgAllowed && prev !== customVideoOwnerTab &&
+                    prev.webView?.isAttachedToWindow == true
+                ) {
                     VideoJsBridge.pauseAll(prev.webView, caller = "BrowserActivity.switchToTab")
                 }
             }
