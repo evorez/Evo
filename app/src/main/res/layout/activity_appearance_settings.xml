@@ -530,7 +530,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
-                            android:text="Address bar size"
+                            android:text="Address bar &amp; elements size"
                             android:textSize="15sp" />
 
                         <TextView
@@ -548,7 +548,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:tag="secondary"
-                        android:text="Same as Element size — bar and its elements move together."
+                        android:text="One slider for the bar, its icons, toolbar buttons and tab chips."
                         android:textSize="12sp" />
 
                     <SeekBar
