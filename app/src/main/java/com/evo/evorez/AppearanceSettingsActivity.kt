@@ -278,6 +278,9 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
+        binding.btnGlassStudio.setOnClickListener {
+            startActivity(android.content.Intent(this, GlassStudioActivity::class.java))
+        }
         binding.btnBack.setOnClickListener { finish() }
 
         binding.toggleTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->

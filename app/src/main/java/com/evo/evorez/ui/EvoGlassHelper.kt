@@ -1,5 +1,7 @@
 package com.evo.evorez.ui
 
+import com.evo.evorez.glass.GlassEngine
+
 import android.app.ActivityManager
 import android.content.Context
 import android.content.res.ColorStateList
@@ -72,9 +74,9 @@ object EvoGlassHelper {
     }
 
     fun isBlurAllowed(context: Context, prefs: PrefsManager = PrefsManager(context)): Boolean {
-        // M53: blur & everything related to it removed globally — every surface
-        // falls back to its maintained non-blur fill (glass/opaque drawables).
-        return false
+        // UI-X1 (M54): the Liquid Glass Studio engine owns this switch again.
+        // Defaults reproduce the M53 blur-off behaviour until the user opts in.
+        return GlassEngine(context).effectiveBlurEnabled()
     }
 
     fun canUseRealBlur(context: Context, prefs: PrefsManager): Boolean {
@@ -770,8 +772,11 @@ object EvoGlassHelper {
         blurRadiusDp: Float = BLUR_RADIUS_DP
     ) {
         val context = blurView.context
+        // UI-X1: Glass Studio owns radius + corner for every blur surface.
+        val engine = GlassEngine(context)
         val effectiveBlurEnabled = blurEnabled && isBlurAllowed(context)
-        val clampedRadius = blurRadiusDp.coerceIn(4f, 25f)
+        val clampedRadius = engine.blurRadiusDp().coerceIn(4f, 25f)
+        val cornerDpEff = engine.corner(cornerDp)
         if (effectiveBlurEnabled) {
             val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
             if (!alreadySetup) {
@@ -790,7 +795,7 @@ object EvoGlassHelper {
             blurView.background = makeBlurOutlineDrawable(
                 context = context,
                 isDark = isDark,
-                cornerDp = cornerDp,
+                cornerDp = cornerDpEff,
                 accentColor = accentColor,
                 borderAlpha = borderAlpha,
                 leftCornersOnly = leftCornersOnly,
@@ -803,7 +808,7 @@ object EvoGlassHelper {
             blurView.background = makeGlassSurface(
                 context = context,
                 isDark = isDark,
-                cornerDp = cornerDp,
+                cornerDp = cornerDpEff,
                 accentColor = accentColor,
                 borderAlpha = borderAlpha,
                 isIncognito = isIncognito,
@@ -813,7 +818,7 @@ object EvoGlassHelper {
         }
 
         if (topCornersOnly && cornerDp > 0f) {
-            val radiusPx = (cornerDp * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            val radiusPx = (cornerDpEff * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
             blurView.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     if (view.width > 0 && view.height > 0) {
@@ -822,7 +827,7 @@ object EvoGlassHelper {
                 }
             }
         } else if (leftCornersOnly && cornerDp > 0f) {
-            val radiusPx = (cornerDp * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            val radiusPx = (cornerDpEff * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
             blurView.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     if (view.width > 0 && view.height > 0) {
@@ -1043,7 +1048,10 @@ object EvoGlassHelper {
         bottomCornerDp: Float = cornerDp
     ) {
         val context = blurView.context
+        // UI-X1: Glass Studio drives live-blur radius + bar corner live.
+        val engine = GlassEngine(context)
         val blurAllowed = isBlurAllowed(context)
+        val cornerDpEff = engine.corner(cornerDp)
         val liteMode = PrefsManager(context).liteModeEnabled
         val effectiveMode = when {
             liteMode -> PrefsManager.GlassBarMode.OFF
@@ -1058,7 +1066,7 @@ object EvoGlassHelper {
                     val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
                     if (!alreadySetup) {
                         val facade = blurView.setupWith(target, 2f, false)
-                            .setBlurRadius(25f)
+                            .setBlurRadius(engine.blurRadiusDp())
                             .setBlurAutoUpdate(true)
                         if (windowBackground != null) {
                             facade.setFrameClearDrawable(windowBackground)
@@ -1067,7 +1075,7 @@ object EvoGlassHelper {
                     }
                     blurView.setBlurAutoUpdate(true)
                     blurView.setBlurEnabled(true)
-                    blurView.setBlurRadius(25f)
+                    blurView.setBlurRadius(engine.blurRadiusDp())
                     blurView.setOverlayColor(Color.TRANSPARENT)
                 } else {
                     if (blurView.getTag(R.id.tag_blur_initialized) == true) {
@@ -1078,7 +1086,7 @@ object EvoGlassHelper {
                 blurView.background = makeLiquidGlassDrawable(
                     context = context,
                     isDark = isDark,
-                    cornerDp = cornerDp,
+                    cornerDp = cornerDpEff,
                     isIncognito = isIncognito,
                     accentColor = accentColor,
                     isAccentSideButton = isAccentSideButton,
@@ -1095,7 +1103,7 @@ object EvoGlassHelper {
                 blurView.background = makeSolidBarDrawable(
                     context = context,
                     isDark = isDark,
-                    cornerDp = cornerDp,
+                    cornerDp = cornerDpEff,
                     isIncognito = isIncognito,
                     accentColor = accentColor,
                     isAccentSideButton = isAccentSideButton,
@@ -1158,6 +1166,8 @@ object EvoGlassHelper {
         bottomCornerDp: Float = 0f
     ) {
         val context = blurView.context
+        // UI-X1: Glass Studio drives live-blur radius for the flush dock bar.
+        val engine = GlassEngine(context)
         val blurAllowed = isBlurAllowed(context)
         val liteMode = PrefsManager(context).liteModeEnabled
         val effectiveMode = when {
@@ -1201,7 +1211,7 @@ object EvoGlassHelper {
             val alreadySetup = blurView.getTag(R.id.tag_blur_initialized) == true
             if (!alreadySetup) {
                 val facade = blurView.setupWith(target, 2f, false)
-                    .setBlurRadius(25f)
+                    .setBlurRadius(engine.blurRadiusDp())
                     .setBlurAutoUpdate(true)
                 if (windowBackground != null) {
                     facade.setFrameClearDrawable(windowBackground)
@@ -1210,7 +1220,7 @@ object EvoGlassHelper {
             }
             blurView.setBlurAutoUpdate(true)
             blurView.setBlurEnabled(true)
-            blurView.setBlurRadius(25f)
+            blurView.setBlurRadius(engine.blurRadiusDp())
             blurView.setOverlayColor(Color.TRANSPARENT)
         } else {
             if (blurView.getTag(R.id.tag_blur_initialized) == true) {

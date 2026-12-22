@@ -37,6 +37,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import com.evo.evorez.databinding.ItemFavoriteSquircleBinding
+import com.evo.evorez.glass.GlassEngine
 import android.media.AudioManager
 import android.net.Uri
 import android.net.http.SslError
@@ -3257,7 +3258,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         uc.tvCapsuleMenuLabel.visibility = vis
 
         // M47: bar & elements share the same Element size value (single slider).
-        val tbScale = prefs.toolbarButtonDp / 33.6f
+        val tbScale = (prefs.toolbarButtonDp / 33.6f) * GlassEngine(this).iconScale
         val circleSize = (33.6f * density * tbScale).roundToInt().coerceAtLeast(1)
         val circleCompactH = if (show) (27.3f * density * tbScale).roundToInt().coerceAtLeast(1) else circleSize
         listOf(
@@ -3327,7 +3328,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun applyToolbarLayout() {
         applyToolbarLabels()
         // M40: master element-size slider drives the bar height.
-        AddressBarMorphController.runtimeMaximizedHeightDp = prefs.addressBarHeightDp
+        AddressBarMorphController.runtimeMaximizedHeightDp =
+            GlassEngine(this).pillHeightDp.takeIf { it > 0f } ?: prefs.addressBarHeightDp
         val density = resources.displayMetrics.density
         val topInset = lastInsetTopPx
         val bottomPad = lastInsetBottomPx
@@ -3351,7 +3353,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         val screenWidthPx = binding.browserFrameWrapper.width.takeIf { it > 0 }
             ?: resources.displayMetrics.widthPixels
-        val floatingHorizontalMarginPx = (14f * density).roundToInt()
+        val floatingHorizontalMarginPx =
+            ((GlassEngine(this).hMarginDp.takeIf { it > 0f } ?: 14f) * density).roundToInt()
         val safeHorizontalReserve = maxOf(lastInsetLeftPx, lastInsetRightPx) * 2 + floatingHorizontalMarginPx * 2
         val maxSafeToolbarWidth = (screenWidthPx - safeHorizontalReserve)
             .coerceAtLeast((220f * density).roundToInt())
@@ -15200,7 +15203,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     blurRadiusDp = switcherRadiusDp
                 )
                 if (canBlur && switcherRadiusDp > 0.5f) {
-                    binding.tabSwitcherOverlay.setOverlayColor(palette.liveTintColor)
+                    binding.tabSwitcherOverlay.setOverlayColor(GlassEngine(this).tint(palette.liveTintColor))
                     binding.tabSwitcherScrim.setBackgroundColor(Color.TRANSPARENT)
                 } else if (canBlur) {
                     // M52: water-clear (radius ~0) — no tint over the no-blur glass fill.

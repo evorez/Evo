@@ -1,5 +1,7 @@
 package com.evo.evorez.ui
 
+import com.evo.evorez.glass.GlassEngine
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -404,6 +406,9 @@ class FrostedBackdropView @JvmOverloads constructor(
         opaqueInnerGlowTopColor: Int = Color.TRANSPARENT,
         opaqueInnerGlowBottomColor: Int = Color.TRANSPARENT
     ) {
+        // UI-X1: Glass Studio drives refraction enable/intensity + saturation.
+        val engine = GlassEngine(context)
+        frostedEffectsEnabled = engine.refractionEnabled
         val oldSource = this.sourceLayout
         if (oldSource != null && oldSource !== source) {
             oldSource.unregisterObserver(this)
@@ -411,7 +416,7 @@ class FrostedBackdropView @JvmOverloads constructor(
         this.sourceLayout = source
         this.blurRequested = blurMode
         this.blurRadiusDp = blurRadiusDp
-        this.saturationBoost = saturationBoost
+        this.saturationBoost = saturationBoost * engine.saturationFactor
         this.tintOverlayColor = tintOverlayColor
         this.fallbackFillColor = fallbackFillColor
         this.windowClearColor = windowClearColor
@@ -422,7 +427,7 @@ class FrostedBackdropView @JvmOverloads constructor(
         this.bottomCornerDp = bottomCornerDp
         this.liquidGlassEnabled = liquidGlassEnabled
         this.refractionBezelDp = refractionBezelDp
-        this.refractionStrengthDp = refractionStrengthDp
+        this.refractionStrengthDp = if (engine.refractionEnabled) refractionStrengthDp * engine.refractionFactor else 0f
         this.dispersionDp = dispersionDp
         this.isDarkTheme = isDarkTheme
         this.isSheetGlass = isSheetGlass
