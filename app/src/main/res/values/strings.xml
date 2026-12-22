@@ -406,7 +406,7 @@
 <string name="returned_to_normal_tab">Returned to Normal Tab</string>
 <string name="opened_private_tab">Opened Private Tab</string>
 <string name="deleted_profile_name">Deleted \"%1$s\"</string>
-<string name="profile_create_failed">Couldn't create the profile. Please try again.</string>
+<string name="profile_create_failed">Could not create the profile. Please try again.</string>
     <string name="enter_a_profile_name">Enter a profile name</string>
 <string name="no_app_installed_to_open_this_link">No app installed to open this link</string>
 <string name="unable_to_open_external_app">Unable to open external app</string>
