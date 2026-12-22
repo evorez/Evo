@@ -568,8 +568,6 @@ class StartPageSettingsActivity : AppCompatActivity() {
         renderAmbientPresetSwatches()
         binding.seekBgDim.progress = prefs.wallpaperDimPercent
         binding.tvBgDimLabel.text = "Background Dim: ${prefs.wallpaperDimPercent}%"
-        binding.seekBgBlur.progress = prefs.wallpaperBlurRadius
-        binding.tvBgBlurLabel.text = "Background Blur: ${prefs.wallpaperBlurRadius}"
         binding.btnRemoveBgWallpaper.visibility =
             if (prefs.homepageBgUri.isNotBlank()) View.VISIBLE else View.GONE
 
@@ -776,20 +774,6 @@ class StartPageSettingsActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
-        binding.seekBgBlur.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val blur = progress.coerceIn(0, 24)
-                binding.tvBgBlurLabel.text = "Background Blur: $blur"
-                if (!isBindingState && fromUser) {
-                    prefs.wallpaperBlurRadius = blur
-                    renderStartPagePreview()
-                }
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
-
         binding.btnRemoveBgWallpaper.setOnClickListener {
             prefs.clearWallpaper(this)
             prefs.homeBackgroundMode = PrefsManager.HomeBackgroundMode.SOLID
@@ -837,7 +821,7 @@ class StartPageSettingsActivity : AppCompatActivity() {
         val bgPath = prefs.homepageBgUri
         if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank()) {
             val dimPercent = prefs.wallpaperDimPercent
-            val blurRadius = prefs.wallpaperBlurRadius
+            val blurRadius = 0 // M53: blur removed
             val key = previewWallpaperCacheKey()
             val applyPreviewWallpaper: (Bitmap?) -> Unit = { bmp ->
                 if (bmp != null) {

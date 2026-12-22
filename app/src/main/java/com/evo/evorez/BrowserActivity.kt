@@ -5520,7 +5520,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val bgPath = prefs.homepageBgUri
         if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank() && !isIncognito) {
             val dimPercent = prefs.wallpaperDimPercent
-            val blurRadiusDp = if (prefs.liteModeEnabled) 0 else prefs.wallpaperBlurRadius
+            val blurRadiusDp = 0 // M53: blur removed
             val softwareBlurKey = if (!prefs.liteModeEnabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) blurRadiusDp else 0
             val cacheKey = wallpaperCacheKey()
             val dm = resources.displayMetrics

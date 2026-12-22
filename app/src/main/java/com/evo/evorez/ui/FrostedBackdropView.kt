@@ -47,6 +47,8 @@ class FrostedBackdropView @JvmOverloads constructor(
     private class Api31Renderer {
         val blurNode = RenderNode("EvoFrostedSurface")
         var isRecording = false
+        // M53: blur & refraction removed globally — effect nodes stay null.
+        var effectsEnabled: Boolean = false
         var cachedBlurSatEffect: RenderEffect? = null
         var cachedLiquidEffect: RenderEffect? = null
         var lastAppliedEffect: RenderEffect? = null
@@ -795,13 +797,13 @@ class FrostedBackdropView @JvmOverloads constructor(
                                 bNode.endRecording()
                             }
                             // Re-apply effect after position/translation updates so API 31 HWUI never caches stale offsets.
-                            bNode.setRenderEffect(effect)
+                            bNode.setRenderEffect(if (effectsEnabled) effect else null)
                             renderer.lastAppliedEffect = effect
                         } else {
                             bNode.translationX = -offsetX
                             bNode.translationY = -offsetY
                             if (effect !== renderer.lastAppliedEffect) {
-                                bNode.setRenderEffect(effect)
+                                bNode.setRenderEffect(if (effectsEnabled) effect else null)
                                 renderer.lastAppliedEffect = effect
                             }
                         }

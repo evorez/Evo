@@ -72,10 +72,9 @@ object EvoGlassHelper {
     }
 
     fun isBlurAllowed(context: Context, prefs: PrefsManager = PrefsManager(context)): Boolean {
-        return !prefs.liteModeEnabled &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !isLowRamDevice(context) &&
-            !isPowerSaveMode(context)
+        // M53: blur & everything related to it removed globally — every surface
+        // falls back to its maintained non-blur fill (glass/opaque drawables).
+        return false
     }
 
     fun canUseRealBlur(context: Context, prefs: PrefsManager): Boolean {

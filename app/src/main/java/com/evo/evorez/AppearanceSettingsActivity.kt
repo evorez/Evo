@@ -26,7 +26,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAppearanceSettingsBinding
     private lateinit var prefs: PrefsManager
     private var isBindingState = false
-    private var isDraggingTransparency = false
 
     private val customFontLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -56,7 +55,7 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     }
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (isFinishing || isDestroyed || isDraggingTransparency) return@OnSharedPreferenceChangeListener
+        if (isFinishing || isDestroyed) return@OnSharedPreferenceChangeListener
         if (key == PrefsManager.KEY_APP_FONT ||
             key == PrefsManager.KEY_CUSTOM_FONT_PATH ||
             key == PrefsManager.KEY_CUSTOM_FONT_NAME
@@ -120,11 +119,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         }
         // Surface Tint works in BOTH Evo Blur AND Opaque modes
         binding.rowGlassTint.visibility = View.VISIBLE
-        val isBlur = prefs.globalSurfaceStyle.isBlurLike()
-        binding.layoutBlurTransparency.visibility = if (isBlur) View.VISIBLE else View.GONE
-        val transparency = prefs.evoBlurTransparency
-        binding.seekBlurTransparency.progress = transparency
-        binding.tvBlurTransparencyValue.text = "$transparency%"
         val barSize = prefs.elementSizeScalePercent
         binding.seekAddressBarSize.progress = barSize - 70
         binding.tvAddressBarSizeValue.text = "$barSize%"
@@ -322,8 +316,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
                 prefs.liteModeEnabled = false
             }
             prefs.globalSurfaceStyle = targetStyle
-            binding.layoutBlurTransparency.visibility =
-                if (targetStyle.isBlurLike()) View.VISIBLE else View.GONE
             applyVisualTheme()
         }
 
@@ -335,24 +327,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             }
             applyVisualTheme()
         }
-
-        binding.seekBlurTransparency.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (isBindingState) return
-                val clamped = progress.coerceIn(0, 300)
-                binding.tvBlurTransparencyValue.text = "$clamped%"
-                prefs.evoBlurTransparency = clamped
-                renderPreview(animated = false)
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {
-                isDraggingTransparency = true
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                isDraggingTransparency = false
-            }
-        })
 
         binding.seekAddressBarSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {

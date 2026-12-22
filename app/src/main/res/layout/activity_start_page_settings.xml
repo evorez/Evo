@@ -1001,23 +1001,6 @@
                         android:max="85"
                         android:progress="40" />
 
-                    <TextView
-                        android:id="@+id/tvBgBlurLabel"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Background Blur: 0"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="13sp" />
-
-                    <SeekBar
-                        android:id="@+id/seekBgBlur"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:max="24"
-                        android:progress="0" />
-
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnRemoveBgWallpaper"
                         style="?attr/materialButtonOutlinedStyle"
