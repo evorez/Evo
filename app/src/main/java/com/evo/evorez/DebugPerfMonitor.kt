@@ -42,9 +42,6 @@ object DebugPerfMonitor {
     @Volatile
     var barHiddenHint: Boolean = false
 
-    @Volatile
-    var blurActiveHint: Boolean = false
-
     private class SampleWindow {
         private val lock = Any()
         private val samples = LongArray(BUFFER_CAP)
@@ -392,8 +389,8 @@ object DebugPerfMonitor {
         val flags = if (ctx != null) {
             val prefs = PrefsManager(ctx)
             "shields=${prefs.adBlockEnabled} cosmetic=${prefs.adBlockCosmeticEnabled} " +
-                "httpsOnly=${prefs.httpsOnlyMode} glass=${prefs.glassBarMode} " +
-                "placement=${prefs.barPlacementMode} barHidden=$barHiddenHint blurActive=$blurActiveHint host=$activeHostHint"
+                "httpsOnly=${prefs.httpsOnlyMode} " +
+                "placement=${prefs.barPlacementMode} barHidden=$barHiddenHint host=$activeHostHint"
         } else {
             "host=$activeHostHint"
         }

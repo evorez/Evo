@@ -86,7 +86,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"
                     android:tag="secondary"
-                    android:text="Disables live blur and heavy visual effects for smoother UI on low-end devices."
+                    android:text="Disables heavy visual effects for smoother UI on low-end devices."
                     android:textSize="12.5sp" />
 
                 <View

@@ -36,7 +36,7 @@ import androidx.core.view.updatePadding
 import com.evo.evorez.databinding.ActivitySavedPasswordsBinding
 import com.evo.evorez.profiles.ProfileManager
 import com.evo.evorez.security.PasswordVault
-import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.SurfaceHelper
 import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.SettingsDesign

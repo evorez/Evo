@@ -14,7 +14,7 @@ import androidx.core.view.WindowCompat
 import com.evo.evorez.databinding.ActivityAboutSettingsBinding
 import com.evo.evorez.downloads.ApkInstallHelper
 import com.evo.evorez.downloads.EvoUpdateChecker
-import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.SurfaceHelper
 import com.evo.evorez.ui.EvoToast
 import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.SettingsDesign
@@ -97,7 +97,7 @@ class AboutSettingsActivity : AppCompatActivity() {
         binding.cardAboutBrand.background = SettingsDesign.makeSectionContainer(this, theme)
         SettingsDesign.applyHierarchy(binding.aboutContent, theme)
 
-        EvoGlassHelper.applyBrandLogoSurface(binding.ivAboutBrand, isDark = theme.isNight)
+        SurfaceHelper.applyBrandLogoSurface(binding.ivAboutBrand, isDark = theme.isNight)
         listOf(binding.btnAboutTelegram, binding.btnAboutGithub).forEach { btn ->
             btn.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL

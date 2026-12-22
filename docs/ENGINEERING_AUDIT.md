@@ -13,7 +13,7 @@
 |------|---------|
 | **Engine** | Android WebView (Chromium) via `androidx.webkit:webkit:1.11.0`. No GeckoView / Chromium fork. |
 | **Language** | Kotlin 1.9.24, JVM 17, compileSdk 34, minSdk 26 |
-| **UI** | XML Views + ViewBinding, Material 3, BlurView (Dimezis), custom glass helpers |
+| **UI** | XML Views + ViewBinding, Material 3, custom solid surface helpers |
 | **Data** | Room 2.6.1 (Bookmarks, History, Downloads), SharedPreferences via `PrefsManager` (1939 LOC), `TabSessionStore` JSON + WebView state files |
 | **Background** | WorkManager 2.9.1 (`DownloadWorker`, `AdBlockUpdateWorker`), foreground services (media, downloads) |
 | **Security** | EncryptedSharedPreferences (`security-crypto`), Biometric, `PasswordVault` |
@@ -75,7 +75,7 @@
 |---------|--------|----------|
 | Edge-to-edge | ✅ Implemented | `configureWindow()`, transparent bars |
 | Floating bottom bar | ✅ Implemented | Capsule + dock styles |
-| Glassmorphism | ✅ Implemented | `EvoGlassHelper` (1778 LOC), `FrostedBackdropView` |
+| Solid surfaces | ✅ Implemented | `SurfaceHelper` (solid drawables), `FrameLayout` containers |
 | Obsidian tokens | ✅ M2 → adjusted M7 | M2 wired tokens; per user direction M7 removed the Obsidian accent option (classic Red/Purple/Blue/Green/Mono remain, default back to Evo Blue), Dark theme = AMOLED `#000000`, Light = `#FFFFFF` |
 | Typography/spacing | ⚠️ Partial | `FontManager`, `SettingsDesign` exist; Obsidian consistency needed |
 

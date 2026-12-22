@@ -90,12 +90,6 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- UI-X1: Liquid Glass Studio — live material editor -->
-        <activity
-            android:name=".GlassStudioActivity"
-            android:exported="false"
-            android:label="Liquid Glass Studio"
-            android:theme="@style/Theme.Evo.GlassStudio" />
 
         <activity
             android:name=".SearchSettingsActivity"

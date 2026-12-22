@@ -271,7 +271,7 @@ class SheetTileGridAdapter(
             .setDuration(110L)
             .start()
         holder.iconBox.background = if (hovered) {
-            EvoGlassHelper.makeGlassSurface(
+            SurfaceHelper.makeSurface(
                 context = context,
                 isDark = theme.isDark,
                 cornerDp = 14f,
@@ -286,7 +286,7 @@ class SheetTileGridAdapter(
                 )
             )
         } else {
-            EvoGlassHelper.makeMenuGroupCard(
+            SurfaceHelper.makeMenuGroupCard(
                 context = context,
                 isDark = theme.isDark,
                 cornerDp = 14f,
@@ -377,7 +377,7 @@ class SheetTileGridAdapter(
         val labelColor = if (activeOn) theme.accentColor else theme.primaryText
 
         iconBox.background = when {
-            isToolsHover -> EvoGlassHelper.makeGlassSurface(
+            isToolsHover -> SurfaceHelper.makeSurface(
                 context = context,
                 isDark = theme.isDark,
                 cornerDp = 14f,
@@ -391,7 +391,7 @@ class SheetTileGridAdapter(
                     Color.blue(theme.accentColor)
                 )
             )
-            activeOn -> EvoGlassHelper.makeGlassSurface(
+            activeOn -> SurfaceHelper.makeSurface(
                 context = context,
                 isDark = theme.isDark,
                 cornerDp = 14f,
@@ -405,7 +405,7 @@ class SheetTileGridAdapter(
                     Color.blue(theme.accentColor)
                 )
             )
-            else -> EvoGlassHelper.makeMenuGroupCard(
+            else -> SurfaceHelper.makeMenuGroupCard(
                 context = context,
                 isDark = theme.isDark,
                 cornerDp = 14f,

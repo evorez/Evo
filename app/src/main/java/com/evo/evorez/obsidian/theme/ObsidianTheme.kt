@@ -40,7 +40,4 @@ object ObsidianTheme {
     const val CORNER_RADIUS_DP = 20f
     const val CORNER_RADIUS_SMALL_DP = 14f
 
-    // ── Glass ──────────────────────────────────────────────────────────
-    const val GLASS_BLUR_DP = 24f
-    const val GLASS_ALPHA = 0.72f
 }

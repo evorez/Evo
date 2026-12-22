@@ -39,13 +39,12 @@ import kotlin.math.roundToInt
  * iOS-style floating callout bubble for WebView text selection and editable fields.
  *
  * Intercepts floating [ActionMode] callbacks from [EvoWebView], hides the system toolbar,
- * and renders a 44dp frosted/opaque capsule with caret arrow, pagination (max 4 items/page),
+ * and renders a 44dp opaque capsule with caret arrow, pagination (max 4 items/page),
  * smooth handle-drag tracking, and full system fallback if anything fails.
  */
 class WebSelectionBubbleController(
     private val context: Context,
     private val hostContainer: FrameLayout,
-    private val backdropSource: BackdropSourceLayout?,
     private val prefs: PrefsManager,
     private val isDarkProvider: () -> Boolean,
     private val opaqueSurfaceColorProvider: () -> Int,
@@ -118,7 +117,7 @@ class WebSelectionBubbleController(
     private var lastContentRect = Rect()
 
     private var bubbleRoot: LinearLayout? = null
-    private var pillCard: FrostedBackdropView? = null
+    private var pillCard: android.widget.FrameLayout? = null
     private var pillContent: LinearLayout? = null
     private var caretView: CaretView? = null
     private var lastPlacedAbove: Boolean = true
@@ -387,10 +386,7 @@ class WebSelectionBubbleController(
     private fun showOrUpdateBubble(animateOpen: Boolean) {
         val density = context.resources.displayMetrics.density
         val isDark = isDarkProvider()
-        val isBlurMode = !prefs.liteModeEnabled && prefs.globalSurfaceStyle.isBlurLike()
-        val canLiveBlur = isBlurMode && EvoGlassHelper.isBlurAllowed(context, prefs)
-        val palette = EvoThemeTokens.glassSurface(context, prefs, isDark, isIncognito = false)
-        val textColor = palette.primaryTextColor
+        val textColor = if (isDark) Color.WHITE else Color.parseColor("#111114")
         val dividerColor = ColorUtils.setAlphaComponent(textColor, 31) // ~12% alpha
 
         ensureBubbleViews()
@@ -427,48 +423,27 @@ class WebSelectionBubbleController(
 
         val solidSurfaceColor = ColorUtils.setAlphaComponent(opaqueSurfaceColorProvider(), 255)
         val glowEnabled = prefs.opaqueRimGlowEnabled
-        val borderMode = if (glowEnabled) {
-            FrostedBackdropView.BorderMode.ALL
-        } else {
-            FrostedBackdropView.BorderMode.NONE
-        }
-
-        // M19: re-apply the frosted surface only when its inputs change — during a
-        // selection drag the pill repositions constantly and the blur setup was the lag.
-        val surfaceSig = "$isBlurMode|$canLiveBlur|$solidSurfaceColor|$glowEnabled|$isDark"
+        // M19: re-apply the surface only when its inputs change — during a
+        // selection drag the pill repositions constantly.
+        val surfaceSig = "$solidSurfaceColor|$glowEnabled|$isDark"
         if (surfaceSig != lastSurfaceSig) {
             lastSurfaceSig = surfaceSig
             card.background = null
-            EvoGlassHelper.applyFrostedBackdropSurface(
+            SurfaceHelper.applySurfaceFrame(
                 view = card,
-                backdropSource = if (canLiveBlur) backdropSource else null,
-                style = if (isBlurMode) PrefsManager.SurfaceStyle.LIQUID_GLASS else PrefsManager.SurfaceStyle.OPAQUE,
                 isDark = isDark,
                 isIncognito = false,
                 opaqueSurfaceColor = solidSurfaceColor,
-                blurRadiusDp = 24f,
                 topCornerRadiusDp = 22f,
-                bottomCornerRadiusDp = 22f,
-                borderMode = borderMode,
-                accentTintColor = null
+                bottomCornerRadiusDp = 22f
             )
-            if (canLiveBlur) {
-                content.background = EvoThemeTokens.makeMenuSheetNeutralScrimDrawable(isDark)
-            } else {
-                content.background = null
-            }
-            EvoGlassHelper.applySoftShadow(card, if (isDark) 8f else 6f, isDark = isDark)
+            content.background = null
             caret.elevation = card.elevation
 
-            val caretFill = if (canLiveBlur) {
-                val baseNeutral = EvoGlassHelper.overlayColor(isDark, isIncognito = false)
-                ColorUtils.setAlphaComponent(baseNeutral, maxOf(Color.alpha(baseNeutral), 216))
-            } else if (isBlurMode) {
-                ColorUtils.setAlphaComponent(palette.scrimColor, EvoThemeTokens.FALLBACK_SCRIM_ALPHA)
-            } else {
+            val caretFill = run {
                 solidSurfaceColor
             }
-            val caretStroke = if (glowEnabled) palette.rimColor else Color.TRANSPARENT
+            val caretStroke = if (glowEnabled) (if (isDark) Color.argb(150, 255, 255, 255) else Color.argb(96, 0, 0, 0)) else Color.TRANSPARENT
             caret.updateStyle(caretFill, caretStroke)
         }
 
@@ -523,7 +498,7 @@ class WebSelectionBubbleController(
             )
             visibility = View.GONE
         }
-        val card = FrostedBackdropView(context).apply {
+        val card = android.widget.FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 (CAPSULE_HEIGHT_DP * density).roundToInt()

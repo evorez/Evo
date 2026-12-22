@@ -39,7 +39,6 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
     private var cachedOmniboxPill: View? = null
     private var cachedMenuPill: View? = null
     private var cachedExpandedNav: View? = null
-    private val morphRect = Rect()
     private val tempRect = RectF()
     private var lastGlowSignature = 0L
     private var preDrawAttached = false
@@ -105,11 +104,11 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
     }
 
     private fun resolveChildViews() {
-        if (cachedDockView == null) cachedDockView = findViewById(R.id.blurFlushBarSurface)
-        if (cachedTabsPill == null) cachedTabsPill = findViewById(R.id.blurTabsPill)
-        if (cachedOmniboxPill == null) cachedOmniboxPill = findViewById(R.id.blurOmniboxPill)
-        if (cachedMenuPill == null) cachedMenuPill = findViewById(R.id.blurMenuPill)
-        if (cachedExpandedNav == null) cachedExpandedNav = findViewById(R.id.blurExpandedNavRow)
+        if (cachedDockView == null) cachedDockView = findViewById(R.id.flushBarSurface)
+        if (cachedTabsPill == null) cachedTabsPill = findViewById(R.id.tabsPill)
+        if (cachedOmniboxPill == null) cachedOmniboxPill = findViewById(R.id.omniboxPillFrame)
+        if (cachedMenuPill == null) cachedMenuPill = findViewById(R.id.menuPill)
+        if (cachedExpandedNav == null) cachedExpandedNav = findViewById(R.id.expandedNavRow)
     }
 
     private fun computeGlowSignature(): Long {
@@ -136,14 +135,6 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                 h = h * 31L + java.lang.Float.floatToIntBits(cur.alpha)
                 cur = cur.parent as? View
             }
-            val backdrop = v as? FrostedBackdropView
-            if (backdrop != null && backdrop.copyMorphHitRect(morphRect)) {
-                h = h * 31L + morphRect.left
-                h = h * 31L + morphRect.top
-                h = h * 31L + morphRect.right
-                h = h * 31L + morphRect.bottom
-                h = h * 31L + java.lang.Float.floatToIntBits(backdrop.activeMorphCornerRadiusPx())
-            }
         }
         return h
     }
@@ -152,25 +143,10 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
         if (target.visibility != View.VISIBLE || target.width <= 0 || target.height <= 0 || target.alpha <= 0.02f) {
             return 0f
         }
-        val backdrop = target as? FrostedBackdropView
-        val hasMorph = backdrop?.copyMorphHitRect(morphRect) == true
-        if (hasMorph) {
-            outRect.set(
-                morphRect.left.toFloat(),
-                morphRect.top.toFloat(),
-                morphRect.right.toFloat(),
-                morphRect.bottom.toFloat()
-            )
-        } else {
-            outRect.set(0f, 0f, target.width.toFloat(), target.height.toFloat())
-        }
+        outRect.set(0f, 0f, target.width.toFloat(), target.height.toFloat())
         if (outRect.width() <= 0f || outRect.height() <= 0f) return 0f
 
-        var cornerPx = if (hasMorph && backdrop != null) {
-            backdrop.activeMorphCornerRadiusPx().coerceIn(0f, minOf(outRect.width(), outRect.height()) * 0.5f)
-        } else {
-            -1f
-        }
+        var cornerPx = -1f
 
         var effectiveAlpha = 1f
         var cur: View? = target
@@ -221,7 +197,7 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
             val maxAlpha = (150 * effectiveAlpha).toInt().coerceIn(0, 255)
             val morphCornerPx = cornerHolder[0]
             if (morphCornerPx >= 0f) {
-                EvoGlassHelper.drawRoundedWhiteOuterGlow(
+                SurfaceHelper.drawRoundedWhiteOuterGlow(
                     canvas = canvas,
                     left = tempRect.left,
                     top = tempRect.top,
@@ -233,7 +209,7 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                     maxAlpha = maxAlpha
                 )
             } else if (dockTopCornerDp == 0f && dockBottomCornerDp == 0f) {
-                EvoGlassHelper.drawEdgeWhiteOuterGlow(
+                SurfaceHelper.drawEdgeWhiteOuterGlow(
                     canvas = canvas,
                     left = tempRect.left,
                     top = tempRect.top,
@@ -247,7 +223,7 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                 val maxHalf = minOf(tempRect.width(), tempRect.height()) * 0.5f
                 val topPx = if (dockTopCornerDp >= 900f) maxHalf else (dockTopCornerDp * density).coerceAtMost(maxHalf)
                 val bottomPx = if (dockBottomCornerDp >= 900f) maxHalf else (dockBottomCornerDp * density).coerceAtMost(maxHalf)
-                EvoGlassHelper.drawRoundedWhiteOuterGlow(
+                SurfaceHelper.drawRoundedWhiteOuterGlow(
                     canvas = canvas,
                     left = tempRect.left,
                     top = tempRect.top,
@@ -274,7 +250,7 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                 minOf(tempRect.width(), tempRect.height()) * 0.5f
             }
             val maxAlpha = (150 * effectiveAlpha).toInt().coerceIn(0, 255)
-            EvoGlassHelper.drawRoundedWhiteOuterGlow(
+            SurfaceHelper.drawRoundedWhiteOuterGlow(
                 canvas = canvas,
                 left = tempRect.left,
                 top = tempRect.top,

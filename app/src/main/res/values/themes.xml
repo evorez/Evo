@@ -19,12 +19,4 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
         <item name="postSplashScreenTheme">@style/Theme.Evo</item>
     </style>
-<!-- UI-X1: Liquid Glass Studio — translucent sheet over the live browser -->
-<style name="Theme.Evo.GlassStudio" parent="Theme.Evo">
-    <item name="android:windowIsTranslucent">true</item>
-    <item name="android:windowBackground">@android:color/transparent</item>
-    <item name="android:windowNoTitle">true</item>
-    <item name="android:backgroundDimEnabled">true</item>
-    <item name="android:statusBarColor">@android:color/transparent</item>
-</style>
 </resources>

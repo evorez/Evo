@@ -37,7 +37,6 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import com.evo.evorez.databinding.ItemFavoriteSquircleBinding
-import com.evo.evorez.glass.GlassEngine
 import android.media.AudioManager
 import android.net.Uri
 import android.net.http.SslError
@@ -96,7 +95,6 @@ import com.evo.evorez.ui.FontManager
 import com.evo.evorez.ui.GroupTabChipView
 import com.evo.evorez.ui.PillProgressBorderDrawable
 import com.evo.evorez.ui.TabBarDockController
-import com.evo.evorez.ui.ToolbarContrastController
 import com.evo.evorez.ui.pressSpring
 import com.evo.evorez.ui.util.AnimationConstants
 import com.evo.evorez.video.VideoJsBridge
@@ -170,11 +168,14 @@ import com.evo.evorez.downloads.ApkInstallHelper
 import com.evo.evorez.downloads.DownloadFilenameResolver
 import com.evo.evorez.downloads.DownloadNotificationHelper
 import com.evo.evorez.downloads.EvoDownloadHandler
-import com.evo.evorez.ui.EvoGlassHelper
+import com.evo.evorez.ui.SurfaceHelper
+import com.evo.evorez.ui.clearLoadingProgress
+import com.evo.evorez.ui.completeLoadingProgress
+import com.evo.evorez.ui.setLoadingProgress
+import com.evo.evorez.ui.setProgressAccentColor
 import com.evo.evorez.ui.EvoThemeTokens
 import com.evo.evorez.ui.EvoToast
 import com.evo.evorez.ui.EvoWebView
-import com.evo.evorez.ui.FrostedBackdropView
 import com.evo.evorez.ui.SheetTileDragController
 import com.evo.evorez.ui.SheetTileGridAdapter
 import com.evo.evorez.ui.SheetTileSpec
@@ -207,13 +208,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     override fun toastContainerView(): ViewGroup = binding.browserFrameWrapper
 
-    override fun toastBackdropSource(): com.evo.evorez.ui.BackdropSourceLayout? = binding.browserBackdropSource
 
     override fun toastIsDark(): Boolean = isDarkUi()
 
     override fun toastIsIncognito(): Boolean = activeTab()?.isIncognito == true
 
-    override fun toastCanLiveBlur(): Boolean = shouldAllowLiveBarBlur()
 
     override fun toastBottomMarginPx(): Int {
         val density = resources.displayMetrics.density
@@ -379,8 +378,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private var activeTouchGestureId = 0L
     private var lastNativeScrollEventMs = 0L
     private var lastBridgeScrollEventMs = 0L
-    private var dragBlurFocusedView: View? = null
-    private var dragBlurSavedElevation = 0f
+    private var dragFocusedView: View? = null
+    private var dragSavedElevation = 0f
     private var isAddressBarDragging = false
     private var addressBarDragAnchorRawY = 0f
     private var addressBarDragOverlay: FrameLayout? = null
@@ -407,7 +406,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private var lastTouchEventTimeMs = 0L
     private var suppressScrollEventsUntilMs = 0L
     private lateinit var addressBarMorphController: AddressBarMorphController
-    private lateinit var toolbarContrastController: ToolbarContrastController
     private lateinit var webSelectionBubbleController: WebSelectionBubbleController
     private var isOmniboxPillHiddenForStartPage: Boolean? = null
     private var lastEffectiveToolbarLayoutMode: PrefsManager.BrowserBarLayout? = null
@@ -696,7 +694,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     }
                 }
             }
-            PrefsManager.KEY_TAB_BAR_STYLE,
             PrefsManager.KEY_TAB_BAR_PROGRESS_STYLE,
             PrefsManager.KEY_TAB_BAR_DOCKED,
             PrefsManager.KEY_TAB_BAR_DOCK_EDGE -> {
@@ -706,8 +703,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     }
                 }
             }
-            PrefsManager.KEY_OPAQUE_RIM_GLOW_ENABLED,
-            PrefsManager.KEY_EVO_BLUR_TRANSPARENCY -> {
+            PrefsManager.KEY_OPAQUE_RIM_GLOW_ENABLED -> {
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
                         applyVisualTheme()
@@ -730,7 +726,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     if (!isFinishing && !isDestroyed) {
                         applyToolbarLabels()
                         applyToolbarLayout()
-                        applyGlassBarSurfaceForActiveTab()
+                        applyBarSurfaceForActiveTab()
                         addressBarMorphController.invalidateCache()
                         addressBarMorphController.refreshLayoutIfSettled()
                     }
@@ -744,16 +740,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     }
                 }
             }
-            "menu_sheet_surface_style",
-            "bottom_search_bar_surface_style",
             "bar_style",
             PrefsManager.KEY_BROWSER_BAR_LAYOUT,
-            "glass_bar_mode",
-            "glass_tint_mode",
-            "glass_mode",
             PrefsManager.KEY_TAB_SWITCHER_BG,
             PrefsManager.KEY_LITE_MODE,
-            PrefsManager.KEY_SURFACE_LOOK,
             "accent_theme",
             "theme_mode" -> {
                 mainHandler.post {
@@ -763,7 +753,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         }
                         applyVisualTheme()
                         applyToolbarLayout()
-                        applyGlassBarSurfaceForActiveTab()
+                        applyBarSurfaceForActiveTab()
                         applyHomepageCustomization()
                         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) {
                             renderTabCards()
@@ -776,13 +766,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         renderGroupTabStrip()
                         updateWebContainerBounds()
                         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) {
-                            configureBottomSheetGlassClipAndBase(
+                            configureBottomSheetClipAndBase(
                                 isDark = isDarkUi(),
                                 isIncognito = activeTab()?.isIncognito == true,
                                 accentColor = activeAccentColor()
                             )
                             if (binding.toolsFolderOverlay.visibility == View.VISIBLE) {
-                                configureToolsFolderGlassSurface(
+                                configureToolsFolderSurface(
                                     isDark = isDarkUi(),
                                     isIncognito = activeTab()?.isIncognito == true,
                                     accentColor = activeAccentColor()
@@ -828,7 +818,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             PrefsManager.KEY_HOMEPAGE_BG_URI,
             PrefsManager.KEY_HOMEPAGE_BG_VERSION,
             PrefsManager.KEY_WALLPAPER_DIM_PERCENT,
-            PrefsManager.KEY_WALLPAPER_BLUR_RADIUS,
             PrefsManager.KEY_HOME_AMBIENT_PRESET -> {
                 mainHandler.post {
                     if (!isFinishing && !isDestroyed) {
@@ -947,12 +936,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun wallpaperCacheKey(): String {
         val bgPath = prefs.homepageBgUri
         val bgVersion = prefs.homepageBgVersion
-        val softwareBlurKey = if (!prefs.liteModeEnabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            prefs.wallpaperBlurRadius
-        } else {
-            0
-        }
-        return "$bgPath|$bgVersion|$softwareBlurKey|${prefs.liteModeEnabled}"
+        return "$bgPath|$bgVersion|${prefs.liteModeEnabled}"
     }
 
     private fun computeHomeIsDark(
@@ -1108,7 +1092,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
 
         @JavascriptInterface
-        fun onLoginFieldBlurred() {
+        fun onLoginFieldFocusLost() {
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 mainHandler.removeCallbacks(hideAutofillBarRunnable)
@@ -1226,7 +1210,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (!window.__evoPassMgr) return;
                 var t = e && e.target;
                 if (t === activeLoginInput) {
-                    try { window.__evoPassMgr.onLoginFieldBlurred(); } catch (err) {}
+                    try { window.__evoPassMgr.onLoginFieldFocusLost(); } catch (err) {}
                 }
             }, true);
 
@@ -1487,19 +1471,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         addressBarMorphController = AddressBarMorphController(
             swipeBar = binding.evoToolbarInner,
-            flushSurface = binding.blurFlushBarSurface,
+            flushSurface = binding.flushBarSurface,
             chromeRow = binding.evoBottomChrome,
-            tabsPill = binding.blurTabsPill,
-            menuPill = binding.blurMenuPill,
+            tabsPill = binding.tabsPill,
+            menuPill = binding.menuPill,
             omniboxSlot = binding.omniboxSlot,
-            pillContainer = binding.blurOmniboxPill,
+            pillContainer = binding.omniboxPillFrame,
             innerClipContainer = binding.omniboxPill,
             leftIconsGroup = binding.omniboxLeftGroup,
             rightIconsGroup = binding.omniboxRightGroup,
             shareAction = binding.btnOmniboxShare,
             reloadAction = binding.btnBrowserReload,
             domainDisplay = binding.tvBrowserUrlDisplay,
-            expandedNavRow = binding.blurExpandedNavRow,
+            expandedNavRow = binding.expandedNavRow,
             unifiedLeftCluster = binding.unifiedCapsuleContent.unifiedLeftCluster,
             unifiedDomainGroup = binding.unifiedCapsuleContent.unifiedDomainGroup,
             unifiedRightCluster = binding.unifiedCapsuleContent.unifiedRightCluster,
@@ -1555,75 +1539,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         )
 
-        toolbarContrastController = ToolbarContrastController(
-            primaryTextViews = listOf(
-                binding.unifiedCapsuleContent.tvUnifiedDomainDisplay,
-                binding.tvBrowserUrlDisplay,
-                binding.etBrowserUrl,
-                binding.unifiedCapsuleContent.tvCapsuleTabCount,
-                binding.tvCompactTabCount,
-                binding.tvNavBarTabCount,
-                binding.tvCompactTabsLabel,
-                binding.tvCompactMenuLabel,
-                binding.tvNavBarTabsLabel,
-                binding.tvNavBarForwardLabel,
-                binding.tvNavBarHomeLabel,
-                binding.tvNavBarMenuLabel,
-                binding.unifiedCapsuleContent.tvCapsuleTabsLabel,
-                binding.unifiedCapsuleContent.tvCapsuleShareLabel,
-                binding.unifiedCapsuleContent.tvCapsuleReloadLabel,
-                binding.unifiedCapsuleContent.tvCapsuleMenuLabel
-            ),
-            tintableIcons = listOf(
-                binding.unifiedCapsuleContent.ivCapsuleTabsIcon,
-                binding.unifiedCapsuleContent.ivCapsuleShareIcon,
-                binding.unifiedCapsuleContent.ivCapsuleReloadIcon,
-                binding.unifiedCapsuleContent.ivCapsuleMenuIcon,
-                binding.ivCompactTabsIcon,
-                binding.ivCompactMenuIcon,
-                binding.btnOmniboxShare,
-                binding.btnBrowserReload,
-                binding.btnUrlClear,
-                binding.btnOmniboxPaste,
-                binding.btnVoiceSearch,
-                binding.ivNavBarTabsIcon,
-                binding.ivNavBarForwardIcon,
-                binding.ivNavBarHomeIcon,
-                binding.ivNavBarMenuIcon
-            ),
-            neutralSearchIcons = listOf(
-                binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon,
-                binding.ivOmniboxIcon
-            ),
-            domainShadowViews = listOf(
-                binding.unifiedCapsuleContent.tvUnifiedDomainDisplay,
-                binding.tvBrowserUrlDisplay,
-                binding.etBrowserUrl
-            ),
-            isSearchGlyphActive = {
-                val tab = activeTab()
-                if (tab == null || tab.isHome) {
-                    true
-                } else if (tab.isIncognito) {
-                    false
-                } else {
-                    val u = (tab.webView?.url ?: tab.savedUrl).orEmpty()
-                    !u.startsWith("https://", ignoreCase = true) && !u.startsWith("http://", ignoreCase = true)
-                }
-            },
-            accentDomainViews = setOf(
-                binding.unifiedCapsuleContent.tvUnifiedDomainDisplay,
-                binding.tvBrowserUrlDisplay
-            ),
-            useAccentForDomain = {
-                EvoThemeTokens.isLiquidGlassSearchBar(prefs) && activeTab()?.isHome != true
-            }
-        )
-
         webSelectionBubbleController = WebSelectionBubbleController(
             context = this,
             hostContainer = binding.browserOuterRoot,
-            backdropSource = binding.browserBackdropSource,
             prefs = prefs,
             isDarkProvider = { isDarkUi() },
             opaqueSurfaceColorProvider = {
@@ -1821,7 +1739,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 applyHomepageCustomization()
                 applyBrowserPreferencesToTabs()
                 applyToolbarLayout()
-                applyGlassBarSurfaceForActiveTab()
+                applyBarSurfaceForActiveTab()
                 renderGroupTabStrip()
                 renderHomeShortcuts()
                 renderFrequentlyVisited()
@@ -1981,7 +1899,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             MediaDiagnostics.enabled = mediaSettings.diagnosticsEnabled
         }
         MediaDiagnostics.record("lifecycle", "onResume inFs=${isFullscreenVideoActive()}")
-        syncBackdropVideoPlaybackPulse()
         MediaPlaybackCoordinator.setAppForeground(this, true)
         DisplayRefreshHelper.enableMaxRefreshRate(this)
         syncWebViewRendererPriorities()
@@ -2113,7 +2030,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     override fun onPause() {
         super.onPause()
         MediaDiagnostics.record("lifecycle", "onPause inFs=${isFullscreenVideoActive()}")
-        binding.browserBackdropSource.setVideoPlaybackActive(false)
         dismissGroupChipTrashPopup()
         linkContextPopup?.dismiss()
         linkContextPopup = null
@@ -2240,7 +2156,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         applyVisualTheme()
         applyToolbarLayout()
         updateBarVisibilityForActiveTab()
-        applyGlassBarSurfaceForActiveTab()
+        applyBarSurfaceForActiveTab()
         updateBottomSheetMetrics()
     }
 
@@ -2497,7 +2413,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (binding.toolsFolderOverlay.visibility == View.VISIBLE) return false
         if (binding.dnsSheetOverlay.visibility == View.VISIBLE) return false
         if (profileSheetBinding?.root?.visibility == View.VISIBLE) return false
-        if (binding.blurFindInPageBar.visibility == View.VISIBLE) return false
+        if (binding.findInPageBarFrame.visibility == View.VISIBLE) return false
         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) return false
         if (binding.customModalOverlay.visibility == View.VISIBLE) return false
         if (binding.shieldsOverlay.visibility == View.VISIBLE) return false
@@ -2515,7 +2431,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (binding.dnsSheetOverlay.visibility == View.VISIBLE) return false
         if (profileSheetBinding?.root?.visibility == View.VISIBLE) return false
         if (binding.externalRedirectSheetOverlay.visibility == View.VISIBLE) return false
-        if (binding.blurSuggestionsCard.visibility == View.VISIBLE) return false
+        if (binding.suggestionsCard.visibility == View.VISIBLE) return false
         if (isSiteFullscreen && isImmersiveBarExplicitlyExpanded) {
             val tab = activeTab() ?: return false
             return !tab.isHome && !isFullscreenVideoActive() && lastImeBottomPx == 0 && !binding.etBrowserUrl.hasFocus()
@@ -2548,7 +2464,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun isTouchOnToolbarOrSheet(rawX: Float, rawY: Float): Boolean {
-        return isTouchInsideView(binding.blurFlushBarSurface, rawX, rawY) ||
+        return isTouchInsideView(binding.flushBarSurface, rawX, rawY) ||
             isTouchInsideView(binding.groupTabStripBar, rawX, rawY) ||
             isTouchInsideView(binding.bottomSheetMenuOverlay, rawX, rawY) ||
             isTouchInsideView(binding.toolsFolderOverlay, rawX, rawY) ||
@@ -2560,8 +2476,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isTouchInsideView(binding.customModalOverlay, rawX, rawY) ||
             isTouchInsideView(binding.tabSwitcherOverlay, rawX, rawY) ||
             isTouchInsideView(binding.undoCloseTabBanner, rawX, rawY) ||
-            isTouchInsideView(binding.blurFindInPageBar, rawX, rawY) ||
-            isTouchInsideView(binding.blurSuggestionsCard, rawX, rawY)
+            isTouchInsideView(binding.findInPageBarFrame, rawX, rawY) ||
+            isTouchInsideView(binding.suggestionsCard, rawX, rawY)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -2695,7 +2611,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (binding.pageSourceOverlay.visibility == View.VISIBLE) return false
         if (binding.tabSwitcherOverlay.visibility == View.VISIBLE) return false
         if (binding.bottomSheetMenuOverlay.visibility == View.VISIBLE) return false
-        if (binding.blurFindInPageBar.visibility == View.VISIBLE) return false
+        if (binding.findInPageBarFrame.visibility == View.VISIBLE) return false
         return prefs.isAutoFullscreenAllowedUrl(tab.webView?.url ?: tab.savedUrl)
     }
 
@@ -2732,9 +2648,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             ?: formatAddressDisplay(url, false).ifBlank { "evo" }
         binding.tvMiniDomain.text = hostLabel
         val dark = isDarkUi()
-        val miniDomainColor = if (EvoThemeTokens.isLiquidGlassSearchBar(prefs)) {
-            activeAccentColor()
-        } else {
+        val miniDomainColor = run {
             if (dark) Color.WHITE else Color.parseColor("#111114")
         }
         binding.tvMiniDomain.setTextColor(miniDomainColor)
@@ -2934,7 +2848,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun applyElementsBarDependency(barHidden: Boolean) {
         val targetAlpha = if (barHidden && prefs.elementsHideWithBar) 0f else 1f
         val views = listOf(
-            binding.blurTabsPill, binding.blurMenuPill,
+            binding.tabsPill, binding.menuPill,
             binding.tvCompactTabsLabel, binding.tvCompactMenuLabel,
             binding.tvNavBarTabsLabel, binding.tvNavBarMenuLabel
         )
@@ -3214,11 +3128,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         // 2. Separate side pills (Start Page / fallback)
         val chrome = binding.evoBottomChrome
-        val desiredChromeStart = if (swapped) binding.blurMenuPill else binding.blurTabsPill
-        val desiredChromeEnd = if (swapped) binding.blurTabsPill else binding.blurMenuPill
+        val desiredChromeStart = if (swapped) binding.menuPill else binding.tabsPill
+        val desiredChromeEnd = if (swapped) binding.tabsPill else binding.menuPill
         if (chrome.getChildAt(0) !== desiredChromeStart) {
-            chrome.removeView(binding.blurTabsPill)
-            chrome.removeView(binding.blurMenuPill)
+            chrome.removeView(binding.tabsPill)
+            chrome.removeView(binding.menuPill)
             chrome.addView(desiredChromeStart, 0)
             chrome.addView(desiredChromeEnd)
         }
@@ -3258,7 +3172,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         uc.tvCapsuleMenuLabel.visibility = vis
 
         // M47: bar & elements share the same Element size value (single slider).
-        val tbScale = (prefs.toolbarButtonDp / 33.6f) * GlassEngine(this).iconScale
+        val tbScale = prefs.toolbarButtonDp / 33.6f
         val circleSize = (33.6f * density * tbScale).roundToInt().coerceAtLeast(1)
         val circleCompactH = if (show) (27.3f * density * tbScale).roundToInt().coerceAtLeast(1) else circleSize
         listOf(
@@ -3294,7 +3208,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         // M52: side bubbles (tabs/menu) follow the same element size scale.
         val sidePillSize = (42f * density * tbScale).roundToInt().coerceAtLeast(1)
-        listOf(binding.blurTabsPill, binding.blurMenuPill).forEach { pill ->
+        listOf(binding.tabsPill, binding.menuPill).forEach { pill ->
             pill.layoutParams?.let { lp ->
                 if (lp.width != sidePillSize || lp.height != sidePillSize) {
                     lp.width = sidePillSize
@@ -3328,8 +3242,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun applyToolbarLayout() {
         applyToolbarLabels()
         // M40: master element-size slider drives the bar height.
-        AddressBarMorphController.runtimeMaximizedHeightDp =
-            GlassEngine(this).pillHeightDp.takeIf { it > 0f } ?: prefs.addressBarHeightDp
+        AddressBarMorphController.runtimeMaximizedHeightDp = prefs.addressBarHeightDp
         val density = resources.displayMetrics.density
         val topInset = lastInsetTopPx
         val bottomPad = lastInsetBottomPx
@@ -3353,8 +3266,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         val screenWidthPx = binding.browserFrameWrapper.width.takeIf { it > 0 }
             ?: resources.displayMetrics.widthPixels
-        val floatingHorizontalMarginPx =
-            ((GlassEngine(this).hMarginDp.takeIf { it > 0f } ?: 14f) * density).roundToInt()
+        val floatingHorizontalMarginPx = (14f * density).roundToInt()
         val safeHorizontalReserve = maxOf(lastInsetLeftPx, lastInsetRightPx) * 2 + floatingHorizontalMarginPx * 2
         val maxSafeToolbarWidth = (screenWidthPx - safeHorizontalReserve)
             .coerceAtLeast((220f * density).roundToInt())
@@ -3402,13 +3314,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         )
 
         val toolbarLp = binding.evoToolbarContainer.layoutParams as? FrameLayout.LayoutParams
-        val flushBarLp = binding.blurFlushBarSurface.layoutParams as? FrameLayout.LayoutParams
-        val tabsPillLp = binding.blurTabsPill.layoutParams as? LinearLayout.LayoutParams
+        val flushBarLp = binding.flushBarSurface.layoutParams as? FrameLayout.LayoutParams
+        val tabsPillLp = binding.tabsPill.layoutParams as? LinearLayout.LayoutParams
         val omniboxSlotLp = binding.omniboxSlot.layoutParams as? LinearLayout.LayoutParams
-        val menuPillLp = binding.blurMenuPill.layoutParams as? LinearLayout.LayoutParams
-        val expandedNavLp = binding.blurExpandedNavRow.layoutParams as? LinearLayout.LayoutParams
-        val suggestionsLp = binding.blurSuggestionsCard.layoutParams as? FrameLayout.LayoutParams
-        val findLp = binding.blurFindInPageBar.layoutParams as? FrameLayout.LayoutParams
+        val menuPillLp = binding.menuPill.layoutParams as? LinearLayout.LayoutParams
+        val expandedNavLp = binding.expandedNavRow.layoutParams as? LinearLayout.LayoutParams
+        val suggestionsLp = binding.suggestionsCard.layoutParams as? FrameLayout.LayoutParams
+        val findLp = binding.findInPageBarFrame.layoutParams as? FrameLayout.LayoutParams
         val edgeHandleLp = binding.btnBarEdgeHandle.layoutParams as? FrameLayout.LayoutParams
         val pillLp = binding.edgeHandlePill.layoutParams as? FrameLayout.LayoutParams
 
@@ -3454,7 +3366,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val isMorphMinimized = !addressBarMorphController.isTargetExpanded && !addressBarMorphController.isAnimating
         val hideOmniboxForHome = shouldHideOmniboxPillOnStartPage()
         addressBarMorphController.preserveSidePillsForHiddenOmnibox = hideOmniboxForHome
-        val omniboxPillLp = binding.blurOmniboxPill.layoutParams as? FrameLayout.LayoutParams
+        val omniboxPillLp = binding.omniboxPillFrame.layoutParams as? FrameLayout.LayoutParams
         val omniboxFloatingMarginPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR) 0 else (6f * density).roundToInt()
 
         when (layoutMode) {
@@ -3475,7 +3387,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 flushBarLp?.let {
                     it.width = ViewGroup.LayoutParams.MATCH_PARENT
                     it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                    binding.blurFlushBarSurface.layoutParams = it
+                    binding.flushBarSurface.layoutParams = it
                 }
                 binding.evoBottomChrome.gravity = Gravity.CENTER_VERTICAL
                 binding.evoToolbarInner.updatePadding(
@@ -3484,9 +3396,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     right = if (isDockStyle || editing) innerRightPad else 0,
                     bottom = dockBottomInsetPx + dockInnerVerticalPad
                 )
-                binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
-                binding.blurMenuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
-                binding.blurExpandedNavRow.visibility = View.GONE
+                binding.tabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
+                binding.menuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
+                binding.expandedNavRow.visibility = View.GONE
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
                     // M45: side bubbles need edge breathing room in unified mode too.
@@ -3496,10 +3408,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 tabsPillLp?.let {
                     it.width = pillHeight
                     it.height = pillHeight
-                    binding.blurTabsPill.minimumWidth = pillHeight
-                    binding.blurTabsPill.layoutParams = it
+                    binding.tabsPill.minimumWidth = pillHeight
+                    binding.tabsPill.layoutParams = it
                 }
-                binding.blurTabsPill.updatePadding(top = 0, bottom = pillBottomPad)
+                binding.tabsPill.updatePadding(top = 0, bottom = pillBottomPad)
                 omniboxSlotLp?.let {
                     it.height = pillHeight
                     val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || !isDockStyle) 0 else (6 * density).toInt()
@@ -3518,18 +3430,18 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         it.height = pillHeight
                         it.marginStart = m
                         it.marginEnd = m
-                        binding.blurOmniboxPill.layoutParams = it
+                        binding.omniboxPillFrame.layoutParams = it
                     }
                 }
-                binding.blurOmniboxPill.updatePadding(top = 0, bottom = pillBottomPad)
+                binding.omniboxPillFrame.updatePadding(top = 0, bottom = pillBottomPad)
                 menuPillLp?.let {
                     it.width = pillHeight
                     it.height = pillHeight
-                    binding.blurMenuPill.minimumWidth = pillHeight
-                    binding.blurMenuPill.layoutParams = it
+                    binding.menuPill.minimumWidth = pillHeight
+                    binding.menuPill.layoutParams = it
                 }
-                binding.blurMenuPill.updatePadding(top = 0, bottom = pillBottomPad)
-                binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
+                binding.menuPill.updatePadding(top = 0, bottom = pillBottomPad)
+                binding.expandedNavRow.updatePadding(top = 0, bottom = 0)
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
                 suggestionsLp?.let {
                     it.gravity = Gravity.BOTTOM
@@ -3539,12 +3451,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     } else {
                         bottomToolbarMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
                     }
-                    binding.blurSuggestionsCard.layoutParams = it
+                    binding.suggestionsCard.layoutParams = it
                 }
                 findLp?.let {
                     it.gravity = Gravity.TOP
                     it.topMargin = topInset + (10 * density).toInt()
-                    binding.blurFindInPageBar.layoutParams = it
+                    binding.findInPageBarFrame.layoutParams = it
                 }
             }
             PrefsManager.BrowserBarLayout.BOTTOM -> {
@@ -3564,7 +3476,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 flushBarLp?.let {
                     it.width = ViewGroup.LayoutParams.MATCH_PARENT
                     it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                    binding.blurFlushBarSurface.layoutParams = it
+                    binding.flushBarSurface.layoutParams = it
                 }
                 binding.evoBottomChrome.gravity = Gravity.CENTER_VERTICAL
                 binding.evoToolbarInner.updatePadding(
@@ -3574,9 +3486,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     bottom = dockBottomInsetPx + dockInnerVerticalPad
                 )
                 // M48: side bubbles stay visible in the expanded BOTTOM layout too (except editing).
-                binding.blurTabsPill.visibility = if (editing) View.GONE else View.VISIBLE
-                binding.blurMenuPill.visibility = if (editing) View.GONE else View.VISIBLE
-                binding.blurExpandedNavRow.visibility = when {
+                binding.tabsPill.visibility = if (editing) View.GONE else View.VISIBLE
+                binding.menuPill.visibility = if (editing) View.GONE else View.VISIBLE
+                binding.expandedNavRow.visibility = when {
                     editing -> View.GONE
                     isMorphMinimized -> View.INVISIBLE
                     else -> View.VISIBLE
@@ -3584,15 +3496,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 tabsPillLp?.let {
                     it.width = basePillHeightPx
                     it.height = basePillHeightPx
-                    binding.blurTabsPill.layoutParams = it
+                    binding.tabsPill.layoutParams = it
                 }
-                binding.blurTabsPill.updatePadding(top = 0, bottom = 0)
+                binding.tabsPill.updatePadding(top = 0, bottom = 0)
                 menuPillLp?.let {
                     it.width = basePillHeightPx
                     it.height = basePillHeightPx
-                    binding.blurMenuPill.layoutParams = it
+                    binding.menuPill.layoutParams = it
                 }
-                binding.blurMenuPill.updatePadding(top = 0, bottom = 0)
+                binding.menuPill.updatePadding(top = 0, bottom = 0)
                 expandedNavLp?.let {
                     it.height = basePillHeightPx
                     val navMargin = when {
@@ -3603,9 +3515,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     it.marginStart = navMargin
                     it.marginEnd = navMargin
                     it.bottomMargin = if (isDockStyle) (6 * density).toInt() else (8 * density).toInt()
-                    binding.blurExpandedNavRow.layoutParams = it
+                    binding.expandedNavRow.layoutParams = it
                 }
-                binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
+                binding.expandedNavRow.updatePadding(top = 0, bottom = 0)
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
@@ -3630,10 +3542,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         it.height = basePillHeightPx
                         it.marginStart = m
                         it.marginEnd = m
-                        binding.blurOmniboxPill.layoutParams = it
+                        binding.omniboxPillFrame.layoutParams = it
                     }
                 }
-                binding.blurOmniboxPill.updatePadding(top = 0, bottom = 0)
+                binding.omniboxPillFrame.updatePadding(top = 0, bottom = 0)
                 suggestionsLp?.let {
                     it.gravity = Gravity.BOTTOM
                     it.topMargin = 0
@@ -3642,12 +3554,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     } else {
                         bottomToolbarMargin + measuredBarHeightPx(layoutMode) + (6 * density).toInt()
                     }
-                    binding.blurSuggestionsCard.layoutParams = it
+                    binding.suggestionsCard.layoutParams = it
                 }
                 findLp?.let {
                     it.gravity = Gravity.TOP
                     it.topMargin = topInset + (10 * density).toInt()
-                    binding.blurFindInPageBar.layoutParams = it
+                    binding.findInPageBarFrame.layoutParams = it
                 }
             }
             PrefsManager.BrowserBarLayout.TOP -> {
@@ -3658,7 +3570,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 val hideSidePills = editing
                 val maxTopBarH = topMaximizedBarHeightPx()
                 // Lock the top bar container height to the maximized envelope and bottom-anchor
-                // blurFlushBarSurface + evoBottomChrome inside it so minimal/morphing/maximized
+                // flushBarSurface + evoBottomChrome inside it so minimal/morphing/maximized
                 // states share an identical stationary bottom baseline (expanding strictly upward).
                 toolbarLp?.let {
                     it.width = compactToolbarWidthPx
@@ -3671,7 +3583,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 flushBarLp?.let {
                     it.width = ViewGroup.LayoutParams.MATCH_PARENT
                     it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                    binding.blurFlushBarSurface.layoutParams = it
+                    binding.flushBarSurface.layoutParams = it
                 }
                 binding.evoBottomChrome.gravity = Gravity.BOTTOM
                 binding.evoToolbarInner.updatePadding(
@@ -3680,9 +3592,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     right = if (isDockStyle || editing) innerRightPad else 0,
                     bottom = dockInnerVerticalPad
                 )
-                binding.blurTabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
-                binding.blurMenuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
-                binding.blurExpandedNavRow.visibility = View.GONE
+                binding.tabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
+                binding.menuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
+                binding.expandedNavRow.visibility = View.GONE
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
                     // M45: side bubbles need edge breathing room in unified mode too.
@@ -3692,10 +3604,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 tabsPillLp?.let {
                     it.width = pillHeight
                     it.height = pillHeight
-                    binding.blurTabsPill.minimumWidth = pillHeight
-                    binding.blurTabsPill.layoutParams = it
+                    binding.tabsPill.minimumWidth = pillHeight
+                    binding.tabsPill.layoutParams = it
                 }
-                binding.blurTabsPill.updatePadding(top = pillTopPad, bottom = 0)
+                binding.tabsPill.updatePadding(top = pillTopPad, bottom = 0)
                 omniboxSlotLp?.let {
                     it.height = pillHeight
                     val gapPx = if (AddressBarMorphController.UNIFIED_CAPSULE_BAR || editing || !isDockStyle) 0 else (6 * density).toInt()
@@ -3714,18 +3626,18 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         it.height = pillHeight
                         it.marginStart = m
                         it.marginEnd = m
-                        binding.blurOmniboxPill.layoutParams = it
+                        binding.omniboxPillFrame.layoutParams = it
                     }
                 }
-                binding.blurOmniboxPill.updatePadding(top = pillTopPad, bottom = 0)
+                binding.omniboxPillFrame.updatePadding(top = pillTopPad, bottom = 0)
                 menuPillLp?.let {
                     it.width = pillHeight
                     it.height = pillHeight
-                    binding.blurMenuPill.minimumWidth = pillHeight
-                    binding.blurMenuPill.layoutParams = it
+                    binding.menuPill.minimumWidth = pillHeight
+                    binding.menuPill.layoutParams = it
                 }
-                binding.blurMenuPill.updatePadding(top = pillTopPad, bottom = 0)
-                binding.blurExpandedNavRow.updatePadding(top = 0, bottom = 0)
+                binding.menuPill.updatePadding(top = pillTopPad, bottom = 0)
+                binding.expandedNavRow.updatePadding(top = 0, bottom = 0)
                 binding.expandedNavRowContent.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
                 val topAnchorOffset = if (isDockStyle) {
                     measuredBarHeightPx(layoutMode) + (6 * density).toInt()
@@ -3736,12 +3648,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     it.gravity = Gravity.TOP
                     it.topMargin = topAnchorOffset
                     it.bottomMargin = 0
-                    binding.blurSuggestionsCard.layoutParams = it
+                    binding.suggestionsCard.layoutParams = it
                 }
                 findLp?.let {
                     it.gravity = Gravity.TOP
                     it.topMargin = topAnchorOffset
-                    binding.blurFindInPageBar.layoutParams = it
+                    binding.findInPageBarFrame.layoutParams = it
                 }
             }
         }
@@ -3946,14 +3858,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         return EvoThemeTokens.accentColor(prefs.accentTheme, dark)
     }
 
-    private fun makeGlassCardDrawable(
+    private fun makeCardDrawable(
         dark: Boolean,
         accentColor: Int,
         cornerDp: Float = 22f,
         borderAlpha: Int = -1,
         fillColor: Int? = null
     ): Drawable {
-        return EvoGlassHelper.makeGlassSurface(
+        return SurfaceHelper.makeSurface(
             context = this,
             isDark = dark,
             cornerDp = cornerDp,
@@ -3964,20 +3876,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         )
     }
 
-    private fun makeStartPageGlassDrawable(
+    private fun makeStartPageDrawable(
         dark: Boolean,
         cornerDp: Float = 18f,
         accentColor: Int? = null,
         fillColor: Int? = null
     ): Drawable {
-        if (fillColor == null && EvoThemeTokens.isLiquidGlass(prefs)) {
-            return makeLiquidGlassCardDrawable(
-                dark = dark,
-                isIncognito = activeTab()?.isIncognito == true,
-                cornerDp = cornerDp
-            )
-        }
-        return EvoGlassHelper.makeStartPageGlassSurface(
+                return SurfaceHelper.makeStartPageSurface(
             context = this,
             isDark = dark,
             cornerDp = cornerDp,
@@ -3987,233 +3892,52 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         )
     }
 
-    private fun liquidGlassPalette(
-        dark: Boolean = isDarkUi(),
-        isIncognito: Boolean = activeTab()?.isIncognito == true
-    ): EvoThemeTokens.GlassSurfacePalette =
-        EvoThemeTokens.glassSurface(this, prefs, dark, isIncognito)
-
-    private fun makeLiquidGlassCardDrawable(
-        dark: Boolean,
-        isIncognito: Boolean,
-        cornerDp: Float
-    ): Drawable = EvoThemeTokens.makeGlassDrawable(
-        palette = liquidGlassPalette(dark, isIncognito),
-        density = resources.displayMetrics.density,
-        cornerRadiusDp = cornerDp
-    )
-
-    private fun applyLiquidGlassBlurViewSurface(
-        blurView: eightbitlab.com.blurview.BlurView,
-        target: eightbitlab.com.blurview.BlurTarget,
-        windowBackground: Drawable?,
+    private fun applySearchOverlaySurface(
+        view: android.view.View,
         isDark: Boolean,
         cornerDp: Float,
-        blurEnabled: Boolean,
         isIncognito: Boolean,
-        shadowDp: Float,
-        isSearchSurface: Boolean = false
+        shadowDp: Float
     ) {
-        val useLiquid = if (isSearchSurface) {
-            EvoThemeTokens.isLiquidGlassSearchBar(prefs)
-        } else {
-            EvoThemeTokens.isLiquidGlass(prefs)
-        }
-        if (isSearchSurface && !useLiquid) {
-            if (blurView.getTag(R.id.tag_blur_initialized) == true) {
-                blurView.setBlurAutoUpdate(false)
-            }
-            blurView.setBlurEnabled(false)
-            blurView.setOverlayColor(Color.TRANSPARENT)
-            val density = resources.displayMetrics.density
-            blurView.background = EvoGlassHelper.makeOpaqueInnerGlowDrawable(
-                density = density,
-                fillColor = opaqueSurfaceColorForTheme(isDark, isIncognito),
-                isDark = isDark,
-                isIncognito = isIncognito,
-                topCornerDp = cornerDp,
-                bottomCornerDp = cornerDp,
-                innerGlowEnabled = prefs.opaqueRimGlowEnabled
-            )
-            blurView.outlineProvider = ViewOutlineProvider.BACKGROUND
-            blurView.clipToOutline = true
-            EvoGlassHelper.applySoftShadow(blurView, if (isDark) 0f else shadowDp, isDark = isDark)
-            return
-        }
-        val blurTransparency01 = prefs.evoBlurTransparency.coerceIn(0, 300) / 300f
-        val baseBlurViewRadius = if (useLiquid) 25f else 22f
-        val scaledBlurViewRadius = baseBlurViewRadius * (1f - blurTransparency01)
-        val palette = liquidGlassPalette(isDark, isIncognito)
-        EvoGlassHelper.applyBlurSurface(
-            blurView = blurView,
-            target = target,
-            windowBackground = windowBackground,
-            isDark = isDark,
-            cornerDp = cornerDp,
-            // M52: blurAllowed must gate the blur itself, not just the tint —
-            // otherwise a palette-denied blur still rendered under a glass fill.
-            blurEnabled = useLiquid && blurEnabled && palette.blurAllowed,
-            isIncognito = isIncognito,
-            shadowDp = shadowDp,
-            // M44: floor keeps the refraction bend alive at full clarity.
-            blurRadiusDp = if (useLiquid) scaledBlurViewRadius.coerceAtLeast(1.5f) else scaledBlurViewRadius
-        )
-        if (!useLiquid) return
         val density = resources.displayMetrics.density
-        if (blurEnabled && palette.blurAllowed) {
-            blurView.setOverlayColor(palette.liveTintColor)
-            blurView.background = EvoThemeTokens.makeOpticalRimOverlayDrawable(palette, density, cornerDp)
-        } else {
-            blurView.setOverlayColor(Color.TRANSPARENT)
-            blurView.background = EvoThemeTokens.makeGlassDrawable(palette, density, cornerDp)
-        }
-        EvoGlassHelper.applySoftShadow(blurView, if (isDark) shadowDp else 0f, isDark = isDark)
+        view.background = SurfaceHelper.makeOpaqueInnerGlowDrawable(
+            density = density,
+            fillColor = opaqueSurfaceColorForTheme(isDark, isIncognito),
+            isDark = isDark,
+            isIncognito = isIncognito,
+            topCornerDp = cornerDp,
+            bottomCornerDp = cornerDp,
+            innerGlowEnabled = prefs.opaqueRimGlowEnabled
+        )
+        view.outlineProvider = ViewOutlineProvider.BACKGROUND
+        view.clipToOutline = true
+        SurfaceHelper.applySoftShadow(view, if (isDark) 0f else shadowDp, isDark = isDark)
     }
 
-    private fun applyLiquidGlassFrostedSurface(
-        view: FrostedBackdropView,
-        backdropSource: com.evo.evorez.ui.BackdropSourceLayout?,
-        style: PrefsManager.SurfaceStyle,
+    private fun applySurfaceToView(
+        view: android.view.View,
         isDark: Boolean,
         isIncognito: Boolean,
         opaqueSurfaceColor: Int,
-        blurRadiusDp: Float = 28f,
         topCornerRadiusDp: Float = 24f,
         bottomCornerRadiusDp: Float = 24f,
-        borderMode: FrostedBackdropView.BorderMode = FrostedBackdropView.BorderMode.ALL,
-        accentTintColor: Int? = null,
-        forceLiquidGlass: Boolean? = null,
-        isSheetSurface: Boolean = false,
-        keepRefractionFloor: Boolean = false
+        borderMode: SurfaceHelper.CornerMask = SurfaceHelper.CornerMask.ALL,
+        accentTintColor: Int? = null
     ) {
-        val allowLiquid = !prefs.liteModeEnabled && style != PrefsManager.SurfaceStyle.OPAQUE
-        // M43: transparency >= 150 (of 300) forces liquid glass; blur fades to 0 at 300.
-        val transparency01 = prefs.evoBlurTransparency.coerceIn(0, 300) / 300f
-        val useLiquidGlass = allowLiquid && (
-            forceLiquidGlass ?: (
-                style == PrefsManager.SurfaceStyle.LIQUID_GLASS || EvoThemeTokens.isLiquidGlass(prefs) ||
-                    transparency01 >= 0.5f
-                )
-            )
-        val effectiveFrostedStyle = if (useLiquidGlass) style else PrefsManager.SurfaceStyle.OPAQUE
-        if (!useLiquidGlass) {
-            EvoGlassHelper.applyFrostedBackdropSurface(
-                view = view,
-                backdropSource = backdropSource,
-                style = effectiveFrostedStyle,
-                isDark = isDark,
-                isIncognito = isIncognito,
-                opaqueSurfaceColor = opaqueSurfaceColor,
-                blurRadiusDp = blurRadiusDp,
-                topCornerRadiusDp = topCornerRadiusDp,
-                bottomCornerRadiusDp = bottomCornerRadiusDp,
-                borderMode = borderMode,
-                accentTintColor = accentTintColor
-            )
-            return
-        }
-        val palette = liquidGlassPalette(isDark, isIncognito)
-        val isBlurRequested = style.isBlurLike()
-        val canHardwareBlur = isBlurRequested && palette.blurAllowed
-        val tintedOpaque = if (accentTintColor != null && !isIncognito) {
-            EvoThemeTokens.tintedOpaqueFill(opaqueSurfaceColor, accentTintColor, isDark)
-        } else {
-            opaqueSurfaceColor
-        }
-        val solidOpaque = Color.argb(
-            255,
-            Color.red(tintedOpaque),
-            Color.green(tintedOpaque),
-            Color.blue(tintedOpaque)
-        )
-        val fallbackFill = if (style == PrefsManager.SurfaceStyle.OPAQUE) {
-            solidOpaque
-        } else {
-            val baseScrim = if (accentTintColor != null && !isIncognito) {
-                EvoThemeTokens.tintedOpaqueFill(palette.scrimColor, accentTintColor, isDark)
-            } else {
-                palette.scrimColor
-            }
-            Color.argb(
-                EvoThemeTokens.FALLBACK_SCRIM_ALPHA,
-                Color.red(baseScrim),
-                Color.green(baseScrim),
-                Color.blue(baseScrim)
-            )
-        }
-        val useOpaqueFallback = style == PrefsManager.SurfaceStyle.OPAQUE || !palette.blurAllowed
-        val windowClear = when {
-            style == PrefsManager.SurfaceStyle.OPAQUE -> solidOpaque
-            isIncognito && !isDark -> Color.parseColor("#E8E8EE")
-            isIncognito -> Color.parseColor("#121118")
-            isDark -> Color.BLACK
-            else -> Color.WHITE
-        }
-        val baseLiveTint = if (isSheetSurface) palette.sheetLiveTintColor else palette.liveTintColor
-        val liveTint = if (accentTintColor != null && !isIncognito) {
-            val r = (Color.red(baseLiveTint) * 0.78f + Color.red(accentTintColor) * 0.22f).toInt().coerceIn(0, 255)
-            val g = (Color.green(baseLiveTint) * 0.78f + Color.green(accentTintColor) * 0.22f).toInt().coerceIn(0, 255)
-            val b = (Color.blue(baseLiveTint) * 0.78f + Color.blue(accentTintColor) * 0.22f).toInt().coerceIn(0, 255)
-            Color.argb(Color.alpha(baseLiveTint), r, g, b)
-        } else {
-            baseLiveTint
-        }
-        val baseBlurDp = when {
-            !canHardwareBlur -> blurRadiusDp
-            isSheetSurface -> maxOf(blurRadiusDp, 22f)
-            else -> 9.5f
-        }
-        // M44/M45: bar keeps a 1.5dp floor so the refraction (bend) shader stays
-        // alive at full clarity; every other surface goes fully clear at 300.
-        val scaledBlurDp = baseBlurDp * (1f - transparency01)
-        val effectiveBlurDp = if (useLiquidGlass && keepRefractionFloor) {
-            scaledBlurDp.coerceAtLeast(1.5f)
-        } else {
-            scaledBlurDp
-        }
-        val isOpaqueMode = style == PrefsManager.SurfaceStyle.OPAQUE || useOpaqueFallback
-        val useOpaqueInnerGlow = isOpaqueMode && prefs.opaqueRimGlowEnabled
-        val opaqueSpec = if (useOpaqueInnerGlow) {
-            EvoGlassHelper.opaqueInnerGlowSpec(isDark, isIncognito)
-        } else {
-            null
-        }
-        val effectiveBorderColor = when {
-            opaqueSpec != null -> opaqueSpec.rimMidColor
-            isOpaqueMode -> if (isDark) Color.argb(44, 255, 255, 255) else Color.argb(180, 255, 255, 255)
-            else -> palette.rimColor
-        }
-        view.configureSurface(
-            source = if (canHardwareBlur) backdropSource else null,
-            blurMode = canHardwareBlur && effectiveBlurDp > 0.5f,
-            blurRadiusDp = effectiveBlurDp,
-            saturationBoost = if (isSheetSurface) 1.68f else 1.62f,
-            tintOverlayColor = if (useOpaqueFallback) Color.TRANSPARENT else liveTint,
-            fallbackFillColor = fallbackFill,
-            windowClearColor = windowClear,
-            borderColor = effectiveBorderColor,
-            borderWidthDp = if (useOpaqueInnerGlow) 0.9f else if (isOpaqueMode) 0.75f else 0.85f,
+        SurfaceHelper.applySurfaceFrame(
+            view = view,
+            isDark = isDark,
+            isIncognito = isIncognito,
+            opaqueSurfaceColor = opaqueSurfaceColor,
+            topCornerRadiusDp = topCornerRadiusDp,
+            bottomCornerRadiusDp = bottomCornerRadiusDp,
             borderMode = borderMode,
-            topCornerDp = topCornerRadiusDp,
-            bottomCornerDp = bottomCornerRadiusDp,
-            liquidGlassEnabled = canHardwareBlur,
-            refractionBezelDp = if (isSheetSurface) 20f else 12f,
-            refractionStrengthDp = if (isSheetSurface) 14f else 11.5f,
-            dispersionDp = if (isSheetSurface) 1.6f else 1.65f,
-            isDarkTheme = isDark,
-            isSheetGlass = isSheetSurface,
-            specularTopColor = opaqueSpec?.rimTopColor ?: if (isOpaqueMode) Color.TRANSPARENT else palette.specularTopColor,
-            specularBottomColor = opaqueSpec?.rimBotColor ?: if (isOpaqueMode) Color.TRANSPARENT else palette.specularBottomColor,
-            innerDepthRimColor = if (isOpaqueMode) Color.TRANSPARENT else palette.innerDepthRimColor,
-            opaqueInnerGlowEnabled = useOpaqueInnerGlow,
-            opaqueInnerGlowRingColor = opaqueSpec?.ringColor ?: Color.TRANSPARENT,
-            opaqueInnerGlowTopColor = opaqueSpec?.topGlowColor ?: Color.TRANSPARENT,
-            opaqueInnerGlowBottomColor = opaqueSpec?.bottomGlowColor ?: Color.TRANSPARENT
+            accentTintColor = accentTintColor
         )
     }
 
-    /** M19: ColorOS-style frosted icon chips behind toolbar icon buttons. */
-    private fun applyColorOsIconChips(dark: Boolean, blurEnabled: Boolean) {
+    /** M19: soft icon chips behind toolbar icon buttons. */
+    private fun applyColorOsIconChips(dark: Boolean) {
         val density = resources.displayMetrics.density
         val strokePx = (0.8f * density).roundToInt().coerceAtLeast(1)
         listOf(
@@ -4221,18 +3945,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             binding.btnNavBarTabs, binding.btnNavBarForward,
             binding.btnNavBarHome, binding.btnNavBarMenu
         ).forEach { btn ->
-            btn.background = if (blurEnabled) {
-                makeStartPageGlassDrawable(dark, 13f)
-            } else {
-                GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 13f * density
-                    setColor(if (dark) Color.parseColor("#33FFFFFF") else Color.parseColor("#14000000"))
-                    setStroke(
-                        strokePx,
-                        if (dark) Color.parseColor("#2EFFFFFF") else Color.parseColor("#1F000000")
-                    )
-                }
+            btn.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 13f * density
+                setColor(if (dark) Color.parseColor("#33FFFFFF") else Color.parseColor("#14000000"))
+                setStroke(
+                    strokePx,
+                    if (dark) Color.parseColor("#2EFFFFFF") else Color.parseColor("#1F000000")
+                )
             }
         }
     }
@@ -4240,11 +3960,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun applyVisualTheme() {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
-        // M45: full transparency (300) = water clear — icon chips & search cards lose blur too.
-        val blurEnabled = EvoThemeTokens.isLiquidGlass(prefs) && EvoGlassHelper.canUseRealBlur(this, prefs) &&
-            prefs.evoBlurTransparency.coerceIn(0, 300) < 300
         val winBg = window.decorView.background
-
         val bg = when {
             isIncognito && !dark -> Color.parseColor("#E8E8EE")
             isIncognito -> Color.parseColor("#121118")
@@ -4265,41 +3981,29 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 isAppearanceLightNavigationBars = !dark
             }
         }
-
-        val isLiquidGlass = EvoThemeTokens.isLiquidGlass(prefs)
-        val glassPalette = if (isLiquidGlass) liquidGlassPalette(dark, isIncognito) else null
         val accentColor = activeAccentColor()
-        val primaryText = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
-        val secondaryText = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E")
+        val primaryText = if (dark) Color.WHITE else Color.BLACK
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E")
         val dividerColor = if (dark) Color.argb(46, 255, 255, 255) else Color.argb(26, 0, 0, 0)
         val toolbarTint = ColorStateList.valueOf(primaryText)
         val accentTint = ColorStateList.valueOf(accentColor)
 
-        // Stage 2 floating bar: Liquid Glass (API 31+ RenderEffect, kept live during inline video playback)
+        // Stage 2 floating bar.
         applyToolbarLayout()
-        applyGlassBarSurfaceForActiveTab()
-        syncBackdropVideoPlaybackPulse()
-        applyLiquidGlassBlurViewSurface(
-            blurView = binding.blurFindInPageBar,
-            target = binding.browserBlurTarget,
-            windowBackground = winBg,
+        applyBarSurfaceForActiveTab()
+        applySearchOverlaySurface(
+            view = binding.findInPageBarFrame,
             isDark = dark,
             cornerDp = 23f,
-            blurEnabled = blurEnabled,
             isIncognito = isIncognito,
             shadowDp = 3f,
-            isSearchSurface = true
         )
-        applyLiquidGlassBlurViewSurface(
-            blurView = binding.blurSuggestionsCard,
-            target = binding.browserBlurTarget,
-            windowBackground = winBg,
+        applySearchOverlaySurface(
+            view = binding.suggestionsCard,
             isDark = dark,
             cornerDp = 22f,
-            blurEnabled = blurEnabled,
             isIncognito = isIncognito,
             shadowDp = 4f,
-            isSearchSurface = true
         )
         applyTabSwitcherBackdropStyle(
             winBg = winBg,
@@ -4310,7 +4014,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (::webSelectionBubbleController.isInitialized) {
             webSelectionBubbleController.refreshTheme()
         }
-        configureBottomSheetGlassClipAndBase(
+        configureBottomSheetClipAndBase(
             isDark = dark,
             isIncognito = isIncognito,
             accentColor = accentColor
@@ -4322,14 +4026,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.urlSuggestionsCard.setBackgroundColor(Color.TRANSPARENT)
         applyElementsBarDependency(isBarHiddenByScroll)
 
-        val homeGlassPalette = if (isLiquidGlass) liquidGlassPalette(homeDark, isIncognito) else null
-        val homePrimaryText = homeGlassPalette?.primaryTextColor ?: if (homeDark) Color.WHITE else Color.BLACK
-        val homeSecondaryText = homeGlassPalette?.secondaryTextColor ?: if (homeDark) Color.parseColor("#E5E5EA") else Color.parseColor("#1C1C1E")
+        val homePrimaryText = if (homeDark) Color.WHITE else Color.BLACK
+        val homeSecondaryText = if (homeDark) Color.parseColor("#E5E5EA") else Color.parseColor("#1C1C1E")
         val homeDividerColor = if (homeDark) Color.argb(56, 255, 255, 255) else dividerColor
         val homeSectionHeaderColor = if (homeDark) Color.WHITE else Color.BLACK
 
-        binding.homeSearchPill.background = makeStartPageGlassDrawable(homeDark, 24f)
-        EvoGlassHelper.applySoftShadow(binding.homeSearchPill, 0f)
+        binding.homeSearchPill.background = makeStartPageDrawable(homeDark, 24f)
+        SurfaceHelper.applySoftShadow(binding.homeSearchPill, 0f)
 
         val skipDynamicTrees = setOf(
             R.id.homeShortcutsContainer,
@@ -4345,7 +4048,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             R.id.passwordAutofillChipsRow,
             R.id.dnsSheetProvidersContainer
         )
-        EvoGlassHelper.applyTextAndIconTheme(
+        SurfaceHelper.applyTextAndIconTheme(
             root = binding.browserHomeView,
             primaryText = homePrimaryText,
             secondaryText = homeSecondaryText,
@@ -4354,9 +4057,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         )
         listOf(
             binding.evoToolbarContainer,
-            binding.blurFindInPageBar,
-            binding.blurPasswordSaveBanner,
-            binding.blurPasswordAutofillBar,
+            binding.findInPageBarFrame,
+            binding.passwordSaveBanner,
+            binding.passwordAutofillBar,
             binding.tabSwitcherOverlay,
             binding.shieldsOverlay,
             binding.managerOverlay,
@@ -4367,7 +4070,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             binding.dnsSheetContent,
             binding.externalRedirectSheetContent
         ).forEach { rootView ->
-            EvoGlassHelper.applyTextAndIconTheme(
+            SurfaceHelper.applyTextAndIconTheme(
                 root = rootView,
                 primaryText = primaryText,
                 secondaryText = secondaryText,
@@ -4378,14 +4081,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         binding.ivHomeCustomBg.imageTintList = null
         binding.ivHomeProfileAvatar.imageTintList = null
-        EvoGlassHelper.applyBrandLogoSurface(binding.ivHomeLogo, isDark = homeDark)
+        SurfaceHelper.applyBrandLogoSurface(binding.ivHomeLogo, isDark = homeDark)
         binding.tvHomeIncognitoNote.visibility = if (isIncognito) View.VISIBLE else View.GONE
         binding.homeQuickAccessDock.ivQuickBookmarks.imageTintList = accentTint
         binding.homeQuickAccessDock.ivQuickHistory.imageTintList = accentTint
         binding.homeQuickAccessDock.ivQuickDownloads.imageTintList = accentTint
 
-        val glassBarSecondary = glassPalette?.secondaryTextColor ?: EvoGlassHelper.liquidGlassSecondaryColor(dark)
-        val glassBarSecondaryTint = ColorStateList.valueOf(glassBarSecondary)
+        val barSecondary = SurfaceHelper.secondarySurfaceColor(dark)
+        val barSecondaryTint = ColorStateList.valueOf(barSecondary)
 
         binding.ivCompactTabsIcon.imageTintList = toolbarTint
         binding.tvCompactTabCount.setTextColor(primaryText)
@@ -4420,31 +4123,26 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 setStroke(circleStrokeW, circleStrokeColor)
             }
         }
-        val omniboxTextColor = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.parseColor("#111114")
-        val useEvoBlurDomainAccent = EvoThemeTokens.isLiquidGlassSearchBar(prefs)
-        val domainTextColor = if (useEvoBlurDomainAccent) accentColor else omniboxTextColor
+        val omniboxTextColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+        val domainTextColor = omniboxTextColor
         binding.etBrowserUrl.setTextColor(omniboxTextColor)
-        binding.etBrowserUrl.setHintTextColor(glassBarSecondary)
+        binding.etBrowserUrl.setHintTextColor(barSecondary)
         binding.tvBrowserUrlDisplay.setTextColor(domainTextColor)
         binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextColor(
-            if (activeTab()?.isHome != false) glassBarSecondary else domainTextColor
+            if (activeTab()?.isHome != false) barSecondary else domainTextColor
         )
         binding.tvMiniDomain.setTextColor(domainTextColor)
         val density = resources.displayMetrics.density
-        if (dark && EvoThemeTokens.isLiquidGlassSearchBar(prefs)) {
-            binding.etBrowserUrl.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
-            binding.tvBrowserUrlDisplay.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
-            binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setShadowLayer(2.5f * density, 0f, 0.8f * density, Color.argb(145, 0, 0, 0))
-        } else {
+        {
             binding.etBrowserUrl.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             binding.tvBrowserUrlDisplay.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
-        binding.btnUrlClear.imageTintList = glassBarSecondaryTint
-        binding.btnOmniboxPaste.imageTintList = glassBarSecondaryTint
-        binding.btnVoiceSearch.imageTintList = glassBarSecondaryTint
-        binding.btnOmniboxShare.imageTintList = glassBarSecondaryTint
-        binding.btnBrowserReload.imageTintList = glassBarSecondaryTint
+        binding.btnUrlClear.imageTintList = barSecondaryTint
+        binding.btnOmniboxPaste.imageTintList = barSecondaryTint
+        binding.btnVoiceSearch.imageTintList = barSecondaryTint
+        binding.btnOmniboxShare.imageTintList = barSecondaryTint
+        binding.btnBrowserReload.imageTintList = barSecondaryTint
         binding.ivNavBarTabsIcon.imageTintList = toolbarTint
         binding.tvNavBarTabCount.setTextColor(primaryText)
         binding.tvNavBarTabsLabel.setTextColor(primaryText)
@@ -4454,18 +4152,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.tvNavBarHomeLabel.setTextColor(primaryText)
         binding.ivNavBarMenuIcon.imageTintList = toolbarTint
         binding.tvNavBarMenuLabel.setTextColor(primaryText)
-        applyColorOsIconChips(dark, blurEnabled)
+        applyColorOsIconChips(dark)
         applyToolbarLayout()
         val activeThemeTab = activeTab()
-        val isGlassToolbar = EvoThemeTokens.isLiquidGlassSearchBar(prefs) &&
             activeThemeTab?.isIncognito != true
-        toolbarContrastController.onTabSwitched(
-            tabId = activeThemeTab?.id,
-            webView = activeThemeTab?.webView,
-            isHome = activeThemeTab?.isHome != false,
-            isLightMode = !dark,
-            isGlassSurface = isGlassToolbar
-        )
         binding.btnTabsDone.setTextColor(accentColor)
         configureUndoCloseBannerSurface(dark)
         renderGroupTabStrip()
@@ -4475,14 +4165,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.btnManagerAction2.setTextColor(accentColor)
         binding.btnCopyPageSource.setTextColor(accentColor)
         val reportColor = shieldStateColor(currentShieldState(null))
-        binding.btnShieldsUpdateLists.setTextColor(EvoGlassHelper.EMERALD_SECURITY)
+        binding.btnShieldsUpdateLists.setTextColor(SurfaceHelper.EMERALD_SECURITY)
         binding.ivShieldsPanelIcon.imageTintList = ColorStateList.valueOf(shieldStateColor())
 
         binding.privacyDashboardCard.privacyAnalogArc.setStyle(isDark = homeDark)
         binding.privacyDashboardCard.ivPrivacyChevron.imageTintList = ColorStateList.valueOf(homePrimaryText)
         binding.privacyDashboardCard.tvPrivacyReportSummary.setTextColor(homePrimaryText)
         binding.privacyDashboardCard.tvPrivacyReportDetail.setTextColor(homeSecondaryText)
-        binding.privacyDashboardCard.homePrivacyReportCard.background = makeStartPageGlassDrawable(homeDark, 22f)
+        binding.privacyDashboardCard.homePrivacyReportCard.background = makeStartPageDrawable(homeDark, 22f)
         binding.privacyDashboardCard.homePrivacyReportCard.clipToOutline = true
         binding.privacyDashboardCard.homePrivacyReportCard.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -4513,15 +4203,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             FontManager.applyTextStyle(heading, this, weight = 700)
         }
 
-        binding.tabSwipeHud.background = if (isLiquidGlass) {
-            makeLiquidGlassCardDrawable(dark, isIncognito, 22f)
-        } else {
-            makeGlassCardDrawable(dark, accentColor, 22f, 120)
+        binding.tabSwipeHud.background = run {
+            makeCardDrawable(dark, accentColor, 22f, 120)
         }
         binding.tabSwipeHud.setTextColor(primaryText)
-        EvoGlassHelper.applySoftShadow(binding.tabSwipeHud, 3f)
+        SurfaceHelper.applySoftShadow(binding.tabSwipeHud, 3f)
 
-        binding.homeQuickAccessDock.homeQuickAccessCard.background = makeStartPageGlassDrawable(homeDark, 21f)
+        binding.homeQuickAccessDock.homeQuickAccessCard.background = makeStartPageDrawable(homeDark, 21f)
         binding.homeQuickAccessDock.homeQuickAccessCard.clipToOutline = true
         binding.homeQuickAccessDock.homeQuickAccessCard.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -4551,17 +4239,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             cornerRadius = 99f * resources.displayMetrics.density
             setColor(if (dark) Color.argb(145, 255, 255, 255) else Color.argb(115, 20, 20, 24))
         }
-        binding.cardSheetQuickNav.background = if (EvoThemeTokens.isLiquidGlassMenuSheets(prefs)) {
-            makeLiquidGlassCardDrawable(dark, isIncognito, 22f)
-        } else {
-            EvoGlassHelper.makeMenuGroupCard(
+        binding.cardSheetQuickNav.background = run {
+            SurfaceHelper.makeMenuGroupCard(
                 context = this, isDark = dark, cornerDp = 22f, isIncognito = isIncognito
             )
         }
         binding.cardSheetQuickNav.clipToOutline = true
         binding.cardSheetQuickNav.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         binding.toolsFolderCard.background = null
-        configureToolsFolderGlassSurface(dark, isIncognito, accentColor)
+        configureToolsFolderSurface(dark, isIncognito, accentColor)
         binding.btnSheetEditToggle.setTextColor(accentColor)
         binding.btnSheetResetDefault.setTextColor(Color.parseColor("#FF453A"))
         binding.btnToolsFolderEdit.setTextColor(accentColor)
@@ -4569,40 +4255,30 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             renderBottomSheetMenu()
         }
 
-        if (isLiquidGlass) {
-            binding.shieldsCard.background = makeLiquidGlassCardDrawable(dark, isIncognito, 24f)
-            binding.managerCard.background = makeLiquidGlassCardDrawable(dark, isIncognito, 24f)
-            binding.pageSourceCard.background = makeLiquidGlassCardDrawable(dark, isIncognito, 24f)
-            binding.customModalCard.background = makeLiquidGlassCardDrawable(dark, isIncognito, 24f)
-            binding.tabSortPopupCard.background = makeLiquidGlassCardDrawable(dark, isIncognito, 22f)
-            EvoGlassHelper.applySoftShadow(binding.shieldsCard, if (dark) 8f else 0f, isDark = dark)
-            EvoGlassHelper.applySoftShadow(binding.managerCard, if (dark) 8f else 0f, isDark = dark)
-            EvoGlassHelper.applySoftShadow(binding.pageSourceCard, if (dark) 8f else 0f, isDark = dark)
-            EvoGlassHelper.applySoftShadow(binding.customModalCard, if (dark) 8f else 0f, isDark = dark)
-        } else {
-            binding.shieldsCard.background = makeGlassCardDrawable(dark, shieldStateColor(), 24f)
-            binding.managerCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
-            binding.pageSourceCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
-            binding.customModalCard.background = makeGlassCardDrawable(dark, accentColor, 24f)
-            binding.tabSortPopupCard.background = makeGlassCardDrawable(dark, accentColor, 22f)
+        {
+            binding.shieldsCard.background = makeCardDrawable(dark, shieldStateColor(), 24f)
+            binding.managerCard.background = makeCardDrawable(dark, accentColor, 24f)
+            binding.pageSourceCard.background = makeCardDrawable(dark, accentColor, 24f)
+            binding.customModalCard.background = makeCardDrawable(dark, accentColor, 24f)
+            binding.tabSortPopupCard.background = makeCardDrawable(dark, accentColor, 22f)
         }
-        EvoGlassHelper.applySoftShadow(binding.tabSortPopupCard, if (dark) 4f else 0f, isDark = dark)
+        SurfaceHelper.applySoftShadow(binding.tabSortPopupCard, if (dark) 4f else 0f, isDark = dark)
 
-        binding.btnShieldsCustomRules.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnShieldsAddToHome.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnShieldsClearSiteData.background = makeGlassCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 110)
-        binding.btnShieldsUpdateLists.background = makeGlassCardDrawable(dark, EvoGlassHelper.EMERALD_SECURITY, 20f, 110)
-        binding.btnTabsAddNormal.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnTabsAddIncognito.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, true, 20f) else makeGlassCardDrawable(dark, privateAccentColor(dark), 20f, 110)
-        binding.btnTabsCountPill.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnTabsDone.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnTabsSelect.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 16f) else makeGlassCardDrawable(dark, accentColor, 16f)
-        binding.btnTabsSelectAll.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnTabsGroupSelected.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnTabsCloseSelected.background = makeGlassCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 120)
-        binding.btnCopyPageSource.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnManagerAction1.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
-        binding.btnManagerAction2.background = if (isLiquidGlass) makeLiquidGlassCardDrawable(dark, isIncognito, 20f) else makeGlassCardDrawable(dark, accentColor, 20f)
+        binding.btnShieldsCustomRules.background = makeCardDrawable(dark, accentColor, 20f)
+        binding.btnShieldsAddToHome.background = makeCardDrawable(dark, accentColor, 20f)
+        binding.btnShieldsClearSiteData.background = makeCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 110)
+        binding.btnShieldsUpdateLists.background = makeCardDrawable(dark, SurfaceHelper.EMERALD_SECURITY, 20f, 110)
+        binding.btnTabsAddNormal.background = makeCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsAddIncognito.background = makeCardDrawable(dark, privateAccentColor(dark), 20f, 110)
+        binding.btnTabsCountPill.background = makeCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsDone.background = makeCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsSelect.background = makeCardDrawable(dark, accentColor, 16f)
+        binding.btnTabsSelectAll.background = makeCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsGroupSelected.background = makeCardDrawable(dark, accentColor, 20f)
+        binding.btnTabsCloseSelected.background = makeCardDrawable(dark, Color.parseColor("#FF3B30"), 20f, 120)
+        binding.btnCopyPageSource.background = makeCardDrawable(dark, accentColor, 20f)
+        binding.btnManagerAction1.background = makeCardDrawable(dark, accentColor, 20f)
+        binding.btnManagerAction2.background = makeCardDrawable(dark, accentColor, 20f)
 
         val switchThumbTint = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
@@ -4688,23 +4364,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
     }
 
-    private fun shouldAllowLiveBarBlur(): Boolean {
-        if (!EvoGlassHelper.isBlurAllowed(this, prefs)) return false
-        if (isFullscreenVideoActive()) return false
-        return true
-    }
-
-    private fun syncBackdropVideoPlaybackPulse() {
-        val active = activeTab()
-        val playingInlineVideo = !isFinishing &&
-            !isDestroyed &&
-            !isFullscreenVideoActive() &&
-            active != null &&
-            !active.isHome &&
-            VideoJsBridge.getCachedPlaybackState(active.webView).let { it.hasVideo && it.isPlaying }
-        binding.browserBackdropSource.setVideoPlaybackActive(playingInlineVideo)
-    }
-
     private fun opaqueSurfaceColorForTheme(
         isDark: Boolean,
         isIncognito: Boolean,
@@ -4719,24 +4378,15 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
     }
 
-    private fun clearFrostedBackdropToDrawable(
-        view: FrostedBackdropView,
+    private fun clearSurfaceToDrawable(
+        view: android.view.View,
         drawable: Drawable?,
         elevationDp: Float = 0f
     ) {
-        view.configureSurface(
-            source = null,
-            blurMode = false,
-            tintOverlayColor = Color.TRANSPARENT,
-            fallbackFillColor = Color.TRANSPARENT,
-            windowClearColor = Color.TRANSPARENT,
-            borderColor = Color.TRANSPARENT,
-            borderMode = FrostedBackdropView.BorderMode.NONE,
-            topCornerDp = 0f,
-            bottomCornerDp = 0f
-        )
         view.background = drawable
-        EvoGlassHelper.applySoftShadow(view, elevationDp)
+        view.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        view.clipToOutline = drawable != null
+        SurfaceHelper.applySoftShadow(view, elevationDp)
     }
 
     private fun updateBarProgressForMorphState() {
@@ -4744,30 +4394,30 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val useDock = shouldUseUnifiedDockBarSurface() && addressBarMorphController.isExpanded
         if (tab != null && !tab.isHome && tab.isLoading && tab.loadProgress in 1..99) {
             if (useDock) {
-                binding.blurOmniboxPill.clearLoadingProgress()
-                binding.blurFlushBarSurface.setLoadingProgress(tab.loadProgress)
+                binding.omniboxPillFrame.clearLoadingProgress()
+                binding.flushBarSurface.setLoadingProgress(tab.loadProgress)
             } else {
-                binding.blurFlushBarSurface.clearLoadingProgress()
-                binding.blurOmniboxPill.setLoadingProgress(tab.loadProgress)
+                binding.flushBarSurface.clearLoadingProgress()
+                binding.omniboxPillFrame.setLoadingProgress(tab.loadProgress)
             }
         } else {
-            binding.blurOmniboxPill.clearLoadingProgress()
-            binding.blurFlushBarSurface.clearLoadingProgress()
+            binding.omniboxPillFrame.clearLoadingProgress()
+            binding.flushBarSurface.clearLoadingProgress()
         }
     }
 
     private fun applyOmniboxDockPillVisualState(@Suppress("UNUSED_PARAMETER") isSettled: Boolean) {
         if (!shouldUseUnifiedDockBarSurface()) return
-        // In DOCK mode, blurFlushBarSurface is the single unified bar surface; keep inner pills
+        // In DOCK mode, flushBarSurface is the single unified bar surface; keep inner pills
         // strictly transparent at all times to prevent overlapping double-bars or 2nd-line artifacts.
         listOf(
-            binding.blurTabsPill,
-            binding.blurOmniboxPill,
-            binding.blurMenuPill,
-            binding.blurExpandedNavRow
+            binding.tabsPill,
+            binding.omniboxPillFrame,
+            binding.menuPill,
+            binding.expandedNavRow
         ).forEach { pill ->
             if (pill.background != null) {
-                clearFrostedBackdropToDrawable(pill, null, 0f)
+                clearSurfaceToDrawable(pill, null, 0f)
             }
         }
     }
@@ -4776,11 +4426,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val clamped = progressPercent.coerceIn(0, 100)
         val useDock = shouldUseUnifiedDockBarSurface() && addressBarMorphController.isExpanded
         if (useDock) {
-            binding.blurOmniboxPill.clearLoadingProgress()
-            binding.blurFlushBarSurface.setLoadingProgress(clamped)
+            binding.omniboxPillFrame.clearLoadingProgress()
+            binding.flushBarSurface.setLoadingProgress(clamped)
         } else {
-            binding.blurFlushBarSurface.clearLoadingProgress()
-            binding.blurOmniboxPill.setLoadingProgress(clamped)
+            binding.flushBarSurface.clearLoadingProgress()
+            binding.omniboxPillFrame.setLoadingProgress(clamped)
         }
         if (binding.browserHomeView.visibility == View.VISIBLE && binding.homeSearchPill.visibility == View.VISIBLE) {
             homeSearchProgressDrawable?.setProgress(clamped)
@@ -4790,46 +4440,25 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun clearPillLoadingProgressImmediate() {
-        binding.blurMiniToolbarPill.clearLoadingProgress()
-        binding.blurOmniboxPill.clearLoadingProgress()
-        binding.blurFlushBarSurface.clearLoadingProgress()
+        binding.miniToolbarPill.clearLoadingProgress()
+        binding.omniboxPillFrame.clearLoadingProgress()
+        binding.flushBarSurface.clearLoadingProgress()
         homeSearchProgressDrawable?.clearImmediately()
     }
 
-    private fun applyGlassBarSurfaceForActiveTab() {
+    private fun applyBarSurfaceForActiveTab() {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
         val accentColor = activeAccentColor()
-        binding.blurMiniToolbarPill.setProgressAccentColor(accentColor)
-        binding.blurOmniboxPill.setProgressAccentColor(accentColor)
-        binding.blurFlushBarSurface.setProgressAccentColor(accentColor)
+        binding.miniToolbarPill.setProgressAccentColor(accentColor)
+        binding.omniboxPillFrame.setProgressAccentColor(accentColor)
+        binding.flushBarSurface.setProgressAccentColor(accentColor)
         homeSearchProgressDrawable?.setAccentColor(accentColor)
-        val searchStyle = prefs.bottomSearchBarStyle
-        val useLiquidSearchBar = EvoThemeTokens.isLiquidGlassSearchBar(prefs)
-        val allowLiveBlur = shouldAllowLiveBarBlur() && useLiquidSearchBar && searchStyle.isBlurLike()
-        val effectiveStyle = if (allowLiveBlur) {
-            PrefsManager.SurfaceStyle.LIQUID_GLASS
-        } else {
-            PrefsManager.SurfaceStyle.OPAQUE
-        }
         val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
-        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+        val accentTint: Int? = null
 
-        if (!allowLiveBlur) {
-            listOf(
-                binding.blurFindInPageBar,
-                binding.blurSuggestionsCard,
-                binding.tabSwitcherOverlay
-            ).forEach { overlayBlur ->
-                if (overlayBlur.visibility != View.VISIBLE) {
-                    overlayBlur.setBlurAutoUpdate(false)
-                    overlayBlur.setBlurEnabled(false)
-                }
-            }
-        }
-        if (DebugPerfMonitor.isEnabled) {
+                if (DebugPerfMonitor.isEnabled) {
             DebugPerfMonitor.activeHostHint = DebugPerfMonitor.hashHost(activeTab()?.currentHost)
-            DebugPerfMonitor.blurActiveHint = allowLiveBlur
             DebugPerfMonitor.barHiddenHint = isBarHiddenByScroll || (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
         }
         val barStyle = prefs.barStyle
@@ -4838,29 +4467,23 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             applyToolbarLayout()
         }
         val layoutMode = effectiveToolbarLayoutMode()
-        val backdropSource = binding.browserBackdropSource
 
-        applyLiquidGlassFrostedSurface(
-            view = binding.blurMiniToolbarPill,
-            backdropSource = backdropSource,
-            style = effectiveStyle,
+        applySurfaceToView(
+            view = binding.miniToolbarPill,
             isDark = dark,
             isIncognito = isIncognito,
             opaqueSurfaceColor = opaqueColor,
-            blurRadiusDp = 28f,
             topCornerRadiusDp = 17f,
             bottomCornerRadiusDp = 17f,
-            borderMode = FrostedBackdropView.BorderMode.ALL,
+            borderMode = SurfaceHelper.CornerMask.ALL,
             accentTintColor = accentTint,
-            forceLiquidGlass = useLiquidSearchBar
         )
         val lightBarOuterGlow = !dark && prefs.opaqueRimGlowEnabled
-        EvoGlassHelper.applySoftShadow(binding.blurMiniToolbarPill, 0f, isDark = dark)
-        EvoGlassHelper.applySoftShadow(binding.btnMiniToolbarPill, if (dark) 13f else 0f, isDark = dark)
+        SurfaceHelper.applySoftShadow(binding.miniToolbarPill, 0f, isDark = dark)
+        SurfaceHelper.applySoftShadow(binding.btnMiniToolbarPill, if (dark) 13f else 0f, isDark = dark)
         binding.browserFrameWrapper.setLightOuterGlowEnabled(lightBarOuterGlow)
 
-        configurePasswordOverlaysGlass(
-            style = effectiveStyle,
+        configurePasswordOverlays(
             isDark = dark,
             isIncognito = isIncognito,
             opaqueColor = opaqueColor,
@@ -4872,32 +4495,27 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val dockTopCornerDp = if (isTopDock) 0f else 18f
         val dockBottomCornerDp = if (isTopDock) 18f else 0f
         val dockBorderMode = if (isTopDock) {
-            FrostedBackdropView.BorderMode.BOTTOM_AND_SIDES
+            SurfaceHelper.CornerMask.BOTTOM_AND_SIDES
         } else {
-            FrostedBackdropView.BorderMode.TOP_AND_SIDES
+            SurfaceHelper.CornerMask.TOP_AND_SIDES
         }
         binding.evoToolbarContainer.background = null
         binding.evoBottomChrome.background = null
-        EvoGlassHelper.applySoftShadow(binding.evoToolbarContainer, 0f)
+        SurfaceHelper.applySoftShadow(binding.evoToolbarContainer, 0f)
 
         if (useUnifiedSurface) {
-            binding.blurFlushBarSurface.background = null
-            applyLiquidGlassFrostedSurface(
-                view = binding.blurFlushBarSurface,
-                backdropSource = backdropSource,
-                style = effectiveStyle,
+            binding.flushBarSurface.background = null
+            applySurfaceToView(
+                view = binding.flushBarSurface,
                 isDark = dark,
                 isIncognito = isIncognito,
                 opaqueSurfaceColor = opaqueColor,
-                blurRadiusDp = 28f,
                 topCornerRadiusDp = dockTopCornerDp,
                 bottomCornerRadiusDp = dockBottomCornerDp,
                 borderMode = dockBorderMode,
                 accentTintColor = accentTint,
-                forceLiquidGlass = useLiquidSearchBar,
-                keepRefractionFloor = true
             )
-            EvoGlassHelper.applySoftShadow(binding.blurFlushBarSurface, 0f, isDark = dark)
+            SurfaceHelper.applySoftShadow(binding.flushBarSurface, 0f, isDark = dark)
             binding.evoToolbarContainer.configureLightOuterGlow(
                 enabled = lightBarOuterGlow,
                 unifiedDock = true,
@@ -4911,12 +4529,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             binding.omniboxPill.background = null
             binding.expandedNavRowContent.background = null
             listOf(
-                binding.blurTabsPill,
-                binding.blurOmniboxPill,
-                binding.blurMenuPill,
-                binding.blurExpandedNavRow
+                binding.tabsPill,
+                binding.omniboxPillFrame,
+                binding.menuPill,
+                binding.expandedNavRow
             ).forEach { pill ->
-                clearFrostedBackdropToDrawable(
+                clearSurfaceToDrawable(
                     view = pill,
                     drawable = null,
                     elevationDp = 0f
@@ -4926,33 +4544,28 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             return
         }
 
-        clearFrostedBackdropToDrawable(binding.blurFlushBarSurface, null, 0f)
-        binding.blurFlushBarSurface.clearLoadingProgress()
+        clearSurfaceToDrawable(binding.flushBarSurface, null, 0f)
+        binding.flushBarSurface.clearLoadingProgress()
         updateBarProgressForMorphState()
 
         listOf(
-            binding.blurTabsPill,
-            binding.blurOmniboxPill,
-            binding.blurMenuPill,
-            binding.blurExpandedNavRow
+            binding.tabsPill,
+            binding.omniboxPillFrame,
+            binding.menuPill,
+            binding.expandedNavRow
         ).forEach { pill ->
             pill.background = null
-            applyLiquidGlassFrostedSurface(
+            applySurfaceToView(
                 view = pill,
-                backdropSource = backdropSource,
-                style = effectiveStyle,
                 isDark = dark,
                 isIncognito = isIncognito,
                 opaqueSurfaceColor = opaqueColor,
-                blurRadiusDp = 28f,
                 topCornerRadiusDp = 999f,
                 bottomCornerRadiusDp = 999f,
-                borderMode = FrostedBackdropView.BorderMode.ALL,
+                borderMode = SurfaceHelper.CornerMask.ALL,
                 accentTintColor = accentTint,
-                forceLiquidGlass = useLiquidSearchBar,
-                keepRefractionFloor = true
             )
-            EvoGlassHelper.applySoftShadow(pill, if (dark && useLiquidSearchBar) 4f else 0f, isDark = dark)
+            SurfaceHelper.applySoftShadow(pill, 0f, isDark = dark)
         }
         binding.evoToolbarContainer.configureLightOuterGlow(
             enabled = lightBarOuterGlow,
@@ -4985,7 +4598,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         )
     }
 
-    private fun styleFrostedStatusChip(
+    private fun styleStatusChip(
         chip: View,
         icon: ImageView,
         label: TextView,
@@ -5027,7 +4640,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val active = prefs.youtubeSearchMode
         val dark = isDarkUi()
         val accent = activeAccentColor()
-        styleFrostedStatusChip(
+        styleStatusChip(
             chip = binding.btnYoutubeToggle,
             icon = binding.ivYoutubeToggleIcon,
             label = binding.tvYoutubeToggleLabel,
@@ -5068,7 +4681,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.btnStartPageDnsChip.layoutParams = lp
             }
         }
-        styleFrostedStatusChip(
+        styleStatusChip(
             chip = binding.btnStartPageDnsChip,
             icon = binding.ivStartPageDnsIcon,
             label = binding.tvStartPageDnsLabel,
@@ -5111,11 +4724,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (!isTwoRowBottom) {
             val hideSidePills = isEditingNow
             val desiredSideVis = if (hideSidePills) View.GONE else View.VISIBLE
-            if (binding.blurTabsPill.visibility != desiredSideVis) {
-                binding.blurTabsPill.visibility = desiredSideVis
+            if (binding.tabsPill.visibility != desiredSideVis) {
+                binding.tabsPill.visibility = desiredSideVis
             }
-            if (binding.blurMenuPill.visibility != desiredSideVis) {
-                binding.blurMenuPill.visibility = desiredSideVis
+            if (binding.menuPill.visibility != desiredSideVis) {
+                binding.menuPill.visibility = desiredSideVis
             }
             val desiredChromePad = when {
                 isDockStyle -> sideChromePad
@@ -5289,47 +4902,36 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         renderGroupTabStrip()
     }
 
-    private fun configurePasswordOverlaysGlass(
-        style: PrefsManager.SurfaceStyle,
+    private fun configurePasswordOverlays(
         isDark: Boolean,
         isIncognito: Boolean,
         opaqueColor: Int,
         accentColor: Int,
         accentTint: Int?
     ) {
-        val backdropSource = binding.browserBackdropSource
-        val useLiquidSearch = EvoThemeTokens.isLiquidGlassSearchBar(prefs)
-        applyLiquidGlassFrostedSurface(
-            view = binding.blurPasswordSaveBanner,
-            backdropSource = backdropSource,
-            style = style,
+        applySurfaceToView(
+            view = binding.passwordSaveBanner,
             isDark = isDark,
             isIncognito = isIncognito,
             opaqueSurfaceColor = opaqueColor,
-            blurRadiusDp = 28f,
             topCornerRadiusDp = 20f,
             bottomCornerRadiusDp = 20f,
-            borderMode = FrostedBackdropView.BorderMode.ALL,
+            borderMode = SurfaceHelper.CornerMask.ALL,
             accentTintColor = accentTint,
-            forceLiquidGlass = useLiquidSearch
         )
-        EvoGlassHelper.applySoftShadow(binding.blurPasswordSaveBanner, if (isDark) 6f else 0f, isDark = isDark)
+        SurfaceHelper.applySoftShadow(binding.passwordSaveBanner, if (isDark) 6f else 0f, isDark = isDark)
 
-        applyLiquidGlassFrostedSurface(
-            view = binding.blurPasswordAutofillBar,
-            backdropSource = backdropSource,
-            style = style,
+        applySurfaceToView(
+            view = binding.passwordAutofillBar,
             isDark = isDark,
             isIncognito = isIncognito,
             opaqueSurfaceColor = opaqueColor,
-            blurRadiusDp = 26f,
             topCornerRadiusDp = 999f,
             bottomCornerRadiusDp = 999f,
-            borderMode = FrostedBackdropView.BorderMode.ALL,
+            borderMode = SurfaceHelper.CornerMask.ALL,
             accentTintColor = accentTint,
-            forceLiquidGlass = useLiquidSearch
         )
-        EvoGlassHelper.applySoftShadow(binding.blurPasswordAutofillBar, if (isDark) 5f else 0f, isDark = isDark)
+        SurfaceHelper.applySoftShadow(binding.passwordAutofillBar, if (isDark) 5f else 0f, isDark = isDark)
 
         binding.ivPasswordBannerIcon.imageTintList = ColorStateList.valueOf(accentColor)
         binding.ivAutofillKeyIcon.imageTintList = ColorStateList.valueOf(accentColor)
@@ -5346,7 +4948,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun updatePasswordOverlayPositions() {
         val density = resources.displayMetrics.density
         val layoutMode = effectiveToolbarLayoutMode()
-        (binding.blurPasswordSaveBanner.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+        (binding.passwordSaveBanner.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             val topExtra = if (layoutMode == PrefsManager.BrowserBarLayout.TOP &&
                 binding.evoToolbarContainer.visibility == View.VISIBLE
             ) {
@@ -5361,10 +4963,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 lp.topMargin = desiredTop
                 lp.leftMargin = desiredLeft
                 lp.rightMargin = desiredRight
-                binding.blurPasswordSaveBanner.layoutParams = lp
+                binding.passwordSaveBanner.layoutParams = lp
             }
         }
-        (binding.blurPasswordAutofillBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+        (binding.passwordAutofillBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             val desiredBottom = if (lastImeBottomPx > 0) {
                 lastImeBottomPx + (8 * density).toInt()
             } else if (layoutMode != PrefsManager.BrowserBarLayout.TOP &&
@@ -5376,7 +4978,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
             if (lp.bottomMargin != desiredBottom) {
                 lp.bottomMargin = desiredBottom
-                binding.blurPasswordAutofillBar.layoutParams = lp
+                binding.passwordAutofillBar.layoutParams = lp
             }
         }
     }
@@ -5403,19 +5005,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         binding.btnPasswordSaveConfirm.text = if (isUpdate) "Update" else getString(R.string.password_save_btn)
         updatePasswordOverlayPositions()
-        if (binding.blurPasswordSaveBanner.visibility != View.VISIBLE) {
-            binding.blurPasswordSaveBanner.alpha = 0f
-            binding.blurPasswordSaveBanner.translationY = -18f * resources.displayMetrics.density
-            binding.blurPasswordSaveBanner.visibility = View.VISIBLE
-            binding.blurPasswordSaveBanner.bringToFront()
-            binding.blurPasswordSaveBanner.animate()
+        if (binding.passwordSaveBanner.visibility != View.VISIBLE) {
+            binding.passwordSaveBanner.alpha = 0f
+            binding.passwordSaveBanner.translationY = -18f * resources.displayMetrics.density
+            binding.passwordSaveBanner.visibility = View.VISIBLE
+            binding.passwordSaveBanner.bringToFront()
+            binding.passwordSaveBanner.animate()
                 .alpha(1f)
                 .translationY(0f)
                 .setDuration(200L)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         } else {
-            binding.blurPasswordSaveBanner.bringToFront()
+            binding.passwordSaveBanner.bringToFront()
         }
     }
 
@@ -5424,11 +5026,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         pendingSaveDomain = ""
         pendingSaveUsername = ""
         pendingSavePassword = ""
-        if (binding.blurPasswordSaveBanner.visibility == View.VISIBLE) {
-            binding.blurPasswordSaveBanner.animate().cancel()
-            binding.blurPasswordSaveBanner.visibility = View.GONE
-            binding.blurPasswordSaveBanner.alpha = 1f
-            binding.blurPasswordSaveBanner.translationY = 0f
+        if (binding.passwordSaveBanner.visibility == View.VISIBLE) {
+            binding.passwordSaveBanner.animate().cancel()
+            binding.passwordSaveBanner.visibility = View.GONE
+            binding.passwordSaveBanner.alpha = 1f
+            binding.passwordSaveBanner.translationY = 0f
         }
     }
 
@@ -5480,13 +5082,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         isAutofillBarShownForTab = true
         updatePasswordOverlayPositions()
-        if (binding.blurPasswordAutofillBar.visibility != View.VISIBLE) {
-            binding.blurPasswordAutofillBar.alpha = 0f
-            binding.blurPasswordAutofillBar.visibility = View.VISIBLE
-            binding.blurPasswordAutofillBar.bringToFront()
-            binding.blurPasswordAutofillBar.animate().alpha(1f).setDuration(150L).start()
+        if (binding.passwordAutofillBar.visibility != View.VISIBLE) {
+            binding.passwordAutofillBar.alpha = 0f
+            binding.passwordAutofillBar.visibility = View.VISIBLE
+            binding.passwordAutofillBar.bringToFront()
+            binding.passwordAutofillBar.animate().alpha(1f).setDuration(150L).start()
         } else {
-            binding.blurPasswordAutofillBar.bringToFront()
+            binding.passwordAutofillBar.bringToFront()
         }
     }
 
@@ -5494,10 +5096,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         isAutofillBarShownForTab = false
         mainHandler.removeCallbacks(hideAutofillBarRunnable)
         binding.passwordAutofillChipsRow.removeAllViews()
-        if (binding.blurPasswordAutofillBar.visibility == View.VISIBLE) {
-            binding.blurPasswordAutofillBar.animate().cancel()
-            binding.blurPasswordAutofillBar.visibility = View.GONE
-            binding.blurPasswordAutofillBar.alpha = 1f
+        if (binding.passwordAutofillBar.visibility == View.VISIBLE) {
+            binding.passwordAutofillBar.animate().cancel()
+            binding.passwordAutofillBar.visibility = View.GONE
+            binding.passwordAutofillBar.alpha = 1f
         }
     }
 
@@ -5523,8 +5125,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val bgPath = prefs.homepageBgUri
         if (bgMode == PrefsManager.HomeBackgroundMode.WALLPAPER && bgPath.isNotBlank() && !isIncognito) {
             val dimPercent = prefs.wallpaperDimPercent
-            val blurRadiusDp = 0 // M53: blur removed
-            val softwareBlurKey = if (!prefs.liteModeEnabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) blurRadiusDp else 0
             val cacheKey = wallpaperCacheKey()
             val dm = resources.displayMetrics
             val maxEdge = maxOf(dm.widthPixels, dm.heightPixels)
@@ -5533,16 +5133,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (bmp != null) {
                     binding.ivHomeCustomBg.imageTintList = null
                     binding.ivHomeCustomBg.setImageBitmap(bmp)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        if (!prefs.liteModeEnabled && blurRadiusDp > 0) {
-                            val px = (blurRadiusDp * density).coerceAtLeast(1f)
-                            binding.ivHomeCustomBg.setRenderEffect(
-                                RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP)
-                            )
-                        } else {
-                            binding.ivHomeCustomBg.setRenderEffect(null)
-                        }
-                    }
                     binding.ivHomeCustomBg.visibility = View.VISIBLE
                     if (dimPercent > 0) {
                         binding.homeCustomBgScrim.setBackgroundColor(
@@ -5555,9 +5145,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     lastFailedWallpaperPath = null
                 } else {
                     binding.ivHomeCustomBg.setImageDrawable(null)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        binding.ivHomeCustomBg.setRenderEffect(null)
-                    }
                     binding.ivHomeCustomBg.visibility = View.GONE
                     binding.homeCustomBgScrim.visibility = View.GONE
                     if (lastFailedWallpaperPath != bgPath) {
@@ -5580,13 +5167,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     var loaded = prefs.loadWallpaperBitmap(this@BrowserActivity, maxEdge)
                     val sampledLum = loaded?.let {
                         com.evo.evorez.ui.StartPageContrastHelper.sampleBitmapLuminance(it)
-                    }
-                    if (loaded != null && softwareBlurKey > 0) {
-                        val blurred = fastSoftwareBlur(loaded, softwareBlurKey)
-                        if (blurred !== loaded) {
-                            loaded.recycle()
-                            loaded = blurred
-                        }
                     }
                     withContext(Dispatchers.Main) {
                         if (gen != wallpaperLoadGeneration || isDestroyed) return@withContext
@@ -5619,9 +5199,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         } else {
             wallpaperLoadGeneration++
             binding.ivHomeCustomBg.setImageDrawable(null)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                binding.ivHomeCustomBg.setRenderEffect(null)
-            }
             binding.ivHomeCustomBg.visibility = View.GONE
             binding.homeCustomBgScrim.visibility = View.GONE
             cachedWallpaperKey = null
@@ -5962,73 +5539,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         return bmp
     }
 
-    private fun fastSoftwareBlur(source: Bitmap, radius: Int): Bitmap {
-        val r = radius.coerceIn(1, 24)
-        val scale = (320f / maxOf(source.width, source.height)).coerceAtMost(1f)
-        val w = (source.width * scale).toInt().coerceAtLeast(16)
-        val h = (source.height * scale).toInt().coerceAtLeast(16)
-        val small = Bitmap.createScaledBitmap(source, w, h, true)
-        val pix = IntArray(w * h)
-        small.getPixels(pix, 0, w, 0, 0, w, h)
-        val tmp = IntArray(w * h)
-        val box = (r / 2).coerceIn(1, 12)
-        val div = box * 2 + 1
-
-        repeat(2) {
-            for (y in 0 until h) {
-                val rowOff = y * w
-                var rSum = 0
-                var gSum = 0
-                var bSum = 0
-                for (i in -box..box) {
-                    val c = pix[rowOff + i.coerceIn(0, w - 1)]
-                    rSum += (c ushr 16) and 0xFF
-                    gSum += (c ushr 8) and 0xFF
-                    bSum += c and 0xFF
-                }
-                for (x in 0 until w) {
-                    tmp[rowOff + x] = (0xFF shl 24) or
-                        ((rSum / div) shl 16) or
-                        ((gSum / div) shl 8) or
-                        (bSum / div)
-                    val outIdx = (x - box).coerceIn(0, w - 1)
-                    val inIdx = (x + box + 1).coerceIn(0, w - 1)
-                    val cOut = pix[rowOff + outIdx]
-                    val cIn = pix[rowOff + inIdx]
-                    rSum += ((cIn ushr 16) and 0xFF) - ((cOut ushr 16) and 0xFF)
-                    gSum += ((cIn ushr 8) and 0xFF) - ((cOut ushr 8) and 0xFF)
-                    bSum += (cIn and 0xFF) - (cOut and 0xFF)
-                }
-            }
-            for (x in 0 until w) {
-                var rSum = 0
-                var gSum = 0
-                var bSum = 0
-                for (i in -box..box) {
-                    val c = tmp[i.coerceIn(0, h - 1) * w + x]
-                    rSum += (c ushr 16) and 0xFF
-                    gSum += (c ushr 8) and 0xFF
-                    bSum += c and 0xFF
-                }
-                for (y in 0 until h) {
-                    pix[y * w + x] = (0xFF shl 24) or
-                        ((rSum / div) shl 16) or
-                        ((gSum / div) shl 8) or
-                        (bSum / div)
-                    val outIdx = (y - box).coerceIn(0, h - 1)
-                    val inIdx = (y + box + 1).coerceIn(0, h - 1)
-                    val cOut = tmp[outIdx * w + x]
-                    val cIn = tmp[inIdx * w + x]
-                    rSum += ((cIn ushr 16) and 0xFF) - ((cOut ushr 16) and 0xFF)
-                    gSum += ((cIn ushr 8) and 0xFF) - ((cOut ushr 8) and 0xFF)
-                    bSum += (cIn and 0xFF) - (cOut and 0xFF)
-                }
-            }
-        }
-        small.setPixels(pix, 0, w, 0, 0, w, h)
-        return small
-    }
-
     /**
      * Android WebView's default UA carries WebView markers ("; wv", "Version/4.0")
      * that sites sniff to detect embedded browsers. GitHub's login page withholds
@@ -6225,12 +5735,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.unifiedCapsuleContent.unifiedRightCluster.visibility = View.VISIBLE
                 val dark = isDarkUi()
                 val primaryColor = if (dark) Color.WHITE else Color.parseColor("#111114")
-                val domainColor = if (EvoThemeTokens.isLiquidGlassSearchBar(prefs)) {
-                    activeAccentColor()
-                } else {
+                val domainColor = run {
                     primaryColor
                 }
-                val hintColor = EvoGlassHelper.liquidGlassSecondaryColor(dark)
+                val hintColor = SurfaceHelper.secondarySurfaceColor(dark)
                 if (isPage && shown.isNotBlank()) {
                     binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.text = shown
                     binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setTextColor(domainColor)
@@ -6346,7 +5854,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             isImmersiveBarExplicitlyExpanded = false
             isBarHiddenByScroll = true
         }
-        binding.blurSuggestionsCard.visibility = View.GONE
+        binding.suggestionsCard.visibility = View.GONE
         updateAddressBarTextForCurrentFocus()
         applyToolbarLayout()
         updateOmniboxSecurityIcon()
@@ -6377,14 +5885,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             addressBarMorphController.setSecurityIconTargets(shieldVisible = isPage, lockVisible = true)
             if (!isPage) {
                 val dark = isDarkUi()
-                val sec = if (EvoThemeTokens.isLiquidGlass(prefs)) {
-                    liquidGlassPalette(dark, tab?.isIncognito == true).secondaryTextColor
-                } else {
-                    EvoGlassHelper.liquidGlassSecondaryColor(dark)
+                val sec = run {
+                    SurfaceHelper.secondarySurfaceColor(dark)
                 }
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_search)
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(sec)
-                toolbarContrastController.reapplyNeutralIconTintIfNeeded()
                 updateShieldUi()
                 return
             }
@@ -6403,14 +5908,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(Color.parseColor("#FF9500"))
             } else {
                 val dark = isDarkUi()
-                val sec = if (EvoThemeTokens.isLiquidGlass(prefs)) {
-                    liquidGlassPalette(dark, tab?.isIncognito == true).secondaryTextColor
-                } else {
-                    EvoGlassHelper.liquidGlassSecondaryColor(dark)
+                val sec = run {
+                    SurfaceHelper.secondarySurfaceColor(dark)
                 }
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setImageResource(R.drawable.ic_search)
                 binding.unifiedCapsuleContent.ivUnifiedOmniboxIcon.setColorFilter(sec)
-                toolbarContrastController.reapplyNeutralIconTintIfNeeded()
             }
             updateShieldUi()
             return
@@ -6435,14 +5937,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val url = tab?.webView?.url ?: tab?.savedUrl.orEmpty()
         if (url.startsWith("https://", ignoreCase = true)) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
-            binding.ivOmniboxIcon.setColorFilter(EvoGlassHelper.EMERALD_SECURITY)
+            binding.ivOmniboxIcon.setColorFilter(SurfaceHelper.EMERALD_SECURITY)
         } else if (url.startsWith("http://", ignoreCase = true)) {
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_lock)
             binding.ivOmniboxIcon.setColorFilter(Color.parseColor("#FF9500"))
         } else {
             val dark = isDarkUi()
             binding.ivOmniboxIcon.setImageResource(R.drawable.ic_search)
-            binding.ivOmniboxIcon.setColorFilter(EvoGlassHelper.liquidGlassSecondaryColor(dark))
+            binding.ivOmniboxIcon.setColorFilter(SurfaceHelper.secondarySurfaceColor(dark))
         }
     }
 
@@ -6665,7 +6167,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 lastWebLongPressWindowY = loc[1] + event.y.toInt()
                 if (binding.etBrowserUrl.hasFocus()) binding.etBrowserUrl.clearFocus()
                 if (binding.etHomeUrl.hasFocus()) binding.etHomeUrl.clearFocus()
-                binding.blurSuggestionsCard.visibility = View.GONE
+                binding.suggestionsCard.visibility = View.GONE
                 if (!wv.hasFocus()) {
                     wv.requestFocus()
                 }
@@ -7059,7 +6561,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     updateOmniboxSecurityIcon()
                     updateNavButtons()
                     updateShieldUi()
-                    applyGlassBarSurfaceForActiveTab()
+                    applyBarSurfaceForActiveTab()
                     evaluateAppModeForTab(tabRef, url, isFirstStartOfLoad = true)
                     updateWebContainerBounds()
                 }
@@ -7083,7 +6585,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (tabRef.hasVideoContent != videoByUrl) {
                     tabRef.hasVideoContent = videoByUrl
                     if (view == activeWebView()) {
-                        applyGlassBarSurfaceForActiveTab()
+                        applyBarSurfaceForActiveTab()
                         updateBarVisibilityForActiveTab()
                     }
                 }
@@ -7115,15 +6617,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 ) {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
                 }
-                toolbarContrastController.evaluateForWebView(
-                    tabId = tabRef.id,
-                    webView = view,
-                    isActiveTab = (tabRef == activeTab()),
-                    isHome = tabRef.isHome,
-                    isLightMode = !isDarkUi(),
-                    isGlassSurface = EvoThemeTokens.isLiquidGlassSearchBar(prefs) &&
-                        !tabRef.isIncognito
-                )
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -7160,15 +6653,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 if (tabRef.groupId != null && tabRef.groupId == activeTab()?.groupId) {
                     updateGroupTabChipState(tabRef)
                 }
-                toolbarContrastController.evaluateForWebView(
-                    tabId = tabRef.id,
-                    webView = view,
-                    isActiveTab = (tabRef == activeTab()),
-                    isHome = tabRef.isHome,
-                    isLightMode = !isDarkUi(),
-                    isGlassSurface = EvoThemeTokens.isLiquidGlassSearchBar(prefs) &&
-                        !tabRef.isIncognito
-                )
                 if (prefs.isSiteShieldsEnabled(tabRef.currentHost)) {
                     AdBlockEngine.injectCosmeticRules(view, url, prefs)
                 }
@@ -7918,7 +7402,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         }
         if (tab == activeTab()) {
-            syncBackdropVideoPlaybackPulse()
         }
     }
 
@@ -7956,7 +7439,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         // Keep webContainer VISIBLE behind the opaque elevated fullscreenVideoContainer so Chromium
         // never triggers document.hidden / WasHidden (which pauses sites like YouTube on fullscreen).
         binding.webContainer.visibility = View.VISIBLE
-        syncBackdropVideoPlaybackPulse()
         updateBarVisibilityForActiveTab()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
@@ -7976,7 +7458,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         applyVisualTheme()
         applyHomepageCustomization()
         applyToolbarLayout()
-        applyGlassBarSurfaceForActiveTab()
+        applyBarSurfaceForActiveTab()
         updateBottomSheetMetrics()
         pendingPostVideoUiRefresh = false
         reconcileFullscreenForActiveTab(animated = false)
@@ -8267,7 +7749,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         hideAutofillBar()
         if (!tab.isHome) captureTabThumbnail(tab)
         tab.isHome = true
-        syncBackdropVideoPlaybackPulse()
         reconcileFullscreenForActiveTab(animated = false)
         tab.isLoading = false
         tab.loadProgress = 0
@@ -8291,17 +7772,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.etHomeUrl.setText("")
         hideKeyboard()
         evaluateAppModeForTab(tab, null, isFirstStartOfLoad = false)
-        toolbarContrastController.onTabSwitched(
-            tabId = tab.id,
-            webView = tab.webView,
-            isHome = true,
-            isLightMode = !isDarkUi(),
-            isGlassSurface = EvoThemeTokens.isLiquidGlassSearchBar(prefs) &&
-                !tab.isIncognito
-        )
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
-        applyGlassBarSurfaceForActiveTab()
+        applyBarSurfaceForActiveTab()
         updateNavButtons()
         updateShieldUi()
         renderFrequentlyVisited()
@@ -8328,7 +7801,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         updateOmniboxSecurityIcon()
         updateBarVisibilityForActiveTab()
-        applyGlassBarSurfaceForActiveTab()
+        applyBarSurfaceForActiveTab()
         updateNavButtons()
         if (tab.groupId != null && tab.groupId == activeTab()?.groupId) {
             updateGroupTabChipState(tab)
@@ -8870,55 +8343,22 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val primaryText = if (dark) Color.WHITE else Color.parseColor("#111114")
         val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E")
         val cornerDp = if (isVertical) 24f else 21f
-        val useBlurTabBar = !prefs.liteModeEnabled && prefs.tabBarStyle.isBlurLike()
-        val useLiquidTabBar = EvoThemeTokens.isLiquidGlassTabBar(prefs)
         val progressStyle = prefs.tabBarProgressStyle
         val opaqueTabBarColor = opaqueSurfaceColorForTheme(dark, active.isIncognito)
-        val accentTint = if (!active.isIncognito && prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) {
-            activeAccentColor()
-        } else {
-            null
-        }
+        val accentTint: Int? = null
 
-        if (useLiquidTabBar) {
-            val tabBarStyle = if (useBlurTabBar) {
-                prefs.tabBarStyle
-            } else {
-                PrefsManager.SurfaceStyle.OPAQUE
-            }
-            binding.groupTabStripBar.background = null
-            applyLiquidGlassFrostedSurface(
-                view = binding.groupTabStripBar,
-                backdropSource = binding.browserBackdropSource,
-                style = tabBarStyle,
-                isDark = dark,
-                isIncognito = active.isIncognito,
-                opaqueSurfaceColor = opaqueTabBarColor,
-                blurRadiusDp = 9.5f,
-                topCornerRadiusDp = cornerDp,
-                bottomCornerRadiusDp = cornerDp,
-                borderMode = FrostedBackdropView.BorderMode.ALL,
-                accentTintColor = accentTint,
-                forceLiquidGlass = true
-            )
-            EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, if (dark) 6f else 0f, isDark = dark)
-        } else {
-            binding.groupTabStripBar.background = null
-            EvoGlassHelper.applyFrostedBackdropSurface(
-                view = binding.groupTabStripBar,
-                backdropSource = binding.browserBackdropSource,
-                style = PrefsManager.SurfaceStyle.OPAQUE,
-                isDark = dark,
-                isIncognito = active.isIncognito,
-                opaqueSurfaceColor = opaqueTabBarColor,
-                blurRadiusDp = 22f,
-                topCornerRadiusDp = cornerDp,
-                bottomCornerRadiusDp = cornerDp,
-                borderMode = FrostedBackdropView.BorderMode.ALL,
-                accentTintColor = accentTint
-            )
-            EvoGlassHelper.applySoftShadow(binding.groupTabStripBar, 0f, isDark = dark)
-        }
+        binding.groupTabStripBar.background = null
+        SurfaceHelper.applySurfaceFrame(
+            view = binding.groupTabStripBar,
+            isDark = dark,
+            isIncognito = active.isIncognito,
+            opaqueSurfaceColor = opaqueTabBarColor,
+            topCornerRadiusDp = cornerDp,
+            bottomCornerRadiusDp = cornerDp,
+            borderMode = SurfaceHelper.CornerMask.ALL,
+            accentTintColor = accentTint
+        )
+        SurfaceHelper.applySoftShadow(binding.groupTabStripBar, 0f, isDark = dark)
         binding.browserFrameWrapper.configureGroupTabBarGlow(
             enabled = !dark && prefs.opaqueRimGlowEnabled,
             cornerDp = cornerDp
@@ -9531,7 +8971,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val ghostSize = (46 * density).toInt()
         val ghost = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(ghostSize, ghostSize, Gravity.TOP or Gravity.START)
-            background = EvoGlassHelper.makeGlassSurface(
+            background = SurfaceHelper.makeSurface(
                 context = this@BrowserActivity,
                 isDark = dark,
                 cornerDp = 23f,
@@ -9574,7 +9014,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         applyTabBarSnapZoneHighlight(prefs.tabBarPlacement)
         applyTabBarEdgeDockHighlight(null)
 
-        showDragBackdropBlur(
+        showDragBackdrop(
             focusedView = binding.groupTabStripBar,
             extraBringToFrontView = overlay
         )
@@ -9831,8 +9271,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         val toolbarVisible = binding.evoToolbarContainer.visibility == View.VISIBLE
         if (layoutMode != PrefsManager.BrowserBarLayout.TOP && toolbarVisible) {
-            val barView = if (binding.blurFlushBarSurface.height > 0) {
-                binding.blurFlushBarSurface
+            val barView = if (binding.flushBarSurface.height > 0) {
+                binding.flushBarSurface
             } else {
                 binding.evoToolbarContainer
             }
@@ -9956,7 +9396,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         applyTabChipTrashHoverState(hovered = false, animated = false)
         anchorChip.alpha = 0f
 
-        showDragBackdropBlur(
+        showDragBackdrop(
             focusedView = binding.groupTabStripBar,
             extraBringToFrontView = overlay
         )
@@ -9995,7 +9435,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         } else {
             if (dark) Color.argb(228, 42, 24, 28) else Color.argb(240, 255, 240, 242)
         }
-        pill.background = EvoGlassHelper.makeGlassSurface(
+        pill.background = SurfaceHelper.makeSurface(
             context = this,
             isDark = dark,
             cornerDp = 22f,
@@ -10182,7 +9622,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val trashPill = tabChipDragTrashPill
 
         isTabChipDragging = false
-        hideDragBackdropBlur(binding.groupTabStripBar)
+        hideDragBackdrop(binding.groupTabStripBar)
 
         if (dropInTrash && draggedTabId != null) {
             val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -10330,8 +9770,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun cleanupTabChipDragOverlay() {
         isTabChipDragSettling = false
-        if (dragBlurFocusedView === binding.groupTabStripBar) {
-            hideDragBackdropBlur(binding.groupTabStripBar)
+        if (dragFocusedView === binding.groupTabStripBar) {
+            hideDragBackdrop(binding.groupTabStripBar)
         }
         tabChipDragSourceView?.alpha = 1f
         tabChipDragSourceView = null
@@ -10362,7 +9802,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun cleanupTabBarDragOverlay() {
-        hideDragBackdropBlur(binding.groupTabStripBar)
+        hideDragBackdrop(binding.groupTabStripBar)
         tabBarDragGhost?.animate()?.setListener(null)?.cancel()
         tabBarDragOverlay?.let { overlay ->
             overlay.animate().setListener(null).cancel()
@@ -10376,77 +9816,60 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         hoveredEdgeDockPlacement = null
     }
 
-    private fun showDragBackdropBlur(
+    private fun showDragBackdrop(
         focusedView: View?,
         extraBringToFrontView: View? = null
     ) {
         val density = resources.displayMetrics.density
-        val blurOverlay = binding.dragBackdropBlurOverlay
-        blurOverlay.animate().setListener(null).cancel()
+        val dragOverlay = binding.dragBackdropOverlay
+        dragOverlay.animate().setListener(null).cancel()
 
-        // Keep dragBackdropBlurOverlay as a lightweight translucent scrim rather than attaching
-        // BlurView.setupWith(browserBlurTarget) while BackdropSourceLayout + FrostedBackdropView
-        // are mutating during tab-chip drag/close, avoiding RenderNodeBlurController conflicts.
-        if (blurOverlay.getTag(R.id.tag_blur_initialized) == true) {
-            blurOverlay.setBlurAutoUpdate(false)
-        }
-        blurOverlay.setBlurEnabled(false)
-        blurOverlay.setBackgroundColor(
+        // Keep the drag scrim lightweight: flat translucent overlay, no surface sampling.
+        dragOverlay.setBackgroundColor(
             if (prefs.liteModeEnabled) Color.parseColor("#B8000000") else Color.parseColor("#66000000")
         )
 
-        if (blurOverlay.visibility != View.VISIBLE) {
-            blurOverlay.alpha = 0f
-            blurOverlay.visibility = View.VISIBLE
+        if (dragOverlay.visibility != View.VISIBLE) {
+            dragOverlay.alpha = 0f
+            dragOverlay.visibility = View.VISIBLE
         }
-        blurOverlay.elevation = 27f * density
-        blurOverlay.bringToFront()
+        dragOverlay.elevation = 27f * density
+        dragOverlay.bringToFront()
 
         if (focusedView != null) {
-            if (dragBlurFocusedView !== focusedView) {
-                dragBlurFocusedView?.elevation = dragBlurSavedElevation
-                dragBlurSavedElevation = focusedView.elevation
-                dragBlurFocusedView = focusedView
+            if (dragFocusedView !== focusedView) {
+                dragFocusedView?.elevation = dragSavedElevation
+                dragSavedElevation = focusedView.elevation
+                dragFocusedView = focusedView
             }
             focusedView.elevation = 32f * density
             focusedView.bringToFront()
         }
         extraBringToFrontView?.bringToFront()
 
-        blurOverlay.animate()
+        dragOverlay.animate()
             .alpha(1f)
             .setDuration(180L)
             .start()
     }
 
-    private fun hideDragBackdropBlur(focusedView: View? = dragBlurFocusedView) {
-        val blurOverlay = binding.dragBackdropBlurOverlay
-        blurOverlay.animate().cancel()
-        val target = focusedView ?: dragBlurFocusedView
-        if (target != null && target === dragBlurFocusedView) {
-            target.elevation = dragBlurSavedElevation
-            dragBlurFocusedView = null
+    private fun hideDragBackdrop(focusedView: View? = dragFocusedView) {
+        val dragOverlay = binding.dragBackdropOverlay
+        dragOverlay.animate().cancel()
+        val target = focusedView ?: dragFocusedView
+        if (target != null && target === dragFocusedView) {
+            target.elevation = dragSavedElevation
+            dragFocusedView = null
         }
-        if (blurOverlay.visibility != View.VISIBLE) {
-            if (blurOverlay.getTag(R.id.tag_blur_initialized) == true) {
-                blurOverlay.setBlurAutoUpdate(false)
-                blurOverlay.setBlurEnabled(false)
-            }
+        if (dragOverlay.visibility != View.VISIBLE) {
             return
         }
-        if (blurOverlay.getTag(R.id.tag_blur_initialized) == true) {
-            blurOverlay.setBlurAutoUpdate(false)
-        }
-        blurOverlay.animate()
+        dragOverlay.animate()
             .alpha(0f)
             .setDuration(150L)
             .withEndAction {
-                blurOverlay.visibility = View.GONE
-                blurOverlay.alpha = 0f
-                if (blurOverlay.getTag(R.id.tag_blur_initialized) == true) {
-                    blurOverlay.setBlurAutoUpdate(false)
-                    blurOverlay.setBlurEnabled(false)
-                }
+                dragOverlay.visibility = View.GONE
+                dragOverlay.alpha = 0f
             }
             .start()
     }
@@ -10525,11 +9948,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         hoveredAddressBarTop = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
         applyAddressBarSnapZoneHighlight(hoveredAddressBarTop)
 
-        showDragBackdropBlur(focusedView = bar, extraBringToFrontView = null)
+        showDragBackdrop(focusedView = bar, extraBringToFrontView = null)
         overlay.alpha = 0f
         overlay.animate().alpha(1f).setDuration(150L).start()
 
-        val flush = binding.blurFlushBarSurface
+        val flush = binding.flushBarSurface
         if (flush.height > 0) {
             bar.pivotX = bar.width * 0.5f
             bar.pivotY = flush.top + flush.height * 0.5f
@@ -10615,7 +10038,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         addressBarDragZoneTop = null
         addressBarDragZoneBottom = null
 
-        hideDragBackdropBlur(bar)
+        hideDragBackdrop(bar)
 
         if (commit) {
             val haptic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -10645,7 +10068,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             bar.pivotY = bar.height * 0.5f
             applyToolbarLayout()
             updateWebContainerBounds()
-            applyGlassBarSurfaceForActiveTab()
+            applyBarSurfaceForActiveTab()
             updateBarVisibilityForActiveTab()
             renderGroupTabStrip()
             updateUndoCloseBannerPosition()
@@ -10691,7 +10114,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
             val pillBtn = FrameLayout(this).apply {
                 layoutParams = ViewGroup.LayoutParams(pillSizeW, pillSizeH)
-                background = EvoGlassHelper.makeGlassSurface(
+                background = SurfaceHelper.makeSurface(
                     context = this@BrowserActivity,
                     isDark = dark,
                     cornerDp = 20f,
@@ -10810,24 +10233,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun configureUndoCloseBannerSurface(dark: Boolean) {
         val isIncognito = activeTab()?.isIncognito == true
-        val useLiquid = !prefs.liteModeEnabled && EvoThemeTokens.isLiquidGlassSearchBar(prefs)
-        val style = if (useLiquid) {
-            PrefsManager.SurfaceStyle.LIQUID_GLASS
-        } else {
-            PrefsManager.SurfaceStyle.OPAQUE
-        }
-        applyLiquidGlassFrostedSurface(
+        applySurfaceToView(
             view = binding.undoCloseTabBanner,
-            backdropSource = binding.browserBackdropSource,
-            style = style,
             isDark = dark,
             isIncognito = isIncognito,
             opaqueSurfaceColor = opaqueSurfaceColorForTheme(dark, isIncognito),
-            blurRadiusDp = 24f,
             topCornerRadiusDp = 22f,
             bottomCornerRadiusDp = 22f,
-            borderMode = FrostedBackdropView.BorderMode.ALL,
-            forceLiquidGlass = useLiquid
+            borderMode = SurfaceHelper.CornerMask.ALL,
         )
     }
 
@@ -10978,7 +10391,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             if (removed.id == lastActiveNormalTabId) {
                 lastActiveNormalTabId = tabs.firstOrNull { !it.isIncognito }?.id
             }
-            toolbarContrastController.clearTabCache(removed.id)
             if (removed == customVideoOwnerTab && customVideoView != null) {
                 exitFullscreenVideo()
             }
@@ -11159,7 +10571,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun shieldStateColor(state: ShieldState = currentShieldState()): Int {
         return when (state) {
-            ShieldState.FULL -> EvoGlassHelper.EMERALD_SECURITY
+            ShieldState.FULL -> SurfaceHelper.EMERALD_SECURITY
             ShieldState.PARTIAL -> Color.parseColor("#F59E0B")
             ShieldState.OFF -> Color.parseColor("#8E8E93")
         }
@@ -11279,7 +10691,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty() || targetTab == null) return
 
-        binding.blurSuggestionsCard.visibility = View.GONE
+        binding.suggestionsCard.visibility = View.GONE
         exitOmniboxEditState(clearFocus = true)
         val isDirectUrl = isDirectUrlInput(trimmed)
 
@@ -11560,12 +10972,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
         val isIncognito = activeTab()?.isIncognito == true
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
-        val primary = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
-        val secondary = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#98989D") else Color.parseColor("#8E8E93")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#98989D") else Color.parseColor("#8E8E93")
         val dividerCol = if (dark) Color.parseColor("#30FFFFFF") else Color.parseColor("#15000000")
 
-        container.background = makeStartPageGlassDrawable(dark, 18f)
+        container.background = makeStartPageDrawable(dark, 18f)
         container.clipToOutline = true
         container.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -11610,7 +11021,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize).apply {
                     marginEnd = (12 * density).toInt()
                 }
-                background = if (cachedFavicon != null) null else makeStartPageGlassDrawable(dark, 11f)
+                background = if (cachedFavicon != null) null else makeStartPageDrawable(dark, 11f)
                 clipToOutline = true
                 outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: Outline) {
@@ -11721,10 +11132,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         iconLp.width = iconBoxSize
         iconLp.height = iconBoxSize
         tileBinding.favoriteSquircleIconFrame.layoutParams = iconLp
-        val useGlassBackdrop = item.isAddButton || cachedFavicon == null
         tileBinding.favoriteSquircleIconFrame.background =
-            if (useGlassBackdrop) makeStartPageGlassDrawable(homeDark, 14f) else null
-        tileBinding.favoriteSquircleIconFrame.elevation = if (item.isAddButton || !useGlassBackdrop) 0f else 2.5f * density
+            null
+        tileBinding.favoriteSquircleIconFrame.elevation = 2.5f * density
         tileBinding.favoriteSquircleIconFrame.clipToOutline = true
         tileBinding.favoriteSquircleIconFrame.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -11732,12 +11142,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         }
 
-        val homePalette = if (EvoThemeTokens.isLiquidGlass(prefs)) {
-            liquidGlassPalette(homeDark, activeTab()?.isIncognito == true)
-        } else {
-            null
-        }
-        val labelColor = homePalette?.primaryTextColor ?: if (homeDark) Color.WHITE else Color.BLACK
+        val labelColor = if (homeDark) Color.WHITE else Color.BLACK
         val mutedIconColor = labelColor
 
         if (item.isAddButton) {
@@ -11817,11 +11222,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             binding.btnFavoritesEdit.text = "Done"
             binding.btnFavoritesEdit.setTextColor(labelColor)
             val fill = if (homeDark) Color.argb(56, 255, 255, 255) else Color.argb(32, 0, 0, 0)
-            binding.btnFavoritesEdit.background = makeStartPageGlassDrawable(homeDark, 999f, labelColor, fill)
+            binding.btnFavoritesEdit.background = makeStartPageDrawable(homeDark, 999f, labelColor, fill)
         } else {
             binding.btnFavoritesEdit.text = "Edit"
             binding.btnFavoritesEdit.setTextColor(labelColor)
-            binding.btnFavoritesEdit.background = makeStartPageGlassDrawable(homeDark, 999f)
+            binding.btnFavoritesEdit.background = makeStartPageDrawable(homeDark, 999f)
         }
     }
 
@@ -11864,9 +11269,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val density = resources.displayMetrics.density
         val dark = isDarkUi()
         val isIncognito = activeTab()?.isIncognito == true
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
-        val primary = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
-        val secondary = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val danger = Color.parseColor("#FF3B30")
         val accent = activeAccentColor()
 
@@ -12030,7 +11434,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(textColor)
             FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
-            background = makeGlassCardDrawable(dark, borderAccent, 12f, 65)
+            background = makeCardDrawable(dark, borderAccent, 12f, 65)
             gravity = Gravity.CENTER
             setPadding((14 * density).toInt(), (8 * density).toInt(), (14 * density).toInt(), (8 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
@@ -12055,7 +11459,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             setTextColor(primary)
             setHintTextColor(hintColor)
             textSize = 14f
-            background = makeGlassCardDrawable(dark, activeAccentColor(), 12f, 30, inputFill)
+            background = makeCardDrawable(dark, activeAccentColor(), 12f, 30, inputFill)
             setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
             if (!multiLine) {
                 setSingleLine()
@@ -12217,7 +11621,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         val row = LinearLayout(parent.context).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
-                            background = makeGlassCardDrawable(dark, accent, 12f, 24)
+                            background = makeCardDrawable(dark, accent, 12f, 24)
                             setPadding((12 * density).toInt(), (10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt())
                             layoutParams = RecyclerView.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -12329,7 +11733,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         imm.hideSoftInputFromWindow(binding.etHomeUrl.windowToken, 0)
         binding.etBrowserUrl.clearFocus()
         binding.etHomeUrl.clearFocus()
-        binding.blurSuggestionsCard.visibility = View.GONE
+        binding.suggestionsCard.visibility = View.GONE
         updateAddressBarTextForCurrentFocus()
         applyToolbarLayout()
         updateOmniboxSecurityIcon()
@@ -12365,7 +11769,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             EvoToast.show(this, getString(R.string.sheet_reset_done), Toast.LENGTH_SHORT)
         }
 
-        binding.bottomSheetContent.sheetSurface = binding.blurBottomSheetMenu
+        binding.bottomSheetContent.sheetSurface = binding.bottomSheetMenu
         binding.bottomSheetContent.scrimView = binding.bottomSheetDimScrim
         binding.bottomSheetContent.scrollableChild = binding.sheetMenuRecycler
         binding.bottomSheetContent.canStartSheetDrag = {
@@ -12376,12 +11780,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val themeProvider: () -> SheetTileGridAdapter.ThemeSnapshot = {
             val isIncognito = activeTab()?.isIncognito == true
             val dark = isDarkUi()
-            val palette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
             SheetTileGridAdapter.ThemeSnapshot(
                 isDark = dark,
                 isIncognito = isIncognito,
-                primaryText = palette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK,
-                secondaryText = palette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E"),
+                primaryText = if (dark) Color.WHITE else Color.BLACK,
+                secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#55555E"),
                 accentColor = activeAccentColor()
             )
         }
@@ -12929,8 +12332,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             PrefsManager.SheetTileId.FIND_IN_PAGE -> {
                 closeBottomSheetMenu()
                 if (activeTab()?.isHome == false) {
-                    binding.blurFindInPageBar.visibility = View.VISIBLE
-                    binding.blurFindInPageBar.bringToFront()
+                    binding.findInPageBarFrame.visibility = View.VISIBLE
+                    binding.findInPageBarFrame.bringToFront()
                     binding.etFindInPage.requestFocus()
                 } else {
                     EvoToast.show(this,R.string.open_a_webpage_first, Toast.LENGTH_SHORT)
@@ -13056,7 +12459,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 applyHomepageCustomization()
                 applyBrowserPreferencesToTabs()
                 applyToolbarLayout()
-                applyGlassBarSurfaceForActiveTab()
+                applyBarSurfaceForActiveTab()
                 renderGroupTabStrip()
                 renderHomeShortcuts()
                 renderFrequentlyVisited()
@@ -13074,7 +12477,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         syncAdaptersFromBackingLists()
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
-        configureToolsFolderGlassSurface(dark, isIncognito, activeAccentColor())
+        configureToolsFolderSurface(dark, isIncognito, activeAccentColor())
         binding.tvToolsFolderHint.visibility = if (isSheetEditMode) View.VISIBLE else View.GONE
         binding.btnToolsFolderEdit.text = getString(if (isSheetEditMode) R.string.sheet_done else R.string.sheet_edit)
         val density = resources.displayMetrics.density
@@ -13087,10 +12490,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.toolsFolderOverlay.alpha = 0f
         binding.toolsFolderOverlay.visibility = View.VISIBLE
         binding.toolsFolderOverlay.bringToFront()
-        binding.blurToolsFolderCard.scaleX = 0.94f
-        binding.blurToolsFolderCard.scaleY = 0.94f
+        binding.toolsFolderCardFrame.scaleX = 0.94f
+        binding.toolsFolderCardFrame.scaleY = 0.94f
         binding.toolsFolderOverlay.animate().alpha(1f).setDuration(150L).start()
-        binding.blurToolsFolderCard.animate()
+        binding.toolsFolderCardFrame.animate()
             .scaleX(1f)
             .scaleY(1f)
             .setDuration(180L)
@@ -13103,12 +12506,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (!isToolsFolderOpen && binding.toolsFolderOverlay.visibility != View.VISIBLE) return
         isToolsFolderOpen = false
         binding.toolsFolderOverlay.animate().cancel()
-        binding.blurToolsFolderCard.animate().cancel()
+        binding.toolsFolderCardFrame.animate().cancel()
         if (immediate) {
             binding.toolsFolderOverlay.visibility = View.GONE
             binding.toolsFolderOverlay.alpha = 1f
-            binding.blurToolsFolderCard.scaleX = 1f
-            binding.blurToolsFolderCard.scaleY = 1f
+            binding.toolsFolderCardFrame.scaleX = 1f
+            binding.toolsFolderCardFrame.scaleY = 1f
             return
         }
         binding.toolsFolderOverlay.animate()
@@ -13117,8 +12520,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             .withEndAction {
                 binding.toolsFolderOverlay.visibility = View.GONE
                 binding.toolsFolderOverlay.alpha = 1f
-                binding.blurToolsFolderCard.scaleX = 1f
-                binding.blurToolsFolderCard.scaleY = 1f
+                binding.toolsFolderCardFrame.scaleX = 1f
+                binding.toolsFolderCardFrame.scaleY = 1f
             }
             .start()
     }
@@ -13193,7 +12596,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 binding.bottomSheetContent.layoutParams = lp
             }
         }
-        (binding.blurBottomSheetMenu.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+        (binding.bottomSheetMenu.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             val targetGravity = Gravity.BOTTOM
             var changed = false
             if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
@@ -13209,98 +12612,61 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 changed = true
             }
             if (changed) {
-                binding.blurBottomSheetMenu.layoutParams = lp
+                binding.bottomSheetMenu.layoutParams = lp
             }
         }
     }
 
-    private fun configureBottomSheetGlassClipAndBase(
+    private fun configureBottomSheetClipAndBase(
         isDark: Boolean,
         isIncognito: Boolean,
         accentColor: Int
     ) {
-        val style = prefs.menuSheetStyle
-        val allowSheetBlur = style.isBlurLike() &&
-            !isFullscreenVideoActive()
-        val useLiquidMenu = EvoThemeTokens.isLiquidGlassMenuSheets(prefs)
-        val effectiveStyle = if (allowSheetBlur) {
-            PrefsManager.SurfaceStyle.LIQUID_GLASS
-        } else {
-            PrefsManager.SurfaceStyle.OPAQUE
-        }
         val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito, isSheetSurface = true)
-        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
-        val isLiveBlurMenuSheet = allowSheetBlur &&
-            useLiquidMenu &&
-            EvoGlassHelper.isBlurAllowed(this, prefs)
-
-        binding.bottomSheetContent.background = if (isLiveBlurMenuSheet) {
-            EvoThemeTokens.makeMenuSheetNeutralScrimDrawable(isDark)
-        } else {
-            null
-        }
-        binding.blurBottomSheetMenu.background = null
-        applyLiquidGlassFrostedSurface(
-            view = binding.blurBottomSheetMenu,
-            backdropSource = binding.browserBackdropSource,
-            style = effectiveStyle,
+        val accentTint: Int? = null
+        binding.bottomSheetContent.background = null
+        binding.bottomSheetMenu.background = null
+        applySurfaceToView(
+            view = binding.bottomSheetMenu,
             isDark = isDark,
             isIncognito = isIncognito,
             opaqueSurfaceColor = opaqueColor,
-            blurRadiusDp = 44f,
             topCornerRadiusDp = 28f,
             bottomCornerRadiusDp = 0f,
-            borderMode = FrostedBackdropView.BorderMode.TOP_AND_SIDES,
+            borderMode = SurfaceHelper.CornerMask.TOP_AND_SIDES,
             accentTintColor = accentTint,
-            forceLiquidGlass = useLiquidMenu,
-            isSheetSurface = true
         )
-        EvoGlassHelper.applySoftShadow(binding.blurBottomSheetMenu, if (isDark) 10f else 0f, isDark = isDark)
+        SurfaceHelper.applySoftShadow(binding.bottomSheetMenu, if (isDark) 10f else 0f, isDark = isDark)
         binding.bottomSheetMenuOverlay.configureSheetGlow(
-            targetId = R.id.blurBottomSheetMenu,
+            targetId = R.id.bottomSheetMenu,
             enabled = !isDark && prefs.opaqueRimGlowEnabled,
             topCornerDp = 28f,
             bottomCornerDp = 0f
         )
     }
 
-    private fun configureToolsFolderGlassSurface(
+    private fun configureToolsFolderSurface(
         isDark: Boolean,
         isIncognito: Boolean,
         accentColor: Int
     ) {
-        val style = prefs.menuSheetStyle
-        val useLiquidMenu = EvoThemeTokens.isLiquidGlassMenuSheets(prefs)
-        val allowSheetBlur = shouldAllowLiveBarBlur() &&
-            useLiquidMenu &&
-            style.isBlurLike()
-        val effectiveStyle = if (allowSheetBlur) {
-            PrefsManager.SurfaceStyle.LIQUID_GLASS
-        } else {
-            PrefsManager.SurfaceStyle.OPAQUE
-        }
         val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito, isSheetSurface = true)
-        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+        val accentTint: Int? = null
 
-        binding.blurToolsFolderCard.background = null
-        applyLiquidGlassFrostedSurface(
-            view = binding.blurToolsFolderCard,
-            backdropSource = binding.browserBackdropSource,
-            style = effectiveStyle,
+        binding.toolsFolderCardFrame.background = null
+        applySurfaceToView(
+            view = binding.toolsFolderCardFrame,
             isDark = isDark,
             isIncognito = isIncognito,
             opaqueSurfaceColor = opaqueColor,
-            blurRadiusDp = 44f,
             topCornerRadiusDp = 24f,
             bottomCornerRadiusDp = 24f,
-            borderMode = FrostedBackdropView.BorderMode.ALL,
+            borderMode = SurfaceHelper.CornerMask.ALL,
             accentTintColor = accentTint,
-            forceLiquidGlass = useLiquidMenu,
-            isSheetSurface = true
         )
-        EvoGlassHelper.applySoftShadow(binding.blurToolsFolderCard, if (isDark) 12f else 0f, isDark = isDark)
+        SurfaceHelper.applySoftShadow(binding.toolsFolderCardFrame, if (isDark) 12f else 0f, isDark = isDark)
         binding.toolsFolderOverlay.configureSheetGlow(
-            targetId = R.id.blurToolsFolderCard,
+            targetId = R.id.toolsFolderCardFrame,
             enabled = !isDark && prefs.opaqueRimGlowEnabled,
             topCornerDp = 24f,
             bottomCornerDp = 24f
@@ -13337,7 +12703,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val dark = isDarkUi()
         val isIncognito = activeTab()?.isIncognito == true
         val accentColor = activeAccentColor()
-        configureBottomSheetGlassClipAndBase(dark, isIncognito, accentColor)
+        configureBottomSheetClipAndBase(dark, isIncognito, accentColor)
 
         val decor = window.decorView
         val rootW = binding.bottomSheetMenuOverlay.width.takeIf { it > 0 } ?: decor.width
@@ -13366,19 +12732,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         updateBarVisibilityForActiveTab()
 
         binding.bottomSheetDimScrim.animate().cancel()
-        binding.blurBottomSheetMenu.animate().cancel()
+        binding.bottomSheetMenu.animate().cancel()
 
         val startOffset = (measuredSheetH.takeIf { it > 0 }
-            ?: binding.blurBottomSheetMenu.height.takeIf { it > 0 }
+            ?: binding.bottomSheetMenu.height.takeIf { it > 0 }
             ?: (380 * density).toInt()).toFloat()
         binding.bottomSheetDimScrim.alpha = 0f
-        binding.blurBottomSheetMenu.translationY = startOffset
+        binding.bottomSheetMenu.translationY = startOffset
 
         binding.bottomSheetDimScrim.animate()
             .alpha(1f)
             .setDuration(220L)
             .start()
-        binding.blurBottomSheetMenu.animate()
+        binding.bottomSheetMenu.animate()
             .translationY(0f)
             .setDuration(240L)
             .setInterpolator(DecelerateInterpolator())
@@ -13399,28 +12765,28 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             return
         }
         binding.bottomSheetDimScrim.animate().cancel()
-        binding.blurBottomSheetMenu.animate().cancel()
+        binding.bottomSheetMenu.animate().cancel()
 
         if (immediate) {
             binding.bottomSheetDimScrim.alpha = 0f
-            binding.blurBottomSheetMenu.translationY = 0f
+            binding.bottomSheetMenu.translationY = 0f
             binding.bottomSheetMenuOverlay.visibility = View.GONE
             updateBarVisibilityForActiveTab()
             return
         }
 
-        val endOffset = (binding.blurBottomSheetMenu.height.takeIf { it > 0 }
+        val endOffset = (binding.bottomSheetMenu.height.takeIf { it > 0 }
             ?: (380 * resources.displayMetrics.density).toInt()).toFloat()
         binding.bottomSheetDimScrim.animate()
             .alpha(0f)
             .setDuration(180L)
             .start()
-        binding.blurBottomSheetMenu.animate()
+        binding.bottomSheetMenu.animate()
             .translationY(endOffset)
             .setDuration(200L)
             .setUpdateListener { binding.bottomSheetMenuOverlay.invalidate() }
             .withEndAction {
-                binding.blurBottomSheetMenu.translationY = 0f
+                binding.bottomSheetMenu.translationY = 0f
                 binding.bottomSheetMenuOverlay.visibility = View.GONE
                 updateBarVisibilityForActiveTab()
                 if (isAppModeFullscreenActive && canAutoHideAppModeBar()) {
@@ -13576,7 +12942,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
                 val securityColor = when {
                     tab?.hasSecurityError == true || currentUrl.startsWith("http://", ignoreCase = true) -> danger
-                    currentUrl.startsWith("https://", ignoreCase = true) -> EvoGlassHelper.EMERALD_SECURITY
+                    currentUrl.startsWith("https://", ignoreCase = true) -> SurfaceHelper.EMERALD_SECURITY
                     else -> secondary
                 }
                 body.addView(TextView(this).apply {
@@ -14022,7 +13388,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         text = label
                         textSize = 14f
                         setTextColor(primary)
-                        background = makeGlassCardDrawable(dark, accent, 12f, 28)
+                        background = makeCardDrawable(dark, accent, 12f, 28)
                         setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -14086,7 +13452,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         text = label
                         textSize = 14f
                         setTextColor(primary)
-                        background = makeGlassCardDrawable(dark, accent, 12f, 28)
+                        background = makeCardDrawable(dark, accent, 12f, 28)
                         setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -14156,7 +13522,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun setupFindInPage() {
         binding.btnFindClose.setOnClickListener {
-            binding.blurFindInPageBar.visibility = View.GONE
+            binding.findInPageBarFrame.visibility = View.GONE
             activeWebView()?.clearMatches()
             binding.etFindInPage.setText("")
             hideKeyboard()
@@ -14430,7 +13796,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(if (selected) accent else primary)
                 FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
-                background = makeGlassCardDrawable(dark, accent, 14f, if (selected) 150 else 28)
+                background = makeCardDrawable(dark, accent, 14f, if (selected) 150 else 28)
                 setPadding((12 * density).toInt(), (6 * density).toInt(), (12 * density).toInt(), (6 * density).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -14457,10 +13823,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         container.removeAllViews()
         val dark = isDarkUi()
         val isIncognito = activeTab()?.isIncognito == true
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
         val accent = activeAccentColor()
-        val primary = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
-        val secondary = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val density = resources.displayMetrics.density
         val query = binding.etManagerSearch.text?.toString()?.trim()?.lowercase(Locale.US).orEmpty()
 
@@ -14603,7 +13968,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     ): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeGlassCardDrawable(dark, accent, 14f, 24)
+            background = makeCardDrawable(dark, accent, 14f, 24)
             setPadding((14 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -14714,7 +14079,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(color)
                 FontManager.applyTextStyle(this, this@BrowserActivity, weight = 400)
-                background = makeGlassCardDrawable(dark, color, 10f, 65)
+                background = makeCardDrawable(dark, color, 10f, 65)
                 setPadding((10 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -14813,7 +14178,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             pressSpring()
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = makeGlassCardDrawable(dark, accent, 14f, 24)
+            background = makeCardDrawable(dark, accent, 14f, 24)
             setPadding((14 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -15178,52 +14543,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             else -> Color.WHITE
         }
         val effectiveAccent = if (isIncognito) privateAccentColor(isDark) else accentColor
-        val effectiveBgStyle = if (prefs.liteModeEnabled && prefs.tabSwitcherBgStyle == PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS) {
-            PrefsManager.TabSwitcherBgStyle.OPAQUE
-        } else {
-            prefs.tabSwitcherBgStyle
-        }
-        when (effectiveBgStyle) {
-            PrefsManager.TabSwitcherBgStyle.LIQUID_GLASS -> {
-                val palette = liquidGlassPalette(isDark, isIncognito)
-                val canBlur = palette.blurAllowed && !isFullscreenVideoActive()
-                // M45: tab switcher clears with transparency — 300 = water clear.
-                val switcherT01 = prefs.evoBlurTransparency.coerceIn(0, 300) / 300f
-                val switcherRadiusDp = 25f * (1f - switcherT01)
-                EvoGlassHelper.applyBlurSurface(
-                    blurView = binding.tabSwitcherOverlay,
-                    target = binding.browserBlurTarget,
-                    windowBackground = winBg,
-                    isDark = isDark,
-                    cornerDp = 0f,
-                    blurEnabled = canBlur && switcherRadiusDp > 0.5f,
-                    isIncognito = isIncognito,
-                    borderAlpha = 0,
-                    shadowDp = 0f,
-                    blurRadiusDp = switcherRadiusDp
-                )
-                if (canBlur && switcherRadiusDp > 0.5f) {
-                    binding.tabSwitcherOverlay.setOverlayColor(GlassEngine(this).tint(palette.liveTintColor))
-                    binding.tabSwitcherScrim.setBackgroundColor(Color.TRANSPARENT)
-                } else if (canBlur) {
-                    // M52: water-clear (radius ~0) — no tint over the no-blur glass fill.
-                    binding.tabSwitcherOverlay.setOverlayColor(Color.TRANSPARENT)
-                    binding.tabSwitcherScrim.setBackgroundColor(Color.TRANSPARENT)
-                } else {
-                    binding.tabSwitcherScrim.setBackgroundColor(palette.scrimColor)
-                }
-            }
+        when (prefs.tabSwitcherBgStyle) {
             PrefsManager.TabSwitcherBgStyle.OPAQUE -> {
-                binding.tabSwitcherOverlay.setBlurAutoUpdate(false)
-                binding.tabSwitcherOverlay.setBlurEnabled(false)
                 binding.tabSwitcherOverlay.setBackgroundColor(baseColor)
                 binding.tabSwitcherOverlay.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
                 binding.tabSwitcherOverlay.elevation = 16f * resources.displayMetrics.density
                 binding.tabSwitcherScrim.setBackgroundColor(Color.TRANSPARENT)
             }
             PrefsManager.TabSwitcherBgStyle.ACCENT -> {
-                binding.tabSwitcherOverlay.setBlurAutoUpdate(false)
-                binding.tabSwitcherOverlay.setBlurEnabled(false)
                 binding.tabSwitcherOverlay.setBackgroundColor(baseColor)
                 binding.tabSwitcherOverlay.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
                 binding.tabSwitcherOverlay.elevation = 16f * resources.displayMetrics.density
@@ -15356,24 +14683,16 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
         val dark = isDarkUi()
         val isIncognito = activeTab()?.isIncognito == true || tabSwitcherFilterIncognito
-        val isLiquidGlass = EvoThemeTokens.isLiquidGlass(prefs)
-        val glassPalette = if (isLiquidGlass) liquidGlassPalette(dark, isIncognito) else null
         val accent = activeAccentColor()
         val privatePurple = privateAccentColor(dark)
-        val primaryText = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
-        val secondaryText = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val primaryText = if (dark) Color.WHITE else Color.BLACK
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         updateTabSwitcherProfilePill(dark, primaryText)
 
         binding.btnTabFilterNormal.text = "${getString(R.string.browser_tabs_group_normal)} ($normalCount)"
         binding.btnTabFilterPrivate.text = "${getString(R.string.browser_tabs_group_private)} ($privateCount)"
-        binding.btnTabFilterNormal.background = if (isLiquidGlass) {
-            EvoThemeTokens.makeGlassDrawable(liquidGlassPalette(dark, false), resources.displayMetrics.density, 17f).apply {
-                if (!tabSwitcherFilterIncognito) {
-                    setStroke((1.5f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1), accent)
-                }
-            }
-        } else {
-            makeGlassCardDrawable(
+        binding.btnTabFilterNormal.background = run {
+            makeCardDrawable(
                 dark = dark,
                 accentColor = accent,
                 cornerDp = 17f,
@@ -15381,14 +14700,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             )
         }
         binding.btnTabFilterNormal.setTextColor(if (!tabSwitcherFilterIncognito) accent else secondaryText)
-        binding.btnTabFilterPrivate.background = if (isLiquidGlass) {
-            EvoThemeTokens.makeGlassDrawable(liquidGlassPalette(dark, true), resources.displayMetrics.density, 17f).apply {
-                if (tabSwitcherFilterIncognito) {
-                    setStroke((1.5f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1), privatePurple)
-                }
-            }
-        } else {
-            makeGlassCardDrawable(
+        binding.btnTabFilterPrivate.background = run {
+            makeCardDrawable(
                 dark = dark,
                 accentColor = privatePurple,
                 cornerDp = 17f,
@@ -15543,10 +14856,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 (8 * density).toInt(),
                 (8 * density).toInt()
             )
-            background = if (EvoThemeTokens.isLiquidGlass(prefs)) {
-                makeLiquidGlassCardDrawable(dark, tabSwitcherFilterIncognito || activeTab()?.isIncognito == true, 16f)
-            } else {
-                makeGlassCardDrawable(
+            background = run {
+                makeCardDrawable(
                     dark = dark,
                     accentColor = group.color,
                     cornerDp = 16f,
@@ -15877,17 +15188,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 true
             }
         }
-
-        val isLiquidGlass = EvoThemeTokens.isLiquidGlass(prefs)
-        val glassPalette = if (isLiquidGlass) liquidGlassPalette(dark, tab.isIncognito) else null
-        val cardBg = if (glassPalette != null) {
-            EvoThemeTokens.makeGlassDrawable(glassPalette, density, 22f).apply {
-                if (isSelected || isActive) {
-                    setStroke((1.5f * density).roundToInt().coerceAtLeast(1), cardColor)
-                }
-            }
-        } else {
-            EvoGlassHelper.makeGlassSurface(
+        val cardBg = run {
+            SurfaceHelper.makeSurface(
                 context = this,
                 isDark = dark,
                 cornerDp = 22f,
@@ -15909,7 +15211,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             background = cardBg
             clipToOutline = true
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            EvoGlassHelper.applySoftShadow(this, if (isActive) 4f else 2f)
+            SurfaceHelper.applySoftShadow(this, if (isActive) 4f else 2f)
         }
 
         val bmp = tab.thumbnail
@@ -15946,7 +15248,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     )
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setImageResource(R.drawable.ic_brand_mark)
-                    EvoGlassHelper.applyBrandLogoSurface(this, isDark = dark)
+                    SurfaceHelper.applyBrandLogoSurface(this, isDark = dark)
                 }
             }
             val sub = TextView(this).apply {
@@ -15969,8 +15271,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             previewCard.addView(badge)
         }
 
-        val primaryText = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
-        val secondaryText = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val primaryText = if (dark) Color.WHITE else Color.BLACK
+        val secondaryText = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         if (isTabSelectionMode) {
             val checkCircle = FrameLayout(this).apply {
                 val sz = (24 * density).toInt()
@@ -16013,7 +15315,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     topMargin = (8 * density).toInt()
                     marginEnd = (8 * density).toInt()
                 }
-                background = EvoGlassHelper.makeGlassSurface(
+                background = SurfaceHelper.makeSurface(
                     context = this@BrowserActivity,
                     isDark = dark,
                     cornerDp = 12f,
@@ -16388,7 +15690,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     updateOmniboxEditActions()
                 }
                 if (!editText.hasFocus()) {
-                    binding.blurSuggestionsCard.visibility = View.GONE
+                    binding.suggestionsCard.visibility = View.GONE
                     return
                 }
                 val q = s?.toString()?.trim().orEmpty()
@@ -16434,7 +15736,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             } else {
                 mainHandler.postDelayed({
                     if (!binding.etBrowserUrl.hasFocus() && !binding.etHomeUrl.hasFocus()) {
-                        binding.blurSuggestionsCard.visibility = View.GONE
+                        binding.suggestionsCard.visibility = View.GONE
                     }
                 }, 150L)
             }
@@ -16464,10 +15766,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val density = resources.displayMetrics.density
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
-        val isLiquidGlass = EvoThemeTokens.isLiquidGlass(prefs)
-        val glassPalette = if (isLiquidGlass) liquidGlassPalette(dark, isIncognito) else null
         val accent = activeAccentColor()
-        val textColor = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.parseColor("#111114")
+        val textColor = if (dark) Color.WHITE else Color.parseColor("#111114")
         val isTop = prefs.browserBarLayout == PrefsManager.BrowserBarLayout.TOP
 
         val card = LinearLayout(this).apply {
@@ -16481,10 +15781,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 (16 * density).toInt(),
                 (11 * density).toInt()
             )
-            background = if (glassPalette != null) {
-                EvoThemeTokens.makeGlassDrawable(glassPalette, density, 18f)
-            } else {
-                EvoGlassHelper.makeGlassSurface(
+            background = run {
+                SurfaceHelper.makeSurface(
                     context = this@BrowserActivity,
                     isDark = dark,
                     cornerDp = 18f,
@@ -16548,7 +15846,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
             applyToolbarLayout()
             updateWebContainerBounds()
-            applyGlassBarSurfaceForActiveTab()
+            applyBarSurfaceForActiveTab()
             updateBarVisibilityForActiveTab()
             if (isAppModeFullscreenActive) {
                 revealAppModeBarTemporarily(3500L)
@@ -16591,7 +15889,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     (8 * density).toInt(),
                     (6 * density).toInt()
                 )
-                background = EvoGlassHelper.makeGlassSurface(
+                background = SurfaceHelper.makeSurface(
                     context = this@BrowserActivity,
                     isDark = dark,
                     cornerDp = 18f,
@@ -16775,13 +16073,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             val density = resources.displayMetrics.density
             val dark = isDarkUi()
             val accent = if (sourceTab.isIncognito) privateAccentColor(dark) else activeAccentColor()
-            val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) {
-                liquidGlassPalette(dark, sourceTab.isIncognito)
-            } else {
-                null
-            }
-            val textColor = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.parseColor("#111114")
-            val secondaryColor = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#D4D4DC") else Color.parseColor("#4A4A55")
+            val textColor = if (dark) Color.WHITE else Color.parseColor("#111114")
+            val secondaryColor = if (dark) Color.parseColor("#D4D4DC") else Color.parseColor("#4A4A55")
 
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -16791,10 +16084,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     (8 * density).toInt(),
                     (6 * density).toInt()
                 )
-                background = if (glassPalette != null) {
-                    makeLiquidGlassCardDrawable(dark, sourceTab.isIncognito, 18f)
-                } else {
-                    EvoGlassHelper.makeGlassSurface(
+                background = run {
+                    SurfaceHelper.makeSurface(
                         context = this@BrowserActivity,
                         isDark = dark,
                         cornerDp = 18f,
@@ -17316,10 +16607,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             val density = resources.displayMetrics.density
             val isIncognito = activeTab()?.isIncognito == true
             val dark = isDarkUi()
-            val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
             val accent = activeAccentColor()
             val privatePurple = privateAccentColor(dark)
-            val textColor = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.parseColor("#111114")
+            val textColor = if (dark) Color.WHITE else Color.parseColor("#111114")
             val isTop = effectiveToolbarLayoutMode() == PrefsManager.BrowserBarLayout.TOP
 
             val card = LinearLayout(this).apply {
@@ -17330,10 +16620,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     (8 * density).toInt(),
                     (6 * density).toInt()
                 )
-                background = if (glassPalette != null) {
-                    EvoThemeTokens.makeGlassDrawable(glassPalette, density, 18f)
-                } else {
-                    EvoGlassHelper.makeGlassSurface(
+                background = run {
+                    SurfaceHelper.makeSurface(
                         context = this@BrowserActivity,
                         isDark = dark,
                         cornerDp = 18f,
@@ -17460,7 +16748,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         }
         binding.tvBrowserUrlDisplay.setOnClickListener(openOmniboxEditor)
-        binding.blurOmniboxPill.setOnClickListener(openOmniboxEditor)
+        binding.omniboxPillFrame.setOnClickListener(openOmniboxEditor)
         binding.omniboxPill.setOnClickListener(openOmniboxEditor)
         binding.ivOmniboxIcon.setOnClickListener(openOmniboxEditor)
         binding.unifiedCapsuleContent.unifiedDomainGroup.setOnClickListener(openOmniboxEditor)
@@ -17514,7 +16802,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.tvBrowserUrlDisplay.setOnLongClickListener(startBarDragAction)
         binding.unifiedCapsuleContent.unifiedDomainGroup.setOnLongClickListener(startBarDragAction)
         binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setOnLongClickListener(startBarDragAction)
-        binding.blurOmniboxPill.setOnLongClickListener(startBarDragAction)
+        binding.omniboxPillFrame.setOnLongClickListener(startBarDragAction)
         binding.omniboxPill.setOnLongClickListener(startBarDragAction)
         binding.etBrowserUrl.setOnLongClickListener { v ->
             if (!binding.etBrowserUrl.hasFocus() && !isOmniboxEditing) {
@@ -17525,7 +16813,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
         }
         binding.btnMiniToolbarPill.setOnLongClickListener(startBarDragAction)
-        binding.blurMiniToolbarPill.setOnLongClickListener(startBarDragAction)
+        binding.miniToolbarPill.setOnLongClickListener(startBarDragAction)
 
         binding.btnYoutubeToggle.setOnClickListener {
             prefs.youtubeSearchMode = !prefs.youtubeSearchMode
@@ -17544,7 +16832,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.externalRedirectSheetOverlay.setOnClickListener {
             dismissExternalRedirectSheet(recordDismiss = true)
         }
-        binding.blurExternalRedirectCard.setOnClickListener { }
+        binding.externalRedirectCard.setOnClickListener { }
         binding.btnExternalRedirectCancel.setOnClickListener {
             dismissExternalRedirectSheet(recordDismiss = true)
         }
@@ -17750,10 +17038,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             openTabSwitcher()
         }
         binding.btnCompactTabs.setOnLongClickListener(openPrivateTabOnLongPress)
-        binding.blurTabsPill.setOnClickListener {
+        binding.tabsPill.setOnClickListener {
             openTabSwitcher()
         }
-        binding.blurTabsPill.setOnLongClickListener(openPrivateTabOnLongPress)
+        binding.tabsPill.setOnLongClickListener(openPrivateTabOnLongPress)
         binding.unifiedCapsuleContent.btnCapsuleTabs.setOnClickListener {
             if (!addressBarMorphController.isExpanded || isBarHiddenByScroll || addressBarMorphController.isAnimating) {
                 restoreToolbar(animated = true)
@@ -17847,14 +17135,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         card.removeAllViews()
         val clipKind = if (activeInput.hasFocus()) clipboardPromptKind() else null
         if ((items.isEmpty() && clipKind == null) || !activeInput.hasFocus()) {
-            binding.blurSuggestionsCard.visibility = View.GONE
+            binding.suggestionsCard.visibility = View.GONE
             return
         }
         val dark = isDarkUi()
         val isIncognito = activeTab()?.isIncognito == true
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
-        val primary = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
-        val secondary = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#8E8E93") else Color.parseColor("#6E6E73")
         val accent = activeAccentColor()
         val density = resources.displayMetrics.density
 
@@ -17870,7 +17157,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     val pasted = readClipboardTextOnUserTap()
                     if (pasted.isNullOrBlank()) {
                         EvoToast.show(this@BrowserActivity,R.string.clipboard_is_empty, Toast.LENGTH_SHORT)
-                        binding.blurSuggestionsCard.visibility = View.GONE
+                        binding.suggestionsCard.visibility = View.GONE
                         return@setOnClickListener
                     }
                     if (isPasteAndGo) {
@@ -17946,41 +17233,28 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             row.addView(tvTag)
             card.addView(row)
         }
-        binding.blurSuggestionsCard.visibility = View.VISIBLE
-        binding.blurSuggestionsCard.bringToFront()
+        binding.suggestionsCard.visibility = View.VISIBLE
+        binding.suggestionsCard.bringToFront()
     }
 
     private fun openDnsQuickSwitcherSheet() {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
         val accentColor = activeAccentColor()
-        val sheetStyle = prefs.menuSheetStyle
-        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle.isBlurLike()
-        val useLiquidMenu = EvoThemeTokens.isLiquidGlassMenuSheets(prefs)
-        val effectiveStyle = if (allowLiveBlur) {
-            PrefsManager.SurfaceStyle.LIQUID_GLASS
-        } else {
-            PrefsManager.SurfaceStyle.OPAQUE
-        }
         val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito, isSheetSurface = true)
-        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+        val accentTint: Int? = null
 
-        applyLiquidGlassFrostedSurface(
-            view = binding.blurDnsSheetCard,
-            backdropSource = binding.browserBackdropSource,
-            style = effectiveStyle,
+        applySurfaceToView(
+            view = binding.dnsSheetCard,
             isDark = dark,
             isIncognito = isIncognito,
             opaqueSurfaceColor = opaqueColor,
-            blurRadiusDp = 44f,
             topCornerRadiusDp = 28f,
             bottomCornerRadiusDp = 0f,
-            borderMode = FrostedBackdropView.BorderMode.TOP_AND_SIDES,
+            borderMode = SurfaceHelper.CornerMask.TOP_AND_SIDES,
             accentTintColor = accentTint,
-            forceLiquidGlass = useLiquidMenu,
-            isSheetSurface = true
         )
-        EvoGlassHelper.applySoftShadow(binding.blurDnsSheetCard, if (dark) 8f else 0f, isDark = dark)
+        SurfaceHelper.applySoftShadow(binding.dnsSheetCard, if (dark) 8f else 0f, isDark = dark)
         binding.ivDnsSheetShield.imageTintList = ColorStateList.valueOf(accentColor)
         val density = resources.displayMetrics.density
         val btnFg = if (accentColor == Color.WHITE && dark) Color.BLACK else Color.WHITE
@@ -17995,9 +17269,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.dnsSheetOverlay.alpha = 0f
         binding.dnsSheetOverlay.visibility = View.VISIBLE
         binding.dnsSheetOverlay.bringToFront()
-        binding.blurDnsSheetCard.translationY = 80f * density
+        binding.dnsSheetCard.translationY = 80f * density
         binding.dnsSheetOverlay.animate().alpha(1f).setDuration(160L).start()
-        binding.blurDnsSheetCard.animate()
+        binding.dnsSheetCard.animate()
             .translationY(0f)
             .setDuration(200L)
             .setInterpolator(DecelerateInterpolator())
@@ -18008,14 +17282,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (binding.dnsSheetOverlay.visibility != View.VISIBLE) return
         hideKeyboard()
         binding.dnsSheetOverlay.animate().cancel()
-        binding.blurDnsSheetCard.animate().cancel()
+        binding.dnsSheetCard.animate().cancel()
         binding.dnsSheetOverlay.animate()
             .alpha(0f)
             .setDuration(140L)
             .withEndAction {
                 binding.dnsSheetOverlay.visibility = View.GONE
                 binding.dnsSheetOverlay.alpha = 1f
-                binding.blurDnsSheetCard.translationY = 0f
+                binding.dnsSheetCard.translationY = 0f
             }
             .start()
     }
@@ -18186,37 +17460,23 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
         val accentColor = activeAccentColor()
-        val sheetStyle = prefs.menuSheetStyle
-        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle.isBlurLike()
-        val useLiquidMenu = EvoThemeTokens.isLiquidGlassMenuSheets(prefs)
-        val effectiveStyle = if (allowLiveBlur) {
-            PrefsManager.SurfaceStyle.LIQUID_GLASS
-        } else {
-            PrefsManager.SurfaceStyle.OPAQUE
-        }
         val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito, isSheetSurface = true)
-        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+        val accentTint: Int? = null
 
-        applyLiquidGlassFrostedSurface(
-            view = sheet.blurProfileSheetCard,
-            backdropSource = binding.browserBackdropSource,
-            style = effectiveStyle,
+        applySurfaceToView(
+            view = sheet.profileSheetCard,
             isDark = dark,
             isIncognito = isIncognito,
             opaqueSurfaceColor = opaqueColor,
-            blurRadiusDp = 44f,
             topCornerRadiusDp = 28f,
             bottomCornerRadiusDp = 0f,
-            borderMode = FrostedBackdropView.BorderMode.TOP_AND_SIDES,
+            borderMode = SurfaceHelper.CornerMask.TOP_AND_SIDES,
             accentTintColor = accentTint,
-            forceLiquidGlass = useLiquidMenu,
-            isSheetSurface = true
         )
-        EvoGlassHelper.applySoftShadow(sheet.blurProfileSheetCard, if (dark) 8f else 0f, isDark = dark)
+        SurfaceHelper.applySoftShadow(sheet.profileSheetCard, if (dark) 8f else 0f, isDark = dark)
 
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
-        val primary = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.parseColor("#1C1C1E")
-        val secondary = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#5C5C60")
+        val primary = if (dark) Color.WHITE else Color.parseColor("#1C1C1E")
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#5C5C60")
         sheet.tvProfileSheetTitle.setTextColor(primary)
         FontManager.applyTextStyle(sheet.tvProfileSheetTitle, this, weight = 700)
         sheet.ivProfileSheetIcon.imageTintList = ColorStateList.valueOf(accentColor)
@@ -18256,9 +17516,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         sheet.root.alpha = 0f
         sheet.root.visibility = View.VISIBLE
         sheet.root.bringToFront()
-        sheet.blurProfileSheetCard.translationY = 80f * density
+        sheet.profileSheetCard.translationY = 80f * density
         sheet.root.animate().alpha(1f).setDuration(160L).start()
-        sheet.blurProfileSheetCard.animate()
+        sheet.profileSheetCard.animate()
             .translationY(0f)
             .setDuration(200L)
             .setInterpolator(DecelerateInterpolator())
@@ -18286,14 +17546,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         if (sheet.root.visibility != View.VISIBLE) return
         hideKeyboard()
         sheet.root.animate().cancel()
-        sheet.blurProfileSheetCard.animate().cancel()
+        sheet.profileSheetCard.animate().cancel()
         sheet.root.animate()
             .alpha(0f)
             .setDuration(140L)
             .withEndAction {
                 sheet.root.visibility = View.GONE
                 sheet.root.alpha = 1f
-                sheet.blurProfileSheetCard.translationY = 0f
+                sheet.profileSheetCard.translationY = 0f
             }
             .start()
     }
@@ -18444,18 +17704,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         tabSwitcherProfileAvatar?.setImageBitmap(ProfileManager.createAvatarBitmap(this, profile, avatarSize))
         tabSwitcherProfileLabel?.text = profile.name
         tabSwitcherProfileLabel?.setTextColor(primaryText)
-        pill.background = if (EvoThemeTokens.isLiquidGlass(prefs)) {
-            EvoThemeTokens.makeGlassDrawable(
-                liquidGlassPalette(dark, activeTab()?.isIncognito == true || tabSwitcherFilterIncognito),
-                density,
-                15f
-            ).apply {
-                if (!profile.isDefault) {
-                    setStroke((1.2f * density).roundToInt().coerceAtLeast(1), profile.colorInt)
-                }
-            }
-        } else {
-            makeGlassCardDrawable(
+        pill.background = run {
+            makeCardDrawable(
                 dark = dark,
                 accentColor = profile.colorInt,
                 cornerDp = 15f,
@@ -18918,8 +18168,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     }
 
     private fun closeFindInPageBarIfOpen() {
-        if (binding.blurFindInPageBar.visibility == View.VISIBLE) {
-            binding.blurFindInPageBar.visibility = View.GONE
+        if (binding.findInPageBarFrame.visibility == View.VISIBLE) {
+            binding.findInPageBarFrame.visibility = View.GONE
             activeWebView()?.clearMatches()
         }
     }
@@ -19126,38 +18376,24 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         hideKeyboard()
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
-        val primary = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
-        val secondary = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val accentColor = activeAccentColor()
-        val sheetStyle = prefs.menuSheetStyle
-        val allowLiveBlur = shouldAllowLiveBarBlur() && sheetStyle.isBlurLike()
-        val useLiquidMenu = EvoThemeTokens.isLiquidGlassMenuSheets(prefs)
-        val effectiveStyle = if (allowLiveBlur) {
-            PrefsManager.SurfaceStyle.LIQUID_GLASS
-        } else {
-            PrefsManager.SurfaceStyle.OPAQUE
-        }
         val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito, isSheetSurface = true)
-        val accentTint = if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) accentColor else null
+        val accentTint: Int? = null
         val density = resources.displayMetrics.density
 
-        applyLiquidGlassFrostedSurface(
-            view = binding.blurExternalRedirectCard,
-            backdropSource = binding.browserBackdropSource,
-            style = effectiveStyle,
+        applySurfaceToView(
+            view = binding.externalRedirectCard,
             isDark = dark,
             isIncognito = isIncognito,
             opaqueSurfaceColor = opaqueColor,
-            blurRadiusDp = 44f,
             topCornerRadiusDp = 26f,
             bottomCornerRadiusDp = 26f,
-            borderMode = FrostedBackdropView.BorderMode.ALL,
+            borderMode = SurfaceHelper.CornerMask.ALL,
             accentTintColor = accentTint,
-            forceLiquidGlass = useLiquidMenu,
-            isSheetSurface = true
         )
-        EvoGlassHelper.applySoftShadow(binding.blurExternalRedirectCard, if (dark) 10f else 0f, isDark = dark)
+        SurfaceHelper.applySoftShadow(binding.externalRedirectCard, if (dark) 10f else 0f, isDark = dark)
 
         binding.ivExternalRedirectAppIcon.imageTintList = null
         binding.ivExternalRedirectAppIcon.clipToOutline = true
@@ -19201,9 +18437,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.externalRedirectSheetOverlay.alpha = 0f
         binding.externalRedirectSheetOverlay.visibility = View.VISIBLE
         binding.externalRedirectSheetOverlay.bringToFront()
-        binding.blurExternalRedirectCard.translationY = 80f * density
+        binding.externalRedirectCard.translationY = 80f * density
         binding.externalRedirectSheetOverlay.animate().alpha(1f).setDuration(160L).start()
-        binding.blurExternalRedirectCard.animate()
+        binding.externalRedirectCard.animate()
             .translationY(0f)
             .setDuration(200L)
             .setInterpolator(DecelerateInterpolator())
@@ -19231,14 +18467,14 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         pendingExternalRedirect = null
         if (binding.externalRedirectSheetOverlay.visibility != View.VISIBLE) return
         binding.externalRedirectSheetOverlay.animate().cancel()
-        binding.blurExternalRedirectCard.animate().cancel()
+        binding.externalRedirectCard.animate().cancel()
         binding.externalRedirectSheetOverlay.animate()
             .alpha(0f)
             .setDuration(140L)
             .withEndAction {
                 binding.externalRedirectSheetOverlay.visibility = View.GONE
                 binding.externalRedirectSheetOverlay.alpha = 1f
-                binding.blurExternalRedirectCard.translationY = 0f
+                binding.externalRedirectCard.translationY = 0f
             }
             .start()
     }
@@ -19249,10 +18485,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         container.removeAllViews()
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) liquidGlassPalette(dark, isIncognito) else null
         val accent = activeAccentColor()
-        val primary = glassPalette?.primaryTextColor ?: if (dark) Color.WHITE else Color.BLACK
-        val secondary = glassPalette?.secondaryTextColor ?: if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
+        val primary = if (dark) Color.WHITE else Color.BLACK
+        val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val density = resources.displayMetrics.density
         val activeProvider = prefs.secureDnsProvider
 
@@ -19412,8 +18647,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             closeManagerOverlay()
             return true
         }
-        if (binding.blurFindInPageBar.visibility == View.VISIBLE) {
-            binding.blurFindInPageBar.visibility = View.GONE
+        if (binding.findInPageBarFrame.visibility == View.VISIBLE) {
+            binding.findInPageBarFrame.visibility = View.GONE
             activeWebView()?.clearMatches()
             updateBarVisibilityForActiveTab()
             return true
@@ -19443,7 +18678,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             }
             return true
         }
-        if (binding.blurSuggestionsCard.visibility == View.VISIBLE ||
+        if (binding.suggestionsCard.visibility == View.VISIBLE ||
             isOmniboxEditing ||
             binding.etBrowserUrl.hasFocus() ||
             binding.etHomeUrl.hasFocus()
@@ -19551,7 +18786,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         cancelIdleAutoMinimize()
         addressBarMorphController.cancelAnimator()
-        toolbarContrastController.cancel()
         finalizePendingClosedTab()
         mainHandler.removeCallbacksAndMessages(null)
         addressBarPosPopup?.dismiss()

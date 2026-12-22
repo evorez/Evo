@@ -250,7 +250,7 @@ class OnboardingController(
             isAppearanceLightNavigationBars = !p.isDarkBackground
         }
 
-        EvoGlassHelper.applyBrandLogoSurface(
+        SurfaceHelper.applyBrandLogoSurface(
             binding.ivOnboardingTopBrand,
             isDark = p.isDarkBackground
         )
@@ -324,7 +324,6 @@ class OnboardingController(
             Color.argb(70, 17, 17, 20)
         )
 
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(activity, prefs, p.isDarkBackground) else null
         fun styleChoiceCard(
             card: View,
             titleView: android.widget.TextView,
@@ -336,13 +335,7 @@ class OnboardingController(
             val isSelected = selectedPalette == palette
             card.isSelected = isSelected
             card.contentDescription = if (isSelected) "$label, selected" else label
-            card.background = if (glassPalette != null) {
-                EvoThemeTokens.makeGlassDrawable(glassPalette, density, 18f).apply {
-                    if (isSelected) {
-                        setStroke((2f * density).toInt().coerceAtLeast(1), p.cardSelectedBorder)
-                    }
-                }
-            } else {
+            card.background = run {
                 GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 18f * density
@@ -353,8 +346,8 @@ class OnboardingController(
                     )
                 }
             }
-            titleView.setTextColor(glassPalette?.primaryTextColor ?: p.primaryText)
-            descView.setTextColor(glassPalette?.secondaryTextColor ?: p.secondaryText)
+            titleView.setTextColor(p.primaryText)
+            descView.setTextColor(p.secondaryText)
             badgeView.visibility = if (isSelected) View.VISIBLE else View.GONE
             if (isSelected) {
                 badgeView.setTextColor(p.ctaFg)
@@ -395,17 +388,13 @@ class OnboardingController(
     private fun bindNamePage(vb: PageOnboardingNameBinding) {
         val p = selectedPalette
         val density = activity.resources.displayMetrics.density
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(activity, prefs, p.isDarkBackground) else null
         vb.tvNameTitle.setTextColor(p.primaryText)
         vb.tvNameSubtitle.setTextColor(p.secondaryText)
-        vb.etOnboardingName.setTextColor(glassPalette?.primaryTextColor ?: p.primaryText)
+        vb.etOnboardingName.setTextColor(p.primaryText)
         vb.etOnboardingName.setHintTextColor(
-            glassPalette?.secondaryTextColor
-                ?: Color.argb(150, Color.red(p.secondaryText), Color.green(p.secondaryText), Color.blue(p.secondaryText))
+            Color.argb(150, Color.red(p.secondaryText), Color.green(p.secondaryText), Color.blue(p.secondaryText))
         )
-        vb.etOnboardingName.background = if (glassPalette != null) {
-            EvoThemeTokens.makeGlassDrawable(glassPalette, density, 16f)
-        } else {
+        vb.etOnboardingName.background = run {
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 16f * density
@@ -421,16 +410,13 @@ class OnboardingController(
     private fun bindDefaultBrowserPage(vb: PageOnboardingDefaultBrowserBinding) {
         val p = selectedPalette
         val density = activity.resources.displayMetrics.density
-        val glassPalette = if (EvoThemeTokens.isLiquidGlass(prefs)) EvoThemeTokens.glassSurface(activity, prefs, p.isDarkBackground) else null
         val isDefault = DefaultBrowserHelper.isDefaultBrowser(activity)
 
         styleRoundedMark(vb.ivDefaultBrowserMark, 10f)
         vb.tvDefaultBrowserTitle.setTextColor(p.primaryText)
         vb.tvDefaultBrowserSubtitle.setTextColor(p.secondaryText)
-        vb.tvDefaultBrowserCardNote.setTextColor(glassPalette?.primaryTextColor ?: p.primaryText)
-        vb.cardDefaultBrowserNote.background = if (glassPalette != null) {
-            EvoThemeTokens.makeGlassDrawable(glassPalette, density, 18f)
-        } else {
+        vb.tvDefaultBrowserCardNote.setTextColor(p.primaryText)
+        vb.cardDefaultBrowserNote.background = run {
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 18f * density

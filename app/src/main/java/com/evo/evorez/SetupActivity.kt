@@ -187,13 +187,7 @@ class SetupActivity : AppCompatActivity() {
             PrefsManager.AccentTheme.BLACK_BLUE -> getString(R.string.accent_blue)
             PrefsManager.AccentTheme.BLACK_WHITE -> getString(R.string.accent_mono)
         }
-        val surfaceLabel = if (prefs.globalSurfaceStyle.isBlurLike()) {
-            "${getString(R.string.surface_style_liquid_glass)} (${prefs.evoBlurTransparency}%)"
-        } else if (prefs.glassTintMode == PrefsManager.GlassTintMode.ACCENT) {
-            "${getString(R.string.surface_style_opaque)} · Tinted"
-        } else {
-            getString(R.string.surface_style_opaque)
-        }
+        val surfaceLabel = getString(R.string.surface_style_opaque)
         binding.tvAppearanceSummary.text = "$themeLabel · $accentLabel · $surfaceLabel"
 
         val homePreset = when (prefs.homepageLayout) {

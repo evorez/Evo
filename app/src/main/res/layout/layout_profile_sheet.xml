@@ -10,8 +10,8 @@
     android:focusable="true"
     android:visibility="gone">
 
-    <com.evo.evorez.ui.FrostedBackdropView
-        android:id="@+id/blurProfileSheetCard"
+    <FrameLayout
+        android:id="@+id/profileSheetCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom">
@@ -108,5 +108,5 @@
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
-    </com.evo.evorez.ui.FrostedBackdropView>
+    </FrameLayout>
 </FrameLayout>

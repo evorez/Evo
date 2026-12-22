@@ -34,7 +34,7 @@ Default homepage clean rahega. Advanced features menus, workspaces, command pale
 - [x] Version 3.0.0-obsidian
 - [x] Modular `obsidian/` package structure
 - [ ] Browser core hardening (multi-tab, session restore, crash recovery)
-- [ ] True AMOLED black + glassmorphism polish
+- [ ] True AMOLED black + surface polish
 - [ ] Privacy: adblock, tracker blocking, HTTPS-only, Secure DNS
 - [ ] Download engine hardening
 - [ ] Stability: modular architecture, error handling, session backup

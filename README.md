@@ -3,14 +3,14 @@
 **The Ultimate Android Power Browser.**  
 *Built to Evolve. Your web, on your terms.*
 
-A fast, privacy-focused Android browser built with Kotlin, XML Views, Room, WorkManager, and frosted glass chrome powered by `BlurView`.
+A fast, privacy-focused Android browser built with Kotlin, XML Views, Room, WorkManager, and a solid material chrome.
 
 **Design language:** Red × Obsidian — True AMOLED black (`#09090B`) with EVO Crimson (`#FF1744`) accents. Minimal by default. Powerful on demand.
 
 ## Highlights
 
-- **Edge-to-Edge Compact Layout**: Floating glass bottom controls with separate Back capsule, centered URL/search capsule, and Menu (`...`) button.
-- **Backdrop Blur & System Theme**: Follows system Light/Dark mode using `BlurView` (20–25dp blur on API 31+) with solid translucent fallback on API < 31 and low-RAM devices.
+- **Edge-to-Edge Compact Layout**: Floating bottom controls with separate Back capsule, centered URL/search capsule, and Menu (`...`) button.
+- **Solid Surfaces & System Theme**: Follows system Light/Dark mode with solid translucent surfaces on every device tier.
 - **Privacy & Content Blockers**: Multi-layer EasyList, EasyPrivacy, and filter blocking with per-site shields and Privacy Report.
 - **Tab Switcher**: 2-column grid of rounded preview cards with favicon + title below each card, Private mode toggle, and Title/Website sorting.
 - **Built-in Tools**: Reader Mode, Find on Page, Page Source, Full-Page Screenshot, Bookmarks, History, High-Speed Download Manager, and Custom Start Page.

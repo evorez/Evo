@@ -109,16 +109,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
             PrefsManager.ThemeMode.DARK -> binding.toggleTheme.check(R.id.btnThemeDark)
             PrefsManager.ThemeMode.LIGHT -> binding.toggleTheme.check(R.id.btnThemeLight)
         }
-        when (prefs.globalSurfaceStyle) {
-            PrefsManager.SurfaceStyle.LIQUID_GLASS -> binding.toggleSurfaceStyle.check(R.id.btnSurfaceEvoBlur)
-            PrefsManager.SurfaceStyle.OPAQUE -> binding.toggleSurfaceStyle.check(R.id.btnSurfaceOpaque)
-        }
-        when (prefs.glassTintMode) {
-            PrefsManager.GlassTintMode.ACCENT -> binding.toggleGlassTint.check(R.id.btnGlassTintAccent)
-            PrefsManager.GlassTintMode.NEUTRAL -> binding.toggleGlassTint.check(R.id.btnGlassTintNeutral)
-        }
-        // Surface Tint works in BOTH Evo Blur AND Opaque modes
-        binding.rowGlassTint.visibility = View.VISIBLE
         val barSize = prefs.elementSizeScalePercent
         binding.seekAddressBarSize.progress = barSize - 70
         binding.tvAddressBarSizeValue.text = "$barSize%"
@@ -278,9 +268,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
-        binding.btnGlassStudio.setOnClickListener {
-            startActivity(android.content.Intent(this, GlassStudioActivity::class.java))
-        }
         binding.btnBack.setOnClickListener { finish() }
 
         binding.toggleTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -308,28 +295,6 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         binding.swatchGreen.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_GREEN) }
         binding.swatchPurple.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_PURPLE) }
         binding.swatchMono.setOnClickListener { selectAccent(PrefsManager.AccentTheme.BLACK_WHITE) }
-
-        binding.toggleSurfaceStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            val targetStyle = when (checkedId) {
-                R.id.btnSurfaceEvoBlur -> PrefsManager.SurfaceStyle.LIQUID_GLASS
-                else -> PrefsManager.SurfaceStyle.OPAQUE
-            }
-            if (targetStyle == PrefsManager.SurfaceStyle.LIQUID_GLASS && prefs.liteModeEnabled) {
-                prefs.liteModeEnabled = false
-            }
-            prefs.globalSurfaceStyle = targetStyle
-            applyVisualTheme()
-        }
-
-        binding.toggleGlassTint.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingState || !isChecked) return@addOnButtonCheckedListener
-            prefs.glassTintMode = when (checkedId) {
-                R.id.btnGlassTintNeutral -> PrefsManager.GlassTintMode.NEUTRAL
-                else -> PrefsManager.GlassTintMode.ACCENT
-            }
-            applyVisualTheme()
-        }
 
         binding.seekAddressBarSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {

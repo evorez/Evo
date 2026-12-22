@@ -133,7 +133,7 @@ open class SheetGlowOverlayLayout @JvmOverloads constructor(
             val topR = (topCornerDp * density * minOf(sx, sy)).coerceAtMost(maxHalf)
             val botR = (bottomCornerDp * density * minOf(sx, sy)).coerceAtMost(maxHalf)
             val maxAlpha = (145 * child.alpha).toInt().coerceIn(0, 255)
-            EvoGlassHelper.drawRoundedWhiteOuterGlow(
+            SurfaceHelper.drawRoundedWhiteOuterGlow(
                 canvas = canvas,
                 left = targetRect.left,
                 top = targetRect.top,

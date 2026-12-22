@@ -48,14 +48,10 @@ class ToolbarSettingsActivity : AppCompatActivity() {
             key == PrefsManager.KEY_SHOW_TOOLBAR_LABELS ||
             key == PrefsManager.KEY_SHOW_MENU_SHEET_LABELS ||
             key == PrefsManager.KEY_OPAQUE_RIM_GLOW_ENABLED ||
-            key == PrefsManager.KEY_EVO_BLUR_TRANSPARENCY ||
             key == PrefsManager.KEY_TAB_BAR_PLACEMENT ||
             key == PrefsManager.KEY_TAB_BAR_PROGRESS_STYLE ||
             key == PrefsManager.KEY_APP_FONT ||
             key == "bar_style" ||
-            key == "glass_bar_mode" ||
-            key == "bottom_search_bar_surface_style" ||
-            key == "glass_tint_mode" ||
             key == "accent_theme" ||
             key == "theme_mode"
         ) {

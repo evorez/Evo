@@ -65,7 +65,7 @@
     <string name="pref_bar_style_title">Bar Style</string>
     <string name="bar_style_floating">Floating Capsule</string>
     <string name="bar_style_dock">Bottom Dock</string>
-    <string name="bar_style_floating_desc">Pill-shaped floating bar with rounded glass aesthetics.</string>
+    <string name="bar_style_floating_desc">Pill-shaped floating bar with rounded corners.</string>
     <string name="bar_style_dock_desc">Flush edge-to-edge dock anchored cleanly to the screen bottom.</string>
     <string name="theme_system">System</string>
     <string name="theme_dark">Dark</string>
@@ -166,7 +166,6 @@
     <string name="sheet_tools_drag_out_hint">Drag items to reorder or drag outside to move to main menu.</string>
 
     <string name="pref_surface_style_title">Surface Style</string>
-    <string name="surface_style_liquid_glass">Glass</string>
     <string name="surface_style_opaque">Opaque</string>
     <string name="tab_switcher_bg_accent">Accent</string>
     <string name="move_address_bar_to_top">Move Address Bar to Top</string>

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Computes WCAG 2.1 contrast ratios for Start Page text and frosted cards across
+Computes WCAG 2.1 contrast ratios for Start Page text and cards across
 ambient gradients, #F2F2F7, white, and mid-gray wallpapers, and renders a
 visual mockup (branding/preview/ambient_step1_cards_mockup.png).
 """

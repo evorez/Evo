@@ -362,18 +362,18 @@ def build_phase2_inapp(master_path: str) -> None:
     sheet.save(os.path.join(PREVIEW_DIR, "phase2_final_inapp.png"), optimize=True)
     print("Rendered branding/preview/phase2_final_inapp.png from shipped res/ files.")
 
-    # Render simulated 32dp tab chip preview (dark frosted + light frosted, at 1x/2x/3x and zoomed)
-    def render_tab_chip(chip_px: int, icon_px: int, frosted_bg: tuple, ring_col: tuple, outer_bg: tuple) -> Image.Image:
+    # Render simulated 32dp tab chip preview (dark card + light card, at 1x/2x/3x and zoomed)
+    def render_tab_chip(chip_px: int, icon_px: int, card_bg: tuple, ring_col: tuple, outer_bg: tuple) -> Image.Image:
         tile = Image.new("RGBA", (chip_px, chip_px), outer_bg + (255,))
         d = ImageDraw.Draw(tile)
-        d.ellipse((0, 0, chip_px - 1, chip_px - 1), fill=frosted_bg, outline=ring_col, width=max(1, chip_px // 16))
+        d.ellipse((0, 0, chip_px - 1, chip_px - 1), fill=card_bg, outline=ring_col, width=max(1, chip_px // 16))
         ico = s_shipped.resize((icon_px, icon_px), Image.Resampling.LANCZOS)
         off = (chip_px - icon_px) // 2
         tile.alpha_composite(ico, (off, off))
         return tile
 
     tab_sheet = Image.new("RGB", (520, 210), (18, 19, 24))
-    # Left half: Dark frosted strip background (#202026)
+    # Left half: Dark card strip background (#202026)
     dark_strip = Image.new("RGBA", (240, 180), (32, 32, 38, 255))
     # 1x (32px chip, 24px icon) + 2x (64px chip, 48px icon) + 3x (96px chip, 72px icon)
     c1d = render_tab_chip(32, 24, (44, 46, 56, 255), (10, 132, 255, 255), (32, 32, 38))
@@ -384,7 +384,7 @@ def build_phase2_inapp(master_path: str) -> None:
     dark_strip.alpha_composite(c3d, (134, 42))
     tab_sheet.paste(dark_strip.convert("RGB"), (12, 15))
 
-    # Right half: Light frosted strip background (#EBEBF0)
+    # Right half: Light card strip background (#EBEBF0)
     light_strip = Image.new("RGBA", (240, 180), (235, 235, 240, 255))
     c1l = render_tab_chip(32, 24, (220, 224, 234, 255), (10, 132, 255, 255), (235, 235, 240))
     c2l = render_tab_chip(64, 48, (220, 224, 234, 255), (10, 132, 255, 255), (235, 235, 240))

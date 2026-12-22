@@ -256,6 +256,6 @@ class TabBarDockHandleView @JvmOverloads constructor(
             setColor(fill)
             setStroke((1.35f * density).roundToInt().coerceAtLeast(1), stroke)
         }
-        EvoGlassHelper.applySoftShadow(pillView, if (isDark) 4f else 0f, isDark = isDark)
+        SurfaceHelper.applySoftShadow(pillView, if (isDark) 4f else 0f, isDark = isDark)
     }
 }

@@ -10,7 +10,7 @@ import android.widget.LinearLayout
 import kotlin.math.abs
 
 /**
- * Container inside the frosted bottom sheet that lets horizontal swipes pass through to ViewPager2
+ * Container inside the bottom sheet that lets horizontal swipes pass through to ViewPager2
  * while intercepting vertical downward drags to pull down and dismiss the sheet.
  */
 class SwipeDismissSheetLayout @JvmOverloads constructor(

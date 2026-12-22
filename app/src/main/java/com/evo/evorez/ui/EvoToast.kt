@@ -28,32 +28,26 @@ import androidx.annotation.StringRes
 import androidx.core.graphics.ColorUtils
 import com.evo.evorez.PrefsManager
 import com.evo.evorez.R
-import eightbitlab.com.blurview.BlurTarget
-import eightbitlab.com.blurview.BlurView
 import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * In-app Liquid Glass toast (25% optical tint / 75% transparency + live backdrop blur & AGSL
- * refraction on supported hosts), falling back cleanly to system [Toast] when the app is
- * backgrounded or no foreground Activity is available.
+ * In-app pill toast with solid surface, outer glow, and swipe-to-dismiss.
  */
 object EvoToast {
 
     interface Host {
         fun toastContainerView(): ViewGroup
-        fun toastBackdropSource(): BackdropSourceLayout?
         fun toastIsDark(): Boolean
         fun toastIsIncognito(): Boolean
-        fun toastCanLiveBlur(): Boolean
         fun toastBottomMarginPx(): Int
     }
 
     private const val SHORT_DURATION_MS = 2200L
     private const val LONG_DURATION_MS = 3500L
-    private const val TAG_EVO_TOAST_ROOT = "evo_liquid_glass_toast_root"
-    private const val TAG_EVO_TOAST_HOST = "evo_liquid_glass_toast_host"
+    private const val TAG_EVO_TOAST_ROOT = "evo_toast_root"
+    private const val TAG_EVO_TOAST_HOST = "evo_toast_host"
     private const val LIGHT_OUTER_GLOW_DP = 14f
 
     private class ToastGlowHost(
@@ -81,7 +75,7 @@ object EvoToast {
                     val halfW = pill.width * 0.5f * pill.scaleX
                     val halfH = pill.height * 0.5f * pill.scaleY
                     val cornerPx = minOf(halfW, halfH)
-                    EvoGlassHelper.drawRoundedWhiteOuterGlow(
+                    SurfaceHelper.drawRoundedWhiteOuterGlow(
                         canvas = canvas,
                         left = cx - halfW,
                         top = cy - halfH,
@@ -179,19 +173,16 @@ object EvoToast {
         val prefs = PrefsManager(activity)
         val isDark = host.toastIsDark()
         val isIncognito = host.toastIsIncognito()
-        val palette = EvoThemeTokens.glassSurface(activity, prefs, isDark, isIncognito)
-        val wantsBlur = EvoThemeTokens.isLiquidGlass(prefs)
-        val canLiveBlur = wantsBlur && host.toastCanLiveBlur() && palette.blurAllowed && host.toastBackdropSource() != null
-        val useOpaqueGlow = !canLiveBlur && prefs.opaqueRimGlowEnabled
+        val useOpaqueGlow = prefs.opaqueRimGlowEnabled
 
         var hostView = container.findViewWithTag<View>(TAG_EVO_TOAST_HOST) as? ToastGlowHost
-        var pill = hostView?.findViewWithTag<View>(TAG_EVO_TOAST_ROOT) as? FrostedBackdropView
+        var pill = hostView?.findViewWithTag<View>(TAG_EVO_TOAST_ROOT) as? FrameLayout
         val glowPad = (LIGHT_OUTER_GLOW_DP * density).toInt()
         if (hostView == null || pill == null) {
             container.findViewWithTag<View>(TAG_EVO_TOAST_ROOT)?.let { stale ->
                 (stale.parent as? ViewGroup)?.removeView(stale)
             }
-            pill = FrostedBackdropView(activity).apply {
+            pill = FrameLayout(activity).apply {
                 tag = TAG_EVO_TOAST_ROOT
                 isClickable = false
                 isFocusable = false
@@ -256,59 +247,34 @@ object EvoToast {
             hostView.outlineSpotShadowColor = Color.TRANSPARENT
         }
 
-        val fallbackFill = if (!wantsBlur) {
-            when {
-                isIncognito && !isDark -> Color.parseColor("#ECEAF6")
-                isIncognito -> Color.parseColor("#1C162E")
-                isDark -> Color.parseColor("#1C1C1E")
-                else -> Color.parseColor("#FFFFFF")
-            }
+        val fallbackFill = when {
+            isIncognito && !isDark -> Color.parseColor("#ECEAF6")
+            isIncognito -> Color.parseColor("#1C162E")
+            isDark -> Color.parseColor("#1C1C1E")
+            else -> Color.parseColor("#FFFFFF")
+        }
+        pill.background = if (useOpaqueGlow) {
+            SurfaceHelper.makeOpaqueInnerGlowDrawable(
+                density = density,
+                fillColor = fallbackFill,
+                isDark = isDark,
+                isIncognito = isIncognito,
+                topCornerDp = 999f,
+                bottomCornerDp = 999f,
+                innerGlowEnabled = true
+            )
         } else {
-            Color.argb(
-                EvoThemeTokens.FALLBACK_SCRIM_ALPHA,
-                Color.red(palette.scrimColor),
-                Color.green(palette.scrimColor),
-                Color.blue(palette.scrimColor)
+            SurfaceHelper.makeSurface(
+                context = activity,
+                isDark = isDark,
+                cornerDp = 999f,
+                isIncognito = isIncognito,
+                fillOverride = fallbackFill
             )
         }
-        val opaqueSpec = if (useOpaqueGlow) EvoGlassHelper.opaqueInnerGlowSpec(isDark, isIncognito) else null
-        val windowClear = when {
-            !wantsBlur -> fallbackFill
-            isIncognito && !isDark -> Color.parseColor("#E8E8EE")
-            isIncognito -> Color.parseColor("#121118")
-            isDark -> Color.BLACK
-            else -> Color.parseColor("#F2F2F7")
-        }
-
-        // 25% optical tint (LIVE_GLASS_TINT_ALPHA = 64 -> 75% transparency) + live AGSL blur & refraction
-        pill.configureSurface(
-            source = if (canLiveBlur) host.toastBackdropSource() else null,
-            blurMode = canLiveBlur,
-            blurRadiusDp = 10f,
-            saturationBoost = 1.65f,
-            tintOverlayColor = if (canLiveBlur) palette.liveTintColor else Color.TRANSPARENT,
-            fallbackFillColor = fallbackFill,
-            windowClearColor = windowClear,
-            borderColor = opaqueSpec?.rimMidColor ?: palette.rimColor,
-            borderWidthDp = if (useOpaqueGlow) 0.9f else 0.85f,
-            borderMode = FrostedBackdropView.BorderMode.ALL,
-            topCornerDp = 999f,
-            bottomCornerDp = 999f,
-            liquidGlassEnabled = canLiveBlur,
-            refractionBezelDp = 12f,
-            refractionStrengthDp = 11.5f,
-            dispersionDp = 1.65f,
-            isDarkTheme = isDark,
-            isSheetGlass = false,
-            specularTopColor = opaqueSpec?.rimTopColor ?: palette.specularTopColor,
-            specularBottomColor = opaqueSpec?.rimBotColor ?: palette.specularBottomColor,
-            innerDepthRimColor = palette.innerDepthRimColor,
-            opaqueInnerGlowEnabled = useOpaqueGlow,
-            opaqueInnerGlowRingColor = opaqueSpec?.ringColor ?: Color.TRANSPARENT,
-            opaqueInnerGlowTopColor = opaqueSpec?.topGlowColor ?: Color.TRANSPARENT,
-            opaqueInnerGlowBottomColor = opaqueSpec?.bottomGlowColor ?: Color.TRANSPARENT
-        )
-        EvoGlassHelper.applySoftShadow(pill, if (isDark) 8f else 0f, isDark = isDark)
+        pill.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        pill.clipToOutline = true
+        SurfaceHelper.applySoftShadow(pill, if (isDark) 8f else 0f, isDark = isDark)
         if (isDark) {
             pill.elevation = 28f * density
         } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
@@ -318,7 +284,7 @@ object EvoToast {
         val tv = pill.findViewById<TextView>(R.id.evo_toast_text)
         tv?.let { label ->
             label.text = text
-            label.setTextColor(palette.primaryTextColor)
+            label.setTextColor(if (isDark) Color.WHITE else Color.parseColor("#111114"))
             FontManager.applyTextStyle(label, activity, weight = 500)
             if (isDark) {
                 label.setShadowLayer(2f * density, 0f, 0.7f * density, Color.argb(135, 0, 0, 0))
@@ -345,10 +311,6 @@ object EvoToast {
                     android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                     android.content.res.Configuration.UI_MODE_NIGHT_YES
         }
-        val palette = EvoThemeTokens.glassSurface(activity, prefs, isDark, isIncognito = false)
-        val wantsBlur = EvoThemeTokens.isLiquidGlass(prefs)
-        val blurTarget = findFirstBlurTarget(contentRoot)
-        val canLiveBlur = wantsBlur && blurTarget != null && EvoGlassHelper.isBlurAllowed(activity, prefs)
 
         val glowPad = (LIGHT_OUTER_GLOW_DP * density).toInt()
         var hostView = contentRoot.findViewWithTag<View>(TAG_EVO_TOAST_HOST) as? ToastGlowHost
@@ -370,36 +332,19 @@ object EvoToast {
                 maxWidth = (300 * density).toInt()
             }
 
-            pill = if (blurTarget != null) {
-                BlurView(activity).apply {
-                    tag = TAG_EVO_TOAST_ROOT
-                    isClickable = false
-                    isFocusable = false
-                    visibility = View.GONE
-                    addView(
-                        tv,
-                        FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            Gravity.CENTER
-                        )
+            pill = FrameLayout(activity).apply {
+                tag = TAG_EVO_TOAST_ROOT
+                isClickable = false
+                isFocusable = false
+                visibility = View.GONE
+                addView(
+                    tv,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.CENTER
                     )
-                }
-            } else {
-                FrameLayout(activity).apply {
-                    tag = TAG_EVO_TOAST_ROOT
-                    isClickable = false
-                    isFocusable = false
-                    visibility = View.GONE
-                    addView(
-                        tv,
-                        FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            Gravity.CENTER
-                        )
-                    )
-                }
+                )
             }
 
             hostView = ToastGlowHost(activity, density).apply {
@@ -439,51 +384,24 @@ object EvoToast {
                 }
             }
         }
-        if (pill is BlurView && blurTarget != null) {
-            if (canLiveBlur) {
-                val alreadySetup = pill.getTag(R.id.tag_blur_initialized) == true
-                if (!alreadySetup) {
-                    val facade = pill.setupWith(blurTarget, 2f, false)
-                        .setBlurRadius(25f)
-                        .setBlurAutoUpdate(true)
-                    activity.window.decorView.background?.let { facade.setFrameClearDrawable(it) }
-                    pill.setTag(R.id.tag_blur_initialized, true)
-                }
-                pill.setBlurEnabled(true)
-                pill.setBlurAutoUpdate(true)
-                pill.setBlurRadius(25f)
-                pill.setOverlayColor(palette.liveTintColor) // 25% tint / 75% optical transparency
-                pill.background = EvoThemeTokens.makeOpticalRimOverlayDrawable(palette, density, 999f)
-            } else {
-                if (pill.getTag(R.id.tag_blur_initialized) == true) {
-                    pill.setBlurAutoUpdate(false)
-                }
-                pill.setBlurEnabled(false)
-                pill.setOverlayColor(Color.TRANSPARENT)
-                pill.background = EvoThemeTokens.makeGlassDrawable(palette, density, 999f)
-            }
-            pill.outlineProvider = pillOutline
-            pill.clipToOutline = true
-        } else {
-            val translucentFill = ColorUtils.setAlphaComponent(palette.scrimColor, 196)
+        run {
+
+            val translucentFill = if (isDark) Color.parseColor("#312E2E31") else Color.parseColor("#C7FFFFFF")
             pill.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 999f * density
                 setColor(translucentFill)
                 setStroke(
                     (1f * density).toInt().coerceAtLeast(1),
-                    if (isDark && palette.specularTopColor != Color.TRANSPARENT) {
-                        palette.specularTopColor
-                    } else {
-                        palette.rimColor
-                    }
+                    if (isDark) Color.argb(46, 255, 255, 255) else Color.argb(30, 0, 0, 0)
                 )
-            }
+                    }
+
             pill.outlineProvider = pillOutline
             pill.clipToOutline = true
         }
 
-        EvoGlassHelper.applySoftShadow(pill, if (isDark) 8f else 0f, isDark = isDark)
+        SurfaceHelper.applySoftShadow(pill, if (isDark) 8f else 0f, isDark = isDark)
         if (isDark) {
             pill.elevation = 24f * density
         } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
@@ -492,7 +410,7 @@ object EvoToast {
 
         pill.findViewById<TextView>(R.id.evo_toast_text)?.let { label ->
             label.text = text
-            label.setTextColor(palette.primaryTextColor)
+            label.setTextColor(if (isDark) Color.WHITE else Color.parseColor("#111114"))
             FontManager.applyTextStyle(label, activity, weight = 500)
             if (isDark) {
                 label.setShadowLayer(2f * density, 0f, 0.7f * density, Color.argb(135, 0, 0, 0))
@@ -586,11 +504,6 @@ object EvoToast {
 
                         if (dismissHorizontal || dismissDown) {
                             currentDismissRunnable = null
-                            if (v is BlurView && v.getTag(R.id.tag_blur_initialized) == true) {
-                                v.setBlurAutoUpdate(false)
-                            } else if (v is FrostedBackdropView) {
-                                v.setBlurAutoUpdate(false)
-                            }
                             val anim = v.animate()
                                 .alpha(0f)
                                 .setDuration(150L)
@@ -610,9 +523,6 @@ object EvoToast {
                                 v.translationY = 0f
                                 v.scaleX = 1f
                                 v.scaleY = 1f
-                                if (v is BlurView && v.getTag(R.id.tag_blur_initialized) == true) {
-                                    v.setBlurEnabled(false)
-                                }
                                 (v.parent as? View)?.let { host ->
                                     host.visibility = View.GONE
                                     host.invalidate()
@@ -635,17 +545,6 @@ object EvoToast {
                 return false
             }
         })
-    }
-
-    private fun findFirstBlurTarget(root: View): BlurTarget? {
-        if (root is BlurTarget) return root
-        if (root is ViewGroup) {
-            for (i in 0 until root.childCount) {
-                val found = findFirstBlurTarget(root.getChildAt(i))
-                if (found != null) return found
-            }
-        }
-        return null
     }
 
     private fun animateAndScheduleDismiss(pill: View, density: Float, durationMs: Long) {
@@ -682,11 +581,6 @@ object EvoToast {
 
         val dismissRunnable = Runnable {
             if (!pill.isAttachedToWindow) return@Runnable
-            if (pill is BlurView && pill.getTag(R.id.tag_blur_initialized) == true) {
-                pill.setBlurAutoUpdate(false)
-            } else if (pill is FrostedBackdropView) {
-                pill.setBlurAutoUpdate(false)
-            }
             val exitAnim = pill.animate()
                 .alpha(0f)
                 .translationY(10f * density)
@@ -703,17 +597,11 @@ object EvoToast {
                 pill.translationY = 0f
                 pill.scaleX = 1f
                 pill.scaleY = 1f
-                if (pill is BlurView && pill.getTag(R.id.tag_blur_initialized) == true) {
-                    pill.setBlurEnabled(false)
-                }
                 (pill.parent as? View)?.let { host ->
                     host.visibility = View.GONE
                     host.invalidate()
                 }
             }.start()
-        }
-        if (pill is FrostedBackdropView) {
-            pill.setBlurAutoUpdate(true)
         }
         currentDismissRunnable = dismissRunnable
         mainHandler.postDelayed(dismissRunnable, durationMs)
@@ -725,12 +613,6 @@ object EvoToast {
         val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         val pill = contentRoot.findViewWithTag<View>(TAG_EVO_TOAST_ROOT) ?: return
         pill.animate().setUpdateListener(null).cancel()
-        if (pill is BlurView && pill.getTag(R.id.tag_blur_initialized) == true) {
-            pill.setBlurAutoUpdate(false)
-            pill.setBlurEnabled(false)
-        } else if (pill is FrostedBackdropView) {
-            pill.setBlurAutoUpdate(false)
-        }
         pill.translationX = 0f
         pill.translationY = 0f
         pill.scaleX = 1f

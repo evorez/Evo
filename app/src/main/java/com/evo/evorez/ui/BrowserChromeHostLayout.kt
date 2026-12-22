@@ -93,7 +93,7 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
     private fun resolveViews() {
         if (cachedTabBar == null) cachedTabBar = findViewById(R.id.groupTabStripBar)
         if (cachedMiniContainer == null) cachedMiniContainer = findViewById(R.id.btnMiniToolbarPill)
-        if (cachedMiniPill == null) cachedMiniPill = findViewById(R.id.blurMiniToolbarPill)
+        if (cachedMiniPill == null) cachedMiniPill = findViewById(R.id.miniToolbarPill)
     }
 
     private fun computeGlowSignature(): Long {
@@ -137,7 +137,7 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
                         mapScaledRect(bar, tempRect)
                         val maxHalf = minOf(tempRect.width(), tempRect.height()) * 0.5f
                         val cornerPx = (tabBarCornerDp * density * minOf(bar.scaleX, bar.scaleY)).coerceAtMost(maxHalf)
-                        EvoGlassHelper.drawRoundedWhiteOuterGlow(
+                        SurfaceHelper.drawRoundedWhiteOuterGlow(
                             canvas = canvas,
                             left = tempRect.left,
                             top = tempRect.top,
@@ -167,7 +167,7 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
                         miniContainer.top + miniContainer.translationY
                     )
                     val cornerPx = minOf(tempRect.width(), tempRect.height()) * 0.5f
-                    EvoGlassHelper.drawRoundedWhiteOuterGlow(
+                    SurfaceHelper.drawRoundedWhiteOuterGlow(
                         canvas = canvas,
                         left = tempRect.left,
                         top = tempRect.top,

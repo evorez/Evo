@@ -119,22 +119,6 @@ class PrefsManager(context: Context) {
         AUTO
     }
 
-    enum class GlassBarMode {
-        OFF,
-        LIQUID_GLASS
-    }
-
-    enum class SurfaceStyle {
-        LIQUID_GLASS,
-        OPAQUE;
-
-        fun isBlurLike(): Boolean = this == LIQUID_GLASS
-    }
-
-    enum class SurfaceLook {
-        LIQUID_GLASS
-    }
-
     enum class TabBarPlacement {
         TOP_HORIZONTAL,
         BOTTOM_HORIZONTAL,
@@ -148,7 +132,6 @@ class PrefsManager(context: Context) {
     }
 
     enum class TabSwitcherBgStyle {
-        LIQUID_GLASS,
         OPAQUE,
         ACCENT
     }
@@ -181,17 +164,6 @@ class PrefsManager(context: Context) {
         PROFILES,
         TIME_MACHINE,
         DEEP_SEARCH
-    }
-
-    enum class GlassMode {
-        OFF,
-        SUBTLE,
-        STRONG
-    }
-
-    enum class GlassTintMode {
-        ACCENT,
-        NEUTRAL
     }
 
     enum class BarPlacementMode {
@@ -316,113 +288,12 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_APK_INSTALL_WARNING_ACKED, false)
         set(value) = prefs.edit().putBoolean(KEY_APK_INSTALL_WARNING_ACKED, value).apply()
 
-    var glossyBlurEnabled: Boolean
-        get() = glassMode != GlassMode.OFF
-        set(value) {
-            glassMode = if (value) {
-                if (glassMode == GlassMode.STRONG) GlassMode.STRONG else GlassMode.SUBTLE
-            } else {
-                GlassMode.OFF
-            }
-        }
-
-    var glassMode: GlassMode
-        get() {
-            val raw = prefs.getString(KEY_GLASS_MODE, null)
-            if (raw != null) {
-                return GlassMode.entries.firstOrNull { it.name == raw } ?: GlassMode.OFF
-            }
-            return if (prefs.getBoolean(KEY_GLOSSY_BLUR, false)) GlassMode.SUBTLE else GlassMode.OFF
-        }
-        set(value) {
-            prefs.edit()
-                .putString(KEY_GLASS_MODE, value.name)
-                .putBoolean(KEY_GLOSSY_BLUR, value != GlassMode.OFF)
-                .apply()
-        }
-
-    var glassTintMode: GlassTintMode
-        get() {
-            val raw = prefs.getString(KEY_GLASS_TINT_MODE, GlassTintMode.NEUTRAL.name)
-            return GlassTintMode.entries.firstOrNull { it.name == raw } ?: GlassTintMode.NEUTRAL
-        }
-        set(value) = prefs.edit().putString(KEY_GLASS_TINT_MODE, value.name).apply()
-
-    var glassBarMode: GlassBarMode
-        get() {
-            val raw = prefs.getString(KEY_GLASS_BAR_MODE, GlassBarMode.OFF.name)
-            if (raw == "BLUR" || raw == "FROSTED") return GlassBarMode.LIQUID_GLASS
-            return GlassBarMode.entries.firstOrNull { it.name == raw } ?: GlassBarMode.OFF
-        }
-        set(value) = prefs.edit().putString(KEY_GLASS_BAR_MODE, value.name).apply()
-
-    var menuSheetStyle: SurfaceStyle
-        get() {
-            val raw = prefs.getString(KEY_MENU_SHEET_STYLE, SurfaceStyle.OPAQUE.name)
-            if (raw == "BLUR") return SurfaceStyle.LIQUID_GLASS
-            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.OPAQUE
-        }
-        set(value) {
-            val glass = value.isBlurLike()
-            prefs.edit()
-                .putString(KEY_MENU_SHEET_STYLE, value.name)
-                .putString(KEY_GLASS_MODE, if (glass) GlassMode.STRONG.name else GlassMode.OFF.name)
-                .putBoolean(KEY_GLOSSY_BLUR, glass)
-                .apply()
-        }
-
-    var bottomSearchBarStyle: SurfaceStyle
-        get() {
-            val raw = prefs.getString(KEY_BOTTOM_SEARCH_BAR_STYLE, SurfaceStyle.OPAQUE.name)
-            if (raw == "BLUR") return SurfaceStyle.LIQUID_GLASS
-            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.OPAQUE
-        }
-        set(value) {
-            val mappedBarMode = when (value) {
-                SurfaceStyle.LIQUID_GLASS -> GlassBarMode.LIQUID_GLASS
-                SurfaceStyle.OPAQUE -> GlassBarMode.OFF
-            }
-            prefs.edit()
-                .putString(KEY_BOTTOM_SEARCH_BAR_STYLE, value.name)
-                .putString(KEY_GLASS_BAR_MODE, mappedBarMode.name)
-                .apply()
-        }
-
     var tabSwitcherBgStyle: TabSwitcherBgStyle
         get() {
             val raw = prefs.getString(KEY_TAB_SWITCHER_BG, TabSwitcherBgStyle.OPAQUE.name)
-            if (raw == "BLUR") return TabSwitcherBgStyle.LIQUID_GLASS
             return TabSwitcherBgStyle.entries.firstOrNull { it.name == raw } ?: TabSwitcherBgStyle.OPAQUE
         }
         set(value) = prefs.edit().putString(KEY_TAB_SWITCHER_BG, value.name).apply()
-
-    var globalSurfaceStyle: SurfaceStyle
-        get() = if (!liteModeEnabled && (
-                bottomSearchBarStyle.isBlurLike() ||
-                    menuSheetStyle.isBlurLike() ||
-                    tabBarStyle.isBlurLike() ||
-                    tabSwitcherBgStyle == TabSwitcherBgStyle.LIQUID_GLASS ||
-                    glassBarMode == GlassBarMode.LIQUID_GLASS
-                )
-        ) {
-            SurfaceStyle.LIQUID_GLASS
-        } else {
-            SurfaceStyle.OPAQUE
-        }
-        set(value) {
-            val isBlur = value.isBlurLike()
-            val mappedBarMode = if (isBlur) GlassBarMode.LIQUID_GLASS else GlassBarMode.OFF
-            val mappedTabSwitcher = if (isBlur) TabSwitcherBgStyle.LIQUID_GLASS else TabSwitcherBgStyle.OPAQUE
-            prefs.edit()
-                .putString(KEY_BOTTOM_SEARCH_BAR_STYLE, value.name)
-                .putString(KEY_MENU_SHEET_STYLE, value.name)
-                .putString(KEY_TAB_BAR_STYLE, value.name)
-                .putString(KEY_TAB_SWITCHER_BG, mappedTabSwitcher.name)
-                .putString(KEY_GLASS_BAR_MODE, mappedBarMode.name)
-                .putString(KEY_GLASS_MODE, if (isBlur) GlassMode.STRONG.name else GlassMode.OFF.name)
-                .putBoolean(KEY_GLOSSY_BLUR, isBlur)
-                .apply()
-        }
 
     var autofillPasswordsEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTOFILL_PASSWORDS, true)
@@ -544,32 +415,6 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_OPAQUE_RIM_GLOW_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_OPAQUE_RIM_GLOW_ENABLED, value).apply()
 
-    var evoBlurTransparency: Int
-        get() {
-            val raw = prefs.getInt(KEY_EVO_BLUR_TRANSPARENCY, 72)
-            // M43: one-time move to M37's 0-300 scale. X10 flag = "was on M42's
-            // 0-1000" era marker: M42 values x0.3, older 0-100 values x3
-            // (all scales linear to full-clear, so the fraction is preserved).
-            if (!prefs.getBoolean(KEY_TRANSPARENCY_300_DONE, false)) {
-                val migrated = if (prefs.getBoolean(KEY_TRANSPARENCY_X10_DONE, false)) {
-                    (raw * 0.3f).roundToInt()
-                } else {
-                    (raw * 3).coerceIn(0, 300)
-                }.coerceIn(0, 300)
-                prefs.edit()
-                    .putInt(KEY_EVO_BLUR_TRANSPARENCY, migrated)
-                    .putBoolean(KEY_TRANSPARENCY_X10_DONE, true)
-                    .putBoolean(KEY_TRANSPARENCY_300_DONE, true)
-                    .apply()
-                return migrated
-            }
-            return raw.coerceIn(0, 300)
-        }
-        set(value) = prefs.edit()
-            .putInt(KEY_EVO_BLUR_TRANSPARENCY, value.coerceIn(0, 300))
-            .putBoolean(KEY_TRANSPARENCY_X10_DONE, true)
-            .putBoolean(KEY_TRANSPARENCY_300_DONE, true)
-            .apply()
 
     /** M40: ONE master slider (70-150%, default 100) drives address bar, bottom bar, tab chips and toolbar buttons. */
     var elementSizeScalePercent: Int
@@ -628,14 +473,6 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_TAB_BAR_PLACEMENT, value.name).apply()
 
-    var tabBarStyle: SurfaceStyle
-        get() {
-            val raw = prefs.getString(KEY_TAB_BAR_STYLE, SurfaceStyle.OPAQUE.name)
-            if (raw == "BLUR") return SurfaceStyle.LIQUID_GLASS
-            return SurfaceStyle.entries.firstOrNull { it.name == raw } ?: SurfaceStyle.OPAQUE
-        }
-        set(value) = prefs.edit().putString(KEY_TAB_BAR_STYLE, value.name).apply()
-
     var tabBarProgressStyle: TabBarProgressStyle
         get() {
             val raw = prefs.getString(KEY_TAB_BAR_PROGRESS_STYLE, TabBarProgressStyle.ACCENT.name)
@@ -664,10 +501,6 @@ class PrefsManager(context: Context) {
             return ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
         }
         set(value) = prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
-
-    var surfaceLook: SurfaceLook
-        get() = SurfaceLook.LIQUID_GLASS
-        set(value) = prefs.edit().putString(KEY_SURFACE_LOOK, value.name).apply()
 
     var accentTheme: AccentTheme
         get() {
@@ -817,10 +650,8 @@ class PrefsManager(context: Context) {
         val needClearOnExitMigration = !prefs.getBoolean(KEY_CLEAR_ON_EXIT_MIGRATION_DONE, false)
         val needHomePresetMigration = !prefs.getBoolean(KEY_HOME_PRESET_MIGRATION_DONE, false)
         val needHomeNoStandardMigration = !prefs.getBoolean(KEY_HOME_LAYOUT_NO_STANDARD_DONE, false)
-        val needGlassModeMigration = !prefs.getBoolean(KEY_GLASS_MODE_MIGRATION_DONE, false)
         val needKeepScreenOnMigration = !prefs.getBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, false)
         val needOnboardingMigration = !prefs.getBoolean(KEY_ONBOARDING_MIGRATION_DONE, false)
-        val needSingleSurfaceSyncMigration = !prefs.getBoolean(KEY_SINGLE_SURFACE_SYNC_DONE, false)
         // M16: one-time de-Google — migration-seeded GOOGLE resolves to DuckDuckGo.
         val needGoogleEngineCleanup = !prefs.getBoolean(KEY_SEARCH_ENGINE_GOOGLE_CLEANUP_DONE, false)
         // M19: links opened from grouped tabs always land in the group.
@@ -830,8 +661,8 @@ class PrefsManager(context: Context) {
             prefs.contains("bar_edge_gap_none_migration_done")
         if (!needSearchMigration && !needBarPlacementMigration && !needLegacyEdgeGapCleanup &&
             !needClearOnExitMigration && !needHomePresetMigration &&
-            !needHomeNoStandardMigration && !needGlassModeMigration && !needKeepScreenOnMigration &&
-            !needOnboardingMigration && !needSingleSurfaceSyncMigration &&
+            !needHomeNoStandardMigration && !needKeepScreenOnMigration &&
+            !needOnboardingMigration &&
             !needGoogleEngineCleanup && !needLinkGroupForce
         ) return
 
@@ -952,19 +783,6 @@ class PrefsManager(context: Context) {
             edit.apply()
         }
 
-        if (needGlassModeMigration) {
-            val edit = prefs.edit().putBoolean(KEY_GLASS_MODE_MIGRATION_DONE, true)
-            if (!prefs.contains(KEY_GLASS_MODE)) {
-                val migrated = if (isExistingInstall && prefs.getBoolean(KEY_GLOSSY_BLUR, true)) {
-                    GlassMode.SUBTLE
-                } else {
-                    GlassMode.OFF
-                }
-                edit.putString(KEY_GLASS_MODE, migrated.name)
-            }
-            edit.apply()
-        }
-
         if (needKeepScreenOnMigration) {
             val edit = prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON_MIGRATION_DONE, true)
             if (!isExistingInstall && !prefs.contains(KEY_KEEP_SCREEN_ON)) {
@@ -995,24 +813,6 @@ class PrefsManager(context: Context) {
             edit.apply()
         }
 
-        if (needSingleSurfaceSyncMigration) {
-            val edit = prefs.edit().putBoolean(KEY_SINGLE_SURFACE_SYNC_DONE, true)
-            if (isExistingInstall) {
-                val blurOff = prefs.contains(KEY_GLOSSY_BLUR) && !prefs.getBoolean(KEY_GLOSSY_BLUR, true)
-                val barOff = bottomSearchBarStyle == SurfaceStyle.OPAQUE && glassBarMode == GlassBarMode.OFF
-                if (blurOff || barOff) {
-                    edit
-                        .putString(KEY_BOTTOM_SEARCH_BAR_STYLE, SurfaceStyle.OPAQUE.name)
-                        .putString(KEY_MENU_SHEET_STYLE, SurfaceStyle.OPAQUE.name)
-                        .putString(KEY_TAB_BAR_STYLE, SurfaceStyle.OPAQUE.name)
-                        .putString(KEY_TAB_SWITCHER_BG, TabSwitcherBgStyle.OPAQUE.name)
-                        .putString(KEY_GLASS_BAR_MODE, GlassBarMode.OFF.name)
-                        .putString(KEY_GLASS_MODE, GlassMode.OFF.name)
-                        .putBoolean(KEY_GLOSSY_BLUR, false)
-                }
-            }
-            edit.apply()
-        }
     }
 
     private fun hasExistingInstallData(context: Context): Boolean {
@@ -1025,11 +825,9 @@ class PrefsManager(context: Context) {
             KEY_CLEAR_ON_EXIT_MIGRATION_DONE,
             KEY_HOME_PRESET_MIGRATION_DONE,
             KEY_HOME_LAYOUT_NO_STANDARD_DONE,
-            KEY_GLASS_MODE_MIGRATION_DONE,
             KEY_KEEP_SCREEN_ON_MIGRATION_DONE,
             KEY_ONBOARDING_DONE,
             KEY_ONBOARDING_MIGRATION_DONE,
-            KEY_SINGLE_SURFACE_SYNC_DONE,
             KEY_DEFAULT_BROWSER_PROMPT_SHOWN
         )
         val hasPriorPrefs = prefs.all.keys.any { it !in migrationKeys }
@@ -1203,10 +1001,6 @@ class PrefsManager(context: Context) {
     var wallpaperDimPercent: Int
         get() = prefs.getInt(KEY_WALLPAPER_DIM_PERCENT, 40).coerceIn(0, 85)
         set(value) = prefs.edit().putInt(KEY_WALLPAPER_DIM_PERCENT, value.coerceIn(0, 85)).apply()
-
-    var wallpaperBlurRadius: Int
-        get() = prefs.getInt(KEY_WALLPAPER_BLUR_RADIUS, 0).coerceIn(0, 24)
-        set(value) = prefs.edit().putInt(KEY_WALLPAPER_BLUR_RADIUS, value.coerceIn(0, 24)).apply()
 
     suspend fun saveWallpaperFromUri(context: Context, uri: Uri): ImageImporter.ImportResult {
         val result = ImageImporter.importWallpaper(
@@ -1514,7 +1308,6 @@ class PrefsManager(context: Context) {
             .remove(KEY_HOME_DISMISSED_FREQUENT)
             .putString(KEY_HOME_BG_MODE, HomeBackgroundMode.AMBIENT.name)
             .putInt(KEY_WALLPAPER_DIM_PERCENT, 40)
-            .putInt(KEY_WALLPAPER_BLUR_RADIUS, 0)
             .apply()
     }
 
@@ -1815,20 +1608,10 @@ class PrefsManager(context: Context) {
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_KEEP_SCREEN_ON_MIGRATION_DONE = "keep_screen_on_migration_done"
         private const val KEY_APK_INSTALL_WARNING_ACKED = "apk_install_warning_acked"
-        private const val KEY_GLOSSY_BLUR = "glossy_blur_enabled"
-        private const val KEY_GLASS_MODE = "glass_mode"
-        private const val KEY_GLASS_MODE_MIGRATION_DONE = "glass_mode_migration_done"
-        private const val KEY_GLASS_TINT_MODE = "glass_tint_mode"
-        private const val KEY_GLASS_BAR_MODE = "glass_bar_mode"
-        private const val KEY_MENU_SHEET_STYLE = "menu_sheet_surface_style"
-        private const val KEY_BOTTOM_SEARCH_BAR_STYLE = "bottom_search_bar_surface_style"
         private const val KEY_AUTOFILL_PASSWORDS = "autofill_passwords_enabled"
         const val KEY_AUTO_MINIMIZE_TOOLBAR_IDLE = "auto_minimize_toolbar_idle"
         const val KEY_OPAQUE_RIM_GLOW_ENABLED = "opaque_rim_glow_enabled"
-        const val KEY_EVO_BLUR_TRANSPARENCY = "evo_blur_transparency"
         private const val KEY_ELEMENT_SIZE_SCALE = "element_size_scale_percent"
-        private const val KEY_TRANSPARENCY_X10_DONE = "transparency_x10_done"
-        private const val KEY_TRANSPARENCY_300_DONE = "transparency_300_done"
         private const val KEY_ADDRESS_BAR_HEIGHT = "address_bar_height_dp"
         private const val KEY_ADDRESS_BAR_SIZE = "address_bar_size_percent"
         private const val KEY_SIZE_FOLD_DONE = "element_size_fold_done"
@@ -1836,7 +1619,6 @@ class PrefsManager(context: Context) {
         private const val KEY_TAB_BAR_CHIP_SCALE = "tab_bar_chip_scale_percent"
         private const val KEY_TOOLBAR_BUTTON_SIZE = "toolbar_button_size_dp"
         const val KEY_TAB_BAR_PLACEMENT = "tab_bar_placement"
-        const val KEY_TAB_BAR_STYLE = "tab_bar_style"
         const val KEY_TAB_BAR_PROGRESS_STYLE = "tab_bar_progress_style"
         const val KEY_TAB_BAR_DOCKED = "tab_bar_docked"
         const val KEY_TAB_BAR_DOCK_EDGE = "tab_bar_dock_edge"
@@ -1878,12 +1660,10 @@ class PrefsManager(context: Context) {
         const val KEY_TAB_SWITCHER_BG = "tab_switcher_bg"
         private const val KEY_BAR_PLACEMENT_MODE = "bar_placement_mode"
         private const val KEY_BAR_PLACEMENT_MIGRATION_DONE = "bar_placement_migration_done"
-        private const val KEY_SINGLE_SURFACE_SYNC_DONE = "single_surface_sync_done"
         const val KEY_BAR_STYLE = "bar_style"
         private const val KEY_SCROLL_TOOLBAR_MODE = "scroll_toolbar_mode"
         private const val KEY_BACKGROUND_AUDIO_ENABLED = "media_background_audio"
         private const val KEY_THEME_MODE = "theme_mode"
-        const val KEY_SURFACE_LOOK = "surface_look"
         private const val KEY_ACCENT_THEME = "accent_theme"
         private const val KEY_ADBLOCK_ENABLED = "adblock_enabled"
         private const val KEY_ADBLOCK_COSMETIC = "adblock_cosmetic"
@@ -1955,7 +1735,6 @@ class PrefsManager(context: Context) {
         const val KEY_HOMEPAGE_BG_URI = "homepage_bg_uri"
         const val KEY_HOMEPAGE_BG_VERSION = "homepage_bg_version"
         const val KEY_WALLPAPER_DIM_PERCENT = "wallpaper_dim_percent"
-        const val KEY_WALLPAPER_BLUR_RADIUS = "wallpaper_blur_radius"
         private const val KEY_YOUTUBE_SEARCH_MODE = "youtube_search_mode"
         private const val KEY_SHOW_YOUTUBE_CHIP = "show_youtube_search_chip"
         private const val KEY_LINK_OPEN_IN_SOURCE_GROUP = "link_open_in_source_group"

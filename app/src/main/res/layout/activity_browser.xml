@@ -14,12 +14,12 @@
         android:clipChildren="false"
         android:clipToPadding="false">
 
-        <eightbitlab.com.blurview.BlurTarget
-            android:id="@+id/browserBlurTarget"
+        <FrameLayout
+            android:id="@+id/browserSurfaceFrame"
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
-        <com.evo.evorez.ui.BackdropSourceLayout
+        <FrameLayout
             android:id="@+id/browserBackdropSource"
             android:layout_width="match_parent"
             android:layout_height="match_parent">
@@ -424,7 +424,7 @@
                                     layout="@layout/item_privacy_dashboard_card" />
                             </LinearLayout>
 
-                            <!-- Unified Quick Access Glass Dock: Bookmarks, History, Downloads -->
+                            <!-- Unified Quick Access Dock: Bookmarks, History, Downloads -->
                             <include
                                 android:id="@+id/homeQuickAccessDock"
                                 layout="@layout/layout_home_quick_access_dock" />
@@ -473,12 +473,12 @@
             </FrameLayout>
 
         </LinearLayout>
-        </com.evo.evorez.ui.BackdropSourceLayout>
-        </eightbitlab.com.blurview.BlurTarget>
+        </FrameLayout>
+        </FrameLayout>
 
-        <!-- Floating Frosted Find-on-Page Bar -->
-        <eightbitlab.com.blurview.BlurView
-            android:id="@+id/blurFindInPageBar"
+        <!-- Floating Find-on-Page Bar -->
+        <FrameLayout
+            android:id="@+id/findInPageBarFrame"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="top"
@@ -559,7 +559,7 @@
                     android:tag="secondary"
                     app:tint="?android:attr/textColorSecondary" />
             </LinearLayout>
-        </eightbitlab.com.blurview.BlurView>
+        </FrameLayout>
 
         <!-- Browser Toolbar Container (supports Compact, Bottom, Top, and Flush/Small/Default edge gaps) -->
         <com.evo.evorez.ui.ToolbarGlowFrameLayout
@@ -570,8 +570,8 @@
             android:clipChildren="false"
             android:clipToPadding="false">
 
-            <com.evo.evorez.ui.FrostedBackdropView
-                android:id="@+id/blurFlushBarSurface"
+            <FrameLayout
+                android:id="@+id/flushBarSurface"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:clipChildren="false"
@@ -599,9 +599,9 @@
             android:paddingEnd="15.4dp"
             android:paddingBottom="0dp">
 
-            <!-- Separate Round Glass Tabs Button -->
-            <com.evo.evorez.ui.FrostedBackdropView
-                android:id="@+id/blurTabsPill"
+            <!-- Separate Round Tabs Button -->
+            <FrameLayout
+                android:id="@+id/tabsPill"
                 android:layout_width="42dp"
                 android:layout_height="42dp">
 
@@ -663,7 +663,7 @@
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
-            </com.evo.evorez.ui.FrostedBackdropView>
+            </FrameLayout>
 
             <!-- Centered Wrapper Slot so side pills stay static during pill morph -->
             <FrameLayout
@@ -675,8 +675,8 @@
                 android:clipToPadding="false">
 
                 <!-- Single Address Pill Container (morphs minimal <-> maximal with zero alpha fade) -->
-                <com.evo.evorez.ui.FrostedBackdropView
-                    android:id="@+id/blurOmniboxPill"
+                <FrameLayout
+                    android:id="@+id/omniboxPillFrame"
                     android:layout_width="match_parent"
                     android:layout_height="42dp"
                     android:layout_gravity="center"
@@ -867,12 +867,12 @@
                             android:layout_width="match_parent"
                             android:layout_height="match_parent" />
                     </FrameLayout>
-                </com.evo.evorez.ui.FrostedBackdropView>
+                </FrameLayout>
             </FrameLayout>
 
-            <!-- Separate Round Glass Menu (...) Button -->
-            <com.evo.evorez.ui.FrostedBackdropView
-                android:id="@+id/blurMenuPill"
+            <!-- Separate Round Menu (...) Button -->
+            <FrameLayout
+                android:id="@+id/menuPill"
                 android:layout_width="42dp"
                 android:layout_height="42dp">
 
@@ -915,12 +915,12 @@
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
-            </com.evo.evorez.ui.FrostedBackdropView>
+            </FrameLayout>
         </LinearLayout>
 
         <!-- Full Bottom Layout Navigation Row (visible only in Bottom layout) -->
-        <com.evo.evorez.ui.FrostedBackdropView
-            android:id="@+id/blurExpandedNavRow"
+        <FrameLayout
+            android:id="@+id/expandedNavRow"
             android:layout_width="match_parent"
             android:layout_height="42dp"
             android:layout_marginStart="14dp"
@@ -1120,10 +1120,10 @@
                     </LinearLayout>
                 </FrameLayout>
             </LinearLayout>
-        </com.evo.evorez.ui.FrostedBackdropView>
+        </FrameLayout>
 
                 </LinearLayout>
-            </com.evo.evorez.ui.FrostedBackdropView>
+            </FrameLayout>
         </com.evo.evorez.ui.ToolbarGlowFrameLayout>
 
         <!-- Edge Handle to Restore Auto-Hidden Navigation Bar -->
@@ -1162,8 +1162,8 @@
             android:paddingEnd="8dp"
             android:visibility="gone">
 
-            <com.evo.evorez.ui.FrostedBackdropView
-                android:id="@+id/blurMiniToolbarPill"
+            <FrameLayout
+                android:id="@+id/miniToolbarPill"
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"
                 android:layout_gravity="center">
@@ -1198,12 +1198,12 @@
                         android:textColor="?android:attr/textColorPrimary"
                         android:textSize="12.5sp" />
                 </LinearLayout>
-            </com.evo.evorez.ui.FrostedBackdropView>
+            </FrameLayout>
         </FrameLayout>
 
-        <!-- Auto-Suggestions Floating Glass Popup -->
-        <eightbitlab.com.blurview.BlurView
-            android:id="@+id/blurSuggestionsCard"
+        <!-- Auto-Suggestions Floating Popup -->
+        <FrameLayout
+            android:id="@+id/suggestionsCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
@@ -1219,11 +1219,11 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:padding="6dp" />
-        </eightbitlab.com.blurview.BlurView>
+        </FrameLayout>
 
-        <!-- Save Password Frosted Glass Prompt Banner -->
-        <com.evo.evorez.ui.FrostedBackdropView
-            android:id="@+id/blurPasswordSaveBanner"
+        <!-- Save Password Prompt Banner -->
+        <FrameLayout
+            android:id="@+id/passwordSaveBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="top|center_horizontal"
@@ -1337,11 +1337,11 @@
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
-        </com.evo.evorez.ui.FrostedBackdropView>
+        </FrameLayout>
 
         <!-- Autofill Suggestion Pill Above Keyboard -->
-        <com.evo.evorez.ui.FrostedBackdropView
-            android:id="@+id/blurPasswordAutofillBar"
+        <FrameLayout
+            android:id="@+id/passwordAutofillBar"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
@@ -1397,7 +1397,7 @@
                     android:tag="secondary"
                     app:tint="?android:attr/textColorSecondary" />
             </LinearLayout>
-        </com.evo.evorez.ui.FrostedBackdropView>
+        </FrameLayout>
 
         <!-- Floating Tab Swipe Gesture HUD -->
         <TextView
@@ -1415,8 +1415,8 @@
             android:textSize="12sp"
             android:visibility="gone" />
 
-        <!-- Tab Switcher Frosted Glass Grid Overlay -->
-        <eightbitlab.com.blurview.BlurView
+        <!-- Tab Switcher Grid Overlay -->
+        <FrameLayout
             android:id="@+id/tabSwitcherOverlay"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -1630,7 +1630,7 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
-                    <!-- Tab Switcher Bottom Row: Private (left) | "N Tabs" Glass Pill (center) | + & Done (right) -->
+                    <!-- Tab Switcher Bottom Row: Private (left) | "N Tabs" Pill (center) | + & Done (right) -->
                     <LinearLayout
                         android:id="@+id/tabSwitcherBottomBar"
                         android:layout_width="match_parent"
@@ -1745,7 +1745,7 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Glass Arrange Tabs Popup -->
+                <!-- Arrange Tabs Popup -->
                 <FrameLayout
                     android:id="@+id/tabSortPopupOverlay"
                     android:layout_width="match_parent"
@@ -1871,7 +1871,7 @@
                     </LinearLayout>
                 </FrameLayout>
             </FrameLayout>
-        </eightbitlab.com.blurview.BlurView>
+        </FrameLayout>
 
         <!-- Privacy & Content Blockers Sheet -->
         <FrameLayout
@@ -2450,7 +2450,7 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- In-App Frosted Glass Modal Dialog Overlay -->
+        <!-- In-App Modal Dialog Overlay -->
         <FrameLayout
             android:id="@+id/customModalOverlay"
             android:layout_width="match_parent"
@@ -2534,8 +2534,8 @@
                 android:clickable="true"
                 android:focusable="true" />
 
-            <com.evo.evorez.ui.FrostedBackdropView
-                android:id="@+id/blurBottomSheetMenu"
+            <FrameLayout
+                android:id="@+id/bottomSheetMenu"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom"
@@ -2732,8 +2732,8 @@
                     android:padding="16dp"
                     android:visibility="gone">
 
-                    <com.evo.evorez.ui.FrostedBackdropView
-                        android:id="@+id/blurToolsFolderCard"
+                    <FrameLayout
+                        android:id="@+id/toolsFolderCardFrame"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_gravity="center">
@@ -2814,9 +2814,9 @@
                             android:overScrollMode="never"
                             android:scrollbars="none" />
                         </LinearLayout>
-                    </com.evo.evorez.ui.FrostedBackdropView>
+                    </FrameLayout>
                 </com.evo.evorez.ui.SheetGlowOverlayLayout>
-            </com.evo.evorez.ui.FrostedBackdropView>
+            </FrameLayout>
 
             <!-- Floating Drag Ghost Layer (spans full overlay so dragging from Tools to main grid is seamless) -->
             <FrameLayout
@@ -2829,7 +2829,7 @@
                 android:focusable="false" />
         </com.evo.evorez.ui.SheetDragHostFrameLayout>
 
-        <!-- Compact Frosted Glass DNS Quick-Switcher Bottom Sheet -->
+        <!-- Compact DNS Quick-Switcher Bottom Sheet -->
         <FrameLayout
             android:id="@+id/dnsSheetOverlay"
             android:layout_width="match_parent"
@@ -2840,8 +2840,8 @@
             android:focusable="true"
             android:visibility="gone">
 
-            <com.evo.evorez.ui.FrostedBackdropView
-                android:id="@+id/blurDnsSheetCard"
+            <FrameLayout
+                android:id="@+id/dnsSheetCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom">
@@ -2950,10 +2950,10 @@
                             android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
-            </com.evo.evorez.ui.FrostedBackdropView>
+            </FrameLayout>
         </FrameLayout>
 
-        <!-- Evo Liquid Glass External App Redirect Confirmation Bottom Sheet -->
+        <!-- External App Redirect Confirmation Bottom Sheet -->
         <FrameLayout
             android:id="@+id/externalRedirectSheetOverlay"
             android:layout_width="match_parent"
@@ -2964,8 +2964,8 @@
             android:focusable="true"
             android:visibility="gone">
 
-            <com.evo.evorez.ui.FrostedBackdropView
-                android:id="@+id/blurExternalRedirectCard"
+            <FrameLayout
+                android:id="@+id/externalRedirectCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom"
@@ -3091,11 +3091,11 @@
                             android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
-            </com.evo.evorez.ui.FrostedBackdropView>
+            </FrameLayout>
         </FrameLayout>
 
         <!-- Active Tab Group Floating Strip / Right Vertical Rail (GONE unless active tab belongs to a Tab Group) -->
-        <com.evo.evorez.ui.FrostedBackdropView
+        <FrameLayout
             android:id="@+id/groupTabStripBar"
             android:layout_width="wrap_content"
             android:layout_height="42dp"
@@ -3143,7 +3143,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical" />
             </ScrollView>
-        </com.evo.evorez.ui.FrostedBackdropView>
+        </FrameLayout>
 
         <!-- Minimized Edge Dock Handle for Group Tab Bar (restores TabBar on tap) -->
         <com.evo.evorez.ui.TabBarDockHandleView
@@ -3153,9 +3153,9 @@
             android:elevation="15dp"
             android:visibility="gone" />
 
-        <!-- Full-Screen Backdrop Blur Overlay for Long-Press Drag Repositioning -->
-        <eightbitlab.com.blurview.BlurView
-            android:id="@+id/dragBackdropBlurOverlay"
+        <!-- Full-Screen Overlay for Long-Press Drag Repositioning -->
+        <FrameLayout
+            android:id="@+id/dragBackdropOverlay"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:alpha="0"
@@ -3165,8 +3165,8 @@
             android:focusable="false"
             android:visibility="gone" />
 
-        <!-- Single-Tab Close Undo Bar (Blurry Liquid Glass Capsule, 3.5s deferred WebView disposal) -->
-        <com.evo.evorez.ui.FrostedBackdropView
+        <!-- Single-Tab Close Undo Bar (Capsule, 3.5s deferred WebView disposal) -->
+        <FrameLayout
             android:id="@+id/undoCloseTabBanner"
             android:layout_width="wrap_content"
             android:layout_height="44dp"
@@ -3216,7 +3216,7 @@
                     android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
-        </com.evo.evorez.ui.FrostedBackdropView>
+        </FrameLayout>
 
     </com.evo.evorez.ui.BrowserChromeHostLayout>
 
