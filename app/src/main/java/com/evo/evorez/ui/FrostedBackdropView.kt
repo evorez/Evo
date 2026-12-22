@@ -28,6 +28,9 @@ import androidx.annotation.RequiresApi
  * thin 12-18% tint, 1dp hairline border) with higher-alpha tint fallback on API < 31 and solid
  * zero-transparency theme surface support for Opaque mode.
  */
+// M53: blur & refraction removed globally — effect nodes stay null.
+private var frostedEffectsEnabled: Boolean = false
+
 class FrostedBackdropView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -47,8 +50,6 @@ class FrostedBackdropView @JvmOverloads constructor(
     private class Api31Renderer {
         val blurNode = RenderNode("EvoFrostedSurface")
         var isRecording = false
-        // M53: blur & refraction removed globally — effect nodes stay null.
-        var effectsEnabled: Boolean = false
         var cachedBlurSatEffect: RenderEffect? = null
         var cachedLiquidEffect: RenderEffect? = null
         var lastAppliedEffect: RenderEffect? = null
@@ -797,13 +798,13 @@ class FrostedBackdropView @JvmOverloads constructor(
                                 bNode.endRecording()
                             }
                             // Re-apply effect after position/translation updates so API 31 HWUI never caches stale offsets.
-                            bNode.setRenderEffect(if (effectsEnabled) effect else null)
+                            bNode.setRenderEffect(if (frostedEffectsEnabled) effect else null)
                             renderer.lastAppliedEffect = effect
                         } else {
                             bNode.translationX = -offsetX
                             bNode.translationY = -offsetY
                             if (effect !== renderer.lastAppliedEffect) {
-                                bNode.setRenderEffect(if (effectsEnabled) effect else null)
+                                bNode.setRenderEffect(if (frostedEffectsEnabled) effect else null)
                                 renderer.lastAppliedEffect = effect
                             }
                         }
