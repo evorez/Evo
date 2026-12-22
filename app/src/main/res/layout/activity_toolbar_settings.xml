@@ -327,6 +327,25 @@
                         android:text="@string/pref_swap_tabs_menu_desc"
                         android:textColor="?android:attr/textColorSecondary"
                         android:textSize="12sp" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switchHideElementsWithBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Hide elements with address bar"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif"
+                        android:tag="secondary"
+                        android:text="Tabs &amp; menu bubbles fade out when the bar minimizes on scroll."
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <!-- 1b. 3-Dots Toolbar -->

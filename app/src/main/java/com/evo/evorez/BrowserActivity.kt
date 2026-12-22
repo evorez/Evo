@@ -2929,6 +2929,22 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
     }
 
+    /** M52: option — tabs/menu bubbles follow the address bar's minimized state. */
+    private fun applyElementsBarDependency(barHidden: Boolean) {
+        val targetAlpha = if (barHidden && prefs.elementsHideWithBar) 0f else 1f
+        val views = listOf(
+            binding.blurTabsPill, binding.blurMenuPill,
+            binding.tvCompactTabsLabel, binding.tvCompactMenuLabel,
+            binding.tvNavBarTabsLabel, binding.tvNavBarMenuLabel
+        )
+        views.forEach { v ->
+            if (v.alpha != targetAlpha) {
+                v.animate().cancel()
+                v.animate().alpha(targetAlpha).setDuration(160L).start()
+            }
+        }
+    }
+
     private fun setBarHiddenByScroll(hidden: Boolean, animate: Boolean = true) {
         if (isFullscreenVideoActive()) return
         if ((isImmersiveFullscreenLocked || isSiteFullscreen) &&
@@ -2952,6 +2968,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 return
             }
             isBarHiddenByScroll = hidden
+            applyElementsBarDependency(hidden)
             if (DebugPerfMonitor.isEnabled) {
                 DebugPerfMonitor.barHiddenHint = hidden ||
                     (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
@@ -2996,6 +3013,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             return
         }
         isBarHiddenByScroll = hidden
+        applyElementsBarDependency(hidden)
         if (DebugPerfMonitor.isEnabled) {
             DebugPerfMonitor.barHiddenHint = hidden || (isAppModeFullscreenActive && canAutoHideAppModeBar() && !isAppModeBarTemporarilyRevealed)
         }
@@ -3269,6 +3287,18 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     lp.width = capsuleIconSize
                     lp.height = capsuleIconSize
                     icon.layoutParams = lp
+                }
+            }
+        }
+
+        // M52: side bubbles (tabs/menu) follow the same element size scale.
+        val sidePillSize = (42f * density * tbScale).roundToInt().coerceAtLeast(1)
+        listOf(binding.blurTabsPill, binding.blurMenuPill).forEach { pill ->
+            pill.layoutParams?.let { lp ->
+                if (lp.width != sidePillSize || lp.height != sidePillSize) {
+                    lp.width = sidePillSize
+                    lp.height = sidePillSize
+                    pill.layoutParams = lp
                 }
             }
         }
@@ -4010,20 +4040,22 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val blurTransparency01 = prefs.evoBlurTransparency.coerceIn(0, 300) / 300f
         val baseBlurViewRadius = if (useLiquid) 25f else 22f
         val scaledBlurViewRadius = baseBlurViewRadius * (1f - blurTransparency01)
+        val palette = liquidGlassPalette(isDark, isIncognito)
         EvoGlassHelper.applyBlurSurface(
             blurView = blurView,
             target = target,
             windowBackground = windowBackground,
             isDark = isDark,
             cornerDp = cornerDp,
-            blurEnabled = useLiquid && blurEnabled,
+            // M52: blurAllowed must gate the blur itself, not just the tint —
+            // otherwise a palette-denied blur still rendered under a glass fill.
+            blurEnabled = useLiquid && blurEnabled && palette.blurAllowed,
             isIncognito = isIncognito,
             shadowDp = shadowDp,
             // M44: floor keeps the refraction bend alive at full clarity.
             blurRadiusDp = if (useLiquid) scaledBlurViewRadius.coerceAtLeast(1.5f) else scaledBlurViewRadius
         )
         if (!useLiquid) return
-        val palette = liquidGlassPalette(isDark, isIncognito)
         val density = resources.displayMetrics.density
         if (blurEnabled && palette.blurAllowed) {
             blurView.setOverlayColor(palette.liveTintColor)
@@ -4285,6 +4317,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.expandedNavRowContent.setBackgroundColor(Color.TRANSPARENT)
         binding.findInPageBar.setBackgroundColor(Color.TRANSPARENT)
         binding.urlSuggestionsCard.setBackgroundColor(Color.TRANSPARENT)
+        applyElementsBarDependency(isBarHiddenByScroll)
 
         val homeGlassPalette = if (isLiquidGlass) liquidGlassPalette(homeDark, isIncognito) else null
         val homePrimaryText = homeGlassPalette?.primaryTextColor ?: if (homeDark) Color.WHITE else Color.BLACK
@@ -6849,7 +6882,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             @Suppress("DEPRECATION")
             saveFormData = prefs.autofillPasswordsEnabled && !isIncognito
             allowContentAccess = true
-            allowFileAccess = true
+            allowFileAccess = false
             useWideViewPort = true
             loadWithOverviewMode = true
             setSupportZoom(true)
@@ -15166,8 +15199,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     shadowDp = 0f,
                     blurRadiusDp = switcherRadiusDp
                 )
-                if (canBlur) {
+                if (canBlur && switcherRadiusDp > 0.5f) {
                     binding.tabSwitcherOverlay.setOverlayColor(palette.liveTintColor)
+                    binding.tabSwitcherScrim.setBackgroundColor(Color.TRANSPARENT)
+                } else if (canBlur) {
+                    // M52: water-clear (radius ~0) — no tint over the no-blur glass fill.
+                    binding.tabSwitcherOverlay.setOverlayColor(Color.TRANSPARENT)
                     binding.tabSwitcherScrim.setBackgroundColor(Color.TRANSPARENT)
                 } else {
                     binding.tabSwitcherScrim.setBackgroundColor(palette.scrimColor)
@@ -18135,13 +18172,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             closeProfileSheet()
         }
         sheet.btnNewProfile.setOnClickListener {
-            if (!ProfileManager.isMultiProfileSupported()) {
-                EvoToast.show(
-                    this,R.string.profile_isolation_is_not_supported_by_this_device_s_webview,
-                    Toast.LENGTH_LONG
-                )
-                return@setOnClickListener
-            }
             showCreateProfileModal()
         }
         profileSheetBinding = sheet
@@ -18203,8 +18233,6 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             cornerRadius = 18f * density
             setColor(accentColor)
         }
-        sheet.btnNewProfile.isEnabled = supported
-        sheet.btnNewProfile.alpha = if (supported) 1f else 0.45f
 
         if (profileSheetAdapter == null) {
             sheet.rvProfilesList.layoutManager = LinearLayoutManager(this)
@@ -18574,7 +18602,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         requestSwitchProfile(created.id)
                     } else {
                         EvoToast.show(
-                            this,R.string.profile_isolation_is_not_supported_by_this_device_s_webview,
+                            this,R.string.profile_create_failed,
                             Toast.LENGTH_LONG
                         )
                     }

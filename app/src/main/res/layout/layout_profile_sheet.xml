@@ -80,7 +80,7 @@
                 android:layout_marginTop="8dp"
                 android:fontFamily="sans-serif"
                 android:tag="secondary"
-                android:text="Profile isolation is not supported by this device's WebView"
+                android:text="Logins &amp; cookies stay shared between profiles on this device — tabs, history &amp; bookmarks stay separate"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="12.5sp"
                 android:visibility="gone" />

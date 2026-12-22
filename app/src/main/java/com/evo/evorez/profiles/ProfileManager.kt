@@ -190,9 +190,6 @@ object ProfileManager {
             }
         }
 
-        if (!isMultiProfileSupported()) {
-            return listOf(list.first())
-        }
         return list
     }
 
@@ -214,7 +211,6 @@ object ProfileManager {
     }
 
     fun getActiveProfileId(context: Context): String {
-        if (!isMultiProfileSupported()) return DEFAULT_PROFILE_ID
         val stored = prefs(context).getString(KEY_ACTIVE_ID, DEFAULT_PROFILE_ID) ?: DEFAULT_PROFILE_ID
         if (stored == DEFAULT_PROFILE_ID) return DEFAULT_PROFILE_ID
         val profiles = getProfiles(context)
@@ -232,12 +228,8 @@ object ProfileManager {
     }
 
     fun setActiveProfileId(context: Context, profileId: String): Boolean {
-        val target = if (!isMultiProfileSupported()) {
-            DEFAULT_PROFILE_ID
-        } else {
-            val profiles = getProfiles(context)
-            if (profiles.any { it.id == profileId }) profileId else DEFAULT_PROFILE_ID
-        }
+        val profiles = getProfiles(context)
+        val target = if (profiles.any { it.id == profileId }) profileId else DEFAULT_PROFILE_ID
         val ok = prefs(context).edit().putString(KEY_ACTIVE_ID, target).commit()
         logSafe("switch activeId=$target persisted=$ok")
         return ok
@@ -249,10 +241,6 @@ object ProfileManager {
         emoji: String = "",
         colorHex: String = DEFAULT_COLOR_HEX
     ): BrowserProfile? {
-        if (!isMultiProfileSupported()) {
-            logSafe("create blocked: MULTI_PROFILE unsupported")
-            return null
-        }
         val cleanName = name.trim().take(32).ifEmpty { "Profile" }
         val existing = getProfiles(context).toMutableList()
         val existingIds = existing.map { it.id }.toHashSet()
