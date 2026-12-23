@@ -50,7 +50,6 @@ class LiquidGlassView @JvmOverloads constructor(
 
     @RequiresApi(Build.VERSION_CODES.S)
     private class Api31Renderer {
-    private class Api31Renderer {
         val blurNode = RenderNode("EvoFrostedSurface")
         var isRecording = false
         var cachedBlurSatEffect: RenderEffect? = null
@@ -278,7 +277,6 @@ class LiquidGlassView @JvmOverloads constructor(
             """
         }
     }
-    }
 
     private val api31Renderer: Api31Renderer? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Api31Renderer() else null
@@ -411,9 +409,12 @@ class LiquidGlassView @JvmOverloads constructor(
         glassEdge.strokeWidth = (0.9f * density).coerceAtLeast(1f)
         glassEdge.shader = LinearGradient(
             0f, rect.top, 0f, rect.bottom,
-            Color.argb(a, 255, 255, 255),
-            Color.argb((a * 0.5f).toInt(), 255, 255, 255),
-            Color.argb((a * 0.22f).toInt(), 255, 255, 255),
+            intArrayOf(
+                Color.argb(a, 255, 255, 255),
+                Color.argb((a * 0.5f).toInt(), 255, 255, 255),
+                Color.argb((a * 0.22f).toInt(), 255, 255, 255)
+            ),
+            null,
             Shader.TileMode.CLAMP
         )
         buildGlassShape(rect, glassEdge.strokeWidth * 0.5f, glassShape)
