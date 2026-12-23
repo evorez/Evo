@@ -19,7 +19,7 @@ import android.widget.FrameLayout
  *
  * Pure geometry only: no backdrop sampling or effects of any kind.
  */
-class MorphClipFrameLayout @JvmOverloads constructor(
+open class MorphClipFrameLayout @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
