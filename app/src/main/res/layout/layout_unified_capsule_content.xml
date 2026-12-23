@@ -25,7 +25,7 @@
             android:layout_height="match_parent"
             android:clickable="true"
             android:contentDescription="@string/browser_tabs"
-            android:focusable="true">
+            android:focusable="true" android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -85,7 +85,7 @@
             android:layout_height="match_parent"
             android:clickable="true"
             android:contentDescription="@string/browser_share"
-            android:focusable="true">
+            android:focusable="true" android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -283,7 +283,7 @@
             android:layout_height="match_parent"
             android:clickable="true"
             android:contentDescription="@string/browser_menu_open"
-            android:focusable="true">
+            android:focusable="true" android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="wrap_content"

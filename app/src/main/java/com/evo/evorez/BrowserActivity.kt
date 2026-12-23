@@ -4478,6 +4478,19 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         binding.omniboxPillFrame.glassActive = !useUnifiedSurface
         binding.tabsPill.glassActive = !useUnifiedSurface
         binding.menuPill.glassActive = !useUnifiedSurface
+        run {
+            val debugOn = prefs.fbDebugOverlay
+            val modeTag = if (useUnifiedSurface) "DOCK" else "FLOAT"
+            binding.fbDebugOverlay.visibility = if (debugOn) View.VISIBLE else View.GONE
+            binding.flushBarSurface.debugSink = null
+            binding.omniboxPillFrame.debugSink = null
+            binding.tabsPill.debugSink = null
+            binding.menuPill.debugSink = null
+            if (debugOn) {
+                val activeGlass = if (useUnifiedSurface) binding.flushBarSurface else binding.omniboxPillFrame
+                activeGlass.debugSink = { line -> binding.fbDebugOverlay.text = "$modeTag $line" }
+            }
+        }
         if (lastUnifiedDockSurfaceApplied != useUnifiedSurface || lastBarStyleApplied != barStyle) {
             applyToolbarLayout()
         }

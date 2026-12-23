@@ -878,12 +878,21 @@ class PrefsManager(context: Context) {
     // ---- M58: Floating Address Bar (liquid glass) ----
     /** Glass transparency percent (0 = opaque, 100 = fully clear). */
     var fbGlassTransparency: Int
-        get() = prefs.getInt(KEY_FB_TRANSPARENCY, 65).coerceIn(0, 100)
+        get() {
+            if (!prefs.contains(KEY_FB_TRANSPARENCY)) {
+                val night = (appContext.resources.configuration.uiMode and
+                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+                val dark = fbMode == 2 || fbMode == 3 || (fbMode == 0 && night)
+                return if (dark) 35 else 28
+            }
+            return prefs.getInt(KEY_FB_TRANSPARENCY, 65).coerceIn(0, 100)
+        }
         set(value) = prefs.edit().putInt(KEY_FB_TRANSPARENCY, value.coerceIn(0, 100)).apply()
 
     /** Backdrop blur radius in dp (API 31+ only; ignored by the translucent fallback). */
     var fbBlurRadiusDp: Float
-        get() = prefs.getFloat(KEY_FB_BLUR_RADIUS, 18f).coerceIn(0f, 40f)
+        get() = prefs.getFloat(KEY_FB_BLUR_RADIUS, 28f).coerceIn(0f, 40f)
         set(value) = prefs.edit().putFloat(KEY_FB_BLUR_RADIUS, value.coerceIn(0f, 40f)).apply()
 
     /** Floating shadow intensity percent (0 = none). */
@@ -956,6 +965,11 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_FB_HAPTICS, true)
         set(value) = prefs.edit().putBoolean(KEY_FB_HAPTICS, value).apply()
 
+    /** Phase4: on-screen debug status overlay (sampling/blur/fallback/tint/mode). */
+    var fbDebugOverlay: Boolean
+        get() = prefs.getBoolean(KEY_FB_DEBUG, false)
+        set(value) = prefs.edit().putBoolean(KEY_FB_DEBUG, value).apply()
+
     fun resetFloatingBarDefaults() {
         prefs.edit()
             .remove(KEY_FB_TRANSPARENCY).remove(KEY_FB_BLUR_RADIUS).remove(KEY_FB_SHADOW)
@@ -963,7 +977,7 @@ class PrefsManager(context: Context) {
             .remove(KEY_FB_PILL_WIDTH).remove(KEY_FB_BOTTOM_SPACING).remove(KEY_FB_ANIM_SPEED)
             .remove(KEY_FB_AUTO_COLLAPSE).remove(KEY_FB_SHOW_TABS).remove(KEY_FB_SHOW_MENU)
             .remove(KEY_FB_SHOW_SHIELD).remove(KEY_FB_SHOW_RELOAD).remove(KEY_FB_MODE)
-            .remove(KEY_FB_QUALITY).remove(KEY_FB_HAPTICS)
+            .remove(KEY_FB_QUALITY).remove(KEY_FB_HAPTICS).remove(KEY_FB_DEBUG)
             .apply()
     }
 
@@ -1716,6 +1730,7 @@ class PrefsManager(context: Context) {
         private const val KEY_FB_MODE = "fb_glass_mode"
         private const val KEY_FB_QUALITY = "fb_graphics_quality"
         private const val KEY_FB_HAPTICS = "fb_haptics"
+        private const val KEY_FB_DEBUG = "fb_debug_overlay"
         private const val KEY_ADDRESS_BAR_HEIGHT = "address_bar_height_dp"
         private const val KEY_ADDRESS_BAR_SIZE = "address_bar_size_percent"
         private const val KEY_SIZE_FOLD_DONE = "element_size_fold_done"

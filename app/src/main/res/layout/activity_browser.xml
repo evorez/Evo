@@ -570,6 +570,23 @@
             android:clipChildren="false"
             android:clipToPadding="false">
 
+            <TextView
+                android:id="@+id/fbDebugOverlay"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="8dp"
+                android:background="#D9101014"
+                android:elevation="12dp"
+                android:fontFamily="monospace"
+                android:paddingStart="8dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="6dp"
+                android:textColor="#FFB8FFC8"
+                android:textSize="10sp"
+                android:visibility="gone" />
+
             <com.evo.evorez.ui.LiquidGlassView
                 android:id="@+id/flushBarSurface"
                 android:layout_width="match_parent"

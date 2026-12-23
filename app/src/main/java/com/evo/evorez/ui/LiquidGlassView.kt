@@ -284,8 +284,8 @@ class LiquidGlassView @JvmOverloads constructor(
     private var backdropSource: BackdropSourceLayout? = null
     private var registered = false
 
-    private var glassTransparency = 65
-    private var glassBlurDp = 18f
+    private var glassTransparency = 35
+    private var glassBlurDp = 28f
     private var glassShadowPct = 50
     private var glassBorderPct = 60
     private var glassTintRgb = 0
@@ -375,8 +375,8 @@ class LiquidGlassView @JvmOverloads constructor(
         val rgb = when {
             glassTintRgb != 0 -> glassTintRgb
             glassMode == MODE_AMOLED -> 0x000000
-            resolveGlassDark() -> 0x121216
-            else -> 0x1E1E24
+            resolveGlassDark() -> 0x202124
+            else -> 0xF5F5F7
         }
         return Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb))
     }
@@ -421,6 +421,39 @@ class LiquidGlassView @JvmOverloads constructor(
         out.addRoundRect(l, t, rr, b, radii, Path.Direction.CW)
     }
 
+    /**
+     * Blur unavailable/failed → frosted fallback: the same tint forced to at least 70%
+     * opacity so the surface is ALWAYS visibly defined (never an invisible toolbar).
+     */
+    private fun frostedFillColor(): Int {
+        val c = tintColor()
+        val alpha = Color.alpha(c).coerceAtLeast(178)
+        return Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c))
+    }
+
+    /** Phase4 debug: one-line status pushed to the on-screen overlay (active surfaces only). */
+    var debugSink: ((String) -> Unit)? = null
+    private var lastDebugLine = ""
+
+    private fun reportDebug(blurActive: Boolean) {
+        val sink = debugSink ?: return
+        val src = backdropSource
+        val sampling = src != null && src.isAttachedToWindow && src.isShown
+        val tintPct = Color.alpha(tintColor()) * 100 / 255
+        val q = when (glassQuality) {
+            QUALITY_OFF -> "O"
+            QUALITY_BALANCED -> "B"
+            else -> "H"
+        }
+        val line = "src=" + (if (sampling) "on" else "OFF") +
+            " blur=" + (if (blurActive) "on" else "off") +
+            " fb=" + (if (blurActive) "-" else "on") +
+            " tint=$tintPct% q=$q"
+        if (line == lastDebugLine) return
+        lastDebugLine = line
+        sink(line)
+    }
+
     private fun drawEdgeHighlight(canvas: Canvas, rect: RectF) {
         if (glassBorderPct <= 0) return
         val density = resources.displayMetrics.density
@@ -430,8 +463,8 @@ class LiquidGlassView @JvmOverloads constructor(
             0f, rect.top, 0f, rect.bottom,
             intArrayOf(
                 Color.argb(a, 255, 255, 255),
-                Color.argb((a * 0.5f).toInt(), 255, 255, 255),
-                Color.argb((a * 0.22f).toInt(), 255, 255, 255)
+                Color.argb((a * 0.35f).toInt(), 255, 255, 255),
+                Color.argb((a * 0.10f).toInt(), 255, 255, 255)
             ),
             null,
             Shader.TileMode.CLAMP
@@ -531,8 +564,11 @@ class LiquidGlassView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val morphRect = currentMorphRect()
-        val activeRect = morphRect ?: RectF(0f, 0f, w, h)
-        if (activeRect.width() <= 0f || activeRect.height() <= 0f) return
+        val activeRect = if (morphRect != null && morphRect.width() > 0f && morphRect.height() > 0f) {
+            morphRect
+        } else {
+            RectF(0f, 0f, w, h)
+        }
         val density = resources.displayMetrics.density
         val renderer = api31Renderer
         val src = backdropSource
@@ -620,23 +656,27 @@ class LiquidGlassView @JvmOverloads constructor(
                 } catch (_: Throwable) {
                     drewSample = false
                 }
-                if (drewSample) return
+                if (drewSample) {
+                    reportDebug(true)
+                    return
+                }
             } else {
                 postInvalidateOnAnimation()
             }
         }
 
-        // Lightweight translucent fallback — the page stays visible through the tint.
+        // Frosted fallback: sufficiently opaque so failed sampling never hides the toolbar.
         val save = canvas.save()
         try {
             buildGlassShape(activeRect, 0f, glassShape)
             canvas.clipPath(glassShape)
-            glassFill.color = tintColor()
+            glassFill.color = frostedFillColor()
             canvas.drawRect(activeRect, glassFill)
             drawEdgeHighlight(canvas, activeRect)
         } finally {
             canvas.restoreToCount(save)
         }
+        reportDebug(false)
     }
 
     private fun updateGlassOutline() {

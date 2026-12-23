@@ -102,6 +102,7 @@ class FloatingBarSettingsActivity : AppCompatActivity() {
         binding.swShowMenu.setOnCheckedChangeListener { _, c -> prefs.fbShowMenu = c }
         binding.swShowShield.setOnCheckedChangeListener { _, c -> prefs.fbShowShield = c }
         binding.swShowReload.setOnCheckedChangeListener { _, c -> prefs.fbShowReload = c }
+        binding.swDebugOverlay.setOnCheckedChangeListener { _, c -> prefs.fbDebugOverlay = c }
 
         binding.radioAdaptive.setOnClickListener { prefs.fbMode = 0; refreshPreview() }
         binding.radioLight.setOnClickListener { prefs.fbMode = 1; refreshPreview() }
@@ -155,6 +156,7 @@ class FloatingBarSettingsActivity : AppCompatActivity() {
         binding.swShowMenu.isChecked = prefs.fbShowMenu
         binding.swShowShield.isChecked = prefs.fbShowShield
         binding.swShowReload.isChecked = prefs.fbShowReload
+        binding.swDebugOverlay.isChecked = prefs.fbDebugOverlay
 
         when (prefs.fbMode) {
             0 -> binding.radioAdaptive.isChecked = true
