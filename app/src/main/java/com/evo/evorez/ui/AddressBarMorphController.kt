@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.Locale
 import kotlin.math.abs
+import com.evo.evorez.PrefsManager
 import kotlin.math.roundToInt
 
 /**
@@ -128,6 +129,8 @@ class AddressBarMorphController(
     private var isTopPlacement: Boolean = false
     private var isTwoRowBottom: Boolean = false
     private var isEditing: Boolean = false
+    /** Floating-bar settings: user may hide the privacy shield entirely. */
+    var shieldUserEnabled: Boolean = true
     var preserveSidePillsForHiddenOmnibox: Boolean = false
     private var wantsShieldVisible: Boolean = true
     private var wantsLockVisible: Boolean = true
@@ -186,6 +189,7 @@ class AddressBarMorphController(
         }
 
     private val morphAnimator: ValueAnimator = ValueAnimator().apply {
+        interpolator = SpringMorphInterpolator()
         interpolator = MORPH_INTERPOLATOR
         addUpdateListener { anim ->
             val t = (anim.animatedValue as Float).coerceIn(0f, 1f)
@@ -351,7 +355,7 @@ class AddressBarMorphController(
             direction = if (enabled) "fs_collapse_height" else "fs_expand_height"
         )
         morphAnimator.setFloatValues(0f, 1f)
-        morphAnimator.duration = duration
+        morphAnimator.duration = animMs(duration)
         morphAnimator.start()
     }
 
@@ -441,7 +445,7 @@ class AddressBarMorphController(
 
         perfLogger?.start(direction = if (expanded) "expand" else "collapse")
         morphAnimator.setFloatValues(0f, 1f)
-        morphAnimator.duration = duration
+        morphAnimator.duration = animMs(duration)
         morphAnimator.start()
     }
 
@@ -630,7 +634,7 @@ class AddressBarMorphController(
             }
             val showExpandedSecurity = !isMinimized
             if (UNIFIED_CAPSULE_BAR) {
-                val desiredShield = if (showExpandedSecurity && shieldVisible) View.VISIBLE else View.GONE
+                val desiredShield = if (shieldVisible && shieldUserEnabled) View.VISIBLE else View.GONE
                 val desiredLock = if (showExpandedSecurity && lockVisible) View.VISIBLE else View.GONE
                 if (unifiedShieldIcon != null && unifiedShieldIcon.visibility != desiredShield) {
                     unifiedShieldIcon.visibility = desiredShield
@@ -639,7 +643,7 @@ class AddressBarMorphController(
                     unifiedLockIcon.visibility = desiredLock
                 }
             } else {
-                val desiredLeft = if (showExpandedSecurity && shieldVisible) View.VISIBLE else View.GONE
+                val desiredLeft = if (shieldVisible && shieldUserEnabled) View.VISIBLE else View.GONE
                 if (leftIconsGroup.visibility != desiredLeft) {
                     leftIconsGroup.visibility = desiredLeft
                 }
@@ -675,6 +679,18 @@ class AddressBarMorphController(
             isCancelledForRetarget = false
             morphAnimator.cancel()
         }
+    }
+
+    /** Animation speed from Floating Address Bar settings; honors system reduced-motion. */
+    private fun animMs(baseMs: Long): Long {
+        val ctx = chromeRow.context
+        val scale = android.provider.Settings.Global.getFloat(
+            ctx.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+        )
+        if (scale <= 0f) return 0L
+        val speed = PrefsManager(ctx).fbAnimSpeed
+        return (baseMs.toFloat() / speed).toLong().coerceAtLeast(1L)
     }
 
     private fun measureClusterWidth(cluster: View?, heightPx: Int): Float {
@@ -767,7 +783,11 @@ class AddressBarMorphController(
         }
         if (baseSlotWidth <= 0) return (240f * density).roundToInt()
         val expandedMargin = if (isDockStyle || isEditing) 0 else dockFloatingMarginPx
-        return (baseSlotWidth - expandedMargin * 2).coerceAtLeast((120f * density).roundToInt())
+        val w = (baseSlotWidth - expandedMargin * 2).coerceAtLeast((120f * density).roundToInt())
+        val widthPct = PrefsManager(chromeRow.context).fbPillWidthPercent
+        return (w * widthPct / 100f).roundToInt()
+            .coerceAtLeast((108f * density).roundToInt())
+            .coerceAtMost(w)
     }
 
     private fun computeMinPillWidth(maxWidth: Int, text: String): Int {

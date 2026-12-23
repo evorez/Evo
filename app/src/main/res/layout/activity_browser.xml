@@ -19,7 +19,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
-        <FrameLayout
+        <com.evo.evorez.ui.BackdropSourceLayout
             android:id="@+id/browserBackdropSource"
             android:layout_width="match_parent"
             android:layout_height="match_parent">
@@ -473,7 +473,7 @@
             </FrameLayout>
 
         </LinearLayout>
-        </FrameLayout>
+        </com.evo.evorez.ui.BackdropSourceLayout>
         </FrameLayout>
 
         <!-- Floating Find-on-Page Bar -->
@@ -570,7 +570,7 @@
             android:clipChildren="false"
             android:clipToPadding="false">
 
-            <com.evo.evorez.ui.MorphClipFrameLayout
+            <com.evo.evorez.ui.LiquidGlassView
                 android:id="@+id/flushBarSurface"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -594,16 +594,16 @@
             android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="15.4dp"
+            android:paddingStart="16dp"
             android:paddingTop="0dp"
-            android:paddingEnd="15.4dp"
+            android:paddingEnd="16dp"
             android:paddingBottom="0dp">
 
             <!-- Separate Round Tabs Button -->
-            <FrameLayout
+            <com.evo.evorez.ui.LiquidGlassView
                 android:id="@+id/tabsPill"
-                android:layout_width="42dp"
-                android:layout_height="42dp">
+                android:layout_width="52dp"
+                android:layout_height="52dp">
 
                 <FrameLayout
                     android:id="@+id/btnCompactTabs"
@@ -663,22 +663,23 @@
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
-            </FrameLayout>
+            </com.evo.evorez.ui.LiquidGlassView>
 
             <!-- Centered Wrapper Slot so side pills stay static during pill morph -->
             <FrameLayout
                 android:id="@+id/omniboxSlot"
                 android:layout_width="0dp"
-                android:layout_height="42dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
                 <!-- Single Address Pill Container (morphs minimal <-> maximal with zero alpha fade) -->
-                <com.evo.evorez.ui.MorphClipFrameLayout
+                <com.evo.evorez.ui.LiquidGlassView
                     android:id="@+id/omniboxPillFrame"
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
+                    android:layout_height="52dp"
                     android:layout_gravity="center"
                     android:layout_marginStart="6dp"
                     android:layout_marginEnd="6dp"
@@ -840,6 +841,7 @@
 
                             <ImageButton
                                 android:id="@+id/btnOmniboxShare"
+                                android:visibility="gone"
                                 android:layout_width="44dp"
                                 android:layout_height="match_parent"
                                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -867,14 +869,15 @@
                             android:layout_width="match_parent"
                             android:layout_height="match_parent" />
                     </FrameLayout>
-                </com.evo.evorez.ui.MorphClipFrameLayout>
+                </com.evo.evorez.ui.LiquidGlassView>
             </FrameLayout>
 
             <!-- Separate Round Menu (...) Button -->
-            <FrameLayout
+            <com.evo.evorez.ui.LiquidGlassView
                 android:id="@+id/menuPill"
-                android:layout_width="42dp"
-                android:layout_height="42dp">
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="8dp">
 
                 <FrameLayout
                     android:id="@+id/btnBrowserMenu"
@@ -915,7 +918,7 @@
                             android:visibility="gone" />
                     </LinearLayout>
                 </FrameLayout>
-            </FrameLayout>
+            </com.evo.evorez.ui.LiquidGlassView>
         </LinearLayout>
 
         <!-- Full Bottom Layout Navigation Row (visible only in Bottom layout) -->
@@ -1123,7 +1126,7 @@
         </com.evo.evorez.ui.MorphClipFrameLayout>
 
                 </LinearLayout>
-            </com.evo.evorez.ui.MorphClipFrameLayout>
+            </com.evo.evorez.ui.LiquidGlassView>
         </com.evo.evorez.ui.ToolbarGlowFrameLayout>
 
         <!-- Edge Handle to Restore Auto-Hidden Navigation Bar -->

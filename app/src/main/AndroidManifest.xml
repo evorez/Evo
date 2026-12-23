@@ -92,6 +92,11 @@
 
 
         <activity
+            android:name=".FloatingBarSettingsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".SearchSettingsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

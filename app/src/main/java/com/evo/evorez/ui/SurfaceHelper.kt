@@ -541,6 +541,7 @@ object SurfaceHelper {
     }
 
     fun applySoftShadow(view: View, cornerElevationDp: Float = 3f, isDark: Boolean = true) {
+        if (view is LiquidGlassView) return
         val clampedDp = cornerElevationDp.coerceAtLeast(0f)
         val density = view.resources.displayMetrics.density
         if (!isDark) {

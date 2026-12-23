@@ -875,6 +875,98 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_HTTPS_ONLY, false)
         set(value) = prefs.edit().putBoolean(KEY_HTTPS_ONLY, value).apply()
 
+    // ---- M58: Floating Address Bar (liquid glass) ----
+    /** Glass transparency percent (0 = opaque, 100 = fully clear). */
+    var fbGlassTransparency: Int
+        get() = prefs.getInt(KEY_FB_TRANSPARENCY, 65).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_FB_TRANSPARENCY, value.coerceIn(0, 100)).apply()
+
+    /** Backdrop blur radius in dp (API 31+ only; ignored by the translucent fallback). */
+    var fbBlurRadiusDp: Float
+        get() = prefs.getFloat(KEY_FB_BLUR_RADIUS, 18f).coerceIn(0f, 40f)
+        set(value) = prefs.edit().putFloat(KEY_FB_BLUR_RADIUS, value.coerceIn(0f, 40f)).apply()
+
+    /** Floating shadow intensity percent (0 = none). */
+    var fbShadowIntensity: Int
+        get() = prefs.getInt(KEY_FB_SHADOW, 50).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_FB_SHADOW, value.coerceIn(0, 100)).apply()
+
+    /** Luminous edge highlight intensity percent. */
+    var fbBorderHighlight: Int
+        get() = prefs.getInt(KEY_FB_BORDER, 60).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_FB_BORDER, value.coerceIn(0, 100)).apply()
+
+    /** Custom glass tint RGB (0 = follow mode). */
+    var fbTintColor: Int
+        get() = prefs.getInt(KEY_FB_TINT, 0)
+        set(value) = prefs.edit().putInt(KEY_FB_TINT, value).apply()
+
+    /** Expanded pill height in dp. */
+    var fbPillHeightDp: Int
+        get() = prefs.getInt(KEY_FB_PILL_HEIGHT, 52).coerceIn(40, 64)
+        set(value) = prefs.edit().putInt(KEY_FB_PILL_HEIGHT, value.coerceIn(40, 64)).apply()
+
+    /** Capsule max-width percent of the available slot. */
+    var fbPillWidthPercent: Int
+        get() = prefs.getInt(KEY_FB_PILL_WIDTH, 100).coerceIn(70, 100)
+        set(value) = prefs.edit().putInt(KEY_FB_PILL_WIDTH, value.coerceIn(70, 100)).apply()
+
+    /** Extra bottom spacing above the bar in dp. */
+    var fbBottomSpacingDp: Int
+        get() = prefs.getInt(KEY_FB_BOTTOM_SPACING, 0).coerceIn(0, 32)
+        set(value) = prefs.edit().putInt(KEY_FB_BOTTOM_SPACING, value.coerceIn(0, 32)).apply()
+
+    /** Animation speed multiplier (0.5 = half speed, 2.0 = double). */
+    var fbAnimSpeed: Float
+        get() = prefs.getFloat(KEY_FB_ANIM_SPEED, 1f).coerceIn(0.5f, 2f)
+        set(value) = prefs.edit().putFloat(KEY_FB_ANIM_SPEED, value.coerceIn(0.5f, 2f)).apply()
+
+    /** Auto-collapse the bar while scrolling down. */
+    var fbAutoCollapse: Boolean
+        get() = prefs.getBoolean(KEY_FB_AUTO_COLLAPSE, true)
+        set(value) = prefs.edit().putBoolean(KEY_FB_AUTO_COLLAPSE, value).apply()
+
+    var fbShowTabCounter: Boolean
+        get() = prefs.getBoolean(KEY_FB_SHOW_TABS, true)
+        set(value) = prefs.edit().putBoolean(KEY_FB_SHOW_TABS, value).apply()
+
+    var fbShowMenu: Boolean
+        get() = prefs.getBoolean(KEY_FB_SHOW_MENU, true)
+        set(value) = prefs.edit().putBoolean(KEY_FB_SHOW_MENU, value).apply()
+
+    var fbShowShield: Boolean
+        get() = prefs.getBoolean(KEY_FB_SHOW_SHIELD, true)
+        set(value) = prefs.edit().putBoolean(KEY_FB_SHOW_SHIELD, value).apply()
+
+    var fbShowReload: Boolean
+        get() = prefs.getBoolean(KEY_FB_SHOW_RELOAD, true)
+        set(value) = prefs.edit().putBoolean(KEY_FB_SHOW_RELOAD, value).apply()
+
+    /**0 = adaptive (follow app theme), 1 = light, 2 = dark, 3 = AMOLED. */
+    var fbMode: Int
+        get() = prefs.getInt(KEY_FB_MODE, 0).coerceIn(0, 3)
+        set(value) = prefs.edit().putInt(KEY_FB_MODE, value.coerceIn(0, 3)).apply()
+
+    /**0 = high (blur + refraction), 1 = balanced (blur only), 2 = off (translucent fallback). */
+    var fbQuality: Int
+        get() = prefs.getInt(KEY_FB_QUALITY, 0).coerceIn(0, 2)
+        set(value) = prefs.edit().putInt(KEY_FB_QUALITY, value.coerceIn(0, 2)).apply()
+
+    var fbHaptics: Boolean
+        get() = prefs.getBoolean(KEY_FB_HAPTICS, true)
+        set(value) = prefs.edit().putBoolean(KEY_FB_HAPTICS, value).apply()
+
+    fun resetFloatingBarDefaults() {
+        prefs.edit()
+            .remove(KEY_FB_TRANSPARENCY).remove(KEY_FB_BLUR_RADIUS).remove(KEY_FB_SHADOW)
+            .remove(KEY_FB_BORDER).remove(KEY_FB_TINT).remove(KEY_FB_PILL_HEIGHT)
+            .remove(KEY_FB_PILL_WIDTH).remove(KEY_FB_BOTTOM_SPACING).remove(KEY_FB_ANIM_SPEED)
+            .remove(KEY_FB_AUTO_COLLAPSE).remove(KEY_FB_SHOW_TABS).remove(KEY_FB_SHOW_MENU)
+            .remove(KEY_FB_SHOW_SHIELD).remove(KEY_FB_SHOW_RELOAD).remove(KEY_FB_MODE)
+            .remove(KEY_FB_QUALITY).remove(KEY_FB_HAPTICS)
+            .apply()
+    }
+
     var appRedirectMode: AppRedirectMode
         get() {
             val raw = prefs.getString(KEY_APP_REDIRECT_MODE, AppRedirectMode.MANUAL.name)
@@ -1607,6 +1699,23 @@ class PrefsManager(context: Context) {
         const val KEY_AUTO_MINIMIZE_TOOLBAR_IDLE = "auto_minimize_toolbar_idle"
         const val KEY_OPAQUE_RIM_GLOW_ENABLED = "opaque_rim_glow_enabled"
         private const val KEY_ELEMENT_SIZE_SCALE = "element_size_scale_percent"
+        private const val KEY_FB_TRANSPARENCY = "fb_glass_transparency"
+        private const val KEY_FB_BLUR_RADIUS = "fb_blur_radius_dp"
+        private const val KEY_FB_SHADOW = "fb_shadow_intensity"
+        private const val KEY_FB_BORDER = "fb_border_highlight"
+        private const val KEY_FB_TINT = "fb_tint_color"
+        private const val KEY_FB_PILL_HEIGHT = "fb_pill_height_dp"
+        private const val KEY_FB_PILL_WIDTH = "fb_pill_width_percent"
+        private const val KEY_FB_BOTTOM_SPACING = "fb_bottom_spacing_dp"
+        private const val KEY_FB_ANIM_SPEED = "fb_anim_speed"
+        private const val KEY_FB_AUTO_COLLAPSE = "fb_auto_collapse"
+        private const val KEY_FB_SHOW_TABS = "fb_show_tab_counter"
+        private const val KEY_FB_SHOW_MENU = "fb_show_menu"
+        private const val KEY_FB_SHOW_SHIELD = "fb_show_shield"
+        private const val KEY_FB_SHOW_RELOAD = "fb_show_reload"
+        private const val KEY_FB_MODE = "fb_glass_mode"
+        private const val KEY_FB_QUALITY = "fb_graphics_quality"
+        private const val KEY_FB_HAPTICS = "fb_haptics"
         private const val KEY_ADDRESS_BAR_HEIGHT = "address_bar_height_dp"
         private const val KEY_ADDRESS_BAR_SIZE = "address_bar_size_percent"
         private const val KEY_SIZE_FOLD_DONE = "element_size_fold_done"

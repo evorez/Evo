@@ -113,6 +113,11 @@ class MorphClipFrameLayout @JvmOverloads constructor(
 
     fun activeMorphCornerRadiusPx(): Float = morphCornerRadiusPx
 
+    /** Morph capsule rect in view-local coords while clipping is active, else null. */
+    protected fun currentMorphRect(): RectF? = if (morphDrawBoundsActive) morphDrawRect else null
+
+    protected fun isMorphClipping(): Boolean = morphDrawBoundsActive
+
     fun invalidateGlowAncestor() {
         var cur = parent as? View
         while (cur != null) {

@@ -169,6 +169,7 @@ import com.evo.evorez.downloads.DownloadFilenameResolver
 import com.evo.evorez.downloads.DownloadNotificationHelper
 import com.evo.evorez.downloads.EvoDownloadHandler
 import com.evo.evorez.ui.SurfaceHelper
+import com.evo.evorez.ui.LiquidGlassView
 import com.evo.evorez.ui.clearLoadingProgress
 import com.evo.evorez.ui.completeLoadingProgress
 import com.evo.evorez.ui.setLoadingProgress
@@ -1520,7 +1521,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         binding.unifiedCapsuleContent.unifiedRightCluster.visibility = View.VISIBLE
                     } else {
                         binding.btnOmniboxShare.visibility = if (isPage) View.VISIBLE else View.GONE
-                        binding.btnBrowserReload.visibility = if (isPage) View.VISIBLE else View.GONE
+                        binding.btnBrowserReload.visibility = if (isPage && prefs.fbShowReload) View.VISIBLE else View.GONE
                         binding.omniboxRightGroup.visibility = if (isPage) View.VISIBLE else View.GONE
                     }
                 }
@@ -1902,6 +1903,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         MediaPlaybackCoordinator.setAppForeground(this, true)
         DisplayRefreshHelper.enableMaxRefreshRate(this)
         syncWebViewRendererPriorities()
+        applyToolbarLayout()
+        applyVisualTheme()
         if (isFullscreenVideoActive()) {
             pendingPostVideoUiRefresh = true
             return
@@ -2830,7 +2833,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         scrollAccumulatedDy = 0
 
         if (dir > 0) {
-            if (isAtTop || !allowHide || isBarHiddenByScroll) {
+            if (isAtTop || !allowHide || isBarHiddenByScroll || !prefs.fbAutoCollapse) {
                 if (isAtTop) resetScrollMorphSequence()
                 return
             }
@@ -3242,7 +3245,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
     private fun applyToolbarLayout() {
         applyToolbarLabels()
         // M40: master element-size slider drives the bar height.
-        AddressBarMorphController.runtimeMaximizedHeightDp = prefs.addressBarHeightDp
+        AddressBarMorphController.runtimeMaximizedHeightDp = prefs.fbPillHeightDp.toFloat()
         val density = resources.displayMetrics.density
         val topInset = lastInsetTopPx
         val bottomPad = lastInsetBottomPx
@@ -3254,7 +3257,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
         lastUnifiedDockSurfaceApplied = useUnifiedSurface
         val edgeMargin = barVerticalGapPx(layoutMode)
-        val bottomToolbarMargin = bottomToolbarGapPx()
+        val bottomToolbarMargin = (bottomToolbarGapPx()) + (prefs.fbBottomSpacingDp * density).toInt()
         val isEditingNow = isOmniboxEditing || binding.etBrowserUrl.hasFocus()
         // M44: tabs & 3-dots circles stay OFF the bar in every style — outer pills carry them.
         val internalClusterVis = if (!isEditingNow) View.GONE else View.VISIBLE
@@ -3396,8 +3399,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     right = if (isDockStyle || editing) innerRightPad else 0,
                     bottom = dockBottomInsetPx + dockInnerVerticalPad
                 )
-                binding.tabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
-                binding.menuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
+                binding.tabsPill.visibility = if (hideSidePills || !prefs.fbShowTabCounter) View.GONE else View.VISIBLE
+                binding.menuPill.visibility = if (hideSidePills || !prefs.fbShowMenu) View.GONE else View.VISIBLE
                 binding.expandedNavRow.visibility = View.GONE
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
@@ -3486,8 +3489,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     bottom = dockBottomInsetPx + dockInnerVerticalPad
                 )
                 // M48: side bubbles stay visible in the expanded BOTTOM layout too (except editing).
-                binding.tabsPill.visibility = if (editing) View.GONE else View.VISIBLE
-                binding.menuPill.visibility = if (editing) View.GONE else View.VISIBLE
+                binding.tabsPill.visibility = if (editing || !prefs.fbShowTabCounter) View.GONE else View.VISIBLE
+                binding.menuPill.visibility = if (editing || !prefs.fbShowMenu) View.GONE else View.VISIBLE
                 binding.expandedNavRow.visibility = when {
                     editing -> View.GONE
                     isMorphMinimized -> View.INVISIBLE
@@ -3592,8 +3595,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     right = if (isDockStyle || editing) innerRightPad else 0,
                     bottom = dockInnerVerticalPad
                 )
-                binding.tabsPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
-                binding.menuPill.visibility = if (hideSidePills) View.GONE else View.VISIBLE
+                binding.tabsPill.visibility = if (hideSidePills || !prefs.fbShowTabCounter) View.GONE else View.VISIBLE
+                binding.menuPill.visibility = if (hideSidePills || !prefs.fbShowMenu) View.GONE else View.VISIBLE
                 binding.expandedNavRow.visibility = View.GONE
                 val chromePad = when {
                     isDockStyle -> dockSideChromePad
@@ -3924,6 +3927,12 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         borderMode: SurfaceHelper.CornerMask = SurfaceHelper.CornerMask.ALL,
         accentTintColor: Int? = null
     ) {
+        if (view is LiquidGlassView) {
+            view.background = null
+            view.setGlassCorners(topCornerRadiusDp, bottomCornerRadiusDp)
+            view.configureFromPrefs()
+            return
+        }
         SurfaceHelper.applySurfaceFrame(
             view = view,
             isDark = isDark,
@@ -4374,6 +4383,11 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         drawable: Drawable?,
         elevationDp: Float = 0f
     ) {
+        if (view is LiquidGlassView) {
+            view.background = null
+            view.configureFromPrefs()
+            return
+        }
         view.background = drawable
         view.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         view.clipToOutline = drawable != null
@@ -4470,6 +4484,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             accentTintColor = accentTint,
         )
         val outerGlowOn = prefs.opaqueRimGlowEnabled
+        addressBarMorphController.shieldUserEnabled = prefs.fbShowShield
         SurfaceHelper.applySoftShadow(binding.miniToolbarPill, 0f, isDark = dark)
         SurfaceHelper.applySoftShadow(binding.btnMiniToolbarPill, if (dark) 13f else 0f, isDark = dark)
         binding.browserFrameWrapper.setOuterGlowEnabled(outerGlowOn, isDark = dark)
@@ -4718,10 +4733,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             val hideSidePills = isEditingNow
             val desiredSideVis = if (hideSidePills) View.GONE else View.VISIBLE
             if (binding.tabsPill.visibility != desiredSideVis) {
-                binding.tabsPill.visibility = desiredSideVis
+                binding.tabsPill.visibility = if (prefs.fbShowTabCounter) desiredSideVis else View.GONE
             }
             if (binding.menuPill.visibility != desiredSideVis) {
-                binding.menuPill.visibility = desiredSideVis
+                binding.menuPill.visibility = if (prefs.fbShowMenu) desiredSideVis else View.GONE
             }
             val desiredChromePad = when {
                 isDockStyle -> sideChromePad
@@ -5915,7 +5930,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val showPageActions = isPage && !isMorphMinimized
         binding.omniboxRightGroup.visibility = if (showPageActions) View.VISIBLE else View.GONE
         binding.btnOmniboxShare.visibility = if (showPageActions) View.VISIBLE else View.GONE
-        binding.btnBrowserReload.visibility = if (showPageActions) View.VISIBLE else View.GONE
+        binding.btnBrowserReload.visibility = if (showPageActions && prefs.fbShowReload) View.VISIBLE else View.GONE
         binding.btnVoiceSearch.visibility = View.GONE
 
         if (!isPage) {
@@ -16737,9 +16752,40 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 restoreToolbar(animated = true)
             }
         }
-        binding.tvBrowserUrlDisplay.setOnClickListener(openOmniboxEditor)
-        binding.omniboxPillFrame.setOnClickListener(openOmniboxEditor)
-        binding.omniboxPill.setOnClickListener(openOmniboxEditor)
+        val expandOrEdit = View.OnClickListener { v ->
+            if (!addressBarMorphController.isTargetExpanded) {
+                addressBarMorphController.setExpanded(true, animated = true)
+            } else {
+                openOmniboxEditor(v)
+            }
+        }
+        binding.tvBrowserUrlDisplay.setOnClickListener(expandOrEdit)
+        binding.omniboxPillFrame.setOnClickListener(expandOrEdit)
+        binding.omniboxPill.setOnClickListener(expandOrEdit)
+
+        // §4: finger-following horizontal swipe on the capsule switches tabs.
+        binding.omniboxPillFrame.horizontalSwipeListener = { dx, phase ->
+            if (isOmniboxEditing || binding.etBrowserUrl.hasFocus()) {
+                if (phase != 1) binding.omniboxPillFrame.translationX = 0f
+            } else when (phase) {
+                1 -> binding.omniboxPillFrame.translationX = dx
+                2 -> {
+                    binding.omniboxPillFrame.animate().translationX(0f).setDuration(200L).start()
+                    val threshold = 80 * resources.displayMetrics.density
+                    if (kotlin.math.abs(dx) >= threshold && tabs.isNotEmpty()) {
+                        val next = (activeTabIndex + if (dx < 0f) 1 else -1).coerceIn(0, tabs.lastIndex)
+                        if (next != activeTabIndex) {
+                            switchToTab(next)
+                            if (prefs.fbHaptics) {
+                                binding.root.performHapticFeedback(
+                                    android.view.HapticFeedbackConstants.CONTEXT_CLICK
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         binding.ivOmniboxIcon.setOnClickListener(openOmniboxEditor)
         binding.unifiedCapsuleContent.unifiedDomainGroup.setOnClickListener(openOmniboxEditor)
         binding.unifiedCapsuleContent.tvUnifiedDomainDisplay.setOnClickListener(openOmniboxEditor)

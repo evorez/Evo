@@ -269,6 +269,9 @@ class AppearanceSettingsActivity : AppCompatActivity() {
 
     private fun setupListeners() {
         binding.btnBack.setOnClickListener { finish() }
+        binding.rowFloatingBar.setOnClickListener {
+            startActivity(android.content.Intent(this, FloatingBarSettingsActivity::class.java))
+        }
 
         binding.toggleTheme.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isBindingState || !isChecked) return@addOnButtonCheckedListener
