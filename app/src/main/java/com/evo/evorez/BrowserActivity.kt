@@ -1545,7 +1545,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             prefs = prefs,
             isDarkProvider = { isDarkUi() },
             opaqueSurfaceColorProvider = {
-                opaqueSurfaceColorForTheme(isDarkUi(), isIncognito = false, isSheetSurface = true)
+                opaqueSurfaceColorForTheme(isDarkUi(), isIncognito = false)
             },
             safeVerticalBoundsProvider = {
                 val density = resources.displayMetrics.density
@@ -2844,9 +2844,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
     }
 
-    /** M52: option — tabs/menu bubbles follow the address bar's minimized state. */
+    /** Tabs/menu bubbles hide automatically while the address bar is minimized. */
     private fun applyElementsBarDependency(barHidden: Boolean) {
-        val targetAlpha = if (barHidden && prefs.elementsHideWithBar) 0f else 1f
+        val targetAlpha = if (barHidden) 0f else 1f
         val views = listOf(
             binding.tabsPill, binding.menuPill,
             binding.tvCompactTabsLabel, binding.tvCompactMenuLabel,
@@ -4366,17 +4366,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     private fun opaqueSurfaceColorForTheme(
         isDark: Boolean,
-        isIncognito: Boolean,
-        isSheetSurface: Boolean = false
-    ): Int {
-        return when {
-            isIncognito && !isDark -> Color.parseColor("#ECEAF4")
-            isIncognito -> Color.parseColor("#1C1928")
-            isDark && isSheetSurface -> Color.parseColor("#0B0B0E")
-            isDark -> Color.BLACK
-            else -> Color.WHITE
-        }
-    }
+        isIncognito: Boolean
+    ): Int = SurfaceHelper.barOpaqueColor(isDark, isIncognito)
 
     private fun clearSurfaceToDrawable(
         view: android.view.View,
@@ -10123,8 +10114,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     cornerDp = 20f,
                     accentColor = dangerColor,
                     borderAlpha = 140,
-                    isIncognito = tab.isIncognito,
-                    fillOverride = if (dark) Color.argb(242, 34, 24, 28) else Color.argb(246, 255, 245, 246)
+                    isIncognito = tab.isIncognito
                 )
                 elevation = 14f * density
                 isClickable = true
@@ -12625,7 +12615,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         isIncognito: Boolean,
         accentColor: Int
     ) {
-        val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito, isSheetSurface = true)
+        val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito)
         val accentTint: Int? = null
         binding.bottomSheetContent.background = null
         binding.bottomSheetMenu.background = null
@@ -12654,7 +12644,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         isIncognito: Boolean,
         accentColor: Int
     ) {
-        val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito, isSheetSurface = true)
+        val opaqueColor = opaqueSurfaceColorForTheme(isDark, isIncognito)
         val accentTint: Int? = null
 
         binding.toolsFolderCardFrame.background = null
@@ -15323,8 +15313,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 background = SurfaceHelper.makeSurface(
                     context = this@BrowserActivity,
                     isDark = dark,
-                    cornerDp = 12f,
-                    fillOverride = if (dark) Color.argb(185, 28, 28, 30) else Color.argb(200, 255, 255, 255)
+                    cornerDp = 12f
                 )
                 setOnClickListener { closeBtn ->
                     closeBtn.isEnabled = false
@@ -15793,8 +15782,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     cornerDp = 18f,
                     accentColor = accent,
                     borderAlpha = 110,
-                    isIncognito = isIncognito,
-                    fillOverride = if (dark) Color.argb(242, 30, 30, 36) else Color.argb(245, 248, 248, 252)
+                    isIncognito = isIncognito
                 )
             }
             elevation = 14f * density
@@ -15900,8 +15888,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                     cornerDp = 18f,
                     accentColor = accent,
                     borderAlpha = 110,
-                    isIncognito = tab.isIncognito,
-                    fillOverride = if (dark) Color.argb(244, 30, 30, 36) else Color.argb(246, 248, 248, 252)
+                    isIncognito = tab.isIncognito
                 )
                 elevation = 14f * density
             }
@@ -16096,8 +16083,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         cornerDp = 18f,
                         accentColor = accent,
                         borderAlpha = 110,
-                        isIncognito = sourceTab.isIncognito,
-                        fillOverride = if (dark) Color.argb(244, 24, 24, 30) else Color.argb(248, 249, 249, 252)
+                        isIncognito = sourceTab.isIncognito
                     )
                 }
                 elevation = 14f * density
@@ -16632,8 +16618,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                         cornerDp = 18f,
                         accentColor = accent,
                         borderAlpha = 110,
-                        isIncognito = isIncognito,
-                        fillOverride = if (dark) Color.argb(242, 30, 30, 36) else Color.argb(245, 248, 248, 252)
+                        isIncognito = isIncognito
                     )
                 }
                 elevation = 14f * density
@@ -17246,7 +17231,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
         val accentColor = activeAccentColor()
-        val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito, isSheetSurface = true)
+        val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
         val accentTint: Int? = null
 
         applySurfaceToView(
@@ -17465,7 +17450,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val isIncognito = activeTab()?.isIncognito == true
         val dark = isDarkUi()
         val accentColor = activeAccentColor()
-        val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito, isSheetSurface = true)
+        val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
         val accentTint: Int? = null
 
         applySurfaceToView(
@@ -18384,7 +18369,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         val primary = if (dark) Color.WHITE else Color.BLACK
         val secondary = if (dark) Color.parseColor("#AEAEB2") else Color.parseColor("#6E6E73")
         val accentColor = activeAccentColor()
-        val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito, isSheetSurface = true)
+        val opaqueColor = opaqueSurfaceColorForTheme(dark, isIncognito)
         val accentTint: Int? = null
         val density = resources.displayMetrics.density
 

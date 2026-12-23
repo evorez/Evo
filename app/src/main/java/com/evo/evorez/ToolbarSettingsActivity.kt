@@ -260,7 +260,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         }
 
         binding.switchAutoMinimizeIdle.isChecked = prefs.autoMinimizeToolbarIdle
-        binding.switchHideElementsWithBar.isChecked = prefs.elementsHideWithBar
         binding.switchSwapTabsAndMenu.isChecked = prefs.swapTabsAndMenu
         binding.switchShowMenuLabels.isChecked = prefs.showMenuSheetLabels
         when (prefs.tabBarPlacement) {
@@ -316,12 +315,6 @@ class ToolbarSettingsActivity : AppCompatActivity() {
         binding.switchAutoMinimizeIdle.setOnCheckedChangeListener { _, isChecked ->
             if (!isBindingState) {
                 prefs.autoMinimizeToolbarIdle = isChecked
-            }
-        }
-
-        binding.switchHideElementsWithBar.setOnCheckedChangeListener { _, isChecked ->
-            if (!isBindingState) {
-                prefs.elementsHideWithBar = isChecked
             }
         }
 

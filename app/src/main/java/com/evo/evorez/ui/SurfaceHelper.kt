@@ -64,6 +64,16 @@ object SurfaceHelper {
         }
     }
 
+    /** The address-bar surface fill — the texture every element copies. */
+    fun barOpaqueColor(isDark: Boolean, isIncognito: Boolean = false): Int {
+        return when {
+            isIncognito && !isDark -> Color.parseColor("#ECEAF4")
+            isIncognito -> Color.parseColor("#1C1928")
+            isDark -> Color.BLACK
+            else -> Color.WHITE
+        }
+    }
+
     fun hairlineStrokeColor(isDark: Boolean, accentColor: Int? = null, borderAlpha: Int = -1): Int {
         if (accentColor != null && borderAlpha >= 100) {
             return Color.argb(
@@ -115,29 +125,21 @@ object SurfaceHelper {
         borderColorOverride: Int? = null
     ): Drawable {
         val density = context.resources.displayMetrics.density
-        val strokePx = (1f * density).toInt().coerceAtLeast(1)
-        val fill = fillOverride ?: when {
-            isIncognito && !isDark -> Color.parseColor("#ECEAF6")
-            isIncognito -> Color.parseColor("#1E192B")
-            isDark -> Color.parseColor("#1C1C1E")
-            else -> Color.parseColor("#FFFFFF")
+        val rawFill = fillOverride ?: barOpaqueColor(isDark, isIncognito)
+        val fill = if (fillOverride == null) {
+            Color.argb(255, Color.red(rawFill), Color.green(rawFill), Color.blue(rawFill))
+        } else {
+            rawFill
         }
-        val stroke = borderColorOverride ?: when {
-            accentColor != null -> Color.argb(
-                110,
-                Color.red(accentColor),
-                Color.green(accentColor),
-                Color.blue(accentColor)
-            )
-            isDark -> Color.parseColor("#30FFFFFF")
-            else -> Color.parseColor("#1F000000")
-        }
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = cornerDp * density
-            setColor(fill)
-            setStroke(strokePx, stroke)
-        }
+        return makeOpaqueInnerGlowDrawable(
+            density = density,
+            fillColor = fill,
+            isDark = isDark,
+            isIncognito = isIncognito,
+            topCornerDp = cornerDp,
+            bottomCornerDp = cornerDp,
+            innerGlowEnabled = PrefsManager(context).opaqueRimGlowEnabled
+        )
     }
 
     /**
@@ -155,27 +157,23 @@ object SurfaceHelper {
         topCornersOnly: Boolean = false
     ): Drawable {
         val density = context.resources.displayMetrics.density
-        val strokePx = (0.5f * density).toInt().coerceAtLeast(1)
-        val rawFill = fillOverride ?: fallbackSolidTranslucentColor(isDark, isIncognito)
+        val rawFill = fillOverride ?: barOpaqueColor(isDark, isIncognito)
         val fill = if (fillOverride == null) {
-            ColorUtils.setAlphaComponent(rawFill, 255)
+            Color.argb(255, Color.red(rawFill), Color.green(rawFill), Color.blue(rawFill))
         } else {
             rawFill
         }
-        val stroke = hairlineStrokeColor(isDark, accentColor, borderAlpha)
-        val cornerPx = cornerDp * density
-
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            val radii = cornerRadiiArray(cornerPx, leftCornersOnly, topCornersOnly)
-            if (radii != null) {
-                cornerRadii = radii
-            } else {
-                cornerRadius = cornerPx
-            }
-            setColor(fill)
-            setStroke(strokePx, stroke)
-        }
+        return makeOpaqueInnerGlowDrawable(
+            density = density,
+            fillColor = fill,
+            isDark = isDark,
+            isIncognito = isIncognito,
+            topCornerDp = cornerDp,
+            bottomCornerDp = cornerDp,
+            leftCornersOnly = leftCornersOnly,
+            topCornersOnly = topCornersOnly,
+            innerGlowEnabled = PrefsManager(context).opaqueRimGlowEnabled
+        )
     }
 
     /**
@@ -189,21 +187,11 @@ object SurfaceHelper {
         borderAlpha: Int = -1,
         isIncognito: Boolean = false
     ): Drawable {
-        val fill = when {
-            isIncognito && !isDark -> Color.argb(246, 244, 242, 252)
-            isIncognito -> Color.argb(244, 34, 26, 52)
-            isDark -> Color.rgb(22, 22, 26)
-            else -> Color.rgb(243, 244, 248)
-        }
-        val effectiveBorderAlpha = if (borderAlpha >= 0) borderAlpha else if (isDark) 38 else 24
         return makeSurface(
             context = context,
             isDark = isDark,
             cornerDp = cornerDp,
-            accentColor = accentColor,
-            borderAlpha = effectiveBorderAlpha,
-            isIncognito = isIncognito,
-            fillOverride = fill
+            isIncognito = isIncognito
         )
     }
 
@@ -248,7 +236,9 @@ object SurfaceHelper {
         isIncognito: Boolean = false,
         topCornerDp: Float = 24f,
         bottomCornerDp: Float = 24f,
-        innerGlowEnabled: Boolean = true
+        innerGlowEnabled: Boolean = true,
+        leftCornersOnly: Boolean = false,
+        topCornersOnly: Boolean = false
     ): Drawable {
         val spec = if (innerGlowEnabled) opaqueInnerGlowSpec(isDark, isIncognito) else null
         val ringColor = spec?.ringColor ?: Color.TRANSPARENT
@@ -278,6 +268,18 @@ object SurfaceHelper {
 
             private fun buildPath(r: RectF, insetPx: Float, out: Path) {
                 val maxR = minOf(r.width() * 0.5f, r.height() * 0.5f)
+                if (leftCornersOnly || topCornersOnly) {
+                    val base = if (topCornerDp >= 900f) maxR else topCornerDp * density
+                    val rr = (base - insetPx).coerceIn(0f, maxR)
+                    val arr = cornerRadiiArray(rr, leftCornersOnly, topCornersOnly)
+                    out.reset()
+                    if (arr != null) {
+                        out.addRoundRect(r, arr, Path.Direction.CW)
+                    } else {
+                        out.addRoundRect(r, rr, rr, Path.Direction.CW)
+                    }
+                    return
+                }
                 val tBase = if (topCornerDp >= 900f) maxR else topCornerDp * density
                 val bBase = if (bottomCornerDp >= 900f) maxR else bottomCornerDp * density
                 val tR = (tBase - insetPx).coerceIn(0f, maxR)
@@ -376,6 +378,23 @@ object SurfaceHelper {
 
             @Deprecated("Deprecated in Java")
             override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+            override fun getOutline(outline: android.graphics.Outline) {
+                val b = bounds
+                if (b.width() <= 0 || b.height() <= 0) return
+                val r = if (leftCornersOnly || topCornersOnly) {
+                    0f
+                } else {
+                    val maxR = minOf(b.width(), b.height()) * 0.5f
+                    val byCorner = if (topCornerDp >= 900f || bottomCornerDp >= 900f) {
+                        maxR
+                    } else {
+                        minOf(topCornerDp, bottomCornerDp) * density
+                    }
+                    byCorner.coerceIn(0f, maxR)
+                }
+                outline.setRoundRect(b.left, b.top, b.right, b.bottom, r)
+            }
         }
     }
 

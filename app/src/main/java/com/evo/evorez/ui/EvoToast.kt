@@ -251,12 +251,7 @@ object EvoToast {
             hostView.outlineSpotShadowColor = Color.TRANSPARENT
         }
 
-        val fallbackFill = when {
-            isIncognito && !isDark -> Color.parseColor("#ECEAF6")
-            isIncognito -> Color.parseColor("#1C162E")
-            isDark -> Color.parseColor("#1C1C1E")
-            else -> Color.parseColor("#FFFFFF")
-        }
+        val fallbackFill = SurfaceHelper.barOpaqueColor(isDark, isIncognito)
         pill.background = if (useOpaqueGlow) {
             SurfaceHelper.makeOpaqueInnerGlowDrawable(
                 density = density,
@@ -265,15 +260,14 @@ object EvoToast {
                 isIncognito = isIncognito,
                 topCornerDp = 999f,
                 bottomCornerDp = 999f,
-                innerGlowEnabled = true
+                innerGlowEnabled = PrefsManager(activity).opaqueRimGlowEnabled
             )
         } else {
             SurfaceHelper.makeSurface(
                 context = activity,
                 isDark = isDark,
                 cornerDp = 999f,
-                isIncognito = isIncognito,
-                fillOverride = fallbackFill
+                isIncognito = isIncognito
             )
         }
         pill.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND

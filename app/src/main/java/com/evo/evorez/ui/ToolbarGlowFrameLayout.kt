@@ -41,6 +41,7 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
     private var cachedMenuPill: View? = null
     private var cachedExpandedNav: View? = null
     private val tempRect = RectF()
+    private val morphRect = android.graphics.Rect()
     private var lastGlowSignature = 0L
     private var preDrawAttached = false
 
@@ -146,10 +147,25 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
         if (target.visibility != View.VISIBLE || target.width <= 0 || target.height <= 0 || target.alpha <= 0.02f) {
             return 0f
         }
-        outRect.set(0f, 0f, target.width.toFloat(), target.height.toFloat())
+        val morphView = target as? MorphClipFrameLayout
+        val hasMorph = morphView?.copyMorphHitRect(morphRect) == true
+        if (hasMorph) {
+            outRect.set(
+                morphRect.left.toFloat(),
+                morphRect.top.toFloat(),
+                morphRect.right.toFloat(),
+                morphRect.bottom.toFloat()
+            )
+        } else {
+            outRect.set(0f, 0f, target.width.toFloat(), target.height.toFloat())
+        }
         if (outRect.width() <= 0f || outRect.height() <= 0f) return 0f
 
-        var cornerPx = -1f
+        var cornerPx = if (hasMorph && morphView != null) {
+            morphView.activeMorphCornerRadiusPx().coerceIn(0f, minOf(outRect.width(), outRect.height()) * 0.5f)
+        } else {
+            -1f
+        }
 
         var effectiveAlpha = 1f
         var cur: View? = target

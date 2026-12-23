@@ -875,11 +875,6 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_HTTPS_ONLY, false)
         set(value) = prefs.edit().putBoolean(KEY_HTTPS_ONLY, value).apply()
 
-    /** M52: fade tabs/menu bubbles while the address bar is minimized (option). */
-    var elementsHideWithBar: Boolean
-        get() = prefs.getBoolean(KEY_ELEMENTS_HIDE_WITH_BAR, false)
-        set(value) = prefs.edit().putBoolean(KEY_ELEMENTS_HIDE_WITH_BAR, value).apply()
-
     var appRedirectMode: AppRedirectMode
         get() {
             val raw = prefs.getString(KEY_APP_REDIRECT_MODE, AppRedirectMode.MANUAL.name)
@@ -1725,7 +1720,6 @@ class PrefsManager(context: Context) {
         private const val KEY_COOKIE_POLICY = "cookie_policy"
         private const val KEY_HTTPS_UPGRADE = "https_upgrade"
         private const val KEY_HTTPS_ONLY = "https_only_mode"
-        private const val KEY_ELEMENTS_HIDE_WITH_BAR = "elements_hide_with_bar"
         private const val KEY_APP_REDIRECT_MODE = "app_redirect_mode"
         const val KEY_SECURE_DNS_PROVIDER = "secure_dns_provider"
         const val KEY_SECURE_DNS_CUSTOM_URL = "secure_dns_custom_url"

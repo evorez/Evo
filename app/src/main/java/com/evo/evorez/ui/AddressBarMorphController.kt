@@ -33,23 +33,23 @@ import kotlin.math.roundToInt
  *
  * The outer toolbar envelope stays fixed at the maximized height; per-frame animation mutates
  * only GPU-composited properties (translationX, translationY, scaleX, scaleY) and
- * cached geometry.
+ * MorphClipFrameLayout.setMorphDrawBounds() using pre-measured cached geometry.
  */
 class AddressBarMorphController(
     private val swipeBar: LinearLayout,
-    private val flushSurface: android.widget.FrameLayout,
+    private val flushSurface: MorphClipFrameLayout,
     private val chromeRow: ViewGroup,
     private val tabsPill: View,
     private val menuPill: View,
     private val omniboxSlot: FrameLayout,
-    private val pillContainer: android.widget.FrameLayout,
+    private val pillContainer: MorphClipFrameLayout,
     private val innerClipContainer: FrameLayout,
     private val leftIconsGroup: View,
     private val rightIconsGroup: View,
     private val shareAction: View,
     private val reloadAction: View,
     private val domainDisplay: TextView,
-    private val expandedNavRow: android.widget.FrameLayout? = null,
+    private val expandedNavRow: MorphClipFrameLayout? = null,
     private val unifiedLeftCluster: View? = null,
     private val unifiedDomainGroup: View? = null,
     private val unifiedRightCluster: View? = null,
@@ -799,8 +799,11 @@ class AddressBarMorphController(
         if (isEditing) {
             chromeRow.translationY = 0f
             innerClipContainer.translationY = 0f
+            pillContainer.clearMorphDrawBounds()
+            flushSurface.clearMorphDrawBounds()
             expandedNavRow?.let { navRow ->
                 navRow.translationY = 0f
+                navRow.clearMorphDrawBounds()
             }
             return
         }
@@ -834,7 +837,16 @@ class AddressBarMorphController(
 
         val touchExpandTop = if (settledMinimized) verticalTouchExpandPx.toFloat() else 0f
         if (settledExpanded || isDockStyle) {
+            pillContainer.clearMorphDrawBounds()
         } else if (pillW > 0f && pillH > 0f) {
+            pillContainer.setMorphDrawBounds(
+                left = drawLeft,
+                top = drawTop,
+                right = drawRight,
+                bottom = drawBottom,
+                cornerRadiusPx = capsuleRadiusPx,
+                touchExpandTopPx = touchExpandTop
+            )
         }
 
         if (isDockStyle && !settledExpanded) {
@@ -857,8 +869,17 @@ class AddressBarMorphController(
                     flushTop = (flushBottom - flushCurH).coerceAtLeast(0f)
                 }
                 val flushCorner = lerpFloat(minOf(flushCurW, flushCurH) * 0.5f, 18f * density, morphFraction)
+                flushSurface.setMorphDrawBounds(
+                    left = flushLeft,
+                    top = flushTop,
+                    right = flushRight,
+                    bottom = flushBottom,
+                    cornerRadiusPx = flushCorner,
+                    touchExpandTopPx = touchExpandTop
+                )
             }
         } else {
+            flushSurface.clearMorphDrawBounds()
         }
 
         if (UNIFIED_CAPSULE_BAR) {
@@ -900,19 +921,24 @@ class AddressBarMorphController(
             if (isTwoRowBottom) {
                 if (settledMinimized) {
                     navRow.translationY = 0f
+                    navRow.clearMorphDrawBounds()
                 } else {
                     navRow.translationY = cachedRowDropPx * (1f - morphFraction)
                     val navW = cachedNavRowW
                     val navH = cachedNavRowH
                     if (settledExpanded || isDockStyle || navW <= 0f) {
+                        navRow.clearMorphDrawBounds()
                     } else {
                         val clipH = (navH * morphFraction).coerceAtLeast(0f)
+                        navRow.setMorphDrawBounds(0f, 0f, navW, clipH, minOf(navW, clipH) * 0.5f)
                     }
                 }
             } else {
                 navRow.translationY = 0f
+                navRow.clearMorphDrawBounds()
             }
         }
+        flushSurface.invalidateGlowAncestor()
     }
 
     private fun updateTouchDelegate(isSettledMinimized: Boolean) {
@@ -969,7 +995,15 @@ class AddressBarMorphController(
                 omniboxSlot.touchDelegate = null
                 return@post
             }
-            pillContainer.getHitRect(hitRect)
+            val hasMorphRect = pillContainer.copyMorphHitRect(hitRect)
+            if (hasMorphRect) {
+                hitRect.offset(
+                    pillContainer.left + pillContainer.translationX.roundToInt(),
+                    pillContainer.top + pillContainer.translationY.roundToInt()
+                )
+            } else {
+                pillContainer.getHitRect(hitRect)
+            }
             if (hitRect.isEmpty) {
                 omniboxSlot.touchDelegate = null
                 return@post

@@ -570,7 +570,7 @@
             android:clipChildren="false"
             android:clipToPadding="false">
 
-            <FrameLayout
+            <com.evo.evorez.ui.MorphClipFrameLayout
                 android:id="@+id/flushBarSurface"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -675,7 +675,7 @@
                 android:clipToPadding="false">
 
                 <!-- Single Address Pill Container (morphs minimal <-> maximal with zero alpha fade) -->
-                <FrameLayout
+                <com.evo.evorez.ui.MorphClipFrameLayout
                     android:id="@+id/omniboxPillFrame"
                     android:layout_width="match_parent"
                     android:layout_height="42dp"
@@ -867,7 +867,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="match_parent" />
                     </FrameLayout>
-                </FrameLayout>
+                </com.evo.evorez.ui.MorphClipFrameLayout>
             </FrameLayout>
 
             <!-- Separate Round Menu (...) Button -->
@@ -919,7 +919,7 @@
         </LinearLayout>
 
         <!-- Full Bottom Layout Navigation Row (visible only in Bottom layout) -->
-        <FrameLayout
+        <com.evo.evorez.ui.MorphClipFrameLayout
             android:id="@+id/expandedNavRow"
             android:layout_width="match_parent"
             android:layout_height="42dp"
@@ -1120,10 +1120,10 @@
                     </LinearLayout>
                 </FrameLayout>
             </LinearLayout>
-        </FrameLayout>
+        </com.evo.evorez.ui.MorphClipFrameLayout>
 
                 </LinearLayout>
-            </FrameLayout>
+            </com.evo.evorez.ui.MorphClipFrameLayout>
         </com.evo.evorez.ui.ToolbarGlowFrameLayout>
 
         <!-- Edge Handle to Restore Auto-Hidden Navigation Bar -->
