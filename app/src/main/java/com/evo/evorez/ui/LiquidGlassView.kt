@@ -300,8 +300,23 @@ class LiquidGlassView @JvmOverloads constructor(
     private val srcLoc = IntArray(2)
     private val selfLoc = IntArray(2)
 
+    /**
+     * Whether this instance paints its glass surface at all. Exactly one layer is active
+     * per mode: in the floating (top) layout the three pill surfaces are active and the
+     * full-width wrapper stays visually transparent; in unified dock mode the wrapper is
+     * the single surface and the inner pills stay silent. Kills ghost/nested layers.
+     */
+    var glassActive: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) elevation = 0f
+            invalidate()
+        }
+
     /** Per-view corner shape (dock edges vs full capsule). Capsule =999. */
     fun setGlassCorners(topDp: Float, bottomDp: Float) {
+        if (!glassActive) return
         if (glassTopCornerDp == topDp && glassBottomCornerDp == bottomDp) return
         glassTopCornerDp = topDp
         glassBottomCornerDp = bottomDp
@@ -311,6 +326,10 @@ class LiquidGlassView @JvmOverloads constructor(
 
     /** Reads the Floating Address Bar preferences and applies shape/shadow/outline. */
     fun configureFromPrefs() {
+        if (!glassActive) {
+            elevation = 0f
+            return
+        }
         val prefs = PrefsManager(context)
         glassTransparency = prefs.fbGlassTransparency
         glassBlurDp = prefs.fbBlurRadiusDp
@@ -357,7 +376,7 @@ class LiquidGlassView @JvmOverloads constructor(
             glassTintRgb != 0 -> glassTintRgb
             glassMode == MODE_AMOLED -> 0x000000
             resolveGlassDark() -> 0x121216
-            else -> 0xFFFFFF
+            else -> 0x1E1E24
         }
         return Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb))
     }
@@ -423,7 +442,8 @@ class LiquidGlassView @JvmOverloads constructor(
     }
 
     override fun isActiveBlur(): Boolean =
-        isAttachedToWindow && isShown && glassQuality != QUALITY_OFF && api31Renderer != null
+        glassActive && isAttachedToWindow && isShown &&
+            glassQuality != QUALITY_OFF && api31Renderer != null
 
     // ---- Finger-following horizontal swipe (tab switching) + elastic press feedback ----
     /** dx in px, phase: 0 = grab, 1 = move, 2 = release/cancel. */
@@ -506,6 +526,7 @@ class LiquidGlassView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (!glassActive) return
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return

@@ -1527,6 +1527,7 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 }
             },
             onStateChanged = { isExpanded, isSettled ->
+                applyElementsBarDependency(isBarHiddenByScroll)
                 applyOmniboxDockPillVisualState(isSettled)
                 if (isSettled) {
                     updateBarProgressForMorphState()
@@ -2849,7 +2850,8 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
 
     /** Tabs/menu bubbles hide automatically while the address bar is minimized. */
     private fun applyElementsBarDependency(barHidden: Boolean) {
-        val targetAlpha = if (barHidden) 0f else 1f
+        val collapsed = !addressBarMorphController.isTargetExpanded
+        val targetAlpha = if (barHidden || collapsed) 0f else 1f
         val views = listOf(
             binding.tabsPill, binding.menuPill,
             binding.tvCompactTabsLabel, binding.tvCompactMenuLabel,
@@ -3255,6 +3257,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         lastBarStyleApplied = barStyle
         val isDockStyle = barStyle == PrefsManager.BarStyle.DOCK
         val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
+        binding.flushBarSurface.glassActive = useUnifiedSurface
+        binding.omniboxPillFrame.glassActive = !useUnifiedSurface
+        binding.tabsPill.glassActive = !useUnifiedSurface
+        binding.menuPill.glassActive = !useUnifiedSurface
         lastUnifiedDockSurfaceApplied = useUnifiedSurface
         val edgeMargin = barVerticalGapPx(layoutMode)
         val bottomToolbarMargin = (bottomToolbarGapPx()) + (prefs.fbBottomSpacingDp * density).toInt()
@@ -4468,6 +4474,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         }
         val barStyle = prefs.barStyle
         val useUnifiedSurface = shouldUseUnifiedDockBarSurface()
+        binding.flushBarSurface.glassActive = useUnifiedSurface
+        binding.omniboxPillFrame.glassActive = !useUnifiedSurface
+        binding.tabsPill.glassActive = !useUnifiedSurface
+        binding.menuPill.glassActive = !useUnifiedSurface
         if (lastUnifiedDockSurfaceApplied != useUnifiedSurface || lastBarStyleApplied != barStyle) {
             applyToolbarLayout()
         }
