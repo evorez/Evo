@@ -4478,10 +4478,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             borderMode = SurfaceHelper.CornerMask.ALL,
             accentTintColor = accentTint,
         )
-        val lightBarOuterGlow = !dark && prefs.opaqueRimGlowEnabled
+        val outerGlowOn = prefs.opaqueRimGlowEnabled
         SurfaceHelper.applySoftShadow(binding.miniToolbarPill, 0f, isDark = dark)
         SurfaceHelper.applySoftShadow(binding.btnMiniToolbarPill, if (dark) 13f else 0f, isDark = dark)
-        binding.browserFrameWrapper.setLightOuterGlowEnabled(lightBarOuterGlow)
+        binding.browserFrameWrapper.setOuterGlowEnabled(outerGlowOn, isDark = dark)
 
         configurePasswordOverlays(
             isDark = dark,
@@ -4516,12 +4516,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
                 accentTintColor = accentTint,
             )
             SurfaceHelper.applySoftShadow(binding.flushBarSurface, 0f, isDark = dark)
-            binding.evoToolbarContainer.configureLightOuterGlow(
-                enabled = lightBarOuterGlow,
+            binding.evoToolbarContainer.configureOuterGlow(
+                enabled = outerGlowOn,
                 unifiedDock = true,
                 topLayout = isTopDock,
                 dockTopCornerDp = dockTopCornerDp,
-                dockBottomCornerDp = dockBottomCornerDp
+                dockBottomCornerDp = dockBottomCornerDp,
+                isDark = dark
             )
 
             // Strictly ONE seamless dock surface: strip all backgrounds/strokes from inner wrappers & pills.
@@ -4567,12 +4568,13 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
             )
             SurfaceHelper.applySoftShadow(pill, 0f, isDark = dark)
         }
-        binding.evoToolbarContainer.configureLightOuterGlow(
-            enabled = lightBarOuterGlow,
+        binding.evoToolbarContainer.configureOuterGlow(
+            enabled = outerGlowOn,
             unifiedDock = false,
             topLayout = isTopDock,
             dockTopCornerDp = 999f,
-            dockBottomCornerDp = 999f
+            dockBottomCornerDp = 999f,
+            isDark = dark
         )
     }
 
@@ -8360,8 +8362,9 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         )
         SurfaceHelper.applySoftShadow(binding.groupTabStripBar, 0f, isDark = dark)
         binding.browserFrameWrapper.configureGroupTabBarGlow(
-            enabled = !dark && prefs.opaqueRimGlowEnabled,
-            cornerDp = cornerDp
+            enabled = prefs.opaqueRimGlowEnabled,
+            cornerDp = cornerDp,
+            isDark = dark
         )
 
         binding.groupTabStripScroll.visibility = if (isVertical) View.GONE else View.VISIBLE
@@ -12639,9 +12642,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         SurfaceHelper.applySoftShadow(binding.bottomSheetMenu, if (isDark) 10f else 0f, isDark = isDark)
         binding.bottomSheetMenuOverlay.configureSheetGlow(
             targetId = R.id.bottomSheetMenu,
-            enabled = !isDark && prefs.opaqueRimGlowEnabled,
+            enabled = prefs.opaqueRimGlowEnabled,
             topCornerDp = 28f,
-            bottomCornerDp = 0f
+            bottomCornerDp = 0f,
+            isDark = isDark
         )
     }
 
@@ -12667,9 +12671,10 @@ class BrowserActivity : AppCompatActivity(), EvoToast.Host {
         SurfaceHelper.applySoftShadow(binding.toolsFolderCardFrame, if (isDark) 12f else 0f, isDark = isDark)
         binding.toolsFolderOverlay.configureSheetGlow(
             targetId = R.id.toolsFolderCardFrame,
-            enabled = !isDark && prefs.opaqueRimGlowEnabled,
+            enabled = prefs.opaqueRimGlowEnabled,
             topCornerDp = 24f,
-            bottomCornerDp = 24f
+            bottomCornerDp = 24f,
+            isDark = isDark
         )
     }
 

@@ -10,8 +10,9 @@ import android.widget.FrameLayout
 
 /**
  * Overlay container for bottom sheets and folder cards (e.g. Tool Menu & Tools Folder).
- * Draws a light-mode white outer glow right behind the target sheet child (on top of the dim scrim)
- * so the glow tracks open/close/drag animations smoothly without dark drop shadows.
+ * Draws an outer glow right behind the target sheet child (on top of the dim scrim)
+ * so the glow tracks open/close/drag animations smoothly — black in light mode,
+ * white in dark mode.
  */
 open class SheetGlowOverlayLayout @JvmOverloads constructor(
     context: Context,
@@ -20,6 +21,7 @@ open class SheetGlowOverlayLayout @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private var glowEnabled = false
+    private var isDarkMode = true
     private var targetViewId = View.NO_ID
     private var topCornerDp = 28f
     private var bottomCornerDp = 0f
@@ -49,7 +51,8 @@ open class SheetGlowOverlayLayout @JvmOverloads constructor(
         enabled: Boolean,
         topCornerDp: Float,
         bottomCornerDp: Float,
-        radiusDp: Float = 14f
+        radiusDp: Float = 14f,
+        isDark: Boolean = true
     ) {
         if (this.targetViewId != targetId) {
             this.targetViewId = targetId
@@ -59,6 +62,7 @@ open class SheetGlowOverlayLayout @JvmOverloads constructor(
         this.topCornerDp = topCornerDp
         this.bottomCornerDp = bottomCornerDp
         this.glowRadiusDp = radiusDp
+        this.isDarkMode = isDark
         syncPreDrawObserver()
         invalidate()
     }
@@ -133,7 +137,7 @@ open class SheetGlowOverlayLayout @JvmOverloads constructor(
             val topR = (topCornerDp * density * minOf(sx, sy)).coerceAtMost(maxHalf)
             val botR = (bottomCornerDp * density * minOf(sx, sy)).coerceAtMost(maxHalf)
             val maxAlpha = (145 * child.alpha).toInt().coerceIn(0, 255)
-            SurfaceHelper.drawRoundedWhiteOuterGlow(
+            SurfaceHelper.drawRoundedOuterGlow(
                 canvas = canvas,
                 left = targetRect.left,
                 top = targetRect.top,
@@ -142,7 +146,8 @@ open class SheetGlowOverlayLayout @JvmOverloads constructor(
                 topCornerPx = topR,
                 bottomCornerPx = botR,
                 radiusPx = radiusPx,
-                maxAlpha = maxAlpha
+                maxAlpha = maxAlpha,
+                isDark = isDarkMode
             )
         }
         return super.drawChild(canvas, child, drawingTime)

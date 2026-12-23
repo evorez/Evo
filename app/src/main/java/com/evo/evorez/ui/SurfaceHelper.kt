@@ -388,7 +388,7 @@ object SurfaceHelper {
     private val outerGlowRect = RectF()
     private val outerGlowRadii = FloatArray(8)
 
-    fun drawRoundedWhiteOuterGlow(
+    fun drawRoundedOuterGlow(
         canvas: Canvas,
         left: Float,
         top: Float,
@@ -397,7 +397,8 @@ object SurfaceHelper {
         topCornerPx: Float,
         bottomCornerPx: Float,
         radiusPx: Float,
-        maxAlpha: Int = 140
+        maxAlpha: Int = 140,
+        isDark: Boolean = true
     ) {
         if (right <= left || bottom <= top || radiusPx <= 0.5f || maxAlpha <= 0) return
         val steps = 10
@@ -410,7 +411,8 @@ object SurfaceHelper {
             val falloff = (1f - t) * (1f - t)
             val alpha = (maxAlpha * falloff).toInt().coerceIn(0, 255)
             if (alpha <= 0) continue
-            outerGlowPaint.color = Color.argb(alpha, 255, 255, 255)
+            outerGlowPaint.color =
+                if (isDark) Color.argb(alpha, 255, 255, 255) else Color.argb(alpha, 0, 0, 0)
 
             val tR = if (topCornerPx > 0f) topCornerPx + expand else 0f
             val bR = if (bottomCornerPx > 0f) bottomCornerPx + expand else 0f
@@ -431,7 +433,7 @@ object SurfaceHelper {
         }
     }
 
-    fun drawEdgeWhiteOuterGlow(
+    fun drawEdgeOuterGlow(
         canvas: Canvas,
         left: Float,
         top: Float,
@@ -439,11 +441,13 @@ object SurfaceHelper {
         bottom: Float,
         isTopEdge: Boolean,
         radiusPx: Float,
-        maxAlpha: Int = 135
+        maxAlpha: Int = 135,
+        isDark: Boolean = true
     ) {
         if (right <= left || bottom <= top || radiusPx <= 0.5f || maxAlpha <= 0) return
-        val startColor = Color.argb(maxAlpha.coerceIn(0, 255), 255, 255, 255)
-        val midColor = Color.argb((maxAlpha * 0.40f).toInt().coerceIn(0, 255), 255, 255, 255)
+        val glowRgb = if (isDark) 255 else 0
+        val startColor = Color.argb(maxAlpha.coerceIn(0, 255), glowRgb, glowRgb, glowRgb)
+        val midColor = Color.argb((maxAlpha * 0.40f).toInt().coerceIn(0, 255), glowRgb, glowRgb, glowRgb)
         if (isTopEdge) {
             outerEdgeGlowPaint.shader = LinearGradient(
                 0f, bottom, 0f, bottom + radiusPx,

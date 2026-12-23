@@ -14,7 +14,7 @@ import com.evo.evorez.R
 /**
  * Root container for the browser toolbar dock and floating action pills.
  * Supports vertical drag interception when long-press repositioning is active,
- * and renders a soft outer white glow in light mode behind dock/floating surfaces.
+ * and renders a soft outer glow behind dock/floating surfaces (black in light mode, white in dark mode).
  */
 class ToolbarGlowFrameLayout @JvmOverloads constructor(
     context: Context,
@@ -27,7 +27,8 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
         private set
     var onDragTouchEvent: ((MotionEvent) -> Boolean)? = null
 
-    private var lightOuterGlowEnabled = false
+    private var outerGlowEnabled = false
+    private var isDarkMode = true
     private var isUnifiedDock = true
     private var isTopLayout = false
     private var dockTopCornerDp = 0f
@@ -44,7 +45,7 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
     private var preDrawAttached = false
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
-        if (lightOuterGlowEnabled && isShown) {
+        if (outerGlowEnabled && isShown) {
             val sig = computeGlowSignature()
             if (sig != lastGlowSignature) {
                 invalidate()
@@ -59,26 +60,28 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
         setWillNotDraw(false)
     }
 
-    fun configureLightOuterGlow(
+    fun configureOuterGlow(
         enabled: Boolean,
         unifiedDock: Boolean,
         topLayout: Boolean,
         dockTopCornerDp: Float,
         dockBottomCornerDp: Float,
-        radiusDp: Float = 12f
+        radiusDp: Float = 12f,
+        isDark: Boolean = true
     ) {
-        this.lightOuterGlowEnabled = enabled
+        this.outerGlowEnabled = enabled
         this.isUnifiedDock = unifiedDock
         this.isTopLayout = topLayout
         this.dockTopCornerDp = dockTopCornerDp
         this.dockBottomCornerDp = dockBottomCornerDp
         this.glowRadiusDp = radiusDp
+        this.isDarkMode = isDark
         syncPreDrawObserver()
         invalidate()
     }
 
     private fun syncPreDrawObserver() {
-        val shouldAttach = isAttachedToWindow && lightOuterGlowEnabled
+        val shouldAttach = isAttachedToWindow && outerGlowEnabled
         if (shouldAttach && !preDrawAttached) {
             viewTreeObserver.addOnPreDrawListener(preDrawListener)
             preDrawAttached = true
@@ -177,14 +180,14 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        if (lightOuterGlowEnabled && width > 0 && height > 0) {
+        if (outerGlowEnabled && width > 0 && height > 0) {
             lastGlowSignature = computeGlowSignature()
-            drawLightOuterGlow(canvas)
+            drawOuterGlow(canvas)
         }
         super.dispatchDraw(canvas)
     }
 
-    private fun drawLightOuterGlow(canvas: Canvas) {
+    private fun drawOuterGlow(canvas: Canvas) {
         val density = resources.displayMetrics.density
         val radiusPx = glowRadiusDp * density
         val cornerHolder = FloatArray(1)
@@ -197,7 +200,7 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
             val maxAlpha = (150 * effectiveAlpha).toInt().coerceIn(0, 255)
             val morphCornerPx = cornerHolder[0]
             if (morphCornerPx >= 0f) {
-                SurfaceHelper.drawRoundedWhiteOuterGlow(
+                SurfaceHelper.drawRoundedOuterGlow(
                     canvas = canvas,
                     left = tempRect.left,
                     top = tempRect.top,
@@ -206,10 +209,10 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                     topCornerPx = morphCornerPx,
                     bottomCornerPx = morphCornerPx,
                     radiusPx = radiusPx,
-                    maxAlpha = maxAlpha
+                    maxAlpha = maxAlpha, isDark = isDarkMode
                 )
             } else if (dockTopCornerDp == 0f && dockBottomCornerDp == 0f) {
-                SurfaceHelper.drawEdgeWhiteOuterGlow(
+                SurfaceHelper.drawEdgeOuterGlow(
                     canvas = canvas,
                     left = tempRect.left,
                     top = tempRect.top,
@@ -217,13 +220,13 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                     bottom = tempRect.bottom,
                     isTopEdge = isTopLayout,
                     radiusPx = radiusPx,
-                    maxAlpha = maxAlpha
+                    maxAlpha = maxAlpha, isDark = isDarkMode
                 )
             } else {
                 val maxHalf = minOf(tempRect.width(), tempRect.height()) * 0.5f
                 val topPx = if (dockTopCornerDp >= 900f) maxHalf else (dockTopCornerDp * density).coerceAtMost(maxHalf)
                 val bottomPx = if (dockBottomCornerDp >= 900f) maxHalf else (dockBottomCornerDp * density).coerceAtMost(maxHalf)
-                SurfaceHelper.drawRoundedWhiteOuterGlow(
+                SurfaceHelper.drawRoundedOuterGlow(
                     canvas = canvas,
                     left = tempRect.left,
                     top = tempRect.top,
@@ -232,7 +235,7 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                     topCornerPx = topPx,
                     bottomCornerPx = bottomPx,
                     radiusPx = radiusPx,
-                    maxAlpha = maxAlpha
+                    maxAlpha = maxAlpha, isDark = isDarkMode
                 )
             }
             return
@@ -250,7 +253,7 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                 minOf(tempRect.width(), tempRect.height()) * 0.5f
             }
             val maxAlpha = (150 * effectiveAlpha).toInt().coerceIn(0, 255)
-            SurfaceHelper.drawRoundedWhiteOuterGlow(
+            SurfaceHelper.drawRoundedOuterGlow(
                 canvas = canvas,
                 left = tempRect.left,
                 top = tempRect.top,
@@ -259,7 +262,7 @@ class ToolbarGlowFrameLayout @JvmOverloads constructor(
                 topCornerPx = cornerPx,
                 bottomCornerPx = cornerPx,
                 radiusPx = radiusPx,
-                maxAlpha = maxAlpha
+                maxAlpha = maxAlpha, isDark = isDarkMode
             )
         }
     }

@@ -48,14 +48,15 @@ object EvoToast {
     private const val LONG_DURATION_MS = 3500L
     private const val TAG_EVO_TOAST_ROOT = "evo_toast_root"
     private const val TAG_EVO_TOAST_HOST = "evo_toast_host"
-    private const val LIGHT_OUTER_GLOW_DP = 14f
+    private const val OUTER_GLOW_DP = 14f
 
     private class ToastGlowHost(
         context: Context,
         private val density: Float
     ) : FrameLayout(context) {
-        var lightOuterGlowEnabled = false
-        private val glowRadiusPx = LIGHT_OUTER_GLOW_DP * density
+        var outerGlowEnabled = false
+        var isDarkMode = true
+        private val glowRadiusPx = OUTER_GLOW_DP * density
 
         init {
             tag = TAG_EVO_TOAST_HOST
@@ -67,7 +68,7 @@ object EvoToast {
         }
 
         override fun dispatchDraw(canvas: Canvas) {
-            if (lightOuterGlowEnabled && childCount > 0) {
+            if (outerGlowEnabled && childCount > 0) {
                 val pill = getChildAt(0)
                 if (pill.visibility == View.VISIBLE && pill.width > 0 && pill.height > 0 && pill.alpha > 0.02f) {
                     val cx = pill.left + pill.translationX + pill.width * 0.5f
@@ -75,7 +76,7 @@ object EvoToast {
                     val halfW = pill.width * 0.5f * pill.scaleX
                     val halfH = pill.height * 0.5f * pill.scaleY
                     val cornerPx = minOf(halfW, halfH)
-                    SurfaceHelper.drawRoundedWhiteOuterGlow(
+                    SurfaceHelper.drawRoundedOuterGlow(
                         canvas = canvas,
                         left = cx - halfW,
                         top = cy - halfH,
@@ -84,7 +85,8 @@ object EvoToast {
                         topCornerPx = cornerPx,
                         bottomCornerPx = cornerPx,
                         radiusPx = glowRadiusPx,
-                        maxAlpha = (155 * pill.alpha).toInt().coerceIn(0, 255)
+                        maxAlpha = (155 * pill.alpha).toInt().coerceIn(0, 255),
+                        isDark = isDarkMode
                     )
                 }
             }
@@ -177,7 +179,7 @@ object EvoToast {
 
         var hostView = container.findViewWithTag<View>(TAG_EVO_TOAST_HOST) as? ToastGlowHost
         var pill = hostView?.findViewWithTag<View>(TAG_EVO_TOAST_ROOT) as? FrameLayout
-        val glowPad = (LIGHT_OUTER_GLOW_DP * density).toInt()
+        val glowPad = (OUTER_GLOW_DP * density).toInt()
         if (hostView == null || pill == null) {
             container.findViewWithTag<View>(TAG_EVO_TOAST_ROOT)?.let { stale ->
                 (stale.parent as? ViewGroup)?.removeView(stale)
@@ -240,7 +242,9 @@ object EvoToast {
                 }
             }
         }
-        hostView.lightOuterGlowEnabled = !isDark && prefs.opaqueRimGlowEnabled
+        hostView.outerGlowEnabled = prefs.opaqueRimGlowEnabled
+        hostView.isDarkMode = isDark
+        hostView.invalidate()
         hostView.elevation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 28f * density else 0f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             hostView.outlineAmbientShadowColor = Color.TRANSPARENT
@@ -312,7 +316,7 @@ object EvoToast {
                     android.content.res.Configuration.UI_MODE_NIGHT_YES
         }
 
-        val glowPad = (LIGHT_OUTER_GLOW_DP * density).toInt()
+        val glowPad = (OUTER_GLOW_DP * density).toInt()
         var hostView = contentRoot.findViewWithTag<View>(TAG_EVO_TOAST_HOST) as? ToastGlowHost
         var pill = hostView?.findViewWithTag<View>(TAG_EVO_TOAST_ROOT)
         if (hostView == null || pill == null) {
@@ -369,7 +373,9 @@ object EvoToast {
             }
             contentRoot.addView(hostView, lp)
         }
-        hostView.lightOuterGlowEnabled = !isDark && prefs.opaqueRimGlowEnabled
+        hostView.outerGlowEnabled = prefs.opaqueRimGlowEnabled
+        hostView.isDarkMode = isDark
+        hostView.invalidate()
         hostView.elevation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 24f * density else 0f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             hostView.outlineAmbientShadowColor = Color.TRANSPARENT

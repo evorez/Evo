@@ -11,8 +11,9 @@ import com.evo.evorez.R
 
 /**
  * Host wrapper around the browser content and floating chrome overlays.
- * Renders a soft outer white glow in light mode behind the floating Group Tab Bar
- * and minimized toolbar pill without getting clipped by their rounded outlines.
+ * Renders a soft outer glow behind the floating Group Tab Bar and minimized
+ * toolbar pill (black in light mode, white in dark mode) without getting clipped
+ * by their rounded outlines.
  */
 class BrowserChromeHostLayout @JvmOverloads constructor(
     context: Context,
@@ -20,7 +21,8 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    private var lightOuterGlowEnabled = false
+    private var outerGlowEnabled = false
+    private var isDarkMode = true
     private var tabBarGlowEnabled = false
     private var tabBarCornerDp = 21f
     private var glowRadiusDp = 12f
@@ -33,7 +35,7 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
     private var preDrawAttached = false
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
-        if ((lightOuterGlowEnabled || tabBarGlowEnabled) && isShown) {
+        if ((outerGlowEnabled || tabBarGlowEnabled) && isShown) {
             val sig = computeGlowSignature()
             if (sig != lastGlowSignature) {
                 invalidate()
@@ -48,24 +50,26 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
         setWillNotDraw(false)
     }
 
-    fun setLightOuterGlowEnabled(enabled: Boolean) {
-        if (lightOuterGlowEnabled != enabled) {
-            lightOuterGlowEnabled = enabled
+    fun setOuterGlowEnabled(enabled: Boolean, isDark: Boolean) {
+        if (outerGlowEnabled != enabled || isDarkMode != isDark) {
+            outerGlowEnabled = enabled
+            isDarkMode = isDark
             syncPreDrawObserver()
             invalidate()
         }
     }
 
-    fun configureGroupTabBarGlow(enabled: Boolean, cornerDp: Float, radiusDp: Float = 12f) {
+    fun configureGroupTabBarGlow(enabled: Boolean, cornerDp: Float, radiusDp: Float = 12f, isDark: Boolean = true) {
         tabBarGlowEnabled = enabled
         tabBarCornerDp = cornerDp
         glowRadiusDp = radiusDp
+        this.isDarkMode = isDark
         syncPreDrawObserver()
         invalidate()
     }
 
     private fun syncPreDrawObserver() {
-        val shouldAttach = isAttachedToWindow && (lightOuterGlowEnabled || tabBarGlowEnabled)
+        val shouldAttach = isAttachedToWindow && (outerGlowEnabled || tabBarGlowEnabled)
         if (shouldAttach && !preDrawAttached) {
             viewTreeObserver.addOnPreDrawListener(preDrawListener)
             preDrawAttached = true
@@ -98,7 +102,7 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
 
     private fun computeGlowSignature(): Long {
         resolveViews()
-        var h = (if (lightOuterGlowEnabled) 1L else 0L) * 31L + (if (tabBarGlowEnabled) 1L else 0L)
+        var h = (if (outerGlowEnabled) 1L else 0L) * 31L + (if (tabBarGlowEnabled) 1L else 0L)
         for (v in listOfNotNull(cachedTabBar, cachedMiniContainer, cachedMiniPill)) {
             h = h * 31L + v.visibility
             h = h * 31L + v.left + v.top + v.width + v.height
@@ -125,7 +129,7 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        if ((lightOuterGlowEnabled || tabBarGlowEnabled) && width > 0 && height > 0) {
+        if ((outerGlowEnabled || tabBarGlowEnabled) && width > 0 && height > 0) {
             resolveViews()
             lastGlowSignature = computeGlowSignature()
             val density = resources.displayMetrics.density
@@ -137,7 +141,7 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
                         mapScaledRect(bar, tempRect)
                         val maxHalf = minOf(tempRect.width(), tempRect.height()) * 0.5f
                         val cornerPx = (tabBarCornerDp * density * minOf(bar.scaleX, bar.scaleY)).coerceAtMost(maxHalf)
-                        SurfaceHelper.drawRoundedWhiteOuterGlow(
+                        SurfaceHelper.drawRoundedOuterGlow(
                             canvas = canvas,
                             left = tempRect.left,
                             top = tempRect.top,
@@ -146,13 +150,14 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
                             topCornerPx = cornerPx,
                             bottomCornerPx = cornerPx,
                             radiusPx = radiusPx,
-                            maxAlpha = (150 * bar.alpha).toInt().coerceIn(0, 255)
+                            maxAlpha = (150 * bar.alpha).toInt().coerceIn(0, 255),
+                            isDark = isDarkMode
                         )
                     }
                 }
             }
 
-            if (lightOuterGlowEnabled) {
+            if (outerGlowEnabled) {
                 val miniContainer = cachedMiniContainer
                 val miniPill = cachedMiniPill
                 if (miniContainer != null && miniPill != null &&
@@ -167,7 +172,7 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
                         miniContainer.top + miniContainer.translationY
                     )
                     val cornerPx = minOf(tempRect.width(), tempRect.height()) * 0.5f
-                    SurfaceHelper.drawRoundedWhiteOuterGlow(
+                    SurfaceHelper.drawRoundedOuterGlow(
                         canvas = canvas,
                         left = tempRect.left,
                         top = tempRect.top,
@@ -176,7 +181,8 @@ class BrowserChromeHostLayout @JvmOverloads constructor(
                         topCornerPx = cornerPx,
                         bottomCornerPx = cornerPx,
                         radiusPx = radiusPx,
-                        maxAlpha = (145 * miniContainer.alpha * miniPill.alpha).toInt().coerceIn(0, 255)
+                        maxAlpha = (145 * miniContainer.alpha * miniPill.alpha).toInt().coerceIn(0, 255),
+                        isDark = isDarkMode
                     )
                 }
             }
